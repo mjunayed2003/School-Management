@@ -1,32 +1,38 @@
 # GSD State
 
 ## Current Position
-- **Phase**: 2 — SaaS Core & Super Admin Panel
+- **Phase**: 3 — Core Academic Management
 - **Status**: Completed ✓
-- **Next Phase**: 3 — Core Academic Management
+- **Next Phase**: 4 — Student Information System (SIS) & Admission
 
-## Completed in Phase 2
-- **2.1 SaaS School Management & Provisioning**:
-  - `SuperAdminGuard`: Protects platform-level endpoints from regular school users.
-  - `saas.service.ts` & `saas.controller.ts`:
-    - `POST /api/v1/saas/schools`: Super Admin custom onboarding with plan, branch, initial credit, and admin account.
-    - `GET /api/v1/saas/schools`: Paginated school directory with active subscription, student limits, user count, and SMS wallet balance.
-    - `GET /api/v1/saas/schools/:id`: School 360° overview.
-    - `PATCH /api/v1/saas/schools/:id`: Update details or activate/suspend school.
-    - `GET /api/v1/saas/dashboard/stats`: Platform metrics (total schools, active/trial breakdown, revenue, users, upcoming expirations).
-    - `GET /api/v1/saas/audit-logs`: Audit trail for administrative actions.
-- **2.2 Impersonation Mode, Billing, SMS Store & Global Configurations**:
-  - `POST /api/v1/saas/schools/:id/impersonate`: Login as school admin without password; issues 2-hour JWT token with audit log.
-  - `PATCH /api/v1/saas/schools/:id/subscription`: Upgrade/downgrade plan, extend end date, adjust grace period.
-  - `POST /api/v1/saas/schools/:id/invoices`: Generate SaaS subscription invoice.
-  - `GET /api/v1/saas/invoices`: List SaaS invoices platform-wide.
-  - `PATCH /api/v1/saas/invoices/:id/pay`: Mark invoice paid; auto-renews/activates subscription with audit logging.
-  - `POST /api/v1/saas/schools/:id/sms-wallet/recharge`: Add SMS credits and record transaction history.
-  - `GET /api/v1/saas/schools/:id/sms-wallet`: Check balance and view transactions.
-  - `GET /api/v1/saas/settings` & `PATCH /api/v1/saas/settings/:key`: Global gateway configs for Master SMS (Greenweb/Twilio), SMTP Mail, and Payment Gateway.
-  - `GET /api/v1/public/tenant-info`: Public discovery endpoint for subdomain portal branding.
-  - `prisma/seed.ts`: Seeded Super Admin user (`superadmin@yoursaas.com` / `SuperAdmin@12345`) and default Master Gateway configurations.
-  - Unit tests: 24 test cases passing across all modules.
+## Completed in Phase 3
+- **3.1 Academic Structure & Configuration Database Models**:
+  - Added 11 database models to `schema.prisma`:
+    - `AcademicSession`: Session management, single `isCurrent` active flag, archiving.
+    - `Shift`: Morning, Day shifts with start/end hours.
+    - `Class`: Play through Class 12 with numeric ordering.
+    - `Section`: Section A/B/Padma with shift, capacity, room number, and class teacher linkage.
+    - `Group`: Science, Business Studies, Humanities, General.
+    - `Subject`: Theory, Practical, Both, total marks, pass marks, optional candidate flags.
+    - `ClassSubject`: Class & group subject mappings.
+    - `StudentOptionalSubject`: 4th subject allocation per student.
+    - `ClassRoutine`: Weekly schedule slots with teacher, room, and section index.
+    - `SyllabusChapter`: Chapters per subject with estimated period count and completion status.
+    - `LessonPlan`: Daily topics, planned date, period, actual completion date, teacher remarks.
+- **3.2 Smart Routine Builder (Red Alert Conflict Detection)**:
+  - `routine.service.ts` & `routine.controller.ts`:
+    - Real-time overlapping interval collision detection: `startA < endB && endA > startB`.
+    - **Teacher Conflict Check**: Detects if the same teacher is scheduled simultaneously in another class/section and triggers a Red Alert conflict warning.
+    - **Room Conflict Check**: Detects room double-booking at identical times.
+    - **Section Overlap Check**: Ensures a class section does not have two subjects scheduled concurrently.
+    - **Routine Grid Matrix**: Generates 2D weekly timetable by class & section (Saturday to Friday).
+    - **Teacher Schedule View**: Allows teachers to view their personal weekly timetable.
+- **3.3 Syllabus & Lesson Plan Tracker (Principal Dashboard)**:
+  - `syllabus.service.ts` & `syllabus.controller.ts`:
+    - Syllabus chapters & lesson plan breakdown.
+    - One-click completion marking by teachers; auto-completes chapter when all lesson plans are done.
+    - **Principal Progress Dashboard**: Real-time progress analytics aggregating total chapters, completed chapters, % syllabus covered, and delayed lessons per subject and class.
+  - Unit tests: 31 test cases passing across all modules.
 
 ## Next Steps
-1. Execute Phase 3: Core Academic Management (Academic Sessions, Shifts, Classes, Sections, Groups, Subjects, Smart Routine Builder with Teacher Conflict Detection, Syllabus & Lesson Plans).
+1. Execute Phase 4: Student Information System (SIS) & Admission (Online Admission Engine, Merit/Waiting list with Quotas, 360° Student Profile, Student Promotion Wizard, Certificate & ID Card Studio).

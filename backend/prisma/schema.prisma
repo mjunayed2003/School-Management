@@ -141,6 +141,18 @@ model School {
   roles         Role[]
   userSessions  UserSession[]
 
+  academicSessions        AcademicSession[]
+  shifts                  Shift[]
+  classes                 Class[]
+  sections                Section[]
+  groups                  Group[]
+  subjects                Subject[]
+  classSubjects           ClassSubject[]
+  studentOptionalSubjects StudentOptionalSubject[]
+  classRoutines           ClassRoutine[]
+  syllabusChapters        SyllabusChapter[]
+  lessonPlans             LessonPlan[]
+
   @@map("schools")
 }
 
@@ -265,6 +277,10 @@ model User {
   userRoles UserRole[]
   sessions  UserSession[]
 
+  taughtSections Section[]      @relation("ClassTeacher")
+  routines       ClassRoutine[] @relation("TeacherRoutines")
+  lessonPlans    LessonPlan[]   @relation("TeacherLessonPlans")
+
   @@unique([schoolId, email])
   @@index([schoolId])
   @@index([email])
@@ -342,4 +358,254 @@ model UserSession {
   @@index([userId])
   @@index([refreshToken])
   @@map("user_sessions")
+}
+
+// ==========================================
+// 3. CORE ACADEMIC MODELS (Module 3)
+// ==========================================
+
+model AcademicSession {
+  id         String   @id @default(uuid())
+  schoolId   String   @map("school_id")
+  name       String // e.g. "2026" or "2026-2027"
+  startDate  DateTime @map("start_date")
+  endDate    DateTime @map("end_date")
+  isCurrent  Boolean  @default(false) @map("is_current")
+  isArchived Boolean  @default(false) @map("is_archived")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  school                  School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  routines                ClassRoutine[]
+  studentOptionalSubjects StudentOptionalSubject[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("academic_sessions")
+}
+
+model Shift {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  name      String // e.g. "Morning", "Day"
+  startTime String   @map("start_time") // e.g. "07:30"
+  endTime   String   @map("end_time") // e.g. "12:00"
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school   School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  sections Section[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("shifts")
+}
+
+model Class {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  name         String // e.g. "Class 6", "Class 9", "Play"
+  numericValue Int?     @map("numeric_value")
+  code         String? // e.g. "C6", "C9"
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  school           School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  sections         Section[]
+  classSubjects    ClassSubject[]
+  routines         ClassRoutine[]
+  syllabusChapters SyllabusChapter[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("classes")
+}
+
+model Section {
+  id             String   @id @default(uuid())
+  schoolId       String   @map("school_id")
+  classId        String   @map("class_id")
+  shiftId        String?  @map("shift_id")
+  name           String // e.g. "A", "Padma", "Morning Star"
+  roomNo         String?  @map("room_no")
+  capacity       Int?
+  classTeacherId String?  @map("class_teacher_id")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  school       School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class        Class          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  shift        Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  classTeacher User?          @relation("ClassTeacher", fields: [classTeacherId], references: [id], onDelete: SetNull)
+  routines     ClassRoutine[]
+
+  @@unique([schoolId, classId, name])
+  @@index([schoolId])
+  @@index([classId])
+  @@map("sections")
+}
+
+model Group {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  name      String // Science | Business Studies | Humanities | General
+  code      String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school        School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classSubjects ClassSubject[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+  @@map("groups")
+}
+
+model Subject {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  name         String // Bangla, English, Higher Mathematics
+  code         String // 101, 107, 126
+  type         String   @default("THEORY") // THEORY | PRACTICAL | BOTH
+  hasPractical Boolean  @default(false) @map("has_practical")
+  totalMarks   Int      @default(100) @map("total_marks")
+  passMarks    Int      @default(33) @map("pass_marks")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  school                  School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  classSubjects           ClassSubject[]
+  syllabusChapters        SyllabusChapter[]
+  routines                ClassRoutine[]
+  studentOptionalSubjects StudentOptionalSubject[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId])
+  @@map("subjects")
+}
+
+model ClassSubject {
+  id                  String   @id @default(uuid())
+  schoolId            String   @map("school_id")
+  classId             String   @map("class_id")
+  subjectId           String   @map("subject_id")
+  groupId             String?  @map("group_id")
+  isCompulsory        Boolean  @default(true) @map("is_compulsory")
+  isOptionalCandidate Boolean  @default(false) @map("is_optional_candidate")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  group   Group?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
+
+  @@unique([schoolId, classId, subjectId, groupId])
+  @@index([schoolId])
+  @@index([classId])
+  @@index([subjectId])
+  @@map("class_subjects")
+}
+
+model StudentOptionalSubject {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  studentId String   @map("student_id")
+  subjectId String   @map("subject_id")
+  sessionId String   @map("session_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  subject Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  session AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentId, subjectId, sessionId])
+  @@index([schoolId])
+  @@index([studentId])
+  @@map("student_optional_subjects")
+}
+
+model ClassRoutine {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  sessionId String   @map("session_id")
+  classId   String   @map("class_id")
+  sectionId String   @map("section_id")
+  subjectId String   @map("subject_id")
+  teacherId String   @map("teacher_id")
+  dayOfWeek String   @map("day_of_week") // SATURDAY | SUNDAY | MONDAY | TUESDAY | WEDNESDAY | THURSDAY | FRIDAY
+  startTime String   @map("start_time") // HH:MM (e.g. 09:00)
+  endTime   String   @map("end_time") // HH:MM (e.g. 09:45)
+  roomNo    String?  @map("room_no")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  session AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  class   Class           @relation(fields: [classId], references: [id], onDelete: Cascade)
+  section Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher User            @relation("TeacherRoutines", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([sessionId])
+  @@index([classId, sectionId])
+  @@index([teacherId, dayOfWeek, startTime, endTime])
+  @@map("class_routines")
+}
+
+model SyllabusChapter {
+  id                    String    @id @default(uuid())
+  schoolId              String    @map("school_id")
+  subjectId             String    @map("subject_id")
+  classId               String    @map("class_id")
+  chapterNo             Int       @map("chapter_no")
+  title                 String
+  description           String?
+  totalEstimatedPeriods Int       @default(5) @map("total_estimated_periods")
+  isCompleted           Boolean   @default(false) @map("is_completed")
+  completedAt           DateTime? @map("completed_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  school      School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  subject     Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  class       Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
+  lessonPlans LessonPlan[]
+
+  @@unique([schoolId, classId, subjectId, chapterNo])
+  @@index([schoolId])
+  @@index([classId, subjectId])
+  @@map("syllabus_chapters")
+}
+
+model LessonPlan {
+  id                  String    @id @default(uuid())
+  schoolId            String    @map("school_id")
+  chapterId           String    @map("chapter_id")
+  teacherId           String    @map("teacher_id")
+  topic               String
+  plannedDate         DateTime  @map("planned_date")
+  periodNo            Int?      @map("period_no")
+  status              String    @default("PLANNED") // PLANNED | IN_PROGRESS | COMPLETED | RESCHEDULED
+  actualCompletedDate DateTime? @map("actual_completed_date")
+  notes               String?
+  teacherRemarks      String?   @map("teacher_remarks")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  chapter SyllabusChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  teacher User            @relation("TeacherLessonPlans", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([chapterId])
+  @@index([teacherId])
+  @@map("lesson_plans")
 }
