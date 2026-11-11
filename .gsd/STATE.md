@@ -1,51 +1,40 @@
 # GSD State
 
 ## Current Position
-- **Phase**: 9 — HR, Payroll & Operations (Module 9)
+- **Phase**: 10 — AI Power-Ups (Module 10)
 - **Status**: Completed ✓
-- **Next Phase**: 10 — AI Power-Ups (Module 10)
+- **Next Phase**: 11 — Frontend: Next.js App Router Multi-Portals
 
-## Completed in Phase 9
-- **9.1 Database Schema & Data Models**:
-  - `StaffProfile`: Designation, department, joining date, and bank disbursement info.
-  - `LeaveApplication`: Leave categories (`CASUAL`, `SICK`, `MATERNITY`, `EARNED`), day calculation, status (`PENDING` / `APPROVED` / `REJECTED`), and reviewer linkage.
-  - `SalaryStructure`: Grade-based components (Basic salary, House Rent, Medical, Conveyance, PF deductions, Tax).
-  - `Payslip`: Monthly payslips (`grossSalary`, `totalAllowances`, `totalDeductions`, `netSalary`, `UNPAID` / `PAID` status).
-  - `TransportVehicle`: Fleet details, driver information, seat capacity, and live GPS coordinates (`currentLat`, `currentLng`, `lastGpsUpdate`).
-  - `TransportRoute`: Routes, stops JSON, and monthly fees.
-  - `StudentTransport`: Student bus route allocations.
-  - `LibraryBook`: Book catalog, ISBN, category, total copies, available copies, shelf location.
-  - `BookIssue`: Circulation tracking, issue dates, due dates, return dates, and late fee tracking.
-  - `HostelRoom`: Hostel buildings, room numbers, bed capacity, occupied counters, and room fees.
-  - `CanteenWallet`: Student RFID wallet, balance, and daily spending limit.
-  - `CanteenMenuItem`: Menu catalog, pricing, availability.
-  - `CanteenOrder`: Orders, total amounts, line items JSON, status.
-- **9.2 HR & Leave Workflow Engine**:
-  - `POST /api/v1/operations/staff/profiles`: Staff directory registration.
-  - `POST /api/v1/operations/leaves/apply`: Staff leave application with calendar day interval counting.
-  - `PATCH /api/v1/operations/leaves/:id/review`: Principal/Admin approval workflow with review comments.
-- **9.3 Grade-Based Payroll & Monthly Payslip Engine**:
-  - `POST /api/v1/operations/payroll/salary-structures`: Staff salary package configuration.
-  - `POST /api/v1/operations/payroll/payslips/generate`: Automated monthly batch payslip generation computing basic + allowances - deductions = net salary.
-  - `PATCH /api/v1/operations/payroll/payslips/:id/disburse`: Mark payslip disbursed via bank advice.
-- **9.4 Fleet Transport & Live GPS Tracking**:
-  - `POST /api/v1/operations/transport/vehicles`: Vehicle registry.
-  - `PATCH /api/v1/operations/transport/vehicles/gps`: Real-time GPS coordinate telemetry ingestion.
-  - `POST /api/v1/operations/transport/routes` & `POST /api/v1/operations/transport/allocations`: Bus route definition and student seat allocation.
-- **9.5 Library Circulation & Overdue Fines**:
-  - `POST /api/v1/operations/library/books`: Book cataloging.
-  - `POST /api/v1/operations/library/issues`: Book issuance checking available copies and decrementing inventory.
-  - `PATCH /api/v1/operations/library/issues/:id/return`: Book return with automated 5 BDT per overdue day penalty calculation and inventory replenishment.
-- **9.6 Cashless RFID Canteen POS**:
-  - `POST /api/v1/operations/canteen/wallets/recharge`: Wallet top-up and daily spending limit control.
-  - `POST /api/v1/operations/canteen/orders`: Fast POS counter orders validating sufficient wallet balance and deducting credits in an atomic transaction.
+## Completed in Phase 10
+- **10.1 Database Schema & Data Models**:
+  - `AiGenerationLog`: Audit history for AI generations (`QUESTION_PAPER`, `LESSON_PLAN`, `REPORT_REMARKS`, `PARENT_BOT`), recording raw prompts, response JSON, token usage, and user ID.
+  - `AiRiskAlert`: At-risk student early warning records storing composite risk scores (0-100), risk levels (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), attendance percentage, average marks, fee arrears, specific risk factors, targeted pedagogical recommendations, and resolution status with notes.
+- **10.2 Resilient Google Gemini Service**:
+  - `GeminiService`: High-performance Gemini 1.5 Flash client using native Node fetch with automatic fallback heuristics for offline and deterministic test environments.
+- **10.3 AI Question Paper & Lesson Plan Generator**:
+  - `POST /api/v1/ai/generate-questions`: Generates customized MCQs, Creative/CQ, and Short Answer questions matching Bangladesh NCTB curriculum by class, subject, chapter, difficulty, and language (BN/EN), with optional 1-click persistence to LMS Question Bank.
+  - `POST /api/v1/ai/generate-lesson-plan`: Produces structured 45-minute lesson plans with warm-up hook, direct instruction, guided practice, formative evaluation, teaching aids, and homework.
+- **10.4 AI At-Risk Student Predictor & Early Warning Alert Engine**:
+  - `POST /api/v1/ai/predict-risk`: Evaluates students across attendance deficit, failing marks/low exam averages, and overdue tuition fee arrears to compute multi-factor risk scores and formulate actionable intervention plans.
+  - `GET /api/v1/ai/risk-alerts`: Lists unresolved early warning alerts ranked by risk severity.
+  - `PATCH /api/v1/ai/risk-alerts/:id/resolve`: Records counselor/teacher actions and marks alert resolved.
+- **10.5 AI Report Card Remarks & Parent Bot**:
+  - `POST /api/v1/ai/generate-remarks`: Synthesizes personalized, constructive teacher remarks grounded in the student's actual grades, attendance, and strengths.
+  - `POST /api/v1/ai/parent-bot/query`: Conversational AI assistant for parents answering inquiries in natural Bengali or English grounded in student academic data.
 - **Verification & Test Coverage**:
-  - 84 unit tests passing across all 11 test suites.
+  - 93 unit tests passing across all 12 test suites.
   - 0 linter warnings or errors (`oxlint`).
   - Production build clean (`nest build`).
 
 ## Next Steps
-1. Execute Phase 10: AI Power-Ups (Module 10).
-   - AI Question Paper & Lesson Plan Generator (Gemini API).
-   - AI At-Risk Student Predictor (Cron job scanning attendance < 70% and marks drop).
-   - AI Automated Student Report Card Remarks Generator.
+1. Execute Phase 11: Frontend — Next.js App Router Multi-Portals
+   - Subdomain-based routing middleware (`[subdomain].yourdomain.com`).
+   - SaaS Marketing Landing page & pricing calculator.
+   - Super Admin management dashboard.
+   - School Public Website template.
+   - Role-based School ERP Dashboard (Principal, Teacher, Accountant).
+   - Student & Parent Portal.
+2. Execute Phase 12: Production VPS Docker Stack & Deployment
+   - Docker Compose stack (`nextjs-app`, `nestjs-api`, `postgres-db`, `redis-server`).
+   - Nginx reverse proxy with wildcard SSL (Let's Encrypt / Certbot) and Cloudflare Wildcard DNS.
+   - S3/R2 database automated backup script.
