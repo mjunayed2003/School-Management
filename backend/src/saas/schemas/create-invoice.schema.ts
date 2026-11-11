@@ -15,3 +15,4 @@ export const payInvoiceSchema = z.object({
 });
 
 export type PayInvoiceDto = z.infer<typeof payInvoiceSchema>;
+

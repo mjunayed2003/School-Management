@@ -6,3 +6,4 @@ export const updateSettingSchema = z.object({
 });
 
 export type UpdateSettingDto = z.infer<typeof updateSettingSchema>;
+

@@ -79,3 +79,4 @@ Implement SuperAdminGuard, validation schemas, and SaaS School Management APIs (
 - [ ] Super Admin can onboard schools with specific plans
 - [ ] Super Admin dashboard stats return platform overview
 - [ ] TypeScript compiles cleanly
+

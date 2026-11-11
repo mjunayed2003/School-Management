@@ -15,3 +15,4 @@ export class PublicTenantController {
     return this.saasService.getPublicTenantInfo({ domain, slug });
   }
 }
+

@@ -12,3 +12,4 @@ export const updateSchoolSchema = z.object({
 });
 
 export type UpdateSchoolDto = z.infer<typeof updateSchoolSchema>;
+

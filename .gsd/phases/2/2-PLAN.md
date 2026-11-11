@@ -94,3 +94,4 @@ Implement Impersonation Mode (super admin login as school admin without password
 - [ ] SMS credits recharge and transaction history recorded
 - [ ] Public tenant discovery endpoint returns school branding
 - [ ] All unit tests pass and code builds cleanly
+

@@ -22,3 +22,4 @@ export const createSchoolSchema = z.object({
 });
 
 export type CreateSchoolDto = z.infer<typeof createSchoolSchema>;
+
