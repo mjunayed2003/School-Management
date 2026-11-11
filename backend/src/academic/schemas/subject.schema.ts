@@ -25,3 +25,4 @@ export const assignStudentOptionalSubjectSchema = z.object({
   sessionId: z.string().uuid('Valid Academic Session ID is required'),
 });
 export type AssignStudentOptionalSubjectDto = z.infer<typeof assignStudentOptionalSubjectSchema>;
+

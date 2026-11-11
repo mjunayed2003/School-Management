@@ -86,3 +86,4 @@ export class RoutineController {
     return this.routineService.deleteRoutineItem(schoolId, id);
   }
 }
+

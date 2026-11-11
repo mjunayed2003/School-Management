@@ -182,3 +182,4 @@ export class AcademicController {
     return this.academicService.assignStudentOptionalSubject(schoolId, dto);
   }
 }
+

@@ -24,3 +24,4 @@ import { SyllabusService } from './syllabus.service.js';
   ],
 })
 export class AcademicModule {}
+

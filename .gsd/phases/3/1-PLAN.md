@@ -79,3 +79,4 @@ Define the 11 database models for Module 3 in `schema.prisma`, update database c
 - [ ] Classes, sections, shifts, and groups configurable per school
 - [ ] Subjects configurable with practical and 4th-subject flags
 - [ ] Prisma types reflect all new academic models
+

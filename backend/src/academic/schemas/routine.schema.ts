@@ -33,3 +33,4 @@ export const checkRoutineConflictSchema = z.object({
   excludeRoutineId: z.string().uuid().optional(),
 });
 export type CheckRoutineConflictDto = z.infer<typeof checkRoutineConflictSchema>;
+

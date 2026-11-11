@@ -43,3 +43,4 @@ export const createGroupSchema = z.object({
   code: z.string().max(20).optional(),
 });
 export type CreateGroupDto = z.infer<typeof createGroupSchema>;
+

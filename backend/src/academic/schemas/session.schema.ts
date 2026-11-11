@@ -18,3 +18,4 @@ export const updateSessionSchema = z.object({
 });
 
 export type UpdateSessionDto = z.infer<typeof updateSessionSchema>;
+

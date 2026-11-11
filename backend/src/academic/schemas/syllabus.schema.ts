@@ -30,3 +30,4 @@ export const completeLessonPlanSchema = z.object({
   status: z.enum(['COMPLETED', 'RESCHEDULED', 'IN_PROGRESS']).default('COMPLETED'),
 });
 export type CompleteLessonPlanDto = z.infer<typeof completeLessonPlanSchema>;
+

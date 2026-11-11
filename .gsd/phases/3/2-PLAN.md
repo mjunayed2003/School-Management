@@ -53,3 +53,4 @@ Implement the Smart Routine Builder engine that creates weekly schedules (Saturd
 - [ ] Overlapping room bookings rejected with ConflictException
 - [ ] Routine grid endpoint returns organized schedule by day
 - [ ] Teacher can fetch personal weekly timetable
+
