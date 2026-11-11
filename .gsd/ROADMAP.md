@@ -35,3 +35,4 @@
 
 ## Phase 12: Deployment & DevOps
 > Docker Compose stack (nextjs-app, nestjs-api, postgres-db, redis-server), Nginx reverse proxy with wildcard SSL (Certbot + Let's Encrypt), Cloudflare wildcard DNS, automated daily DB backup to R2/S3, environment configuration, CI/CD pipeline, monitoring setup.
+

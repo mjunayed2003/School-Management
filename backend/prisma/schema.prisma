@@ -1,0 +1,331 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  EXPIRED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+// ==========================================
+// 1. GLOBAL MODELS (No schoolId)
+// ==========================================
+
+model Plan {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  slug         String   @unique
+  description  String?
+  studentLimit Int      @map("student_limit")
+  monthlyPrice Decimal  @map("monthly_price") @db.Decimal(10, 2)
+  annualPrice  Decimal  @map("annual_price") @db.Decimal(10, 2)
+  isActive     Boolean  @default(true) @map("is_active")
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  features      PlanFeature[]
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+model PlanFeature {
+  id           String   @id @default(uuid())
+  planId       String   @map("plan_id")
+  featureKey   String   @map("feature_key")
+  featureValue String?  @map("feature_value")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, featureKey])
+  @@index([planId])
+  @@map("plan_features")
+}
+
+model SystemAuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?  @map("actor_id")
+  actorType  String   @map("actor_type") // SUPER_ADMIN | SYSTEM | USER
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  metadata   Json?
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([actorId])
+  @@index([action])
+  @@map("system_audit_logs")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  module      String
+  action      String // view | create | edit | delete | export
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@unique([module, action])
+  @@map("permissions")
+}
+
+// ==========================================
+// 2. TENANT-SCOPED MODELS (All have schoolId)
+// ==========================================
+
+model School {
+  id              String   @id @default(uuid())
+  name            String
+  slug            String   @unique
+  subdomain       String?  @unique
+  customDomain    String?  @unique @map("custom_domain")
+  logo            String?
+  address         String
+  phone           String
+  email           String
+  website         String?
+  establishedYear Int?     @map("established_year")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  branches      Branch[]
+  subscriptions Subscription[]
+  saasInvoices  SaasInvoice[]
+  smsWallet     SmsWallet?
+  users         User[]
+  roles         Role[]
+  userSessions  UserSession[]
+
+  @@map("schools")
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  name      String
+  code      String
+  address   String?
+  phone     String?
+  isDefault Boolean  @default(false) @map("is_default")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  users  User[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId])
+  @@map("branches")
+}
+
+model Subscription {
+  id           String             @id @default(uuid())
+  schoolId     String             @map("school_id")
+  planId       String             @map("plan_id")
+  status       SubscriptionStatus @default(TRIALING)
+  startDate    DateTime           @default(now()) @map("start_date")
+  endDate      DateTime           @map("end_date")
+  trialEndsAt  DateTime?          @map("trial_ends_at")
+  graceEndsAt  DateTime?          @map("grace_ends_at")
+  billingCycle String             @default("MONTHLY") @map("billing_cycle") // MONTHLY | ANNUAL
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  school   School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  plan     Plan          @relation(fields: [planId], references: [id])
+  invoices SaasInvoice[]
+
+  @@index([schoolId])
+  @@index([planId])
+  @@map("subscriptions")
+}
+
+model SaasInvoice {
+  id               String        @id @default(uuid())
+  schoolId         String        @map("school_id")
+  subscriptionId   String        @map("subscription_id")
+  invoiceNumber    String        @unique @map("invoice_number")
+  amount           Decimal       @db.Decimal(10, 2)
+  tax              Decimal       @default(0) @db.Decimal(10, 2)
+  totalAmount      Decimal       @map("total_amount") @db.Decimal(10, 2)
+  status           InvoiceStatus @default(DRAFT)
+  dueDate          DateTime      @map("due_date")
+  paidAt           DateTime?     @map("paid_at")
+  paymentMethod    String?       @map("payment_method")
+  paymentReference String?       @map("payment_reference")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  school       School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([subscriptionId])
+  @@map("saas_invoices")
+}
+
+model SmsWallet {
+  id        String   @id @default(uuid())
+  schoolId  String   @unique @map("school_id")
+  balance   Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  school       School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  transactions SmsTransaction[]
+
+  @@index([schoolId])
+  @@map("sms_wallets")
+}
+
+model SmsTransaction {
+  id            String   @id @default(uuid())
+  schoolId      String   @map("school_id")
+  smsWalletId   String   @map("sms_wallet_id")
+  type          String // CREDIT | DEBIT
+  amount        Int
+  description   String?
+  reference     String?
+  balanceBefore Int      @map("balance_before")
+  balanceAfter  Int      @map("balance_after")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  wallet SmsWallet @relation(fields: [smsWalletId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([smsWalletId])
+  @@map("sms_transactions")
+}
+
+model User {
+  id           String     @id @default(uuid())
+  schoolId     String     @map("school_id")
+  branchId     String?    @map("branch_id")
+  email        String
+  passwordHash String     @map("password_hash")
+  firstName    String     @map("first_name")
+  lastName     String     @map("last_name")
+  phone        String?
+  gender       Gender?
+  avatar       String?
+  status       UserStatus @default(ACTIVE)
+  lastLoginAt  DateTime?  @map("last_login_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  school    School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  branch    Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  userRoles UserRole[]
+  sessions  UserSession[]
+
+  @@unique([schoolId, email])
+  @@index([schoolId])
+  @@index([branchId])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  schoolId    String   @map("school_id")
+  name        String
+  slug        String
+  description String?
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  school          School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@unique([schoolId, slug])
+  @@index([schoolId])
+  @@map("roles")
+}
+
+model RolePermission {
+  id           String   @id @default(uuid())
+  roleId       String   @map("role_id")
+  permissionId String   @map("permission_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  roleId    String   @map("role_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model UserSession {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  schoolId     String   @map("school_id")
+  token        String   @unique
+  refreshToken String   @unique @map("refresh_token")
+  deviceInfo   String?  @map("device_info")
+  ipAddress    String?  @map("ip_address")
+  userAgent    String?  @map("user_agent")
+  expiresAt    DateTime @map("expires_at")
+  isRevoked    Boolean  @default(false) @map("is_revoked")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([userId])
+  @@index([refreshToken])
+  @@map("user_sessions")
+}

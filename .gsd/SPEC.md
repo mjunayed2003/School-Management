@@ -120,3 +120,4 @@ A multi-tenant SaaS School Management System for Bangladesh's education sector. 
 - `[schoolSlug].yoursaas.com` → School public website
 - `[schoolSlug].yoursaas.com/dashboard` → School ERP (role-based)
 - `[schoolSlug].yoursaas.com/portal` → Student & parent portal
+
