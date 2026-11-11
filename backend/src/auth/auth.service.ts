@@ -314,6 +314,48 @@ export class AuthService {
       throw new ForbiddenException('User account is inactive or suspended');
     }
 
+    if (validUser.isSuperAdmin) {
+      const tokens = this.generateTokens({
+        userId: validUser.id,
+        schoolId: '',
+        email: validUser.email,
+        role: 'super_admin',
+        isSuperAdmin: true,
+      });
+
+      const sessionExpiry = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      await this.prisma.raw.userSession.create({
+        data: {
+          userId: validUser.id,
+          schoolId: '',
+          token: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+          ipAddress: meta?.ip,
+          userAgent: meta?.userAgent,
+          expiresAt: sessionExpiry,
+        },
+      });
+
+      return {
+        tokens,
+        user: {
+          id: validUser.id,
+          email: validUser.email,
+          firstName: validUser.firstName,
+          lastName: validUser.lastName,
+          roles: ['super_admin'],
+        },
+        school: null,
+        features: ['*'],
+      };
+    }
+
+    if (!validUser.school || !validUser.schoolId) {
+      throw new ForbiddenException(
+        'User is not associated with any active school',
+      );
+    }
+
     if (!validUser.school.isActive) {
       throw new ForbiddenException('School account has been deactivated');
     }
@@ -374,7 +416,7 @@ export class AuthService {
     });
 
     const features =
-      subscription?.plan.features.map((f) => f.featureKey) ?? [];
+      subscription?.plan.features.map((f: { featureKey: string }) => f.featureKey) ?? [];
 
     return {
       tokens,
@@ -518,7 +560,7 @@ export class AuthService {
     }
 
     const features =
-      subscription?.plan.features.map((f) => f.featureKey) ?? [];
+      subscription?.plan.features.map((f: { featureKey: string }) => f.featureKey) ?? [];
 
     return {
       user: {
@@ -532,12 +574,14 @@ export class AuthService {
         roles,
         permissions: Array.from(permissions),
       },
-      school: {
-        id: user.school.id,
-        name: user.school.name,
-        slug: user.school.slug,
-        subdomain: user.school.subdomain,
-      },
+      school: user.school
+        ? {
+            id: user.school.id,
+            name: user.school.name,
+            slug: user.school.slug,
+            subdomain: user.school.subdomain,
+          }
+        : null,
       branch: user.branch
         ? {
             id: user.branch.id,

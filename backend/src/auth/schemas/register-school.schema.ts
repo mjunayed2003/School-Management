@@ -26,3 +26,4 @@ export const registerSchoolSchema = z.object({
 });
 
 export type RegisterSchoolDto = z.infer<typeof registerSchoolSchema>;
+

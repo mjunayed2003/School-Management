@@ -9,3 +9,4 @@ export interface RequiredPermission {
 
 export const RequirePermission = (module: string, action: string) =>
   SetMetadata(REQUIRED_PERMISSION_KEY, { module, action } as RequiredPermission);
+

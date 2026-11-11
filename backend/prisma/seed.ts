@@ -356,6 +356,81 @@ async function main() {
   });
 
   console.log('✅ Seeded demo school with admin (admin@demo.school / Demo@12345)');
+
+  // 4. Seed Platform Super Admin
+  console.log('📌 Seeding Platform Super Admin...');
+  const superAdminEmail = 'superadmin@yoursaas.com';
+  const superAdminPassHash = await bcrypt.hash('SuperAdmin@12345', 12);
+
+  const existingSuperAdmin = await prisma.user.findFirst({
+    where: { email: superAdminEmail, isSuperAdmin: true },
+  });
+
+  if (existingSuperAdmin) {
+    await prisma.user.update({
+      where: { id: existingSuperAdmin.id },
+      data: { passwordHash: superAdminPassHash },
+    });
+  } else {
+    await prisma.user.create({
+      data: {
+        email: superAdminEmail,
+        passwordHash: superAdminPassHash,
+        firstName: 'Master',
+        lastName: 'SuperAdmin',
+        isSuperAdmin: true,
+        status: 'ACTIVE',
+      },
+    });
+  }
+  console.log('✅ Seeded Super Admin: superadmin@yoursaas.com / SuperAdmin@12345');
+
+  // 5. Seed Global System Settings
+  console.log('📌 Seeding Global System Settings...');
+  const settingsData = [
+    {
+      key: 'sms_gateway',
+      category: 'SMS',
+      value: {
+        provider: 'greenweb',
+        apiKey: 'gw_sandbox_token_12345',
+        senderId: 'SCHOOL',
+        apiUrl: 'http://api.greenweb.com.bd/api.php',
+      },
+    },
+    {
+      key: 'email_gateway',
+      category: 'EMAIL',
+      value: {
+        provider: 'smtp',
+        host: 'smtp.mailtrap.io',
+        port: 587,
+        user: 'sandbox_user',
+        pass: 'sandbox_pass',
+        from: 'no-reply@yoursaas.com',
+      },
+    },
+    {
+      key: 'payment_gateway',
+      category: 'PAYMENT',
+      value: {
+        provider: 'bkash',
+        appKey: 'bkash_app_key_sandbox',
+        appSecret: 'bkash_app_secret_sandbox',
+        isSandbox: true,
+      },
+    },
+  ];
+
+  for (const s of settingsData) {
+    await prisma.systemSetting.upsert({
+      where: { key: s.key },
+      update: { value: s.value, category: s.category },
+      create: { key: s.key, value: s.value, category: s.category },
+    });
+  }
+  console.log('✅ Seeded master SMS, Email, and Payment Gateway configurations');
+
   console.log('🎉 Seeding completed successfully!');
 }
 
@@ -367,3 +442,4 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
+

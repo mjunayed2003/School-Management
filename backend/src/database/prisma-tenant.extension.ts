@@ -7,6 +7,7 @@ export const GLOBAL_MODELS: readonly string[] = [
   'Permission',
   'School',
   'SystemAuditLog',
+  'SystemSetting',
 ] as const;
 
 export const tenantExtension = Prisma.defineExtension({

@@ -20,3 +20,4 @@ export const CurrentSchoolId = createParamDecorator(
     return request.user?.schoolId ?? null;
   },
 );
+

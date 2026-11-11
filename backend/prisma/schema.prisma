@@ -74,6 +74,7 @@ model PlanFeature {
 
 model SystemAuditLog {
   id         String   @id @default(uuid())
+  schoolId   String?  @map("school_id")
   actorId    String?  @map("actor_id")
   actorType  String   @map("actor_type") // SUPER_ADMIN | SYSTEM | USER
   action     String
@@ -83,9 +84,20 @@ model SystemAuditLog {
   ipAddress  String?  @map("ip_address")
   createdAt  DateTime @default(now()) @map("created_at")
 
+  @@index([schoolId])
   @@index([actorId])
   @@index([action])
   @@map("system_audit_logs")
+}
+
+model SystemSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     Json
+  category  String   @default("GENERAL") // SMS | EMAIL | PAYMENT | GENERAL
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
 }
 
 model Permission {
@@ -233,7 +245,7 @@ model SmsTransaction {
 
 model User {
   id           String     @id @default(uuid())
-  schoolId     String     @map("school_id")
+  schoolId     String?    @map("school_id")
   branchId     String?    @map("branch_id")
   email        String
   passwordHash String     @map("password_hash")
@@ -243,17 +255,19 @@ model User {
   gender       Gender?
   avatar       String?
   status       UserStatus @default(ACTIVE)
+  isSuperAdmin Boolean    @default(false) @map("is_super_admin")
   lastLoginAt  DateTime?  @map("last_login_at")
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @updatedAt @map("updated_at")
 
-  school    School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  school    School?       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   branch    Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
   userRoles UserRole[]
   sessions  UserSession[]
 
   @@unique([schoolId, email])
   @@index([schoolId])
+  @@index([email])
   @@index([branchId])
   @@map("users")
 }

@@ -40,3 +40,4 @@ export function getCurrentTenant(cls?: ClsService): TenantContext {
     tenantSlug: service.get<string>(TENANT_CONTEXT_KEYS.TENANT_SLUG),
   };
 }
+
