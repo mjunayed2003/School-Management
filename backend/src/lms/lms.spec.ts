@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { LmsService } from './lms.service.js';
 
 describe('Phase 8: LMS, Digital Diary, Homework & CBT Online Exam Unit Tests', () => {

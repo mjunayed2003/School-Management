@@ -193,6 +193,20 @@ model School {
   onlineExamAttempts  OnlineExamAttempt[]
   eResources          EResource[]
 
+  staffProfiles     StaffProfile[]
+  leaveApplications LeaveApplication[]
+  salaryStructures  SalaryStructure[]
+  payslips          Payslip[]
+  transportVehicles TransportVehicle[]
+  transportRoutes   TransportRoute[]
+  studentTransports StudentTransport[]
+  libraryBooks      LibraryBook[]
+  bookIssues        BookIssue[]
+  hostelRooms       HostelRoom[]
+  canteenWallets    CanteenWallet[]
+  canteenMenuItems  CanteenMenuItem[]
+  canteenOrders     CanteenOrder[]
+
   @@map("schools")
 }
 
@@ -333,6 +347,11 @@ model User {
   createdVouchers          AccountingVoucher[] @relation("CreatedVouchers")
   assignedHomeworks        Homework[]          @relation("AssignedHomeworks")
   evaluatedSubmissions     HomeworkSubmission[] @relation("EvaluatedSubmissions")
+  staffProfile             StaffProfile?
+  leaveApplications        LeaveApplication[]  @relation("StaffLeaveApplications")
+  reviewedLeaves           LeaveApplication[]  @relation("ReviewedLeaves")
+  salaryStructure          SalaryStructure?
+  payslips                 Payslip[]
 
   @@unique([schoolId, email])
   @@index([schoolId])
@@ -815,6 +834,10 @@ model Student {
   feeInvoices         FeeInvoice[]
   homeworkSubmissions HomeworkSubmission[]
   onlineExamAttempts  OnlineExamAttempt[]
+  studentTransport    StudentTransport?
+  bookIssues          BookIssue[]
+  canteenWallet       CanteenWallet?
+  canteenOrders       CanteenOrder[]
 
   @@index([schoolId])
   @@index([status])
@@ -1668,4 +1691,263 @@ model EResource {
   @@index([schoolId])
   @@index([classId, subjectId])
   @@map("e_resources")
+}
+
+// ==========================================
+// 9. HR, PAYROLL & OPERATIONS (Module 9)
+// ==========================================
+
+model StaffProfile {
+  id            String    @id @default(uuid())
+  schoolId      String    @map("school_id")
+  userId        String    @unique @map("user_id")
+  designation   String // Senior Teacher, Assistant Teacher, Accountant, Admin Officer
+  department    String // Science, Humanities, Administration, Accounts
+  joiningDate   DateTime  @map("joining_date") @db.Date
+  bankAccountNo String?   @map("bank_account_no")
+  bankName      String?   @map("bank_name")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@map("staff_profiles")
+}
+
+model LeaveApplication {
+  id             String    @id @default(uuid())
+  schoolId       String    @map("school_id")
+  staffId        String    @map("staff_id")
+  leaveType      String    @map("leave_type") // CASUAL | SICK | MATERNITY | EARNED
+  startDate      DateTime  @map("start_date") @db.Date
+  endDate        DateTime  @map("end_date") @db.Date
+  daysCount      Int       @map("days_count")
+  reason         String
+  status         String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  approvedById   String?   @map("approved_by_id")
+  reviewRemarks  String?   @map("review_remarks")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  school     School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  staff      User   @relation("StaffLeaveApplications", fields: [staffId], references: [id], onDelete: Cascade)
+  approvedBy User?  @relation("ReviewedLeaves", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@index([staffId])
+  @@index([status])
+  @@map("leave_applications")
+}
+
+model SalaryStructure {
+  id               String   @id @default(uuid())
+  schoolId         String   @map("school_id")
+  staffId          String   @unique @map("staff_id")
+  basicSalary      Decimal  @map("basic_salary") @db.Decimal(10, 2)
+  houseRent        Decimal  @default(0) @map("house_rent") @db.Decimal(10, 2)
+  medicalAllowance Decimal  @default(0) @map("medical_allowance") @db.Decimal(10, 2)
+  conveyance       Decimal  @default(0) @db.Decimal(10, 2)
+  providentFund    Decimal  @default(0) @map("provident_fund") @db.Decimal(10, 2)
+  taxDeduction     Decimal  @default(0) @map("tax_deduction") @db.Decimal(10, 2)
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  staff  User   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@map("salary_structures")
+}
+
+model Payslip {
+  id               String    @id @default(uuid())
+  schoolId         String    @map("school_id")
+  staffId          String    @map("staff_id")
+  month            Int
+  year             Int
+  basicSalary      Decimal   @map("basic_salary") @db.Decimal(10, 2)
+  totalAllowances  Decimal   @map("total_allowances") @db.Decimal(10, 2)
+  totalDeductions  Decimal   @map("total_deductions") @db.Decimal(10, 2)
+  netSalary        Decimal   @map("net_salary") @db.Decimal(10, 2)
+  status           String    @default("UNPAID") // UNPAID | PAID
+  paymentMethod    String?   @default("BANK_TRANSFER") @map("payment_method")
+  disbursedAt      DateTime? @map("disbursed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  staff  User   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, staffId, month, year])
+  @@index([schoolId])
+  @@index([staffId])
+  @@map("payslips")
+}
+
+model TransportVehicle {
+  id            String    @id @default(uuid())
+  schoolId      String    @map("school_id")
+  vehicleNumber String    @map("vehicle_number") // e.g. "Dhaka Metro Cha 11-2233"
+  driverName    String    @map("driver_name")
+  driverPhone   String    @map("driver_phone")
+  capacity      Int       @default(40)
+  currentLat    Float?    @map("current_lat")
+  currentLng    Float?    @map("current_lng")
+  lastGpsUpdate DateTime? @map("last_gps_update")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  school School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  routes TransportRoute[]
+
+  @@unique([schoolId, vehicleNumber])
+  @@index([schoolId])
+  @@map("transport_vehicles")
+}
+
+model TransportRoute {
+  id         String   @id @default(uuid())
+  schoolId   String   @map("school_id")
+  vehicleId  String?  @map("vehicle_id")
+  name       String // Route 1: Mirpur to Campus
+  stops      Json // [{ name: 'Mirpur 10', time: '07:15', fare: 1200 }]
+  monthlyFee Decimal  @default(0) @map("monthly_fee") @db.Decimal(10, 2)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  school     School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  vehicle    TransportVehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  allocations StudentTransport[]
+
+  @@index([schoolId])
+  @@map("transport_routes")
+}
+
+model StudentTransport {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  studentId String   @unique @map("student_id")
+  routeId   String   @map("route_id")
+  stopName  String   @map("stop_name")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  route   TransportRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([routeId])
+  @@map("student_transports")
+}
+
+model LibraryBook {
+  id              String   @id @default(uuid())
+  schoolId        String   @map("school_id")
+  isbn            String?
+  title           String
+  author          String
+  category        String?
+  totalCopies     Int      @default(1) @map("total_copies")
+  availableCopies Int      @default(1) @map("available_copies")
+  shelfLocation   String?  @map("shelf_location")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  school School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  issues BookIssue[]
+
+  @@index([schoolId])
+  @@index([title])
+  @@map("library_books")
+}
+
+model BookIssue {
+  id         String    @id @default(uuid())
+  schoolId   String    @map("school_id")
+  bookId     String    @map("book_id")
+  studentId  String    @map("student_id")
+  issueDate  DateTime  @map("issue_date") @db.Date
+  dueDate    DateTime  @map("due_date") @db.Date
+  returnDate DateTime? @map("return_date") @db.Date
+  fineAmount Decimal   @default(0) @map("fine_amount") @db.Decimal(10, 2)
+  status     String    @default("ISSUED") // ISSUED | RETURNED | OVERDUE
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  school  School      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  book    LibraryBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  student Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([studentId])
+  @@index([status])
+  @@map("book_issues")
+}
+
+model HostelRoom {
+  id            String   @id @default(uuid())
+  schoolId      String   @map("school_id")
+  hostelName    String   @map("hostel_name")
+  roomNumber    String   @map("room_number")
+  capacity      Int      @default(4)
+  occupiedCount Int      @default(0) @map("occupied_count")
+  monthlyFee    Decimal  @default(0) @map("monthly_fee") @db.Decimal(10, 2)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, hostelName, roomNumber])
+  @@index([schoolId])
+  @@map("hostel_rooms")
+}
+
+model CanteenWallet {
+  id             String   @id @default(uuid())
+  schoolId       String   @map("school_id")
+  studentId      String   @unique @map("student_id")
+  rfidCardNumber String   @unique @map("rfid_card_number")
+  balance        Decimal  @default(0) @db.Decimal(10, 2)
+  dailyLimit     Decimal  @default(200) @map("daily_limit") @db.Decimal(10, 2)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@map("canteen_wallets")
+}
+
+model CanteenMenuItem {
+  id          String   @id @default(uuid())
+  schoolId    String   @map("school_id")
+  name        String
+  category    String? // Snack, Meal, Beverage
+  price       Decimal  @db.Decimal(10, 2)
+  isAvailable Boolean  @default(true) @map("is_available")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@map("canteen_menu_items")
+}
+
+model CanteenOrder {
+  id          String   @id @default(uuid())
+  schoolId    String   @map("school_id")
+  studentId   String   @map("student_id")
+  orderNumber String   @unique @map("order_number")
+  totalAmount Decimal  @map("total_amount") @db.Decimal(10, 2)
+  items       Json // [{ itemId, name, price, qty }]
+  status      String   @default("PAID")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([studentId])
+  @@map("canteen_orders")
 }

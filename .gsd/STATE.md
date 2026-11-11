@@ -1,37 +1,51 @@
 # GSD State
 
 ## Current Position
-- **Phase**: 8 — LMS, Digital Diary, Homework & CBT Online Exam (Module 8)
+- **Phase**: 9 — HR, Payroll & Operations (Module 9)
 - **Status**: Completed ✓
-- **Next Phase**: 9 — HR, Payroll & Operations (Module 9)
+- **Next Phase**: 10 — AI Power-Ups (Module 10)
 
-## Completed in Phase 8
-- **8.1 Database Schema & Data Models**:
-  - `Homework`: Subject-wise homework entries, descriptions, deadlines, max marks, and file attachments.
-  - `HomeworkSubmission`: Student submissions, timestamps, on-time vs late status (`SUBMITTED` / `LATE`), teacher marks, and feedback.
-  - `QuestionBank`: Question repository by subject, chapter, type (`MCQ_SINGLE`, `MCQ_MULTIPLE`, `TRUE_FALSE`), difficulty, and answer keys.
-  - `OnlineExam`: CBT exam configurations (duration in minutes, pass marks, negative marking penalty, randomized shuffle flag, start/end windows).
-  - `OnlineExamQuestion`: Question mapping to exams with custom ordering.
-  - `OnlineExamAttempt`: Student attempt tracking (started timestamp, answers JSON, score, correct/wrong counts, passed flag, `IN_PROGRESS` / `COMPLETED` / `EXPIRED` status).
-  - `EResource`: Learning material repository (PDF, lecture slides, video embeds, download counters).
-- **8.2 Digital Diary & Homework Lifecycle**:
-  - `POST /api/v1/lms/homework`: Teacher creates assignments with attachments and due dates.
-  - `POST /api/v1/lms/homework/submit`: Student submission tracking with automated late detection based on `dueDate`.
-  - `PATCH /api/v1/lms/homework/submissions/:id/grade`: Teacher grading and feedback with boundary enforcement.
-- **8.3 CBT Online Exam & Auto-Grading Engine**:
-  - `POST /api/v1/lms/online-exams/:id/start`: Starts timed student attempt, enforces active exam window, prevents multiple completed attempts, and shuffles question order using Fisher-Yates without leaking answer keys.
-  - `POST /api/v1/lms/online-exams/submit`: Auto-grading engine computing correct answers and applying negative mark deductions (`negativeMarkPerWrong`). Checks timer expiration and sets status to `EXPIRED` if past deadline.
-- **8.4 E-Resource Digital Library**:
-  - `POST /api/v1/lms/resources` & `GET /api/v1/lms/resources`: Class and subject cataloging with real-time download count tracking.
+## Completed in Phase 9
+- **9.1 Database Schema & Data Models**:
+  - `StaffProfile`: Designation, department, joining date, and bank disbursement info.
+  - `LeaveApplication`: Leave categories (`CASUAL`, `SICK`, `MATERNITY`, `EARNED`), day calculation, status (`PENDING` / `APPROVED` / `REJECTED`), and reviewer linkage.
+  - `SalaryStructure`: Grade-based components (Basic salary, House Rent, Medical, Conveyance, PF deductions, Tax).
+  - `Payslip`: Monthly payslips (`grossSalary`, `totalAllowances`, `totalDeductions`, `netSalary`, `UNPAID` / `PAID` status).
+  - `TransportVehicle`: Fleet details, driver information, seat capacity, and live GPS coordinates (`currentLat`, `currentLng`, `lastGpsUpdate`).
+  - `TransportRoute`: Routes, stops JSON, and monthly fees.
+  - `StudentTransport`: Student bus route allocations.
+  - `LibraryBook`: Book catalog, ISBN, category, total copies, available copies, shelf location.
+  - `BookIssue`: Circulation tracking, issue dates, due dates, return dates, and late fee tracking.
+  - `HostelRoom`: Hostel buildings, room numbers, bed capacity, occupied counters, and room fees.
+  - `CanteenWallet`: Student RFID wallet, balance, and daily spending limit.
+  - `CanteenMenuItem`: Menu catalog, pricing, availability.
+  - `CanteenOrder`: Orders, total amounts, line items JSON, status.
+- **9.2 HR & Leave Workflow Engine**:
+  - `POST /api/v1/operations/staff/profiles`: Staff directory registration.
+  - `POST /api/v1/operations/leaves/apply`: Staff leave application with calendar day interval counting.
+  - `PATCH /api/v1/operations/leaves/:id/review`: Principal/Admin approval workflow with review comments.
+- **9.3 Grade-Based Payroll & Monthly Payslip Engine**:
+  - `POST /api/v1/operations/payroll/salary-structures`: Staff salary package configuration.
+  - `POST /api/v1/operations/payroll/payslips/generate`: Automated monthly batch payslip generation computing basic + allowances - deductions = net salary.
+  - `PATCH /api/v1/operations/payroll/payslips/:id/disburse`: Mark payslip disbursed via bank advice.
+- **9.4 Fleet Transport & Live GPS Tracking**:
+  - `POST /api/v1/operations/transport/vehicles`: Vehicle registry.
+  - `PATCH /api/v1/operations/transport/vehicles/gps`: Real-time GPS coordinate telemetry ingestion.
+  - `POST /api/v1/operations/transport/routes` & `POST /api/v1/operations/transport/allocations`: Bus route definition and student seat allocation.
+- **9.5 Library Circulation & Overdue Fines**:
+  - `POST /api/v1/operations/library/books`: Book cataloging.
+  - `POST /api/v1/operations/library/issues`: Book issuance checking available copies and decrementing inventory.
+  - `PATCH /api/v1/operations/library/issues/:id/return`: Book return with automated 5 BDT per overdue day penalty calculation and inventory replenishment.
+- **9.6 Cashless RFID Canteen POS**:
+  - `POST /api/v1/operations/canteen/wallets/recharge`: Wallet top-up and daily spending limit control.
+  - `POST /api/v1/operations/canteen/orders`: Fast POS counter orders validating sufficient wallet balance and deducting credits in an atomic transaction.
 - **Verification & Test Coverage**:
-  - 74 unit tests passing across all 10 test suites (`lms.spec.ts`, `finance.spec.ts`, `exam.spec.ts`, `attendance.spec.ts`, `student.spec.ts`, `academic.spec.ts`, `saas.service.spec.ts`, `auth.service.spec.ts`, `guards.spec.ts`, `app.controller.spec.ts`).
+  - 84 unit tests passing across all 11 test suites.
   - 0 linter warnings or errors (`oxlint`).
   - Production build clean (`nest build`).
 
 ## Next Steps
-1. Execute Phase 9: HR, Payroll & Operations (Module 9).
-   - Staff directory, leave application and approval workflow.
-   - Grade-based payroll (Basic + Allowances - Deductions - PF) and payslip generation.
-   - Transport management (vehicles, routes, student allocations, live GPS tracking via WebSocket).
-   - Library (book catalog, issue/return, fines), Inventory, and Hostel room allocations.
-   - Cashless Canteen POS (RFID card wallet, menu items, daily spend limits, order POS).
+1. Execute Phase 10: AI Power-Ups (Module 10).
+   - AI Question Paper & Lesson Plan Generator (Gemini API).
+   - AI At-Risk Student Predictor (Cron job scanning attendance < 70% and marks drop).
+   - AI Automated Student Report Card Remarks Generator.
