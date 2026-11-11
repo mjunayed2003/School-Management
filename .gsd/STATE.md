@@ -1,38 +1,45 @@
 # GSD State
 
 ## Current Position
-- **Phase**: 3 — Core Academic Management
+- **Phase**: 4 — Student Information System (SIS) & Admission
 - **Status**: Completed ✓
-- **Next Phase**: 4 — Student Information System (SIS) & Admission
+- **Next Phase**: 5 — Smart Attendance & Biometric System (Module 5)
 
-## Completed in Phase 3
-- **3.1 Academic Structure & Configuration Database Models**:
-  - Added 11 database models to `schema.prisma`:
-    - `AcademicSession`: Session management, single `isCurrent` active flag, archiving.
-    - `Shift`: Morning, Day shifts with start/end hours.
-    - `Class`: Play through Class 12 with numeric ordering.
-    - `Section`: Section A/B/Padma with shift, capacity, room number, and class teacher linkage.
-    - `Group`: Science, Business Studies, Humanities, General.
-    - `Subject`: Theory, Practical, Both, total marks, pass marks, optional candidate flags.
-    - `ClassSubject`: Class & group subject mappings.
-    - `StudentOptionalSubject`: 4th subject allocation per student.
-    - `ClassRoutine`: Weekly schedule slots with teacher, room, and section index.
-    - `SyllabusChapter`: Chapters per subject with estimated period count and completion status.
-    - `LessonPlan`: Daily topics, planned date, period, actual completion date, teacher remarks.
-- **3.2 Smart Routine Builder (Red Alert Conflict Detection)**:
-  - `routine.service.ts` & `routine.controller.ts`:
-    - Real-time overlapping interval collision detection: `startA < endB && endA > startB`.
-    - **Teacher Conflict Check**: Detects if the same teacher is scheduled simultaneously in another class/section and triggers a Red Alert conflict warning.
-    - **Room Conflict Check**: Detects room double-booking at identical times.
-    - **Section Overlap Check**: Ensures a class section does not have two subjects scheduled concurrently.
-    - **Routine Grid Matrix**: Generates 2D weekly timetable by class & section (Saturday to Friday).
-    - **Teacher Schedule View**: Allows teachers to view their personal weekly timetable.
-- **3.3 Syllabus & Lesson Plan Tracker (Principal Dashboard)**:
-  - `syllabus.service.ts` & `syllabus.controller.ts`:
-    - Syllabus chapters & lesson plan breakdown.
-    - One-click completion marking by teachers; auto-completes chapter when all lesson plans are done.
-    - **Principal Progress Dashboard**: Real-time progress analytics aggregating total chapters, completed chapters, % syllabus covered, and delayed lessons per subject and class.
-  - Unit tests: 31 test cases passing across all modules.
+## Completed in Phase 4
+- **4.1 Online Admission Engine & Circulars**:
+  - Added models: `AdmissionCircular`, `AdmissionApplication`.
+  - Public admission circular creation, multi-class circular targets, application fee configuration.
+  - Public online application submission generating tracking numbers (`ADM-YYYY-XXXX`).
+  - Application fee payment status transition (`UNPAID` -> `PAID`), unlocking printable Admit Cards with roll/venue/instructions.
+- **4.2 Quota-Aware Merit List & One-Click Conversion Engine**:
+  - Exam marks recording for shortlisted applicants.
+  - Merit position ranking calculation with quota reservations: Freedom Fighter (`FREEDOM_FIGHTER`), Catchment (`CATCHMENT`), Staff Child (`STAFF`), and General merit.
+  - Automated status allocation to `APPROVED` or `WAITING`.
+  - One-click applicant to active student conversion:
+    - Atomically creates `Student` record (`STD-YYYY-XXXXX`).
+    - Links or creates `Guardian` (father/mother) records with national IDs.
+    - Creates active `StudentEnrollment` with auto-calculated or assigned roll numbers.
+    - Updates application status to `CONVERTED`.
+- **4.3 Student 360° Profile & Sibling Detection Engine**:
+  - Full academic history, session enrollments, guardian linkages, documents vault, and disciplinary logs.
+  - **Sibling Detection Algorithm**: Automatically correlates students sharing father/mother NID or phone numbers across the institution.
+  - Disciplinary records tracking with severity levels (`LOW`, `MEDIUM`, `HIGH`, `EXPULSION`).
+  - Document vault uploading with category classifications (`BIRTH_CERTIFICATE`, `NID`, `PREVIOUS_TRANSCRIPT`, `MEDICAL`).
+- **4.4 Student Promotion Wizard Engine**:
+  - Batch progression from source session/class to target session/class.
+  - Status transition handling: sets completed session to `PROMOTED` or `RETAINED`.
+  - Generates new session enrollments with updated class, section, and roll numbers in a single transaction.
+- **4.5 Dynamic Certificate & ID Card Studio**:
+  - Template designer supporting orientations and types (`ID_CARD`, `TRANSFER_CERTIFICATE`, `CHARACTER_CERTIFICATE`, `TESTIMONIAL`).
+  - Batch generation with dynamic student detail injection and QR code verification links (`https://verify.yoursaas.com/verify?sch={schoolId}&sid={studentId}`).
+- **Verification & Test Coverage**:
+  - 40 tests passing across all 6 suites (`student.spec.ts`, `academic.spec.ts`, `saas.service.spec.ts`, `auth.service.spec.ts`, `guards.spec.ts`, `app.controller.spec.ts`).
+  - 0 linter warnings or errors (`oxlint`).
+  - Production build clean (`nest build`).
 
 ## Next Steps
-1. Execute Phase 4: Student Information System (SIS) & Admission (Online Admission Engine, Merit/Waiting list with Quotas, 360° Student Profile, Student Promotion Wizard, Certificate & ID Card Studio).
+1. Execute Phase 5: Smart Attendance & Biometric System (Module 5).
+   - Biometric / RFID hardware integration & real-time webhook endpoints.
+   - Fast Teacher UI bulk one-click attendance recording.
+   - Shift-aware In/Out timings, late calculation, and early leave detection.
+   - Automated absent SMS trigger engine / scheduler.

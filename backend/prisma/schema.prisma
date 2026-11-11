@@ -153,6 +153,16 @@ model School {
   syllabusChapters        SyllabusChapter[]
   lessonPlans             LessonPlan[]
 
+  admissionCirculars         AdmissionCircular[]
+  admissionApplications      AdmissionApplication[]
+  students                   Student[]
+  guardians                  Guardian[]
+  studentGuardians           StudentGuardian[]
+  studentEnrollments         StudentEnrollment[]
+  studentDocuments           StudentDocument[]
+  studentDisciplinaryRecords StudentDisciplinaryRecord[]
+  certificateTemplates       CertificateTemplate[]
+
   @@map("schools")
 }
 
@@ -281,6 +291,9 @@ model User {
   routines       ClassRoutine[] @relation("TeacherRoutines")
   lessonPlans    LessonPlan[]   @relation("TeacherLessonPlans")
 
+  studentProfile  Student?
+  guardianProfile Guardian?
+
   @@unique([schoolId, email])
   @@index([schoolId])
   @@index([email])
@@ -378,6 +391,8 @@ model AcademicSession {
   school                  School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   routines                ClassRoutine[]
   studentOptionalSubjects StudentOptionalSubject[]
+  admissionCirculars      AdmissionCircular[]
+  enrollments             StudentEnrollment[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -412,11 +427,13 @@ model Class {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  school           School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  school           School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   sections         Section[]
   classSubjects    ClassSubject[]
   routines         ClassRoutine[]
   syllabusChapters SyllabusChapter[]
+  applications     AdmissionApplication[]
+  enrollments      StudentEnrollment[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -436,11 +453,12 @@ model Section {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  school       School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  class        Class          @relation(fields: [classId], references: [id], onDelete: Cascade)
-  shift        Shift?         @relation(fields: [shiftId], references: [id], onDelete: SetNull)
-  classTeacher User?          @relation("ClassTeacher", fields: [classTeacherId], references: [id], onDelete: SetNull)
+  school       School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class        Class               @relation(fields: [classId], references: [id], onDelete: Cascade)
+  shift        Shift?              @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  classTeacher User?               @relation("ClassTeacher", fields: [classTeacherId], references: [id], onDelete: SetNull)
   routines     ClassRoutine[]
+  enrollments  StudentEnrollment[]
 
   @@unique([schoolId, classId, name])
   @@index([schoolId])
@@ -608,4 +626,245 @@ model LessonPlan {
   @@index([chapterId])
   @@index([teacherId])
   @@map("lesson_plans")
+}
+
+// ==========================================
+// 4. STUDENT INFORMATION SYSTEM & ADMISSION (Module 4)
+// ==========================================
+
+model AdmissionCircular {
+  id             String    @id @default(uuid())
+  schoolId       String    @map("school_id")
+  sessionId      String    @map("session_id")
+  title          String // e.g. "Class 6 Admission 2026"
+  applicationFee Decimal   @default(0) @map("application_fee") @db.Decimal(10, 2)
+  startDate      DateTime  @map("start_date")
+  endDate        DateTime  @map("end_date")
+  examDate       DateTime? @map("exam_date")
+  status         String    @default("PUBLISHED") // DRAFT | PUBLISHED | CLOSED
+  instructions   String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  school       School                 @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  session      AcademicSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  applications AdmissionApplication[]
+
+  @@index([schoolId])
+  @@index([sessionId])
+  @@map("admission_circulars")
+}
+
+model AdmissionApplication {
+  id                  String   @id @default(uuid())
+  schoolId            String   @map("school_id")
+  circularId          String   @map("circular_id")
+  applicationNo       String   @unique @map("application_no")
+  applicantName       String   @map("applicant_name")
+  targetClassId       String   @map("target_class_id")
+  dateOfBirth         DateTime @map("date_of_birth")
+  gender              Gender
+  religion            String?
+  bloodGroup          String?  @map("blood_group")
+  fatherName          String   @map("father_name")
+  fatherPhone         String   @map("father_phone")
+  fatherNid           String?  @map("father_nid")
+  motherName          String   @map("mother_name")
+  motherPhone         String?  @map("mother_phone")
+  motherNid           String?  @map("mother_nid")
+  presentAddress      String   @map("present_address")
+  permanentAddress    String?  @map("permanent_address")
+  quota               String?  @default("GENERAL") // GENERAL | FREEDOM_FIGHTER | CATCHMENT | STAFF | DISABILITY
+  examMarks           Float?   @map("exam_marks")
+  meritPosition       Int?     @map("merit_position")
+  status              String   @default("PENDING") // PENDING | PAID | SHORTLISTED | WAITING | APPROVED | REJECTED | CONVERTED
+  paymentStatus       String   @default("UNPAID") @map("payment_status")
+  paymentTxnId        String?  @map("payment_txn_id")
+  admitCardDownloaded Boolean  @default(false) @map("admit_card_downloaded")
+  convertedStudentId  String?  @map("converted_student_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  school      School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  circular    AdmissionCircular @relation(fields: [circularId], references: [id], onDelete: Cascade)
+  targetClass Class             @relation(fields: [targetClassId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([circularId])
+  @@index([targetClassId])
+  @@index([status])
+  @@map("admission_applications")
+}
+
+model Student {
+  id                       String   @id @default(uuid())
+  schoolId                 String   @map("school_id")
+  studentId                String   @unique @map("student_id") // Business ID e.g. "STD-2026-0001"
+  admissionNo              String?  @map("admission_no")
+  admissionDate            DateTime @default(now()) @map("admission_date")
+  firstName                String   @map("first_name")
+  lastName                 String   @map("last_name")
+  dateOfBirth              DateTime @map("date_of_birth")
+  gender                   Gender
+  bloodGroup               String?  @map("blood_group")
+  religion                 String?
+  nationality              String   @default("Bangladeshi")
+  birthCertificateNo       String?  @map("birth_certificate_no")
+  nationalIdNo             String?  @map("national_id_no")
+  phone                    String?
+  email                    String?
+  presentAddress           String   @map("present_address")
+  permanentAddress         String?  @map("permanent_address")
+  photoUrl                 String?  @map("photo_url")
+  previousSchoolName       String?  @map("previous_school_name")
+  previousSchoolTcNo       String?  @map("previous_school_tc_no")
+  vaccineStatus            String?  @map("vaccine_status")
+  medicalConditions        String?  @map("medical_conditions")
+  emergencyContactName     String?  @map("emergency_contact_name")
+  emergencyContactPhone    String?  @map("emergency_contact_phone")
+  emergencyContactRelation String?  @map("emergency_contact_relation")
+  status                   String   @default("ACTIVE") // ACTIVE | INACTIVE | TRANSFERRED | PASSED_OUT | SUSPENDED
+  userId                   String?  @unique @map("user_id")
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  school              School                      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user                User?                       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  enrollments         StudentEnrollment[]
+  studentGuardians    StudentGuardian[]
+  documents           StudentDocument[]
+  disciplinaryRecords StudentDisciplinaryRecord[]
+
+  @@index([schoolId])
+  @@index([status])
+  @@map("students")
+}
+
+model Guardian {
+  id            String   @id @default(uuid())
+  schoolId      String   @map("school_id")
+  name          String
+  phone         String
+  email         String?
+  relation      String // FATHER | MOTHER | LEGAL_GUARDIAN | OTHER
+  nid           String?
+  occupation    String?
+  monthlyIncome Decimal? @map("monthly_income") @db.Decimal(12, 2)
+  address       String?
+  photoUrl      String?  @map("photo_url")
+  userId        String?  @unique @map("user_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  school           School            @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  studentGuardians StudentGuardian[]
+
+  @@index([schoolId])
+  @@index([phone])
+  @@map("guardians")
+}
+
+model StudentGuardian {
+  id         String   @id @default(uuid())
+  schoolId   String   @map("school_id")
+  studentId  String   @map("student_id")
+  guardianId String   @map("guardian_id")
+  isPrimary  Boolean  @default(false) @map("is_primary")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  school   School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student  Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, guardianId])
+  @@index([schoolId])
+  @@index([studentId])
+  @@index([guardianId])
+  @@map("student_guardians")
+}
+
+model StudentEnrollment {
+  id            String    @id @default(uuid())
+  schoolId      String    @map("school_id")
+  studentId     String    @map("student_id")
+  sessionId     String    @map("session_id")
+  classId       String    @map("class_id")
+  sectionId     String    @map("section_id")
+  rollNumber    Int       @map("roll_number")
+  status        String    @default("ACTIVE") // ACTIVE | PROMOTED | RETAINED | PASSED_OUT | TRANSFERRED
+  isPassed      Boolean?  @map("is_passed")
+  promotionDate DateTime? @map("promotion_date")
+  remarks       String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  session AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  class   Class           @relation(fields: [classId], references: [id], onDelete: Cascade)
+  section Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, sessionId, classId, sectionId, rollNumber])
+  @@index([schoolId])
+  @@index([studentId])
+  @@index([sessionId, classId, sectionId])
+  @@map("student_enrollments")
+}
+
+model StudentDocument {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  studentId String   @map("student_id")
+  title     String
+  type      String // BIRTH_CERTIFICATE | TC | NID | MARKSHEET | MEDICAL | OTHER
+  fileUrl   String   @map("file_url")
+  fileSize  Int?     @map("file_size")
+  mimeType  String?  @map("mime_type")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([studentId])
+  @@map("student_documents")
+}
+
+model StudentDisciplinaryRecord {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  studentId    String   @map("student_id")
+  title        String
+  description  String
+  actionTaken  String?  @map("action_taken")
+  date         DateTime @default(now())
+  severity     String   @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  reportedById String?  @map("reported_by_id")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([studentId])
+  @@map("student_disciplinary_records")
+}
+
+model CertificateTemplate {
+  id          String   @id @default(uuid())
+  schoolId    String   @map("school_id")
+  type        String // ID_CARD | TESTIMONIAL | TC | CHARACTER_CERTIFICATE | ADMIT_CARD
+  name        String
+  htmlContent String   @map("html_content")
+  orientation String   @default("PORTRAIT") // PORTRAIT | LANDSCAPE
+  isDefault   Boolean  @default(false) @map("is_default")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([type])
+  @@map("certificate_templates")
 }
