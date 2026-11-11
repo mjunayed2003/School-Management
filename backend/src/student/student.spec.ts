@@ -378,6 +378,7 @@ describe('Phase 4: SIS & Admission Management Unit Tests', () => {
       });
 
       const certs = await studentService.generateBatchCertificates('school-1', {
+        type: 'ID_CARD',
         sessionId: 'session-2026',
         studentIds: ['student-1'],
       });

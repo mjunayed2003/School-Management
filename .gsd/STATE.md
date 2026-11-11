@@ -1,45 +1,38 @@
 # GSD State
 
 ## Current Position
-- **Phase**: 4 — Student Information System (SIS) & Admission
+- **Phase**: 5 — Smart Attendance & Biometric System (Module 5)
 - **Status**: Completed ✓
-- **Next Phase**: 5 — Smart Attendance & Biometric System (Module 5)
+- **Next Phase**: 6 — Examination, Grading & Result Processing Engine (Module 6)
 
-## Completed in Phase 4
-- **4.1 Online Admission Engine & Circulars**:
-  - Added models: `AdmissionCircular`, `AdmissionApplication`.
-  - Public admission circular creation, multi-class circular targets, application fee configuration.
-  - Public online application submission generating tracking numbers (`ADM-YYYY-XXXX`).
-  - Application fee payment status transition (`UNPAID` -> `PAID`), unlocking printable Admit Cards with roll/venue/instructions.
-- **4.2 Quota-Aware Merit List & One-Click Conversion Engine**:
-  - Exam marks recording for shortlisted applicants.
-  - Merit position ranking calculation with quota reservations: Freedom Fighter (`FREEDOM_FIGHTER`), Catchment (`CATCHMENT`), Staff Child (`STAFF`), and General merit.
-  - Automated status allocation to `APPROVED` or `WAITING`.
-  - One-click applicant to active student conversion:
-    - Atomically creates `Student` record (`STD-YYYY-XXXXX`).
-    - Links or creates `Guardian` (father/mother) records with national IDs.
-    - Creates active `StudentEnrollment` with auto-calculated or assigned roll numbers.
-    - Updates application status to `CONVERTED`.
-- **4.3 Student 360° Profile & Sibling Detection Engine**:
-  - Full academic history, session enrollments, guardian linkages, documents vault, and disciplinary logs.
-  - **Sibling Detection Algorithm**: Automatically correlates students sharing father/mother NID or phone numbers across the institution.
-  - Disciplinary records tracking with severity levels (`LOW`, `MEDIUM`, `HIGH`, `EXPULSION`).
-  - Document vault uploading with category classifications (`BIRTH_CERTIFICATE`, `NID`, `PREVIOUS_TRANSCRIPT`, `MEDICAL`).
-- **4.4 Student Promotion Wizard Engine**:
-  - Batch progression from source session/class to target session/class.
-  - Status transition handling: sets completed session to `PROMOTED` or `RETAINED`.
-  - Generates new session enrollments with updated class, section, and roll numbers in a single transaction.
-- **4.5 Dynamic Certificate & ID Card Studio**:
-  - Template designer supporting orientations and types (`ID_CARD`, `TRANSFER_CERTIFICATE`, `CHARACTER_CERTIFICATE`, `TESTIMONIAL`).
-  - Batch generation with dynamic student detail injection and QR code verification links (`https://verify.yoursaas.com/verify?sch={schoolId}&sid={studentId}`).
+## Completed in Phase 5
+- **5.1 Database Schema & Data Models**:
+  - `StudentAttendance`: Date-wise records (`PRESENT`, `ABSENT`, `LATE`, `HALF_DAY`, `LEAVE`), In/Out times, late minutes, source tracking (`MANUAL`, `QR_CODE`, `BIOMETRIC_DEVICE`, `FACE_RECOGNITION`), `isSmsSent` flag.
+  - `SubjectAttendance`: Period and subject-specific attendance tracking for college and higher-secondary classes.
+  - `StaffAttendance`: Daily punch logging for teachers and administrative staff with early leave calculation.
+  - `BiometricDevice`: Physical terminal registry (ZKTeco, RFID scanners, Face recognition terminals) with API key authentication and heartbeat monitoring.
+  - `AttendanceRawLog`: High-throughput unparsed punch logs with status tracking (`PENDING`, `PROCESSED`, `FAILED`).
+  - `Holiday`: Academic calendar holidays (`GOVERNMENT`, `RELIGIOUS`, `INSTITUTIONAL`, `WEEKEND`).
+- **5.2 Fast Teacher UI & Bulk One-Click Engine**:
+  - `POST /api/v1/attendance/students/bulk`: One-click attendance entry defaulting enrolled students to `PRESENT` while recording specified `ABSENT`, `LATE`, and `LEAVE` overrides.
+  - `GET /api/v1/attendance/students/sheet`: Date-wise student roster with real-time punch status.
+- **5.3 Biometric Webhook & Shift Processing**:
+  - Public hardware webhook `POST /api/v1/attendance/biometric/push` authenticated via device `apiKey`.
+  - Auto-resolves punched card/ID to active student or staff member.
+  - Shift-aware grace period engine (15-min threshold): First daily punch past shift start time automatically records `LATE` and calculates exact `lateMinutes`. Subsequent punches record `outTime`.
+- **5.4 Automated Absent SMS Alert Dispatcher**:
+  - `POST /api/v1/attendance/absent-sms`: Identifies all unsent absent records, resolves primary guardian phone numbers, checks school `SmsWallet` balance, deducts credits, writes `SmsTransaction`, and marks attendance records `isSmsSent: true`.
+- **5.5 Monthly Attendance Register & Daily Dashboard Stats**:
+  - `GET /api/v1/attendance/students/matrix`: 2D monthly matrix (Days 1–31) with P/A/L/H codes, total working days, and attendance percentage.
+  - `GET /api/v1/attendance/dashboard/stats`: Real-time student & staff attendance percentages.
 - **Verification & Test Coverage**:
-  - 40 tests passing across all 6 suites (`student.spec.ts`, `academic.spec.ts`, `saas.service.spec.ts`, `auth.service.spec.ts`, `guards.spec.ts`, `app.controller.spec.ts`).
+  - 50 unit tests passing across all 7 test suites.
   - 0 linter warnings or errors (`oxlint`).
   - Production build clean (`nest build`).
 
 ## Next Steps
-1. Execute Phase 5: Smart Attendance & Biometric System (Module 5).
-   - Biometric / RFID hardware integration & real-time webhook endpoints.
-   - Fast Teacher UI bulk one-click attendance recording.
-   - Shift-aware In/Out timings, late calculation, and early leave detection.
-   - Automated absent SMS trigger engine / scheduler.
+1. Execute Phase 6: Examination, Grading & Result Processing Engine (Module 6).
+   - Exam terms (CT, Mid-Term, Final) with weighted aggregation.
+   - Mark distribution (CQ / MCQ / Practical) with independent pass marks (`isPassSeparate`).
+   - Bangladesh 4th Subject GPA calculation logic.
+   - Result processing background queue/engine, tabulation sheet, marks lock, and fee-due result block.

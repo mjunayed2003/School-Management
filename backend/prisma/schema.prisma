@@ -163,6 +163,13 @@ model School {
   studentDisciplinaryRecords StudentDisciplinaryRecord[]
   certificateTemplates       CertificateTemplate[]
 
+  studentAttendances StudentAttendance[]
+  subjectAttendances SubjectAttendance[]
+  staffAttendances   StaffAttendance[]
+  biometricDevices   BiometricDevice[]
+  attendanceRawLogs  AttendanceRawLog[]
+  holidays           Holiday[]
+
   @@map("schools")
 }
 
@@ -294,6 +301,11 @@ model User {
   studentProfile  Student?
   guardianProfile Guardian?
 
+  staffAttendances         StaffAttendance[]   @relation("StaffAttendanceRecords")
+  markedStudentAttendances StudentAttendance[] @relation("MarkedStudentAttendances")
+  markedStaffAttendances   StaffAttendance[]   @relation("MarkedStaffAttendances")
+  markedSubjectAttendances SubjectAttendance[] @relation("MarkedSubjectAttendances")
+
   @@unique([schoolId, email])
   @@index([schoolId])
   @@index([email])
@@ -393,6 +405,8 @@ model AcademicSession {
   studentOptionalSubjects StudentOptionalSubject[]
   admissionCirculars      AdmissionCircular[]
   enrollments             StudentEnrollment[]
+  studentAttendances      StudentAttendance[]
+  holidays                Holiday[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -434,6 +448,8 @@ model Class {
   syllabusChapters SyllabusChapter[]
   applications     AdmissionApplication[]
   enrollments      StudentEnrollment[]
+  studentAttendances StudentAttendance[]
+  subjectAttendances SubjectAttendance[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -459,6 +475,8 @@ model Section {
   classTeacher User?               @relation("ClassTeacher", fields: [classTeacherId], references: [id], onDelete: SetNull)
   routines     ClassRoutine[]
   enrollments  StudentEnrollment[]
+  studentAttendances StudentAttendance[]
+  subjectAttendances SubjectAttendance[]
 
   @@unique([schoolId, classId, name])
   @@index([schoolId])
@@ -501,6 +519,7 @@ model Subject {
   syllabusChapters        SyllabusChapter[]
   routines                ClassRoutine[]
   studentOptionalSubjects StudentOptionalSubject[]
+  subjectAttendances      SubjectAttendance[]
 
   @@unique([schoolId, code])
   @@index([schoolId])
@@ -734,6 +753,8 @@ model Student {
   studentGuardians    StudentGuardian[]
   documents           StudentDocument[]
   disciplinaryRecords StudentDisciplinaryRecord[]
+  attendances         StudentAttendance[]
+  subjectAttendances  SubjectAttendance[]
 
   @@index([schoolId])
   @@index([status])
@@ -867,4 +888,158 @@ model CertificateTemplate {
   @@index([schoolId])
   @@index([type])
   @@map("certificate_templates")
+}
+
+// ==========================================
+// 5. SMART ATTENDANCE & BIOMETRIC (Module 5)
+// ==========================================
+
+model StudentAttendance {
+  id          String    @id @default(uuid())
+  schoolId    String    @map("school_id")
+  studentId   String    @map("student_id")
+  sessionId   String    @map("session_id")
+  classId     String    @map("class_id")
+  sectionId   String    @map("section_id")
+  date        DateTime  @db.Date
+  status      String    @default("PRESENT") // PRESENT | ABSENT | LATE | HALF_DAY | LEAVE
+  inTime      DateTime? @map("in_time")
+  outTime     DateTime? @map("out_time")
+  lateMinutes Int?      @default(0) @map("late_minutes")
+  remarks     String?
+  source      String    @default("MANUAL") // MANUAL | QR_CODE | BIOMETRIC_DEVICE | FACE_RECOGNITION
+  isSmsSent   Boolean   @default(false) @map("is_sms_sent")
+  markedById  String?   @map("marked_by_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  school   School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student  Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  session  AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  class    Class           @relation(fields: [classId], references: [id], onDelete: Cascade)
+  section  Section         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  markedBy User?           @relation("MarkedStudentAttendances", fields: [markedById], references: [id], onDelete: SetNull)
+
+  @@unique([schoolId, studentId, date])
+  @@index([schoolId])
+  @@index([sessionId, classId, sectionId, date])
+  @@index([studentId, date])
+  @@index([status])
+  @@map("student_attendances")
+}
+
+model SubjectAttendance {
+  id         String   @id @default(uuid())
+  schoolId   String   @map("school_id")
+  studentId  String   @map("student_id")
+  classId    String   @map("class_id")
+  sectionId  String   @map("section_id")
+  subjectId  String   @map("subject_id")
+  date       DateTime @db.Date
+  periodNo   Int      @map("period_no")
+  status     String   @default("PRESENT") // PRESENT | ABSENT | LATE
+  remarks    String?
+  markedById String?  @map("marked_by_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  school   School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student  Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  class    Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  section  Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject  Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  markedBy User?   @relation("MarkedSubjectAttendances", fields: [markedById], references: [id], onDelete: SetNull)
+
+  @@unique([schoolId, studentId, subjectId, date, periodNo])
+  @@index([schoolId])
+  @@index([classId, sectionId, subjectId, date])
+  @@map("subject_attendances")
+}
+
+model StaffAttendance {
+  id                 String    @id @default(uuid())
+  schoolId           String    @map("school_id")
+  staffId            String    @map("staff_id")
+  date               DateTime  @db.Date
+  status             String    @default("PRESENT") // PRESENT | ABSENT | LATE | HALF_DAY | ON_LEAVE
+  inTime             DateTime? @map("in_time")
+  outTime            DateTime? @map("out_time")
+  lateMinutes        Int?      @default(0) @map("late_minutes")
+  earlyLeaveMinutes  Int?      @default(0) @map("early_leave_minutes")
+  source             String    @default("MANUAL") // MANUAL | BIOMETRIC_DEVICE | FACE_RECOGNITION
+  remarks            String?
+  markedById         String?   @map("marked_by_id")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  school   School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  staff    User   @relation("StaffAttendanceRecords", fields: [staffId], references: [id], onDelete: Cascade)
+  markedBy User?  @relation("MarkedStaffAttendances", fields: [markedById], references: [id], onDelete: SetNull)
+
+  @@unique([schoolId, staffId, date])
+  @@index([schoolId])
+  @@index([staffId, date])
+  @@index([status])
+  @@map("staff_attendances")
+}
+
+model BiometricDevice {
+  id               String    @id @default(uuid())
+  schoolId         String    @map("school_id")
+  name             String // e.g. "Main Gate ZKTeco", "Academic Building Turnstile"
+  deviceType       String    @default("ZKTECO") // ZKTECO | RFID_READER | FACE_TERMINAL
+  deviceIdentifier String    @map("device_identifier") // Serial No / Device IP / MAC
+  apiKey           String    @map("api_key")
+  location         String?
+  status           String    @default("ONLINE") // ONLINE | OFFLINE
+  lastHeartbeatAt  DateTime? @map("last_heartbeat_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  school  School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  rawLogs AttendanceRawLog[]
+
+  @@unique([schoolId, deviceIdentifier])
+  @@index([schoolId])
+  @@map("biometric_devices")
+}
+
+model AttendanceRawLog {
+  id              String    @id @default(uuid())
+  schoolId        String    @map("school_id")
+  deviceId        String?   @map("device_id")
+  rawPunchTime    DateTime  @map("raw_punch_time")
+  cardOrUserId    String    @map("card_or_user_id") // RFID Card No or Student/Staff ID Code
+  punchType       String    @default("AUTO") // IN | OUT | AUTO
+  processedStatus String    @default("PENDING") // PENDING | PROCESSED | FAILED | IGNORED
+  errorMessage    String?   @map("error_message")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  school School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  device BiometricDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@index([processedStatus])
+  @@index([schoolId, cardOrUserId, rawPunchTime])
+  @@map("attendance_raw_logs")
+}
+
+model Holiday {
+  id          String   @id @default(uuid())
+  schoolId    String   @map("school_id")
+  sessionId   String   @map("session_id")
+  title       String // e.g. "Eid-ul-Fitr Vacation"
+  startDate   DateTime @map("start_date") @db.Date
+  endDate     DateTime @map("end_date") @db.Date
+  type        String   @default("INSTITUTIONAL") // GOVERNMENT | RELIGIOUS | INSTITUTIONAL | WEEKEND
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  school  School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  session AcademicSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([sessionId])
+  @@index([schoolId, startDate, endDate])
+  @@map("holidays")
 }
