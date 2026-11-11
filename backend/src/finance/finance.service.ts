@@ -330,7 +330,7 @@ export class FinanceService {
           invoiceId: dto.invoiceId,
           receiptNo,
           amount: dto.amount,
-          paymentMethod: dto.paymentMethod,
+          paymentMethod: dto.paymentMethod ?? 'CASH',
           transactionId: dto.transactionId,
           remarks: dto.remarks,
           collectedById,

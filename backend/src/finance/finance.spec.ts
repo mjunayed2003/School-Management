@@ -229,6 +229,7 @@ describe('Phase 7: Finance, Fee Collection & Accounting Unit Tests', () => {
         financeService.collectPayment('school-1', 'accountant-1', {
           invoiceId: 'inv-1',
           amount: 600, // Exceeds 500
+          paymentMethod: 'CASH',
         }),
       ).rejects.toThrow(BadRequestException);
     });

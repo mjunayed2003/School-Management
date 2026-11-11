@@ -186,6 +186,13 @@ model School {
   accountHeads       AccountHead[]
   accountingVouchers AccountingVoucher[]
 
+  homeworks           Homework[]
+  homeworkSubmissions HomeworkSubmission[]
+  questionBanks       QuestionBank[]
+  onlineExams         OnlineExam[]
+  onlineExamAttempts  OnlineExamAttempt[]
+  eResources          EResource[]
+
   @@map("schools")
 }
 
@@ -324,6 +331,8 @@ model User {
   enteredExamMarks         ExamMark[]          @relation("EnteredExamMarks")
   collectedFeePayments     FeePayment[]        @relation("CollectedFeePayments")
   createdVouchers          AccountingVoucher[] @relation("CreatedVouchers")
+  assignedHomeworks        Homework[]          @relation("AssignedHomeworks")
+  evaluatedSubmissions     HomeworkSubmission[] @relation("EvaluatedSubmissions")
 
   @@unique([schoolId, email])
   @@index([schoolId])
@@ -429,6 +438,8 @@ model AcademicSession {
   examTerms               ExamTerm[]
   processedResults        ProcessedResult[]
   feeInvoices             FeeInvoice[]
+  homeworks               Homework[]
+  onlineExams             OnlineExam[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -478,6 +489,10 @@ model Class {
   processedResults      ProcessedResult[]
   feeStructures         FeeStructure[]
   feeInvoices           FeeInvoice[]
+  homeworks             Homework[]
+  questionBanks         QuestionBank[]
+  onlineExams           OnlineExam[]
+  eResources            EResource[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -507,6 +522,7 @@ model Section {
   subjectAttendances SubjectAttendance[]
   examMarks          ExamMark[]
   processedResults   ProcessedResult[]
+  homeworks          Homework[]
 
   @@unique([schoolId, classId, name])
   @@index([schoolId])
@@ -553,6 +569,10 @@ model Subject {
   examSchedules           ExamSchedule[]
   examMarkDistributions   ExamMarkDistribution[]
   examMarks               ExamMark[]
+  homeworks               Homework[]
+  questionBanks           QuestionBank[]
+  onlineExams             OnlineExam[]
+  eResources              EResource[]
 
   @@unique([schoolId, code])
   @@index([schoolId])
@@ -793,6 +813,8 @@ model Student {
   examSeatPlans       ExamSeatPlan[]
   feeWaivers          FeeWaiver[]
   feeInvoices         FeeInvoice[]
+  homeworkSubmissions HomeworkSubmission[]
+  onlineExamAttempts  OnlineExamAttempt[]
 
   @@index([schoolId])
   @@index([status])
@@ -1469,4 +1491,181 @@ model VoucherEntry {
   @@index([voucherId])
   @@index([accountHeadId])
   @@map("voucher_entries")
+}
+
+// ==========================================
+// 8. LMS, DIGITAL DIARY, HOMEWORK & CBT ONLINE EXAM (Module 8)
+// ==========================================
+
+model Homework {
+  id           String   @id @default(uuid())
+  schoolId     String   @map("school_id")
+  sessionId    String   @map("session_id")
+  classId      String   @map("class_id")
+  sectionId    String   @map("section_id")
+  subjectId    String   @map("subject_id")
+  teacherId    String   @map("teacher_id")
+  title        String
+  description  String
+  assignedDate DateTime @map("assigned_date") @db.Date
+  dueDate      DateTime @map("due_date")
+  maxMarks     Float?   @default(10) @map("max_marks")
+  attachments  Json? // [{ name, url, type }]
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  school      School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  session     AcademicSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  class       Class                @relation(fields: [classId], references: [id], onDelete: Cascade)
+  section     Section              @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subject     Subject              @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  teacher     User                 @relation("AssignedHomeworks", fields: [teacherId], references: [id], onDelete: Cascade)
+  submissions HomeworkSubmission[]
+
+  @@index([schoolId])
+  @@index([classId, sectionId])
+  @@index([teacherId])
+  @@map("homeworks")
+}
+
+model HomeworkSubmission {
+  id            String    @id @default(uuid())
+  schoolId      String    @map("school_id")
+  homeworkId    String    @map("homework_id")
+  studentId     String    @map("student_id")
+  content       String?
+  attachments   Json? // [{ name, url, type }]
+  submittedAt   DateTime  @default(now()) @map("submitted_at")
+  status        String    @default("SUBMITTED") // SUBMITTED | LATE | GRADED
+  marksObtained Float?    @map("marks_obtained")
+  feedback      String?
+  evaluatedById String?   @map("evaluated_by_id")
+  evaluatedAt   DateTime? @map("evaluated_at")
+
+  school      School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  homework    Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  evaluatedBy User?    @relation("EvaluatedSubmissions", fields: [evaluatedById], references: [id], onDelete: SetNull)
+
+  @@unique([homeworkId, studentId])
+  @@index([schoolId])
+  @@index([studentId])
+  @@map("homework_submissions")
+}
+
+model QuestionBank {
+  id            String   @id @default(uuid())
+  schoolId      String   @map("school_id")
+  classId       String   @map("class_id")
+  subjectId     String   @map("subject_id")
+  chapter       String?
+  type          String   @default("MCQ_SINGLE") // MCQ_SINGLE | MCQ_MULTIPLE | TRUE_FALSE
+  difficulty    String   @default("MEDIUM") // EASY | MEDIUM | HARD
+  questionText  String   @map("question_text")
+  options       Json // [{ id: 'A', text: 'Option A' }, ...]
+  correctAnswer Json     @map("correct_answer") // ['A']
+  explanation   String?
+  marks         Float    @default(1.0)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  school        School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class         Class                @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject       Subject              @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  examQuestions OnlineExamQuestion[]
+
+  @@index([schoolId])
+  @@index([classId, subjectId])
+  @@map("question_banks")
+}
+
+model OnlineExam {
+  id                   String   @id @default(uuid())
+  schoolId             String   @map("school_id")
+  sessionId            String   @map("session_id")
+  classId              String   @map("class_id")
+  subjectId            String   @map("subject_id")
+  title                String
+  instructions         String?
+  durationMinutes      Int      @default(30) @map("duration_minutes")
+  totalMarks           Float    @map("total_marks")
+  passMarks            Float    @map("pass_marks")
+  negativeMarkPerWrong Float    @default(0) @map("negative_mark_per_wrong")
+  isShuffled           Boolean  @default(true) @map("is_shuffled")
+  startTime            DateTime @map("start_time")
+  endTime              DateTime @map("end_time")
+  isPublished          Boolean  @default(false) @map("is_published")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  school    School               @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  session   AcademicSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  class     Class                @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject   Subject              @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  questions OnlineExamQuestion[]
+  attempts  OnlineExamAttempt[]
+
+  @@index([schoolId])
+  @@index([classId, subjectId])
+  @@map("online_exams")
+}
+
+model OnlineExamQuestion {
+  id         String @id @default(uuid())
+  examId     String @map("exam_id")
+  questionId String @map("question_id")
+  order      Int    @default(0)
+
+  exam     OnlineExam   @relation(fields: [examId], references: [id], onDelete: Cascade)
+  question QuestionBank @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, questionId])
+  @@index([examId])
+  @@map("online_exam_questions")
+}
+
+model OnlineExamAttempt {
+  id             String    @id @default(uuid())
+  schoolId       String    @map("school_id")
+  examId         String    @map("exam_id")
+  studentId      String    @map("student_id")
+  startedAt      DateTime  @default(now()) @map("started_at")
+  submittedAt    DateTime? @map("submitted_at")
+  score          Float     @default(0)
+  totalQuestions Int       @default(0) @map("total_questions")
+  correctCount   Int       @default(0) @map("correct_count")
+  wrongCount     Int       @default(0) @map("wrong_count")
+  isPassed       Boolean   @default(false) @map("is_passed")
+  status         String    @default("IN_PROGRESS") // IN_PROGRESS | COMPLETED | EXPIRED
+  answers        Json? // { questionId: ['A'] }
+
+  school  School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  exam    OnlineExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, studentId])
+  @@index([schoolId])
+  @@index([studentId])
+  @@map("online_exam_attempts")
+}
+
+model EResource {
+  id            String   @id @default(uuid())
+  schoolId      String   @map("school_id")
+  classId       String   @map("class_id")
+  subjectId     String   @map("subject_id")
+  title         String
+  type          String   @default("PDF") // PDF | SLIDES | VIDEO_LINK | DOCUMENT
+  fileUrl       String?  @map("file_url")
+  videoEmbedUrl String?  @map("video_embed_url")
+  description   String?
+  downloadCount Int      @default(0) @map("download_count")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([classId, subjectId])
+  @@map("e_resources")
 }

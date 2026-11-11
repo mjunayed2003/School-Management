@@ -79,7 +79,7 @@ export type ApplyLateFineDto = z.infer<typeof applyLateFineSchema>;
 export const collectFeePaymentSchema = z.object({
   invoiceId: z.string().uuid(),
   amount: z.number().positive(),
-  paymentMethod: PaymentMethodEnum.default('CASH'),
+  paymentMethod: PaymentMethodEnum.optional().default('CASH'),
   transactionId: z.string().max(100).optional(),
   remarks: z.string().max(255).optional(),
 });
