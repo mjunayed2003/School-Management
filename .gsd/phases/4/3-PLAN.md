@@ -65,3 +65,4 @@ Implement 360° Student Profile (40+ fields, guardians, sibling detection, docum
 - [ ] Bulk promotion wizard accurately advances students to new session
 - [ ] Certificate generation produces ID card data with QR payload
 - [ ] Complete unit test suite passes with 0 warnings
+

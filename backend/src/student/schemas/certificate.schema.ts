@@ -17,3 +17,4 @@ export const generateBatchCertificateSchema = z.object({
   studentIds: z.array(z.string().uuid()).optional(),
 });
 export type GenerateBatchCertificateDto = z.infer<typeof generateBatchCertificateSchema>;
+

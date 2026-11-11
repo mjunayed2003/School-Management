@@ -18,3 +18,4 @@ Implement data models for student, subject, and staff attendance, biometric devi
 5. Implement `AttendanceService`:
    - `recordStudentAttendanceBulk(schoolId, teacherId, dto)`
    - `getSectionAttendanceSheet(schoolId, sessionId, classId, sectionId, date)`
+

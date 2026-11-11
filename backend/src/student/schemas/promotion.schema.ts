@@ -16,3 +16,4 @@ export const promoteStudentsSchema = z.object({
 });
 
 export type PromoteStudentsDto = z.infer<typeof promoteStudentsSchema>;
+

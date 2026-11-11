@@ -14,3 +14,4 @@ Implement counter POS cash fee collection with receipt printing, and online paym
    - Webhook endpoint for bKash / SSLCommerz.
    - Verifies transaction idempotency.
    - Auto-marks invoice paid, issues payment receipt.
+

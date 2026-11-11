@@ -53,3 +53,4 @@ export class BiometricController {
     return this.attendanceService.processBiometricWebhook(dto);
   }
 }
+

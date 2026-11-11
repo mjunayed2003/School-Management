@@ -19,3 +19,4 @@ Implement operational modules: transport route allocation with live GPS coordina
    - Library book issue & return with automatic overdue fine calculation.
    - Cashless Canteen POS order processing verifying wallet balance and daily limits.
    - Verification with unit tests, oxlint, and build.
+

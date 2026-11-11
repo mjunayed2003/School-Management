@@ -8,3 +8,4 @@ import { AdmissionService } from './admission.service.js';
   exports: [AdmissionService],
 })
 export class AdmissionModule {}
+

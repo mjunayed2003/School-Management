@@ -9,3 +9,4 @@ import { AttendanceService } from './attendance.service.js';
   exports: [AttendanceService],
 })
 export class AttendanceModule {}
+

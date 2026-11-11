@@ -22,3 +22,4 @@ Implement biometric device management, hardware punch ingestion webhooks (ZKTeco
      - If `punchTime < shift.endTime - earlyLeaveThreshold`, mark `earlyLeaveMinutes`.
 3. Subject-wise attendance:
    - Record period/subject attendance for colleges or higher secondary classes.
+

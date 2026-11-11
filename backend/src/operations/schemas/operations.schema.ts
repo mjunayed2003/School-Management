@@ -143,3 +143,4 @@ export const createCanteenOrderSchema = z.object({
     .min(1),
 });
 export type CreateCanteenOrderDto = z.infer<typeof createCanteenOrderSchema>;
+

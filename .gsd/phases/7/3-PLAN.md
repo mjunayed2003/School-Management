@@ -18,3 +18,4 @@ Implement double-entry accounting engine with Chart of Accounts, Vouchers (Credi
    - Income & Expense Statement (P&L).
    - Balance Sheet.
 4. Comprehensive unit tests, validation, and production build.
+

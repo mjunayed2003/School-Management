@@ -46,3 +46,4 @@ Define the 9 database models for Module 4 (SIS & Admission) in `schema.prisma`, 
 ## Success Criteria
 - [ ] All 9 models pass Prisma validation
 - [ ] Prisma client types generated
+

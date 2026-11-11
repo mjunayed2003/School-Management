@@ -141,3 +141,4 @@ export class AttendanceController {
     return this.attendanceService.listHolidays(schoolId, sessionId);
   }
 }
+

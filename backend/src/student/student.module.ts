@@ -9,3 +9,4 @@ import { StudentService } from './student.service.js';
   exports: [StudentService],
 })
 export class StudentModule {}
+

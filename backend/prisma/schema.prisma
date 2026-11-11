@@ -207,6 +207,9 @@ model School {
   canteenMenuItems  CanteenMenuItem[]
   canteenOrders     CanteenOrder[]
 
+  aiGenerationLogs  AiGenerationLog[]
+  aiRiskAlerts      AiRiskAlert[]
+
   @@map("schools")
 }
 
@@ -352,6 +355,7 @@ model User {
   reviewedLeaves           LeaveApplication[]  @relation("ReviewedLeaves")
   salaryStructure          SalaryStructure?
   payslips                 Payslip[]
+  aiGenerationLogs         AiGenerationLog[]
 
   @@unique([schoolId, email])
   @@index([schoolId])
@@ -838,6 +842,7 @@ model Student {
   bookIssues          BookIssue[]
   canteenWallet       CanteenWallet?
   canteenOrders       CanteenOrder[]
+  aiRiskAlerts        AiRiskAlert[]
 
   @@index([schoolId])
   @@index([status])
@@ -1951,3 +1956,53 @@ model CanteenOrder {
   @@index([studentId])
   @@map("canteen_orders")
 }
+
+// ==========================================
+// 10. AI POWER-UPS & ANALYTICS
+// ==========================================
+
+model AiGenerationLog {
+  id          String   @id @default(uuid())
+  schoolId    String   @map("school_id")
+  type        String   // QUESTION_PAPER | LESSON_PLAN | REPORT_REMARKS | PARENT_BOT
+  prompt      String   @db.Text
+  response    Json
+  tokensUsed  Int      @default(0) @map("tokens_used")
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@index([type])
+  @@map("ai_generation_logs")
+}
+
+model AiRiskAlert {
+  id                   String   @id @default(uuid())
+  schoolId             String   @map("school_id")
+  studentId            String   @map("student_id")
+  academicSessionId    String?  @map("academic_session_id")
+  riskScore            Int      @map("risk_score") // 0 - 100
+  riskLevel            String   @map("risk_level") // LOW | MEDIUM | HIGH | CRITICAL
+  attendancePercentage Decimal  @map("attendance_percentage") @db.Decimal(5, 2)
+  averageMarks         Decimal  @map("average_marks") @db.Decimal(5, 2)
+  dueFeeAmount         Decimal  @default(0) @map("due_fee_amount") @db.Decimal(10, 2)
+  riskFactors          Json     // string[]
+  recommendedActions   Json     // string[]
+  isResolved           Boolean  @default(false) @map("is_resolved")
+  resolutionNotes      String?  @map("resolution_notes") @db.Text
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
+  @@index([studentId])
+  @@index([riskLevel])
+  @@index([isResolved])
+  @@map("ai_risk_alerts")
+}
+

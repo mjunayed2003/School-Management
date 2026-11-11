@@ -119,3 +119,4 @@ export const createEResourceSchema = z.object({
   description: z.string().max(500).optional(),
 });
 export type CreateEResourceDto = z.infer<typeof createEResourceSchema>;
+

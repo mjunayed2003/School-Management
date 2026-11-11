@@ -53,3 +53,4 @@ export class CertificateController {
     return this.studentService.generateBatchCertificates(schoolId, dto);
   }
 }
+

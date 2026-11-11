@@ -57,3 +57,4 @@ Implement the complete Online Admission lifecycle: Admission Circular publishing
 - [ ] Application fee payment unlocks admit card
 - [ ] Automated merit & waiting list calculation with quota logic
 - [ ] Converting applicant generates Student, Guardian, and Enrollment records
+

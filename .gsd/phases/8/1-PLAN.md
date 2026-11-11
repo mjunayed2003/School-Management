@@ -11,3 +11,4 @@ Implement data models for digital diary & homework assignments, student submissi
    - Teacher creates homework entry.
    - Student submits assignment.
    - Teacher grades submission and gives feedback.
+

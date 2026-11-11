@@ -61,3 +61,4 @@ export const convertApplicationSchema = z.object({
   rollNumber: z.number().int().positive().optional(),
 });
 export type ConvertApplicationDto = z.infer<typeof convertApplicationSchema>;
+

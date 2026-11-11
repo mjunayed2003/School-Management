@@ -11,3 +11,4 @@ Implement salary component configuration (Basic, HRA, Medical, PF, Tax) and auto
    - Configure staff salary structures.
    - Monthly payslip batch generation.
    - Disburse salaries and record payment status.
+

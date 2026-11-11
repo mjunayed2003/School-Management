@@ -8,3 +8,4 @@ import { ExamService } from './exam.service.js';
   exports: [ExamService],
 })
 export class ExamModule {}
+

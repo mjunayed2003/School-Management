@@ -9,3 +9,4 @@ import { FinanceService } from './finance.service.js';
   exports: [FinanceService],
 })
 export class FinanceModule {}
+

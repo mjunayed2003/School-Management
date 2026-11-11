@@ -15,3 +15,4 @@ Design database models for exam terms, exam schedules, grading scales, mark dist
    - `ExamSeatPlan`: Exam hall seat allocations.
 2. Update relations with `School`, `AcademicSession`, `Class`, `Section`, `Subject`, `Student`.
 3. Validate and generate Prisma client.
+

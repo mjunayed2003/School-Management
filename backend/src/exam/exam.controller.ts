@@ -152,3 +152,4 @@ export class ExamController {
     return this.examService.generateSeatPlan(schoolId, dto);
   }
 }
+

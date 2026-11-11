@@ -10,3 +10,4 @@ Implement staff profiles, designations, department categorization, and leave app
 2. HR & Staff Service:
    - Staff directory and profile creation.
    - Leave submission and review/approval workflow.
+

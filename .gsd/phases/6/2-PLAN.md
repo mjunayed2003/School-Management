@@ -17,3 +17,4 @@ Implement marks entry with CQ/MCQ/Practical separate pass checking, and the auth
    - 4th Subject: If student passes, additional points = `Math.max(0, optionalGP - 2.0)`. Added to the sum of compulsory grade points.
    - Overall GPA = `Math.min(5.0, (sum(compulsoryGP) + additionalPoints) / totalCompulsorySubjects)`.
    - If student fails 4th subject, it does not fail the student.
+
