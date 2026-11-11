@@ -1,38 +1,44 @@
 # GSD State
 
 ## Current Position
-- **Phase**: 5 — Smart Attendance & Biometric System (Module 5)
+- **Phase**: 6 — Examination, Grading & Result Processing Engine (Module 6)
 - **Status**: Completed ✓
-- **Next Phase**: 6 — Examination, Grading & Result Processing Engine (Module 6)
+- **Next Phase**: 7 — Finance, Fee Collection & Accounting (Module 7)
 
-## Completed in Phase 5
-- **5.1 Database Schema & Data Models**:
-  - `StudentAttendance`: Date-wise records (`PRESENT`, `ABSENT`, `LATE`, `HALF_DAY`, `LEAVE`), In/Out times, late minutes, source tracking (`MANUAL`, `QR_CODE`, `BIOMETRIC_DEVICE`, `FACE_RECOGNITION`), `isSmsSent` flag.
-  - `SubjectAttendance`: Period and subject-specific attendance tracking for college and higher-secondary classes.
-  - `StaffAttendance`: Daily punch logging for teachers and administrative staff with early leave calculation.
-  - `BiometricDevice`: Physical terminal registry (ZKTeco, RFID scanners, Face recognition terminals) with API key authentication and heartbeat monitoring.
-  - `AttendanceRawLog`: High-throughput unparsed punch logs with status tracking (`PENDING`, `PROCESSED`, `FAILED`).
-  - `Holiday`: Academic calendar holidays (`GOVERNMENT`, `RELIGIOUS`, `INSTITUTIONAL`, `WEEKEND`).
-- **5.2 Fast Teacher UI & Bulk One-Click Engine**:
-  - `POST /api/v1/attendance/students/bulk`: One-click attendance entry defaulting enrolled students to `PRESENT` while recording specified `ABSENT`, `LATE`, and `LEAVE` overrides.
-  - `GET /api/v1/attendance/students/sheet`: Date-wise student roster with real-time punch status.
-- **5.3 Biometric Webhook & Shift Processing**:
-  - Public hardware webhook `POST /api/v1/attendance/biometric/push` authenticated via device `apiKey`.
-  - Auto-resolves punched card/ID to active student or staff member.
-  - Shift-aware grace period engine (15-min threshold): First daily punch past shift start time automatically records `LATE` and calculates exact `lateMinutes`. Subsequent punches record `outTime`.
-- **5.4 Automated Absent SMS Alert Dispatcher**:
-  - `POST /api/v1/attendance/absent-sms`: Identifies all unsent absent records, resolves primary guardian phone numbers, checks school `SmsWallet` balance, deducts credits, writes `SmsTransaction`, and marks attendance records `isSmsSent: true`.
-- **5.5 Monthly Attendance Register & Daily Dashboard Stats**:
-  - `GET /api/v1/attendance/students/matrix`: 2D monthly matrix (Days 1–31) with P/A/L/H codes, total working days, and attendance percentage.
-  - `GET /api/v1/attendance/dashboard/stats`: Real-time student & staff attendance percentages.
+## Completed in Phase 6
+- **6.1 Database Schema & Data Models**:
+  - `ExamTerm`: Term setup, start/end dates, weightage percentage, and `isMarksLocked` protection.
+  - `GradeScale`: Standard Bangladesh 5.0 scale (A+ 80–100, A 70–79, A- 60–69, B 50–59, C 40–49, D 33–39, F 0–32) and custom scale support.
+  - `ExamSchedule`: Exam date, time window, room allocation, max and pass marks.
+  - `ExamMarkDistribution`: Component marks (CQ, MCQ, Practical, CA) with individual pass marks and `isPassSeparate` rule.
+  - `ExamMark`: Subject-wise student scores, component breakdown, calculated GP, letter grade, pass/fail status, and absence tracking.
+  - `ProcessedResult`: Final processed result per student per term (Total marks, GPA, Letter Grade, Class Merit Rank, Section Merit Rank, Result Status).
+  - `ExamSeatPlan`: Exam hall seat allocations partitioned across halls and benches.
+- **6.2 Component-Wise Marks Entry & Separate Pass Validation**:
+  - `POST /api/v1/exam/marks`: Marks entry validating component boundaries (CQ <= cqMax, MCQ <= mcqMax, etc.).
+  - `isPassSeparate` enforcement: Automatically marks student as `isPassed = false` and assigns `gradePoint = 0.0, letterGrade = 'F'` if any component falls below its respective pass threshold (e.g. CQ < 23 or MCQ < 10) regardless of the aggregate total.
+  - Principal marks edit lock: `PATCH /api/v1/exam/terms/:id/lock` prevents alterations once marks are locked.
+- **6.3 Bangladesh 4th Subject GPA Engine & Class Result Processing**:
+  - `POST /api/v1/exam/process-results`: Batch class result computation engine.
+  - **Authentic Bangladesh 4th Subject GPA Rule**:
+    - Optional (4th) subject points exceeding 2.00 (`Math.max(0, optionalGP - 2.0)`) are added to the sum of compulsory grade points.
+    - Capped at maximum `5.00` GPA.
+    - Failing the 4th subject does NOT fail the overall exam.
+    - Failing ANY compulsory subject automatically results in overall `GPA = 0.00` and letter grade `'F'`.
+  - **Dense Merit Ranking**: Generates both overall `classRank` and per-section `sectionRank` ordered by GPA descending, then total marks descending.
+- **6.4 Tabulation Sheet & Fee-Due Marksheet Access**:
+  - `GET /api/v1/exam/tabulation-sheet`: Broadsheet layout displaying all subjects, components, total, GPA, and merit positions.
+  - `GET /api/v1/exam/report-card`: Marksheet view featuring fee-due guard checking.
+  - `POST /api/v1/exam/seat-plan`: Exam hall allocation engine distributing students across rooms and benches (2 students per bench).
 - **Verification & Test Coverage**:
-  - 50 unit tests passing across all 7 test suites.
+  - 58 unit tests passing across all 8 test suites (`exam.spec.ts`, `attendance.spec.ts`, `student.spec.ts`, `academic.spec.ts`, `saas.service.spec.ts`, `auth.service.spec.ts`, `guards.spec.ts`, `app.controller.spec.ts`).
   - 0 linter warnings or errors (`oxlint`).
   - Production build clean (`nest build`).
 
 ## Next Steps
-1. Execute Phase 6: Examination, Grading & Result Processing Engine (Module 6).
-   - Exam terms (CT, Mid-Term, Final) with weighted aggregation.
-   - Mark distribution (CQ / MCQ / Practical) with independent pass marks (`isPassSeparate`).
-   - Bangladesh 4th Subject GPA calculation logic.
-   - Result processing background queue/engine, tabulation sheet, marks lock, and fee-due result block.
+1. Execute Phase 7: Finance, Fee Collection & Accounting (Module 7).
+   - Fee heads, class fee structures, student-level waivers (% or flat amount).
+   - Automated 1st of month tuition fee invoice generation cron + 10th of month late fine cron.
+   - Counter POS cash collection with printable receipt.
+   - Online payment gateway (bKash, Nagad, SSLCommerz) webhook reconciliation.
+   - Double-entry ledger integration (Income/Expense vouchers, cashbook, balance sheet).
