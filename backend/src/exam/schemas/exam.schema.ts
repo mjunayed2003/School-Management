@@ -60,11 +60,11 @@ export const enterExamMarksSchema = z.object({
   marks: z.array(
     z.object({
       studentId: z.string().uuid(),
-      cqMarks: z.number().min(0).optional().default(0),
-      mcqMarks: z.number().min(0).optional().default(0),
-      practicalMarks: z.number().min(0).optional().default(0),
-      caMarks: z.number().min(0).optional().default(0),
-      isAbsent: z.boolean().default(false),
+      cqMarks: z.number().min(0).optional(),
+      mcqMarks: z.number().min(0).optional(),
+      practicalMarks: z.number().min(0).optional(),
+      caMarks: z.number().min(0).optional(),
+      isAbsent: z.boolean().optional(),
     }),
   ),
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { ExamService } from './exam.service.js';
 
 describe('Phase 6: Examination, Grading & Result Processing Unit Tests', () => {

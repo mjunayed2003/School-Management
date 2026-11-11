@@ -1,44 +1,43 @@
 # GSD State
 
 ## Current Position
-- **Phase**: 6 — Examination, Grading & Result Processing Engine (Module 6)
+- **Phase**: 7 — Finance, Fee Collection & Accounting (Module 7)
 - **Status**: Completed ✓
-- **Next Phase**: 7 — Finance, Fee Collection & Accounting (Module 7)
+- **Next Phase**: 8 — LMS, Digital Diary, Homework & CBT Online Exam (Module 8)
 
-## Completed in Phase 6
-- **6.1 Database Schema & Data Models**:
-  - `ExamTerm`: Term setup, start/end dates, weightage percentage, and `isMarksLocked` protection.
-  - `GradeScale`: Standard Bangladesh 5.0 scale (A+ 80–100, A 70–79, A- 60–69, B 50–59, C 40–49, D 33–39, F 0–32) and custom scale support.
-  - `ExamSchedule`: Exam date, time window, room allocation, max and pass marks.
-  - `ExamMarkDistribution`: Component marks (CQ, MCQ, Practical, CA) with individual pass marks and `isPassSeparate` rule.
-  - `ExamMark`: Subject-wise student scores, component breakdown, calculated GP, letter grade, pass/fail status, and absence tracking.
-  - `ProcessedResult`: Final processed result per student per term (Total marks, GPA, Letter Grade, Class Merit Rank, Section Merit Rank, Result Status).
-  - `ExamSeatPlan`: Exam hall seat allocations partitioned across halls and benches.
-- **6.2 Component-Wise Marks Entry & Separate Pass Validation**:
-  - `POST /api/v1/exam/marks`: Marks entry validating component boundaries (CQ <= cqMax, MCQ <= mcqMax, etc.).
-  - `isPassSeparate` enforcement: Automatically marks student as `isPassed = false` and assigns `gradePoint = 0.0, letterGrade = 'F'` if any component falls below its respective pass threshold (e.g. CQ < 23 or MCQ < 10) regardless of the aggregate total.
-  - Principal marks edit lock: `PATCH /api/v1/exam/terms/:id/lock` prevents alterations once marks are locked.
-- **6.3 Bangladesh 4th Subject GPA Engine & Class Result Processing**:
-  - `POST /api/v1/exam/process-results`: Batch class result computation engine.
-  - **Authentic Bangladesh 4th Subject GPA Rule**:
-    - Optional (4th) subject points exceeding 2.00 (`Math.max(0, optionalGP - 2.0)`) are added to the sum of compulsory grade points.
-    - Capped at maximum `5.00` GPA.
-    - Failing the 4th subject does NOT fail the overall exam.
-    - Failing ANY compulsory subject automatically results in overall `GPA = 0.00` and letter grade `'F'`.
-  - **Dense Merit Ranking**: Generates both overall `classRank` and per-section `sectionRank` ordered by GPA descending, then total marks descending.
-- **6.4 Tabulation Sheet & Fee-Due Marksheet Access**:
-  - `GET /api/v1/exam/tabulation-sheet`: Broadsheet layout displaying all subjects, components, total, GPA, and merit positions.
-  - `GET /api/v1/exam/report-card`: Marksheet view featuring fee-due guard checking.
-  - `POST /api/v1/exam/seat-plan`: Exam hall allocation engine distributing students across rooms and benches (2 students per bench).
+## Completed in Phase 7
+- **7.1 Database Schema & Data Models**:
+  - `FeeHead`: Categories (Tuition, Admission, Exam Fee, Transport, Late Fine, etc.).
+  - `FeeStructure`: Class-wise amount and billing frequency (`MONTHLY`, `ONE_TIME`, `PER_TERM`, `ANNUAL`).
+  - `FeeWaiver`: Student-specific waivers (`PERCENTAGE` or `FLAT_AMOUNT`).
+  - `FeeInvoice`: Detailed student monthly bills (`subtotal`, `waiverTotal`, `fineAmount`, `totalAmount`, `paidAmount`, `dueAmount`, `status`, `dueDate`).
+  - `FeeInvoiceItem`: Line items linking to respective fee heads.
+  - `FeePayment`: Transaction receipts (`receiptNo`, `amount`, `paymentMethod`, `transactionId`, `collectedById`).
+  - `AccountHead`: Double-entry Chart of Accounts (`ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `EXPENSE`).
+  - `AccountingVoucher`: Double-entry financial vouchers (`CREDIT`, `DEBIT`, `JOURNAL`) with balanced debit/credit line entries.
+- **7.2 Automated Monthly Invoice Generation & Late Fine Engine**:
+  - `POST /api/v1/finance/invoices/generate`: Generates invoices for all enrolled students in a class.
+  - Automatically calculates and deducts approved percentage or flat student fee waivers.
+  - Skips redundant generation if an invoice already exists for the month/year.
+  - `POST /api/v1/finance/invoices/late-fine`: Automated overdue fee fine adder applying fixed fines (e.g. 50 BDT) after the 10th of the month.
+- **7.3 Counter POS Cash Collection & Automatic Double-Entry Ledger Posting**:
+  - `POST /api/v1/finance/payments/collect`: Allows full or partial fee collection.
+  - Generates unique printable money receipt (`RCP-YYYY-XXXXX`).
+  - Automatically updates invoice `paidAmount`, `dueAmount`, and status (`PARTIALLY_PAID` / `PAID`).
+  - **Auto Double-Entry Posting**: In the same atomic transaction, automatically drafts a `CREDIT` voucher debiting Cash/Bank (Asset) and crediting Tuition Fee Income (Income), adjusting account balances immediately.
+- **7.4 Online Payment Gateway Webhooks & Idempotency**:
+  - `POST /api/v1/webhooks/payment/gateway`: Webhook endpoint for bKash, Nagad, SSLCommerz online payments with transaction ID deduplication.
+- **7.5 Double-Entry Accounting Engine & Financial Statements**:
+  - Balanced voucher verification: mathematically validates `Debit === Credit` before committing any transaction.
+  - `GET /api/v1/finance/reports/income-statement`: Date-ranged P&L statement reporting total income, total expense, and net profit.
+  - `GET /api/v1/finance/reports/balance-sheet`: Balance sheet reporting Assets, Liabilities, Equity, and verifying the fundamental equation: $\text{Assets} = \text{Liabilities} + \text{Equity}$.
 - **Verification & Test Coverage**:
-  - 58 unit tests passing across all 8 test suites (`exam.spec.ts`, `attendance.spec.ts`, `student.spec.ts`, `academic.spec.ts`, `saas.service.spec.ts`, `auth.service.spec.ts`, `guards.spec.ts`, `app.controller.spec.ts`).
+  - 66 unit tests passing across all 9 test suites.
   - 0 linter warnings or errors (`oxlint`).
   - Production build clean (`nest build`).
 
 ## Next Steps
-1. Execute Phase 7: Finance, Fee Collection & Accounting (Module 7).
-   - Fee heads, class fee structures, student-level waivers (% or flat amount).
-   - Automated 1st of month tuition fee invoice generation cron + 10th of month late fine cron.
-   - Counter POS cash collection with printable receipt.
-   - Online payment gateway (bKash, Nagad, SSLCommerz) webhook reconciliation.
-   - Double-entry ledger integration (Income/Expense vouchers, cashbook, balance sheet).
+1. Execute Phase 8: LMS, Digital Diary, Homework & CBT Online Exam (Module 8).
+   - Digital diary & homework assignments (subject-wise, submission tracking, attachments).
+   - Online CBT exams (MCQ & written, question bank, timer countdown, auto-grading, shuffled question sets).
+   - E-resource library (PDF, slides, video lectures organized by class & subject).

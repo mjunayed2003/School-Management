@@ -13,6 +13,7 @@ import { AdmissionModule } from './admission/admission.module.js';
 import { StudentModule } from './student/student.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
 import { ExamModule } from './exam/exam.module.js';
+import { FinanceModule } from './finance/finance.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -36,6 +37,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     StudentModule,
     AttendanceModule,
     ExamModule,
+    FinanceModule,
     ObserveModule.forRoot({
       appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
       appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',

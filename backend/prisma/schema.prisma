@@ -178,6 +178,14 @@ model School {
   processedResults      ProcessedResult[]
   examSeatPlans         ExamSeatPlan[]
 
+  feeHeads           FeeHead[]
+  feeStructures      FeeStructure[]
+  feeWaivers         FeeWaiver[]
+  feeInvoices        FeeInvoice[]
+  feePayments        FeePayment[]
+  accountHeads       AccountHead[]
+  accountingVouchers AccountingVoucher[]
+
   @@map("schools")
 }
 
@@ -314,6 +322,8 @@ model User {
   markedStaffAttendances   StaffAttendance[]   @relation("MarkedStaffAttendances")
   markedSubjectAttendances SubjectAttendance[] @relation("MarkedSubjectAttendances")
   enteredExamMarks         ExamMark[]          @relation("EnteredExamMarks")
+  collectedFeePayments     FeePayment[]        @relation("CollectedFeePayments")
+  createdVouchers          AccountingVoucher[] @relation("CreatedVouchers")
 
   @@unique([schoolId, email])
   @@index([schoolId])
@@ -418,6 +428,7 @@ model AcademicSession {
   holidays                Holiday[]
   examTerms               ExamTerm[]
   processedResults        ProcessedResult[]
+  feeInvoices             FeeInvoice[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -465,6 +476,8 @@ model Class {
   examMarkDistributions ExamMarkDistribution[]
   examMarks             ExamMark[]
   processedResults      ProcessedResult[]
+  feeStructures         FeeStructure[]
+  feeInvoices           FeeInvoice[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -778,6 +791,8 @@ model Student {
   examMarks           ExamMark[]
   processedResults    ProcessedResult[]
   examSeatPlans       ExamSeatPlan[]
+  feeWaivers          FeeWaiver[]
+  feeInvoices         FeeInvoice[]
 
   @@index([schoolId])
   @@index([status])
@@ -1258,4 +1273,200 @@ model ExamSeatPlan {
   @@index([schoolId])
   @@index([termId, roomNo])
   @@map("exam_seat_plans")
+}
+
+// ==========================================
+// 7. FINANCE, FEE COLLECTION & ACCOUNTING (Module 7)
+// ==========================================
+
+model FeeHead {
+  id          String   @id @default(uuid())
+  schoolId    String   @map("school_id")
+  name        String // Tuition, Admission, Exam, Transport, Late Fine
+  code        String // TUITION, ADMISSION, EXAM, FINE
+  description String?
+  isRecurring Boolean  @default(true) @map("is_recurring")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  school       School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  structures   FeeStructure[]
+  waivers      FeeWaiver[]
+  invoiceItems FeeInvoiceItem[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId])
+  @@map("fee_heads")
+}
+
+model FeeStructure {
+  id         String   @id @default(uuid())
+  schoolId   String   @map("school_id")
+  classId    String   @map("class_id")
+  feeHeadId  String   @map("fee_head_id")
+  amount     Decimal  @db.Decimal(10, 2)
+  frequency  String   @default("MONTHLY") // MONTHLY | ONE_TIME | PER_TERM | ANNUAL
+  dueDateDay Int      @default(10) @map("due_date_day")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  feeHead FeeHead @relation(fields: [feeHeadId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, classId, feeHeadId])
+  @@index([schoolId])
+  @@map("fee_structures")
+}
+
+model FeeWaiver {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  studentId String   @map("student_id")
+  feeHeadId String   @map("fee_head_id")
+  type      String   @default("PERCENTAGE") // PERCENTAGE | FLAT_AMOUNT
+  value     Decimal  @db.Decimal(10, 2) // e.g. 50.00 for 50%, or 500.00 for 500 BDT
+  reason    String? // e.g. "Merit Scholarship", "Siblings Concession"
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school  School  @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  feeHead FeeHead @relation(fields: [feeHeadId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentId, feeHeadId])
+  @@index([schoolId])
+  @@index([studentId])
+  @@map("fee_waivers")
+}
+
+model FeeInvoice {
+  id          String    @id @default(uuid())
+  schoolId    String    @map("school_id")
+  studentId   String    @map("student_id")
+  sessionId   String    @map("session_id")
+  classId     String    @map("class_id")
+  invoiceNo   String    @unique @map("invoice_no")
+  title       String // e.g. "Tuition Fee - March 2026"
+  month       Int?
+  year        Int
+  subtotal    Decimal   @db.Decimal(10, 2)
+  waiverTotal Decimal   @default(0) @map("waiver_total") @db.Decimal(10, 2)
+  fineAmount  Decimal   @default(0) @map("fine_amount") @db.Decimal(10, 2)
+  totalAmount Decimal   @map("total_amount") @db.Decimal(10, 2)
+  paidAmount  Decimal   @default(0) @map("paid_amount") @db.Decimal(10, 2)
+  dueAmount   Decimal   @map("due_amount") @db.Decimal(10, 2)
+  status      String    @default("UNPAID") // UNPAID | PARTIALLY_PAID | PAID | CANCELLED
+  dueDate     DateTime  @map("due_date") @db.Date
+  paidAt      DateTime? @map("paid_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  school   School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student  Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  session  AcademicSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  class    Class            @relation(fields: [classId], references: [id], onDelete: Cascade)
+  items    FeeInvoiceItem[]
+  payments FeePayment[]
+
+  @@index([schoolId])
+  @@index([studentId])
+  @@index([sessionId, classId])
+  @@index([status])
+  @@map("fee_invoices")
+}
+
+model FeeInvoiceItem {
+  id           String  @id @default(uuid())
+  invoiceId    String  @map("invoice_id")
+  feeHeadId    String  @map("fee_head_id")
+  amount       Decimal @db.Decimal(10, 2)
+  waiverAmount Decimal @default(0) @map("waiver_amount") @db.Decimal(10, 2)
+  netAmount    Decimal @map("net_amount") @db.Decimal(10, 2)
+
+  invoice FeeInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  feeHead FeeHead    @relation(fields: [feeHeadId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([feeHeadId])
+  @@map("fee_invoice_items")
+}
+
+model FeePayment {
+  id            String   @id @default(uuid())
+  schoolId      String   @map("school_id")
+  invoiceId     String   @map("invoice_id")
+  receiptNo     String   @unique @map("receipt_no")
+  amount        Decimal  @db.Decimal(10, 2)
+  paymentMethod String   @map("payment_method") // CASH | BKASH | NAGAD | BANK_TRANSFER | ONLINE
+  transactionId String?  @map("transaction_id")
+  collectedById String?  @map("collected_by_id")
+  remarks       String?
+  paidAt        DateTime @default(now()) @map("paid_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  school      School     @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  invoice     FeeInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  collectedBy User?      @relation("CollectedFeePayments", fields: [collectedById], references: [id], onDelete: SetNull)
+
+  @@index([schoolId])
+  @@index([invoiceId])
+  @@index([receiptNo])
+  @@map("fee_payments")
+}
+
+model AccountHead {
+  id        String   @id @default(uuid())
+  schoolId  String   @map("school_id")
+  code      String // 1001, 2001, 4001, 5001
+  name      String // Cash in Hand, Bank Current Account, Tuition Fee Income, Salary Expense
+  type      String // ASSET | LIABILITY | EQUITY | INCOME | EXPENSE
+  balance   Decimal  @default(0) @db.Decimal(12, 2)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  entries VoucherEntry[]
+
+  @@unique([schoolId, code])
+  @@index([schoolId])
+  @@map("account_heads")
+}
+
+model AccountingVoucher {
+  id          String   @id @default(uuid())
+  schoolId    String   @map("school_id")
+  voucherNo   String   @unique @map("voucher_no")
+  type        String // CREDIT | DEBIT | JOURNAL
+  date        DateTime @db.Date
+  totalAmount Decimal  @map("total_amount") @db.Decimal(12, 2)
+  narration   String?
+  reference   String? // e.g. "Fee Receipt RCP-2026-0001"
+  status      String   @default("POSTED") // DRAFT | POSTED | CANCELLED
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  school    School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  createdBy User?          @relation("CreatedVouchers", fields: [createdById], references: [id], onDelete: SetNull)
+  entries   VoucherEntry[]
+
+  @@index([schoolId])
+  @@index([date])
+  @@map("accounting_vouchers")
+}
+
+model VoucherEntry {
+  id            String  @id @default(uuid())
+  voucherId     String  @map("voucher_id")
+  accountHeadId String  @map("account_head_id")
+  debitAmount   Decimal @default(0) @map("debit_amount") @db.Decimal(12, 2)
+  creditAmount  Decimal @default(0) @map("credit_amount") @db.Decimal(12, 2)
+  description   String?
+
+  voucher     AccountingVoucher @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  accountHead AccountHead       @relation(fields: [accountHeadId], references: [id], onDelete: Cascade)
+
+  @@index([voucherId])
+  @@index([accountHeadId])
+  @@map("voucher_entries")
 }
