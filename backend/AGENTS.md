@@ -1,33 +1,40 @@
-# AGENTS.md
+# PROJECT: Smart Campus Management Platform
 
-## NestJS
+## What this is
+A multi-tenant SaaS campus management platform for Bangladeshi educational institutions: KG, school, madrasa, college and polytechnic. It covers academics, admissions, attendance, exams, finance and accounting, HR, student welfare, communication, operations (transport, library, hostel, canteen, assets), reporting, device integration, and platform administration (billing, support, onboarding). It stores sensitive data of minors, so security and privacy are the top priority.
 
-This app's version of NestJS is likely newer than what you know. https://docs.nestjs.com/llms.txt indexes its documentation, with a markdown page per chapter.
+## Stack
+TypeScript (strict mode everywhere), NestJS (API), PostgreSQL with Row-Level Security, Redis (cache and queues), Next.js (web and PWA), Docker. Monorepo layout: apps/api, apps/web, packages/shared, docs/.
 
-Nest has first-party packages for these, so check them before adding another library or writing your own:
+## Language
+Bangla (Unicode) is first-class: UI, SMS, PDFs, search, sorting, number and date formatting. Arabic support is required for madrasa. Never assume ASCII-only names.
 
-- Databases: [`@nestjs/typeorm`](https://docs.nestjs.com/data/typeorm.md), [`@nestjs/drizzle`](https://docs.nestjs.com/data/drizzle.md), [`@nestjs/mongoose`](https://docs.nestjs.com/data/mongodb.md), [`@nestjs/sequelize`](https://docs.nestjs.com/data/sequelize.md).
-- OpenAPI: [`@nestjs/swagger`](https://docs.nestjs.com/openapi/introduction.md). GraphQL: [`@nestjs/graphql`](https://docs.nestjs.com/graphql/quick-start.md). WebSockets: [`@nestjs/websockets`](https://docs.nestjs.com/websockets/gateways.md). Microservices: [`@nestjs/microservices`](https://docs.nestjs.com/microservices/basics.md).
-- Sign-in: [`@nestjs/authentication`](https://docs.nestjs.com/security/authentication.md). Permissions: [`@nestjs/authorization`](https://docs.nestjs.com/security/authorization.md). Rate limiting: [`@nestjs/throttler`](https://docs.nestjs.com/security/rate-limiting.md).
-- Configuration: [`@nestjs/config`](https://docs.nestjs.com/application/configuration.md). Caching: [`@nestjs/cache-manager`](https://docs.nestjs.com/data/caching.md). Health checks: [`@nestjs/terminus`](https://docs.nestjs.com/reliability/terminus.md). Events inside the app: [`@nestjs/event-emitter`](https://docs.nestjs.com/application/events.md).
-- Email: [`@nestjs/mail`](https://docs.nestjs.com/application/mail.md). Files, S3 included: [`@nestjs/storage`](https://docs.nestjs.com/application/file-storage.md). Translations: [`@nestjs/i18n`](https://docs.nestjs.com/application/i18n.md).
-- Retries, timeouts and circuit breakers: [`@nestjs/resilience`](https://docs.nestjs.com/reliability/resilience.md).
-- Idempotency keys: [`@nestjs/idempotency`](https://docs.nestjs.com/reliability/idempotency.md). Transactional outbox: [`@nestjs/outbox`](https://docs.nestjs.com/reliability/outbox.md). Sending and receiving webhooks: [`@nestjs/webhooks`](https://docs.nestjs.com/http/webhooks.md).
-- Queues: [`@nestjs/bullmq`](https://docs.nestjs.com/application/queues.md). Scheduled jobs: [`@nestjs/schedule`](https://docs.nestjs.com/application/task-scheduling.md).
-- Running a scheduled job on one instance, and locks: [`@nestjs/locks`](https://docs.nestjs.com/reliability/locks.md). Processes that take days: [`@nestjs/workflows`](https://docs.nestjs.com/reliability/workflows.md).
-- Language models, tools and agents: [`@nestjs/ai`](https://docs.nestjs.com/ai/overview.md). MCP servers: [`@nestjs/mcp`](https://docs.nestjs.com/mcp/overview.md).
+## Architecture principles
+1. Modular monolith: each domain is an isolated module with its own folder, public service interface, DTOs, events and tests. Modules talk through service interfaces and domain events, never by reaching into another module's tables.
+2. Every module can be enabled or disabled per tenant plan through feature flags enforced on the server.
+3. Institution type (kg, school, madrasa, college, polytechnic) changes behavior through configuration and templates, never through hardcoded if-else on type.
+4. All business rules (grading, fees, academic structure, leave policy) are configurable per tenant and versioned.
+5. Money is stored as integer minor units. Dates are stored in UTC and shown in Asia/Dhaka.
+6. Every list endpoint is paginated, filterable and has a hard maximum page size.
 
-Validation works with Zod, Valibot, ArkType or any other Standard Schema library, with no classes or decorator metadata: `StandardSchemaValidationPipe` with `@Body({ schema })` or `@Param('id', { schema })` (https://docs.nestjs.com/application/validation.md). `class-validator` still works, through `ValidationPipe`.
+## Security rules (non-negotiable)
+1. Every tenant-owned table has tenant_id NOT NULL and a PostgreSQL RLS policy. tenant_id comes only from the authenticated session, never from client input.
+2. Deny by default authorization. Role and permission checks on the server for every route. Always prevent IDOR by checking ownership and tenant.
+3. Passwords: Argon2id. Short-lived access tokens, rotating refresh tokens with reuse detection. Rate limiting and lockout. TOTP 2FA mandatory for admin, accountant and super admin.
+4. Validate all input with allowlist schemas and reject unknown fields. Parameterized queries only. Strict security headers and CORS allowlist.
+5. No hardcoded secrets. Validated environment config. Never log secrets, tokens or personal data.
+6. Encrypt sensitive fields at rest at application level (birth registration number, NID, phone, health data) with key rotation support.
+7. Append-only audit log for all sensitive actions: who, when, tenant, old value, new value, IP.
+8. File uploads: validate by content, size limits, random names, tenant-scoped storage, signed short-lived URLs.
+9. Payments and webhooks: signature verification, idempotency, server-side amounts only.
+10. Dependencies: pinned, minimal, scanned. Report every new dependency and the reason.
+11. Generic errors to clients, detailed logs on the server only.
 
-`NodeAdapter` from `@nestjs/platform-node` is the fastest HTTP adapter, ahead of Fastify (https://docs.nestjs.com/http/performance.md).
-
-Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
-
-## Production data: NestJS Observe
-
-This app reports its traces, errors, logs and metrics to [NestJS Observe](https://observe.nestjs.com) through `ObserveModule` in `src/app.module.ts`. Its key pair comes from `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in `.env`, which `npx @nestjs/observe link` writes.
-
-When a task depends on how the app behaves in production - an error users hit, a slow endpoint, a failing job, whether a release made things worse - work from that data, not from the code alone:
-
-- The Observe MCP server answers those questions directly: errors with their traces and logs, slow operations, jobs, and what a release changed (`find_regressions`, `diff_release`). It is included on the Pro plan and above. In Claude Code: `claude mcp add observe --transport http https://observe-api.nestjs.com/mcp`, and the client opens a browser to approve. Other clients: https://www.observe.nestjs.com/documentation/mcp
-- Without it, the user can open the request or error in the Observe dashboard and click **Copy agent prompt**, which hands over that page's trace, stack and logs as text.
+## Working rules
+- Before coding: write a short plan and list the files you will change. Keep each change small and focused.
+- Write tests for every feature, including negative tests: cross-tenant access, privilege escalation, IDOR, invalid input.
+- Never weaken a security check to make a test pass.
+- Document each module in docs/modules/<name>.md.
+- Use dummy data only. Never request or store real credentials or real student data.
+- Finish every task with: summary, files changed, security assumptions, open risks.
+- If a requirement is ambiguous, state your assumption in the plan and continue; do not silently guess.
