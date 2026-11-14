@@ -1,0 +1,6 @@
+pnpm exec lint-staged
+
+# Run gitleaks secret scanner on staged changes if gitleaks binary is available locally
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --verbose
+fi

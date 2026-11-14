@@ -7,9 +7,11 @@ wave: 1
 # Plan 1.1: Prisma Setup & Core Multi-Tenant Schema
 
 ## Objective
+
 Install Prisma, configure PostgreSQL connection, and create the complete multi-tenant database schema covering: subscription plans, schools, branches, users, roles, permissions, subscriptions, and all foundational tables. This is the data layer everything else builds on.
 
 ## Context
+
 - .gsd/SPEC.md — Module 1 (SaaS Core) and Module 2 (IAM) table definitions
 - .gsd/phases/1/RESEARCH.md — Prisma + NestJS 12 ESM setup findings
 - backend/package.json — Current dependencies
@@ -59,6 +61,7 @@ Install Prisma, configure PostgreSQL connection, and create the complete multi-t
        - IMPORTANT: Import Prisma from `'../generated/prisma/client.js'` throughout codebase (NOT from `@prisma/client`)
 
     IMPORTANT: Do NOT remove or modify the existing `@nestjs/observe` configuration in `.env`.
+
   </action>
   <verify>
     cd backend && npx prisma validate
@@ -143,6 +146,7 @@ Install Prisma, configure PostgreSQL connection, and create the complete multi-t
     - updatedAt uses `@updatedAt`
     - Define all relations with proper `@relation` and `onDelete` cascading
     - Permission model is GLOBAL (no schoolId) — it holds system-wide permission definitions
+
   </action>
   <verify>
     cd backend && npx prisma validate && npx prisma format
@@ -157,6 +161,7 @@ Install Prisma, configure PostgreSQL connection, and create the complete multi-t
 </task>
 
 ## Success Criteria
+
 - [ ] Prisma installed and configured for PostgreSQL
 - [ ] Complete schema with 15 models covering SaaS core + IAM
 - [ ] Schema passes `prisma validate`

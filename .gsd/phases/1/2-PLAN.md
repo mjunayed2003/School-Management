@@ -8,9 +8,11 @@ depends_on: [1]
 # Plan 1.2: Multi-Tenancy Infrastructure — PrismaService, Tenant Context & Middleware
 
 ## Objective
+
 Create the PrismaService with tenant-aware Prisma Client Extension, AsyncLocalStorage-based tenant context, and NestJS middleware that extracts schoolId from JWT tokens on every request. This is the security backbone ensuring no cross-tenant data leakage.
 
 ## Context
+
 - .gsd/SPEC.md — Architecture Patterns section (AsyncLocalStorage + Prisma Extension)
 - .gsd/phases/1/RESEARCH.md — Multi-tenancy patterns
 - backend/AGENTS.md — NestJS 12 ESM patterns
@@ -63,6 +65,7 @@ Create the PrismaService with tenant-aware Prisma Client Extension, AsyncLocalSt
        - Global module (`@Global()`) that provides and exports `PrismaService`
 
     IMPORTANT: All imports must use `.js` extension (ESM). Use `import { X } from './file.js'` pattern.
+
   </action>
   <verify>
     cd backend && npx tsc --noEmit --pretty 2>&1 | head -30
@@ -117,6 +120,7 @@ Create the PrismaService with tenant-aware Prisma Client Extension, AsyncLocalSt
        - Register `StandardSchemaValidationPipe` globally: `app.useGlobalPipes(new StandardSchemaValidationPipe())` in `main.ts`
 
     IMPORTANT: All imports use `.js` extension. Do NOT use class-validator — use Zod for any validation.
+
   </action>
   <verify>
     cd backend && npx tsc --noEmit --pretty 2>&1 | head -30
@@ -132,6 +136,7 @@ Create the PrismaService with tenant-aware Prisma Client Extension, AsyncLocalSt
 </task>
 
 ## Success Criteria
+
 - [ ] Every Prisma query auto-filtered by schoolId from nestjs-cls store
 - [ ] Middleware sets tenant context on every request from JWT payload via ClsService
 - [ ] Global models (Plan, PlanFeature, Permission, School, SystemAuditLog) bypass tenant filter

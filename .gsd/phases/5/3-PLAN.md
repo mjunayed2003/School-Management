@@ -1,9 +1,11 @@
 # Phase 5.3 Plan: Absent SMS Dispatcher, Attendance Register Matrix, Dashboard Stats & Verification
 
 ## Goal
+
 Implement automated absent SMS dispatcher linking to SmsWallet, monthly attendance register matrix generation, dashboard KPI stats, and comprehensive unit tests.
 
 ## Tasks
+
 1. Automated Absent SMS Dispatcher:
    - Query students with status `ABSENT` on specified date.
    - Retrieve primary guardian's phone number.
@@ -20,4 +22,3 @@ Implement automated absent SMS dispatcher linking to SmsWallet, monthly attendan
    - Absent SMS dispatcher with wallet balance verification.
    - Monthly register generation.
 5. Verification & compilation (`pnpm test`, `oxlint`, `pnpm build`).
-

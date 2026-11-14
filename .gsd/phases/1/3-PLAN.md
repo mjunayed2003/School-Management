@@ -8,9 +8,11 @@ depends_on: [1, 2]
 # Plan 1.3: Auth API, RBAC Guards, Feature Gating & Seed Data
 
 ## Objective
+
 Implement the complete authentication flow (register school / login / refresh / logout), RBAC permission guard, subscription feature guard, and seed the database with default plans, permissions, and a test school. After this plan, the full auth + multi-tenancy + feature gating pipeline is functional end-to-end.
 
 ## Context
+
 - .gsd/SPEC.md — Module 1 (SaaS Core), Module 2 (IAM), Subscription Plans table
 - .gsd/phases/1/RESEARCH.md — Auth and validation approach
 - backend/prisma/schema.prisma — Complete schema from Plan 1.1
@@ -119,6 +121,7 @@ Implement the complete authentication flow (register school / login / refresh / 
     - Use Zod, NOT class-validator
     - Passwords: bcryptjs with salt rounds 12
     - Token format: `{ userId, schoolId, branchId, email, isSuperAdmin }`
+
   </action>
   <verify>
     cd backend && npx tsc --noEmit --pretty 2>&1 | head -50
@@ -214,6 +217,7 @@ Implement the complete authentication flow (register school / login / refresh / 
     - seed.ts must be idempotent (use upsert or deleteMany + create)
     - All UUIDs in seed should be deterministic (use specific UUID strings) for reproducibility
     - seed.ts must work with ESM (use `import` not `require`)
+
   </action>
   <verify>
     cd backend && npx tsc --noEmit --pretty 2>&1 | head -30
@@ -261,6 +265,7 @@ Implement the complete authentication flow (register school / login / refresh / 
 </task>
 
 ## Success Criteria
+
 - [ ] School registration creates full tenant (school + branch + roles + trial subscription)
 - [ ] Login returns JWT with schoolId, user info, role list, and active features
 - [ ] RBAC guard blocks users without required permissions (403)

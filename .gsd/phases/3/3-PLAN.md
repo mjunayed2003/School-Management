@@ -8,9 +8,11 @@ depends_on: [1]
 # Plan 3.3: Syllabus & Lesson Plan Tracker with Principal Progress Dashboard
 
 ## Objective
+
 Implement Syllabus Chapter management and Lesson Plan tracking: teachers plan lessons by period, tick completed topics, and the system aggregates syllabus completion percentages per teacher/subject for the Principal's monitoring dashboard.
 
 ## Context
+
 - .gsd/SPEC.md — Module 3: Syllabus & Lesson Plan Tracker
 - backend/src/academic/ — Academic service, database models
 
@@ -54,7 +56,7 @@ Implement Syllabus Chapter management and Lesson Plan tracking: teachers plan le
 </task>
 
 ## Success Criteria
+
 - [ ] Syllabus chapters and lesson plans can be managed and marked completed
 - [ ] Progress dashboard returns real percentage completion by subject and teacher
 - [ ] Comprehensive unit test suite passes for Phase 3
-

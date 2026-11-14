@@ -1,9 +1,11 @@
 # Phase 7.3 Plan: Double-Entry Ledger, Vouchers, Auto-Posting & Financial Reports
 
 ## Goal
+
 Implement double-entry accounting engine with Chart of Accounts, Vouchers (Credit/Debit/Journal), automatic fee collection ledger posting, and financial reports.
 
 ## Tasks
+
 1. Add Prisma Models:
    - `AccountHead`: Chart of accounts (`code`, `name`, `type: ASSET | LIABILITY | EQUITY | INCOME | EXPENSE`, `balance`).
    - `AccountingVoucher`: Voucher header (`voucherNo`, `type: CREDIT | DEBIT | JOURNAL`, `date`, `totalAmount`, `narration`, `status: POSTED`).
@@ -18,4 +20,3 @@ Implement double-entry accounting engine with Chart of Accounts, Vouchers (Credi
    - Income & Expense Statement (P&L).
    - Balance Sheet.
 4. Comprehensive unit tests, validation, and production build.
-

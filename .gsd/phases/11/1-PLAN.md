@@ -1,9 +1,11 @@
 # Phase 11: Frontend — Next.js App Router Multi-Portals — Plan 1: Project Setup & Subdomain Routing
 
 ## 1. Goal
+
 Initialize the Next.js 15+ App Router application with Tailwind CSS, Lucide icons, and Shadcn UI styled components. Configure multi-tenant subdomain and custom domain routing middleware to direct requests to the appropriate portal (SaaS landing / Super Admin vs School Public Website vs School ERP vs Student/Parent Portal).
 
 ## 2. Requirements & Architecture
+
 1. **Multi-Domain / Subdomain Architecture**:
    - `yoursaas.com` / `www.yoursaas.com`: SaaS Landing page, Feature matrix, Pricing plans calculator, 14-day free trial registration form.
    - `superadmin.yoursaas.com` or `/superadmin`: Super Admin SaaS console (School onboarding, subscriptions, global settings, SMS credit store, impersonation).
@@ -18,6 +20,6 @@ Initialize the Next.js 15+ App Router application with Tailwind CSS, Lucide icon
    - Universal API client with JWT bearer token management, automatic refresh token rotation, and tenant `x-school-id` / subdomain header transmission.
 
 ## 3. Verification Criteria
+
 - Next.js project created and builds cleanly with TypeScript and Tailwind CSS.
 - Subdomain middleware correctly routes requests based on Host header.
-

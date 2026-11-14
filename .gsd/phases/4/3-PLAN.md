@@ -8,9 +8,11 @@ depends_on: [1]
 # Plan 4.3: 360° Student Profile, Promotion Wizard & Certificate Studio
 
 ## Objective
+
 Implement 360° Student Profile (40+ fields, guardians, sibling detection, document vault, disciplinary logs), Student Promotion Wizard (bulk promote with auto roll assignment and failure retention), and Certificate & Card Studio (Student ID Cards with QR, Testimonials, TC).
 
 ## Context
+
 - .gsd/SPEC.md — Module 4: 360° Profile, Promotion Wizard, Certificate & Card Studio
 - backend/prisma/schema.prisma — Student, StudentEnrollment, CertificateTemplate
 
@@ -61,8 +63,8 @@ Implement 360° Student Profile (40+ fields, guardians, sibling detection, docum
 </task>
 
 ## Success Criteria
+
 - [ ] 360° profile returns all student details, guardians, and detected siblings
 - [ ] Bulk promotion wizard accurately advances students to new session
 - [ ] Certificate generation produces ID card data with QR payload
 - [ ] Complete unit test suite passes with 0 warnings
-

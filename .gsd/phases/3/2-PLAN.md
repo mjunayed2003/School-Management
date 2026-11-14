@@ -8,9 +8,11 @@ depends_on: [1]
 # Plan 3.2: Smart Routine Builder with Teacher & Room Conflict Detection
 
 ## Objective
+
 Implement the Smart Routine Builder engine that creates weekly schedules (Saturday to Friday) with automated conflict detection: red alert if a teacher is double-booked at the same time across different classes/sections, room conflict detection, routine matrix generation (grid view by class/section), and teacher's personal schedule view.
 
 ## Context
+
 - .gsd/SPEC.md — Module 3: Smart Routine Builder (Conflict Detection)
 - backend/src/academic/ — Academic structure service and models
 
@@ -49,8 +51,8 @@ Implement the Smart Routine Builder engine that creates weekly schedules (Saturd
 </task>
 
 ## Success Criteria
+
 - [ ] Overlapping teacher schedules rejected with ConflictException (Red Alert)
 - [ ] Overlapping room bookings rejected with ConflictException
 - [ ] Routine grid endpoint returns organized schedule by day
 - [ ] Teacher can fetch personal weekly timetable
-

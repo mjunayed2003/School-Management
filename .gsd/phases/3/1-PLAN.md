@@ -7,9 +7,11 @@ wave: 1
 # Plan 3.1: Academic Structure & Configuration Database Models & CRUD
 
 ## Objective
+
 Define the 11 database models for Module 3 in `schema.prisma`, update database client, and implement Academic Structure APIs: Academic Sessions (with current session and archiving), Shifts, Classes, Sections, Groups, Subjects (theory, practical, optional flags), and ClassSubjects mapping.
 
 ## Context
+
 - .gsd/SPEC.md — Module 3: Core Academic Management
 - backend/prisma/schema.prisma — Existing 15 foundation tables
 - backend/src/common/guards/ — RbacGuard, SubscriptionFeatureGuard
@@ -75,8 +77,8 @@ Define the 11 database models for Module 3 in `schema.prisma`, update database c
 </task>
 
 ## Success Criteria
+
 - [ ] Academic sessions can be created, switched as current, and archived
 - [ ] Classes, sections, shifts, and groups configurable per school
 - [ ] Subjects configurable with practical and 4th-subject flags
 - [ ] Prisma types reflect all new academic models
-

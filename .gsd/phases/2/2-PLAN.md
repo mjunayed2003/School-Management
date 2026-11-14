@@ -8,9 +8,11 @@ depends_on: [1]
 # Plan 2.2: Impersonation Mode, Billing & Add-ons, Global Configs & Tenant Discovery
 
 ## Objective
+
 Implement Impersonation Mode (super admin login as school admin without password), Subscription billing & Invoicing (generate invoice, mark paid, grace period), SMS Wallet Recharge & Add-on Store, Global System Settings (SMS/Email/Payment gateways), Public Tenant Discovery API, and Seed Super Admin.
 
 ## Context
+
 - .gsd/SPEC.md — Module 1: Impersonation, Billing, Add-on Store, Global Configurations
 - backend/prisma/schema.prisma — SystemSetting, SmsWallet, SmsTransaction, SaasInvoice
 - backend/src/saas/ — SaaS services and controller
@@ -89,9 +91,9 @@ Implement Impersonation Mode (super admin login as school admin without password
 </task>
 
 ## Success Criteria
+
 - [ ] Super Admin can impersonate any school without knowing password
 - [ ] SaaS invoices can be created and marked paid
 - [ ] SMS credits recharge and transaction history recorded
 - [ ] Public tenant discovery endpoint returns school branding
 - [ ] All unit tests pass and code builds cleanly
-

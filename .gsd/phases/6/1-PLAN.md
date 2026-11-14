@@ -1,9 +1,11 @@
 # Phase 6.1 Plan: Exam Structure, Grade Scale & Mark Distribution Models
 
 ## Goal
+
 Design database models for exam terms, exam schedules, grading scales, mark distributions, marks entry, and processed results.
 
 ## Tasks
+
 1. Add Prisma Models:
    - `ExamTerm`: Term setup, start/end date, weightage percentage, lock status (`isMarksLocked`).
    - `ExamSchedule`: Exam date, time, room, subject, class mapping.
@@ -15,4 +17,3 @@ Design database models for exam terms, exam schedules, grading scales, mark dist
    - `ExamSeatPlan`: Exam hall seat allocations.
 2. Update relations with `School`, `AcademicSession`, `Class`, `Section`, `Subject`, `Student`.
 3. Validate and generate Prisma client.
-

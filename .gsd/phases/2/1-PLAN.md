@@ -7,9 +7,11 @@ wave: 1
 # Plan 2.1: Super Admin Guard, Schemas & SaaS School Management
 
 ## Objective
+
 Implement SuperAdminGuard, validation schemas, and SaaS School Management APIs (onboarding schools with custom plans, school list with metrics, school details, update status/deactivate, and audit logging).
 
 ## Context
+
 - .gsd/SPEC.md — Module 1: SaaS Core & Super Admin
 - backend/prisma/schema.prisma — School, Plan, Subscription, SystemAuditLog
 - backend/src/auth/ — Auth services and guards
@@ -75,8 +77,8 @@ Implement SuperAdminGuard, validation schemas, and SaaS School Management APIs (
 </task>
 
 ## Success Criteria
+
 - [ ] SuperAdminGuard rejects non-super admins (403)
 - [ ] Super Admin can onboard schools with specific plans
 - [ ] Super Admin dashboard stats return platform overview
 - [ ] TypeScript compiles cleanly
-

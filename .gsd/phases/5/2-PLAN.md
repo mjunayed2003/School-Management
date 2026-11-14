@@ -1,9 +1,11 @@
 # Phase 5.2 Plan: Biometric / RFID Hardware Webhook, Shift In/Out & Late Engine
 
 ## Goal
+
 Implement biometric device management, hardware punch ingestion webhooks (ZKTeco / RFID card), shift grace period calculation, late minutes and early leave detection.
 
 ## Tasks
+
 1. Biometric device management:
    - Register and configure device (`name`, `deviceType`, `deviceIdentifier`, `apiKey`, `location`).
    - Device heartbeat endpoint.
@@ -22,4 +24,3 @@ Implement biometric device management, hardware punch ingestion webhooks (ZKTeco
      - If `punchTime < shift.endTime - earlyLeaveThreshold`, mark `earlyLeaveMinutes`.
 3. Subject-wise attendance:
    - Record period/subject attendance for colleges or higher secondary classes.
-

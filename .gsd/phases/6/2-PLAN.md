@@ -1,9 +1,11 @@
 # Phase 6.2 Plan: Marks Entry, Separate Pass Validation & Bangladesh 4th Subject GPA Engine
 
 ## Goal
+
 Implement marks entry with CQ/MCQ/Practical separate pass checking, and the authentic Bangladesh 4th subject GPA calculation algorithm.
 
 ## Tasks
+
 1. Validation schemas:
    - `CreateExamTermDto`, `CreateGradeScaleDto`, `SetMarkDistributionDto`, `EnterExamMarksDto`, `ProcessResultDto`.
 2. Marks Entry with Component Validation:
@@ -17,4 +19,3 @@ Implement marks entry with CQ/MCQ/Practical separate pass checking, and the auth
    - 4th Subject: If student passes, additional points = `Math.max(0, optionalGP - 2.0)`. Added to the sum of compulsory grade points.
    - Overall GPA = `Math.min(5.0, (sum(compulsoryGP) + additionalPoints) / totalCompulsorySubjects)`.
    - If student fails 4th subject, it does not fail the student.
-

@@ -5,6 +5,7 @@
 **Decision:** Use Prisma ORM. AGENTS.md lists `@nestjs/typeorm`, `@nestjs/drizzle`, etc. as first-party, but there is NO `@nestjs/prisma`. Prisma is still fully viable with manual integration (custom PrismaService + PrismaModule).
 
 **Critical ESM Configuration:**
+
 ```prisma
 generator client {
   provider     = "prisma-client"           // NOT "prisma-client-js" (legacy)
@@ -24,6 +25,7 @@ generator client {
 **Global Models (no schoolId):** `Plan`, `PlanFeature`, `Permission`, `School`, `SystemAuditLog`
 
 **Critical Gotchas:**
+
 1. **Nested writes** — Extension only injects at root level. Nested `create`/`connectOrCreate` inside relations won't get `schoolId` auto-injected. Enforce application-level discipline or use separate operations.
 2. **`findUnique` trap** — If `id` is globally unique (standard `@id`), cross-tenant lookup can succeed. Use `findFirst` with `schoolId` in where, or composite `@@unique([id, schoolId])`.
 3. **Transactions** — `$transaction` works with extended clients. Interactive transactions (`prisma.$transaction(async (tx) => {...})`) — the `tx` inside does NOT carry extensions. Use the extended client.
@@ -33,6 +35,7 @@ generator client {
 ## 3. AsyncLocalStorage for Tenant Context
 
 **Decision:** Use `nestjs-cls` package (recommended over raw AsyncLocalStorage).
+
 - Battle-tested, works with ESM
 - Handles edge cases (enhancers, interceptors, guards all see same store)
 - Works across HTTP, WebSockets, microservices, cron jobs
@@ -43,12 +46,13 @@ generator client {
 ClsModule.forRoot({
   global: true,
   middleware: { mount: true },
-})
+});
 ```
 
 ## 4. NestJS 12 Auth & Authorization
 
 **First-party packages (per AGENTS.md):**
+
 - `@nestjs/authentication` — JWT strategy (replaces @nestjs/passport)
 - `@nestjs/authorization` — Policy/role-based guards (replaces manual guards)
 - Docs: `https://docs.nestjs.com/security/authentication.md`
@@ -58,6 +62,7 @@ ClsModule.forRoot({
 ## 5. Validation: Zod + StandardSchemaValidationPipe
 
 **Built into `@nestjs/common` (NestJS 12):**
+
 ```typescript
 // main.ts
 app.useGlobalPipes(new StandardSchemaValidationPipe());
@@ -81,14 +86,14 @@ create(@Body({ schema: createStudentSchema }) dto: CreateStudentDto) { ... }
 
 ## Dependencies to Install
 
-| Package | Purpose |
-|---------|---------|
-| `prisma` (dev) + `@prisma/client` | ORM |
-| `zod` | Validation schemas |
-| `@nestjs/config` | Environment config |
-| `nestjs-cls` | AsyncLocalStorage wrapper for tenant context |
-| `bcryptjs` + `@types/bcryptjs` | Password hashing |
+| Package                                | Purpose                                                 |
+| -------------------------------------- | ------------------------------------------------------- |
+| `prisma` (dev) + `@prisma/client`      | ORM                                                     |
+| `zod`                                  | Validation schemas                                      |
+| `@nestjs/config`                       | Environment config                                      |
+| `nestjs-cls`                           | AsyncLocalStorage wrapper for tenant context            |
+| `bcryptjs` + `@types/bcryptjs`         | Password hashing                                        |
 | `jsonwebtoken` + `@types/jsonwebtoken` | JWT sign/verify (if @nestjs/authentication API unclear) |
-| `tsx` (dev) | Run TypeScript seed scripts |
+| `tsx` (dev)                            | Run TypeScript seed scripts                             |
 
 **Note:** Also evaluate `@nestjs/authentication` and `@nestjs/authorization` — use if docs are clear, else manual implementation.

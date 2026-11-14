@@ -1,7 +1,9 @@
 # Phase 11: Frontend — Plan 2: Portal UIs & Dashboards
 
 ## 1. Goal
+
 Implement the user interfaces and views across all five portals:
+
 1. **SaaS Marketing Landing & Pricing**:
    - Hero banner, interactive feature comparison table matching the 4 plans (Basic, Standard, Premium, Enterprise), pricing tier calculator, school registration form with automatic tenant provisioning.
 2. **Super Admin Console**:
@@ -20,6 +22,6 @@ Implement the user interfaces and views across all five portals:
    - Monthly attendance calendar, exam report card with GPA & 4th subject breakdown, fee dues payment with bKash simulator, and homework diary.
 
 ## 2. Verification Criteria
+
 - All portal pages render cleanly with responsive desktop and mobile layouts.
 - Role-based navigation renders only accessible links based on user permissions.
-

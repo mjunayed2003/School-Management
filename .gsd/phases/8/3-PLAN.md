@@ -1,9 +1,11 @@
 # Phase 8.3 Plan: E-Resource Library & Verification
 
 ## Goal
+
 Implement e-resource library for lecture notes, slides, video lectures, and syllabus PDFs, followed by comprehensive unit tests.
 
 ## Tasks
+
 1. Add Prisma Models:
    - `EResource`: Title, classId, subjectId, type (`PDF`, `SLIDES`, `VIDEO_LINK`, `DOCUMENT`), fileUrl, videoEmbedUrl, description.
 2. E-Resource Library Service:
@@ -13,4 +15,3 @@ Implement e-resource library for lecture notes, slides, video lectures, and syll
    - Test homework lifecycle (create, submit, grade).
    - Test CBT exam question shuffling, timer expiration, auto-grading, and negative marking calculation.
    - Run `pnpm test`, `oxlint`, `pnpm build`.
-

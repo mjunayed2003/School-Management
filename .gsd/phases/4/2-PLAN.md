@@ -8,9 +8,11 @@ depends_on: [1]
 # Plan 4.2: Online Admission Engine (Circular, Application, Merit & Quota Processing, Student Conversion)
 
 ## Objective
+
 Implement the complete Online Admission lifecycle: Admission Circular publishing, public online application submission, application fee payment simulation (admit card unlock), marks entry, automated merit & waiting list generation with quota prioritization, and one-click convert to student.
 
 ## Context
+
 - .gsd/SPEC.md — Module 4: Online Admission Engine
 - backend/src/academic/ — Session and class structures
 
@@ -53,8 +55,8 @@ Implement the complete Online Admission lifecycle: Admission Circular publishing
 </task>
 
 ## Success Criteria
+
 - [ ] Public can view circulars and submit applications
 - [ ] Application fee payment unlocks admit card
 - [ ] Automated merit & waiting list calculation with quota logic
 - [ ] Converting applicant generates Student, Guardian, and Enrollment records
-
