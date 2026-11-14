@@ -15,6 +15,7 @@ import {
   Download,
   ArrowLeft,
   MessageSquare,
+  School,
 } from 'lucide-react';
 
 export default function StudentParentPortal() {
@@ -63,63 +64,63 @@ export default function StudentParentPortal() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900 font-sans antialiased">
       {/* Top Navbar */}
-      <header className="border-b border-slate-800 bg-slate-950 px-6 py-4 flex items-center justify-between">
+      <header className="border-b border-slate-200 bg-white px-6 py-4 flex items-center justify-between shadow-2xs sticky top-0 z-30">
         <div className="flex items-center gap-3">
-          <Link href="/" className="text-slate-400 hover:text-white mr-1">
+          <Link href="/" className="text-slate-400 hover:text-slate-700 mr-1 p-1 rounded-lg hover:bg-slate-50">
             <ArrowLeft className="w-5 h-5" />
           </Link>
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-600/30">
-            <GraduationCap className="w-5 h-5 text-white" />
+          <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-md shadow-indigo-600/25">
+            <GraduationCap className="w-6 h-6 text-white" />
           </div>
           <div>
-            <h1 className="font-extrabold text-sm text-white">স্টুডেন্ট ও প্যারেন্ট সেলফ-সার্ভিস পোর্টাল</h1>
-            <p className="text-[11px] text-slate-400">আইডিয়াল স্কুল অ্যান্ড কলেজ • মতিঝিল ক্যাম্পাস</p>
+            <h1 className="font-bold text-sm text-slate-900">স্টুডেন্ট ও প্যারেন্ট সেলফ-সার্ভিস পোর্টাল</h1>
+            <p className="text-[11px] text-slate-500 font-medium">আইডিয়াল স্কুল অ্যান্ড কলেজ • মতিঝিল ক্যাম্পাস</p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-semibold flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+          <span className="text-xs px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             শিক্ষার্থী প্রোফাইল সক্রিয়
           </span>
         </div>
       </header>
 
       {/* Main Container */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         {/* Student 360 Profile Hero Card */}
-        <div className="p-6 rounded-2xl bg-gradient-to-r from-indigo-900/40 via-slate-950 to-slate-950 border border-indigo-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-indigo-600/20 border-2 border-indigo-500 flex items-center justify-center text-xl font-extrabold text-indigo-300">
+            <div className="w-16 h-16 rounded-2xl bg-indigo-50 border-2 border-indigo-200 flex items-center justify-center text-xl font-extrabold text-indigo-700">
               মা
             </div>
             <div>
-              <div className="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mb-1">
+              <div className="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 mb-1.5">
                 {student.shift}
               </div>
-              <h2 className="text-xl font-bold text-white">{student.name}</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <h2 className="text-xl font-bold text-slate-900">{student.name}</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
                 {student.class} • রোল নং {student.roll} • {student.admissionNo}
               </p>
             </div>
           </div>
 
-          <div className="flex gap-4">
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-center min-w-[100px]">
-              <p className="text-[11px] text-slate-400">উপস্থিতি</p>
-              <p className="text-base font-extrabold text-emerald-400 mt-0.5">{student.attendanceRate}</p>
+          <div className="flex gap-3">
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-center min-w-[110px]">
+              <p className="text-[11px] text-slate-500 font-medium">উপস্থিতির হার</p>
+              <p className="text-base font-extrabold text-emerald-600 mt-0.5">{student.attendanceRate}</p>
             </div>
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-center min-w-[100px]">
-              <p className="text-[11px] text-slate-400">সর্বশেষ রেজাল্ট</p>
-              <p className="text-base font-extrabold text-amber-400 mt-0.5">{student.gpa}</p>
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-center min-w-[110px]">
+              <p className="text-[11px] text-slate-500 font-medium">সর্বশেষ ফলাফল</p>
+              <p className="text-base font-extrabold text-amber-600 mt-0.5">{student.gpa}</p>
             </div>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex bg-slate-950 p-1.5 rounded-2xl border border-slate-800 overflow-x-auto">
+        <div className="flex bg-white p-1.5 rounded-2xl border border-slate-200/90 shadow-2xs overflow-x-auto">
           {[
             { id: 'result', name: 'পরীক্ষার মার্কশিট', icon: Award },
             { id: 'attendance', name: 'হাজিরা ক্যালেন্ডার', icon: CalendarCheck },
@@ -133,14 +134,14 @@ export default function StudentParentPortal() {
               onClick={() => setActiveTab(t.id as any)}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === t.id
-                  ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
               <t.icon className="w-4 h-4" />
               <span>{t.name}</span>
               {t.badge && (
-                <span className="text-[9px] font-extrabold px-1 rounded bg-amber-400 text-slate-950">
+                <span className="text-[9px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-400 text-slate-950">
                   {t.badge}
                 </span>
               )}
@@ -150,74 +151,76 @@ export default function StudentParentPortal() {
 
         {/* Tab Content 1: Marksheet Result */}
         {activeTab === 'result' && (
-          <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-5">
+          <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-5">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-white">বার্ষিক পরীক্ষা ২০২৬ ফলাফল মার্কশিট</h3>
-                <p className="text-xs text-slate-400 mt-0.5">বাংলাদেশ শিক্ষা বোর্ড গ্রেডিং স্কেল ও ৪র্থ বিষয় বোনাস যুক্ত</p>
+                <h3 className="text-base font-bold text-slate-900">বার্ষিক পরীক্ষা ২০২৬ ফলাফল মার্কশিট</h3>
+                <p className="text-xs text-slate-500 mt-0.5">বাংলাদেশ শিক্ষা বোর্ড গ্রেডিং স্কেল ও ৪র্থ বিষয় বোনাস যুক্ত</p>
               </div>
               <button
                 type="button"
-                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-md"
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-all"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>PDF গ্রেডশিট ডাউনলোড</span>
               </button>
             </div>
 
-            <div className="rounded-xl border border-slate-800 overflow-hidden text-xs">
+            <div className="rounded-xl border border-slate-200 overflow-hidden text-xs">
               <table className="w-full text-left">
-                <thead className="bg-slate-900 text-slate-400 font-semibold border-b border-slate-800">
+                <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-4">বিষয়ের নাম</th>
-                    <th className="py-2.5 px-4 text-center">পূর্ণমান</th>
-                    <th className="py-2.5 px-4 text-center">প্রাপ্ত নম্বর</th>
-                    <th className="py-2.5 px-4 text-center">লেটার গ্রেড</th>
-                    <th className="py-2.5 px-4 text-center">গ্রেড পয়েন্ট (GP)</th>
+                    <th className="py-3 px-4">বিষয়ের নাম</th>
+                    <th className="py-3 px-4 text-center">পূর্ণমান</th>
+                    <th className="py-3 px-4 text-center">প্রাপ্ত নম্বর</th>
+                    <th className="py-3 px-4 text-center">লেটার গ্রেড</th>
+                    <th className="py-3 px-4 text-center">গ্রেড পয়েন্ট (GP)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-slate-100">
                   <tr>
-                    <td className="py-2.5 px-4 font-semibold text-slate-200">বাংলা (১ম ও ২য় পত্র)</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-400">১০০</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-white font-bold">৮৫</td>
-                    <td className="py-2.5 px-4 text-center font-bold text-emerald-400">A+</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-300">৫.০০</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800">বাংলা (১ম ও ২য় পত্র)</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-500">১০০</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-900 font-bold">৮৫</td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-600">A+</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-700">৫.০০</td>
                   </tr>
                   <tr>
-                    <td className="py-2.5 px-4 font-semibold text-slate-200">ইংরেজি (১ম ও ২য় পত্র)</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-400">১০০</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-white font-bold">৮২</td>
-                    <td className="py-2.5 px-4 text-center font-bold text-emerald-400">A+</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-300">৫.০০</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800">ইংরেজি (১ম ও ২য় পত্র)</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-500">১০০</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-900 font-bold">৮২</td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-600">A+</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-700">৫.০০</td>
                   </tr>
                   <tr>
-                    <td className="py-2.5 px-4 font-semibold text-slate-200">গণিত</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-400">১০০</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-white font-bold">৯৪</td>
-                    <td className="py-2.5 px-4 text-center font-bold text-emerald-400">A+</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-300">৫.০০</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800">গণিত</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-500">১০০</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-900 font-bold">৯৪</td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-600">A+</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-700">৫.০০</td>
                   </tr>
                   <tr>
-                    <td className="py-2.5 px-4 font-semibold text-slate-200">পদার্থবিজ্ঞান</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-400">১০০</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-white font-bold">৮৮</td>
-                    <td className="py-2.5 px-4 text-center font-bold text-emerald-400">A+</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-300">৫.০০</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800">পদার্থবিজ্ঞান</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-500">১০০</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-900 font-bold">৮৮</td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-600">A+</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-700">৫.০০</td>
                   </tr>
-                  <tr className="bg-indigo-950/20">
-                    <td className="py-2.5 px-4 font-semibold text-indigo-300">৪র্থ বিষয়: উচ্চতর গণিত</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-slate-400">১০০</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-indigo-300 font-bold">৯০</td>
-                    <td className="py-2.5 px-4 text-center font-bold text-emerald-400">A+</td>
-                    <td className="py-2.5 px-4 text-center font-mono text-emerald-400 font-bold">+৩.০০ বোনাস</td>
+                  <tr className="bg-indigo-50/50">
+                    <td className="py-3 px-4 font-bold text-indigo-900">৪র্থ বিষয়: উচ্চতর গণিত</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-500">১০০</td>
+                    <td className="py-3 px-4 text-center font-mono text-indigo-700 font-bold">৯০</td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-600">A+</td>
+                    <td className="py-3 px-4 text-center font-mono text-emerald-700 font-bold">+৩.০০ বোনাস</td>
                   </tr>
                 </tbody>
-                <tfoot className="bg-slate-900 font-bold border-t border-slate-800">
+                <tfoot className="bg-slate-50/80 font-bold border-t border-slate-200">
                   <tr>
-                    <td className="py-3 px-4 text-white">সর্বমোট ফলাফল (Final Result):</td>
-                    <td colSpan={4} className="py-3 px-4 text-right">
-                      <span className="text-emerald-400 text-sm font-extrabold">GPA ৫.০০ (A+) • মেধা স্থান: ১ম</span>
+                    <td className="py-3.5 px-4 text-slate-900 text-sm">সর্বমোট ফলাফল (Final Result):</td>
+                    <td colSpan={4} className="py-3.5 px-4 text-right">
+                      <span className="text-emerald-700 text-sm font-extrabold bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+                        GPA ৫.০০ (A+) • মেধা স্থান: ১ম
+                      </span>
                     </td>
                   </tr>
                 </tfoot>
@@ -228,30 +231,30 @@ export default function StudentParentPortal() {
 
         {/* Tab Content 2: Fees & bKash Checkout */}
         {activeTab === 'fees' && (
-          <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-6">
-            <h3 className="text-base font-bold text-white">অনলাইন টিউশন ফি পরিশোধ</h3>
+          <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-6">
+            <h3 className="text-base font-bold text-slate-900">অনলাইন টিউশন ফি পরিশোধ</h3>
 
             {paid ? (
-              <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs space-y-2 animate-in fade-in">
-                <CheckCircle2 className="w-6 h-6 text-emerald-400" />
-                <p className="text-sm font-bold text-white">বিকাশের মাধ্যমে ফি সফলভাবে পরিশোধিত হয়েছে!</p>
-                <p className="text-slate-300">ট্রানজ্যাকশন আইডি (TrxID): BKASH902482348 • মানি রিসিট প্রস্তুত আছে।</p>
+              <div className="p-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs space-y-2 animate-in fade-in">
+                <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+                <p className="text-sm font-bold text-slate-900">বিকাশের মাধ্যমে ফি সফলভাবে পরিশোধিত হয়েছে!</p>
+                <p className="text-slate-600">ট্রানজ্যাকশন আইডি (TrxID): BKASH902482348 • মানি রিসিট প্রস্তুত আছে।</p>
               </div>
             ) : (
-              <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
                     বকেয়া ইনভয়েস
                   </span>
-                  <h4 className="text-sm font-bold text-white mt-1">নভেম্বর ২০২৬ মাসের টিউশন ফি</h4>
-                  <p className="text-xs text-slate-400 font-mono mt-0.5">Invoice #INV-2026-11-045</p>
-                  <p className="text-lg font-extrabold text-indigo-400 mt-2 font-mono">৳ ১,৫০০</p>
+                  <h4 className="text-base font-bold text-slate-900 mt-2">নভেম্বর ২০২৬ মাসের টিউশন ফি</h4>
+                  <p className="text-xs text-slate-500 font-mono mt-0.5">Invoice #INV-2026-11-045</p>
+                  <p className="text-2xl font-extrabold text-indigo-600 mt-2 font-mono">৳ ১,৫০০</p>
                 </div>
 
                 <button
                   type="button"
                   onClick={handlePayFee}
-                  className="px-6 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs shadow-lg shadow-pink-600/30 transition-all flex items-center gap-2"
+                  className="px-6 py-3 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-2"
                 >
                   <span>বিকাশ দিয়ে ফি পরিশোধ করুন</span>
                 </button>
@@ -262,23 +265,23 @@ export default function StudentParentPortal() {
 
         {/* Tab Content 3: AI Parent Assistant Bot */}
         {activeTab === 'ai-bot' && (
-          <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
+          <div className="p-6 rounded-2xl bg-white border border-slate-200/90 shadow-xs space-y-4">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-indigo-400" />
-              <h3 className="text-sm font-bold text-white">AI প্যারেন্ট অ্যাসিস্ট্যান্ট (Gemini Grounded Q&A)</h3>
+              <Sparkles className="w-5 h-5 text-indigo-600" />
+              <h3 className="text-sm font-bold text-slate-900">AI প্যারেন্ট অ্যাসিস্ট্যান্ট (Gemini Grounded Q&A)</h3>
             </div>
 
-            <div className="h-64 rounded-xl bg-slate-900 border border-slate-800 p-4 overflow-y-auto space-y-3 text-xs">
+            <div className="h-64 rounded-2xl bg-slate-50 border border-slate-200 p-4 overflow-y-auto space-y-3 text-xs">
               {botMessages.map((m, idx) => (
                 <div
                   key={idx}
                   className={`flex ${m.sender === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-md p-3 rounded-2xl ${
+                    className={`max-w-md p-3.5 rounded-2xl ${
                       m.sender === 'user'
-                        ? 'bg-indigo-600 text-white rounded-br-none'
-                        : 'bg-slate-800 text-slate-200 border border-slate-700 rounded-bl-none'
+                        ? 'bg-indigo-600 text-white rounded-br-none shadow-xs'
+                        : 'bg-white text-slate-800 border border-slate-200 rounded-bl-none shadow-2xs'
                     }`}
                   >
                     {m.text}
@@ -291,13 +294,13 @@ export default function StudentParentPortal() {
               <input
                 type="text"
                 placeholder="যেমন: মারিয়ামের বকেয়া ফি কত? বা পরীক্ষার ফলাফল কেমন?"
-                className="w-full px-4 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 shadow-2xs"
                 value={botQuery}
                 onChange={(e) => setBotQuery(e.target.value)}
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shrink-0"
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs shrink-0 transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>পাঠান</span>
@@ -309,4 +312,3 @@ export default function StudentParentPortal() {
     </div>
   );
 }
-

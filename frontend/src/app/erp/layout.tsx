@@ -18,148 +18,208 @@ import {
   X,
   School,
   UserCheck,
+  Search,
+  ChevronDown,
+  Building2,
 } from 'lucide-react';
 
 export default function ErpLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const navigation = [
-    { name: 'ওভারভিউ ড্যাশবোর্ড', href: '/erp/dashboard', icon: LayoutDashboard },
-    { name: 'স্মার্ট ও বায়োমেট্রিক হাজিরা', href: '/erp/attendance', icon: CalendarCheck },
-    { name: 'পরীক্ষা ও ফলাফল (GPA ৫.০০)', href: '/erp/exam', icon: BarChart3 },
-    { name: 'ফি কালেকশন ও হিসাববিজ্ঞান', href: '/erp/finance', icon: CreditCard },
-    { name: 'অপারেশনস (GPS, লাইব্রেরি, ক্যান্টিন)', href: '/erp/operations', icon: Bus },
-    { name: 'গুগল জেমিনি AI স্টুডিও', href: '/erp/ai', icon: Sparkles, badge: 'AI' },
+  const menuSections = [
+    {
+      title: 'মূল ড্যাশবোর্ড',
+      items: [
+        { name: 'ওভারভিউ ড্যাশবোর্ড', href: '/erp/dashboard', icon: LayoutDashboard },
+      ],
+    },
+    {
+      title: 'কোর একাডেমিক ও স্টুডেন্ট',
+      items: [
+        { name: 'স্মার্ট ও বায়োমেট্রিক হাজিরা', href: '/erp/attendance', icon: CalendarCheck },
+        { name: 'পরীক্ষা ও ফলাফল (GPA ৫.০০)', href: '/erp/exam', icon: BarChart3 },
+        { name: 'ফি কালেকশন ও অ্যাকাউন্টিং', href: '/erp/finance', icon: CreditCard },
+      ],
+    },
+    {
+      title: 'অপারেশনস ও লজিস্টিকস',
+      items: [
+        { name: 'অপারেশনস (GPS, লাইব্রেরি, ক্যান্টিন)', href: '/erp/operations', icon: Bus },
+      ],
+    },
+    {
+      title: 'AI পাওয়ার-আপস',
+      items: [
+        { name: 'গুগল জেমিনি AI স্টুডিও', href: '/erp/ai', icon: Sparkles, badge: 'AI Pro' },
+      ],
+    },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-64 flex-col bg-slate-950 border-r border-slate-800 shrink-0">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex font-sans antialiased">
+      {/* Desktop Sidebar - PeopleDesk Style Clean White */}
+      <aside className="hidden lg:flex w-72 flex-col bg-white border-r border-slate-200/90 shadow-[1px_0_4px_rgba(0,0,0,0.02)] shrink-0 z-30">
         {/* Brand & Active School Indicator */}
-        <div className="p-4 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-600/30">
-              <School className="w-5 h-5 text-white" />
-            </div>
-            <div className="overflow-hidden">
-              <h2 className="font-extrabold text-sm text-white truncate">আইডিয়াল স্কুল অ্যান্ড কলেজ</h2>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                <span className="text-[11px] text-slate-400 font-mono">ideal.schoolos.app</span>
-              </div>
+        <div className="p-5 border-b border-slate-100 flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-indigo-600 to-indigo-500 flex items-center justify-center shadow-md shadow-indigo-500/25 shrink-0">
+            <School className="w-6 h-6 text-white" />
+          </div>
+          <div className="overflow-hidden">
+            <h2 className="font-bold text-sm text-slate-900 truncate tracking-tight">আইডিয়াল স্কুল অ্যান্ড কলেজ</h2>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-[11px] font-medium text-slate-500 font-mono truncate">ideal.schoolos.app</span>
             </div>
           </div>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {navigation.map((item) => {
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                  isActive
-                    ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20'
-                    : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <item.icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                  <span>{item.name}</span>
-                </div>
-                {item.badge && (
-                  <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    {item.badge}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-
-          <div className="pt-4 border-t border-slate-800 mt-4">
-            <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-              পাবলিক ও সেলফ সার্ভিস ভিউ
+        {/* Navigation Sections */}
+        <nav className="flex-1 px-4 py-5 space-y-6 overflow-y-auto">
+          {menuSections.map((sec, sIdx) => (
+            <div key={sIdx} className="space-y-1.5">
+              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                {sec.title}
+              </p>
+              <div className="space-y-1">
+                {sec.items.map((item) => {
+                  const isActive = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
+                        isActive
+                          ? 'bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100/80 font-bold'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <item.icon
+                          className={`w-4 h-4 transition-colors ${
+                            isActive ? 'text-indigo-600' : 'text-slate-400 group-hover:text-slate-600'
+                          }`}
+                        />
+                        <span>{item.name}</span>
+                      </div>
+                      {item.badge && (
+                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs">
+                          {item.badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
+          ))}
+
+          {/* External Public & Portal Links */}
+          <div className="pt-4 border-t border-slate-100 space-y-1">
+            <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+              পাবলিক ভিউ ও সেলফ সার্ভিস
+            </p>
             <Link
               href="/public-school"
               target="_blank"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900 transition-all"
+              className="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors"
             >
-              <ExternalLink className="w-4 h-4 text-sky-400" />
+              <ExternalLink className="w-4 h-4 text-sky-500" />
               <span>পাবলিক স্কুল ওয়েবসাইট</span>
             </Link>
             <Link
               href="/portal"
               target="_blank"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900 transition-all"
+              className="flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors"
             >
-              <GraduationCap className="w-4 h-4 text-emerald-400" />
-              <span>স্টুডেন্ট ও প্যারেন্ট পোর্টাল</span>
+              <GraduationCap className="w-4 h-4 text-emerald-500" />
+              <span>প্যারেন্ট ও স্টুডেন্ট পোর্টাল</span>
             </Link>
           </div>
         </nav>
 
-        {/* User Badge & Logout */}
-        <div className="p-3 border-t border-slate-800 bg-slate-950/60">
-          <div className="flex items-center justify-between p-2 rounded-xl bg-slate-900 border border-slate-800">
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0">
-                <UserCheck className="w-4 h-4" />
+        {/* User Card & Logout Footer */}
+        <div className="p-4 border-t border-slate-100 bg-slate-50/50">
+          <div className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200/80 shadow-xs">
+            <div className="flex items-center gap-3 overflow-hidden">
+              <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs shrink-0">
+                আজ
               </div>
               <div className="overflow-hidden">
-                <p className="text-xs font-bold text-white truncate">প্রফেসর এ. কে. আজাদ</p>
-                <p className="text-[10px] text-indigo-400 font-medium truncate">অধ্যক্ষ (Principal)</p>
+                <p className="text-xs font-bold text-slate-900 truncate">প্রফেসর এ. কে. আজাদ</p>
+                <p className="text-[11px] text-slate-500 truncate">অধ্যক্ষ (Principal)</p>
               </div>
             </div>
-            <Link href="/login" className="text-slate-500 hover:text-rose-400 p-1 rounded transition-colors" title="লগআউট">
+            <Link
+              href="/login"
+              className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors"
+              title="লগআউট"
+            >
               <LogOut className="w-4 h-4" />
             </Link>
           </div>
         </div>
       </aside>
 
-      {/* Main App Container */}
+      {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Header */}
-        <header className="h-16 border-b border-slate-800 bg-slate-950/80 backdrop-blur px-6 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-3">
+        {/* Top Navbar - Clean White PeopleDesk Header */}
+        <header className="h-16 bg-white border-b border-slate-200/90 px-6 flex items-center justify-between sticky top-0 z-20 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+          <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden text-slate-400 hover:text-white"
+              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-                সেশন ২০২৬ • প্রভাতী ও দিবা শিফট
+
+            {/* Quick Search */}
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500 w-72">
+              <Search className="w-3.5 h-3.5 text-slate-400" />
+              <input
+                type="text"
+                placeholder="রোল, শিক্ষার্থী বা মেনু সার্চ করুন..."
+                className="bg-transparent border-none outline-none text-xs w-full text-slate-800 placeholder-slate-400"
+              />
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-400">
+                ⌘K
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-4">
+            {/* Academic Session Pill */}
+            <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700">
+              <Building2 className="w-3.5 h-3.5 text-indigo-600" />
+              <span>সেশন ২০২৬ • প্রভাতী ও দিবা শিফট</span>
+            </div>
+
+            {/* Notification Bell */}
             <button
               type="button"
-              className="relative p-2 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+              className="relative p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-slate-200/80 transition-colors"
             >
               <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
             </button>
-            <div className="text-right hidden sm:block">
-              <p className="text-xs font-bold text-white">বাংলাদেশ স্ট্যান্ডার্ড টাইম</p>
-              <p className="text-[11px] text-slate-400 font-mono">ঢাকা, বাংলাদেশ</p>
+
+            {/* User Profile Mini */}
+            <div className="flex items-center gap-2.5 pl-2 border-l border-slate-200">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-indigo-600 to-indigo-500 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+                P
+              </div>
+              <div className="hidden sm:block text-left">
+                <p className="text-xs font-bold text-slate-900 leading-tight">School Admin</p>
+                <p className="text-[10px] text-emerald-600 font-semibold">অনলাইন</p>
+              </div>
             </div>
           </div>
         </header>
 
         {/* Page Content Body */}
-        <main className="flex-1 p-6 overflow-y-auto">{children}</main>
+        <main className="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
       </div>
     </div>
   );
 }
-

@@ -72,47 +72,47 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans antialiased">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <Link href="/" className="inline-flex items-center gap-2 text-xs font-medium text-slate-400 hover:text-white mb-6">
+        <Link href="/" className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-800 mb-6 transition-colors">
           <ArrowLeft className="w-4 h-4" />
           <span>হোমপেজে ফিরে যান</span>
         </Link>
 
         <div className="flex justify-center">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-xl shadow-indigo-600/30">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-600/30">
             <GraduationCap className="w-7 h-7 text-white" />
           </div>
         </div>
-        <h2 className="mt-4 text-center text-2xl font-extrabold text-white tracking-tight">
-          ইউনিভার্সাল লগইন পোর্টাল
+        <h2 className="mt-4 text-center text-2xl font-extrabold text-slate-900 tracking-tight">
+          SchoolOS ইউনিভার্সাল লগইন পোর্টাল
         </h2>
-        <p className="mt-1 text-center text-xs text-slate-400">
-          সুপার অ্যাডমিন, অধ্যক্ষ, শিক্ষক বা অভিভাবক অ্যাকাউন্টে প্রবেশ করুন
+        <p className="mt-1.5 text-center text-xs text-slate-500">
+          সুপার অ্যাডমিন, অধ্যক্ষ, শিক্ষক বা অভিভাবক অ্যাকাউন্টে নিরাপদ প্রবেশ
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-slate-900 border border-slate-800 py-8 px-6 shadow-2xl rounded-2xl sm:px-10">
+        <div className="bg-white border border-slate-200/90 py-8 px-6 shadow-sm rounded-3xl sm:px-10">
           {error && (
-            <div className="mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-start gap-3 text-rose-300 text-xs">
-              <AlertCircle className="w-5 h-5 shrink-0 text-rose-400" />
+            <div className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-rose-700 text-xs">
+              <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
               <span>{error}</span>
             </div>
           )}
 
           <form className="space-y-4" onSubmit={handleLogin}>
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 ইমেইল ঠিকানা
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="email"
                   required
                   placeholder="name@school.edu.bd"
-                  className="w-full pl-9 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-colors"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -120,21 +120,21 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="block text-xs font-semibold text-slate-300">
+              <div className="flex justify-between items-center mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
                   পাসওয়ার্ড
                 </label>
-                <a href="#" className="text-[11px] text-indigo-400 hover:text-indigo-300">
+                <a href="#" className="text-[11px] text-indigo-600 font-semibold hover:text-indigo-700">
                   ভুলে গেছেন?
                 </a>
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="password"
                   required
                   placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                  className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-colors"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
@@ -144,51 +144,51 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-semibold text-xs shadow-xl shadow-indigo-600/30 transition-all flex items-center justify-center gap-2"
+              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-2 mt-2"
             >
               <span>{loading ? 'লগইন হচ্ছে...' : 'লগইন করুন'}</span>
             </button>
           </form>
 
-          {/* Quick Demo Fill Buttons */}
-          <div className="mt-8 border-t border-slate-800 pt-6">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400 mb-3">
-              <KeyRound className="w-4 h-4 text-indigo-400" />
+          {/* Quick Demo Fill Buttons in PeopleDesk Style */}
+          <div className="mt-8 border-t border-slate-100 pt-6">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-3">
+              <KeyRound className="w-4 h-4 text-indigo-600" />
               <span>১-ক্লিক ডেমো অ্যাকাউন্ট ট্রাই করুন:</span>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => handleDemoFill('superadmin')}
-                className="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-slate-700 text-left transition-colors"
+                className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold border border-slate-200 text-left transition-colors"
               >
                 🛡️ সুপার অ্যাডমিন
               </button>
               <button
                 type="button"
                 onClick={() => handleDemoFill('principal')}
-                className="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-slate-700 text-left transition-colors"
+                className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold border border-slate-200 text-left transition-colors"
               >
                 🏫 অধ্যক্ষ (Principal)
               </button>
               <button
                 type="button"
                 onClick={() => handleDemoFill('teacher')}
-                className="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-slate-700 text-left transition-colors"
+                className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold border border-slate-200 text-left transition-colors"
               >
                 👨‍🏫 শিক্ষক (Teacher)
               </button>
               <button
                 type="button"
                 onClick={() => handleDemoFill('accountant')}
-                className="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium border border-slate-700 text-left transition-colors"
+                className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold border border-slate-200 text-left transition-colors"
               >
-                💼 হিসাবরক্ষক (Accountant)
+                💼 হিসাবরক্ষক (Accounts)
               </button>
               <button
                 type="button"
                 onClick={() => handleDemoFill('student')}
-                className="col-span-2 py-1.5 px-2.5 rounded-lg bg-indigo-950/40 hover:bg-indigo-900/50 text-indigo-300 text-[11px] font-medium border border-indigo-800/50 text-center transition-colors"
+                className="col-span-2 py-2.5 px-3 rounded-xl bg-indigo-50/80 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 text-center transition-colors"
               >
                 🎓 শিক্ষার্থী ও অভিভাবক সেলফ-সার্ভিস পোর্টাল
               </button>
@@ -199,4 +199,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
