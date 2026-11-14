@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   CalendarCheck,
   CheckCircle2,
@@ -11,14 +11,17 @@ import {
   Filter,
   Users,
   AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
+import { apiRequest } from '@/lib/api-client';
 
 export default function AttendanceSheetPage() {
   const [selectedClass, setSelectedClass] = useState('Class 10');
   const [selectedSection, setSelectedSection] = useState('Section A');
-  const [selectedDate, setSelectedDate] = useState('2026-11-12');
+  const [selectedDate, setSelectedDate] = useState('2026-11-14');
   const [smsSent, setSmsSent] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const [students, setStudents] = useState([
     { id: '1', roll: '০১', name: 'আব্দুল্লাহ আল মামুন', status: 'PRESENT', inTime: '07:45 AM' },
@@ -31,6 +34,31 @@ export default function AttendanceSheetPage() {
     { id: '8', roll: '০৮', name: 'জান্নাতুল ফেরদৌস', status: 'ABSENT', inTime: '-' },
   ]);
 
+  // Live Sheet Fetching
+  const fetchAttendanceSheet = async () => {
+    setLoading(true);
+    const res = await apiRequest(
+      `/attendance/students/sheet?date=${selectedDate}&classId=${selectedClass}&sectionId=${selectedSection}`
+    );
+    setLoading(false);
+
+    if (res.data?.students && Array.isArray(res.data.students)) {
+      setStudents(
+        res.data.students.map((s: any, idx: number) => ({
+          id: s.id || String(idx + 1),
+          roll: s.roll || String(idx + 1),
+          name: s.name,
+          status: s.status || 'PRESENT',
+          inTime: s.inTime || '-',
+        }))
+      );
+    }
+  };
+
+  useEffect(() => {
+    fetchAttendanceSheet();
+  }, [selectedClass, selectedSection, selectedDate]);
+
   const toggleStatus = (id: string, newStatus: string) => {
     setStudents(
       students.map((s) => (s.id === id ? { ...s, status: newStatus } : s)),
@@ -41,12 +69,36 @@ export default function AttendanceSheetPage() {
   const absentCount = students.filter((s) => s.status === 'ABSENT').length;
   const lateCount = students.filter((s) => s.status === 'LATE').length;
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setLoading(true);
+    await apiRequest('/attendance/students/bulk', {
+      method: 'POST',
+      body: JSON.stringify({
+        date: selectedDate,
+        classId: selectedClass,
+        sectionId: selectedSection,
+        attendances: students.map((s) => ({
+          studentId: s.id,
+          status: s.status,
+        })),
+      }),
+    });
+    setLoading(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
   };
 
-  const handleSendAbsentSms = () => {
+  const handleSendAbsentSms = async () => {
+    setLoading(true);
+    await apiRequest('/attendance/absent-sms', {
+      method: 'POST',
+      body: JSON.stringify({
+        date: selectedDate,
+        classId: selectedClass,
+        sectionId: selectedSection,
+      }),
+    });
+    setLoading(false);
     setSmsSent(true);
     setTimeout(() => setSmsSent(false), 4000);
   };

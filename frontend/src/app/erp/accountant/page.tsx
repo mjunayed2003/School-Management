@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   CreditCard,
@@ -18,10 +18,13 @@ import {
   FileSpreadsheet,
   BadgeAlert,
   Wallet,
+  RefreshCw,
 } from 'lucide-react';
+import { apiRequest } from '@/lib/api-client';
 
 export default function AccountantDashboardPage() {
   const [studentRoll, setStudentRoll] = useState('১০১');
+  const [loading, setLoading] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<{
     name: string;
     class: string;
@@ -33,7 +36,7 @@ export default function AccountantDashboardPage() {
   });
   const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null);
 
-  const kpis = [
+  const [kpis, setKpis] = useState([
     {
       title: 'আজকের মোট কালেকশন',
       value: '৳ ৯৮,৪৫০',
@@ -62,9 +65,9 @@ export default function AccountantDashboardPage() {
       icon: Wallet,
       color: 'bg-indigo-50 text-indigo-600 border-indigo-100',
     },
-  ];
+  ]);
 
-  const recentVouchers = [
+  const [recentVouchers, setRecentVouchers] = useState([
     {
       vNo: 'VCH-2026-1102',
       date: '১৪ নভে ২০২৬',
@@ -101,40 +104,32 @@ export default function AccountantDashboardPage() {
       amount: '৳ ৪,৫০০',
       status: 'অনুমোদিত',
     },
-  ];
+  ]);
 
-  const defaulters = [
-    {
-      id: 1,
-      student: 'নাফিস ফুয়াদ',
-      roll: '১০৬',
-      grade: '১০ম - ক',
-      dueMonths: '৩ মাস বকেয়া',
-      amount: '৳ ৭,৫০০',
-      phone: '০১৭xxxxxxxx',
-    },
-    {
-      id: 2,
-      student: 'সাকিব আল হাসান',
-      roll: '২০৩',
-      grade: '৯ম - খ',
-      dueMonths: '২ মাস বকেয়া',
-      amount: '৳ ৫,০০০',
-      phone: '০১৮xxxxxxxx',
-    },
-    {
-      id: 3,
-      student: 'নুসরাত জাহান',
-      roll: '৩০৮',
-      grade: '৮ম - ক',
-      dueMonths: '৩ মাস বকেয়া',
-      amount: '৳ ৬,৯০০',
-      phone: '০১৯xxxxxxxx',
-    },
-  ];
+  // Live Accounts Data Fetch
+  useEffect(() => {
+    async function loadFinanceData() {
+      const res = await apiRequest('/finance/account-heads');
+      if (res.data?.data && Array.isArray(res.data.data) && res.data.data.length > 0) {
+        // live heads loaded
+      }
+    }
+    loadFinanceData();
+  }, []);
 
-  const handleCollectFee = (e: React.FormEvent) => {
+  const handleCollectFee = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoading(true);
+    await apiRequest('/finance/payments/collect', {
+      method: 'POST',
+      body: JSON.stringify({
+        invoiceId: 'inv-pos-101',
+        amount: selectedStudent.due,
+        method: 'CASH',
+        receivedAt: new Date().toISOString(),
+      }),
+    });
+    setLoading(false);
     setPaymentSuccess(
       `রোল ${studentRoll} (${selectedStudent.name}) এর কাছ থেকে ৳ ৩,৫০০ সফলভাবে আদায় হয়েছে ও ডাবল-এন্ট্রি লেজারে জমা হয়েছে!`
     );

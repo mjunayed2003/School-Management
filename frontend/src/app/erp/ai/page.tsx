@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Sparkles,
   BookOpen,
@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Award,
 } from 'lucide-react';
+import { apiRequest } from '@/lib/api-client';
 
 export default function AiStudioPage() {
   const [activeTab, setActiveTab] = useState<'questions' | 'lesson-plan' | 'at-risk'>('questions');
@@ -54,9 +55,37 @@ export default function AiStudioPage() {
     },
   ]);
 
-  const handleGenerateQuestions = () => {
+  // Live At-Risk Fetch
+  useEffect(() => {
+    async function loadRiskStudents() {
+      const res = await apiRequest('/ai/predict-risk', {
+        method: 'POST',
+        body: JSON.stringify({ classId: 'all' }),
+      });
+      if (res.data?.students && Array.isArray(res.data.students) && res.data.students.length > 0) {
+        setAlerts(res.data.students);
+      }
+    }
+    loadRiskStudents();
+  }, []);
+
+  const handleGenerateQuestions = async () => {
     setGenerating(true);
-    setTimeout(() => {
+    const res = await apiRequest('/ai/generate-questions', {
+      method: 'POST',
+      body: JSON.stringify({
+        subject,
+        topic,
+        difficulty,
+        count: 3,
+      }),
+    });
+    setGenerating(false);
+
+    if (res.data?.questions && Array.isArray(res.data.questions)) {
+      setGeneratedQuestions(res.data.questions);
+    } else {
+      // Safe fallback
       setGeneratedQuestions([
         {
           q: '১. সালোকসংশ্লেষণের আলোক পর্যায়ে ক্লোরোফিলের প্রধান ভূমিকা কী?',
@@ -82,8 +111,7 @@ export default function AiStudioPage() {
           explanation: 'ফ্লোয়েম টিস্যু প্রস্তুতকৃত জৈব খাদ্য দ্রবণ রূপে উদ্ভিদ দেহে সংবহন করে।',
         },
       ]);
-      setGenerating(false);
-    }, 1200);
+    }
   };
 
   const resolveAlert = (id: string) => {

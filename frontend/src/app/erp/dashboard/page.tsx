@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Users,
@@ -15,10 +16,13 @@ import {
   Activity,
   Layers,
   ArrowRight,
+  RefreshCw,
 } from 'lucide-react';
+import { apiRequest } from '@/lib/api-client';
 
 export default function ErpDashboardPage() {
-  const kpis = [
+  const [loading, setLoading] = useState(false);
+  const [kpis, setKpis] = useState([
     {
       title: 'মোট সক্রিয় শিক্ষার্থী',
       value: '২,৮৯০ জন',
@@ -51,7 +55,37 @@ export default function ErpDashboardPage() {
       color: 'bg-amber-50 text-amber-600 border-amber-100',
       trend: 'অবিলম্বে পদক্ষেপ প্রয়োজন',
     },
-  ];
+  ]);
+
+  // Live Backend Data Fetching
+  useEffect(() => {
+    async function loadDashboardMetrics() {
+      setLoading(true);
+      const [attRes, stdRes] = await Promise.all([
+        apiRequest('/attendance/dashboard/stats'),
+        apiRequest('/students'),
+      ]);
+      setLoading(false);
+
+      if (attRes.data || stdRes.data) {
+        setKpis((prev) => [
+          {
+            ...prev[0],
+            value: stdRes.data?.total ? `${stdRes.data.total.toLocaleString()} জন` : prev[0].value,
+          },
+          {
+            ...prev[1],
+            value: attRes.data?.percentage ? `${attRes.data.percentage}%` : prev[1].value,
+            sub: attRes.data?.present ? `${attRes.data.present} জন উপস্থিত • ${attRes.data.absent || 0} জন অনুপস্থিত` : prev[1].sub,
+          },
+          prev[2],
+          prev[3],
+        ]);
+      }
+    }
+
+    loadDashboardMetrics();
+  }, []);
 
   return (
     <div className="space-y-6">

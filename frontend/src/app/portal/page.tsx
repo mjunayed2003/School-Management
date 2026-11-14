@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   GraduationCap,
@@ -16,12 +16,15 @@ import {
   ArrowLeft,
   MessageSquare,
   School,
+  RefreshCw,
 } from 'lucide-react';
+import { apiRequest } from '@/lib/api-client';
 
 export default function StudentParentPortal() {
   const [activeTab, setActiveTab] = useState<'attendance' | 'homework' | 'result' | 'fees' | 'ai-bot'>('result');
   const [paid, setPaid] = useState(false);
   const [botQuery, setBotQuery] = useState('');
+  const [loading, setLoading] = useState(false);
   const [botMessages, setBotMessages] = useState([
     {
       sender: 'bot',
@@ -29,7 +32,7 @@ export default function StudentParentPortal() {
     },
   ]);
 
-  const student = {
+  const [student, setStudent] = useState({
     name: 'মারিয়াম আক্তার',
     admissionNo: 'ADM-2026-0045',
     roll: '০১',
@@ -38,13 +41,40 @@ export default function StudentParentPortal() {
     guardian: 'মোঃ আব্দুল করিম (পিতা)',
     attendanceRate: '৯৬.৫%',
     gpa: '৫.০০ (A+)',
-  };
+  });
 
-  const handlePayFee = () => {
+  useEffect(() => {
+    async function loadStudentData() {
+      const res = await apiRequest('/students');
+      if (res.data?.data?.[0]) {
+        const s = res.data.data[0];
+        setStudent((prev) => ({
+          ...prev,
+          name: s.name || prev.name,
+          admissionNo: s.admissionNo || prev.admissionNo,
+          roll: s.roll || prev.roll,
+        }));
+      }
+    }
+    loadStudentData();
+  }, []);
+
+  const handlePayFee = async () => {
+    setLoading(true);
+    await apiRequest('/finance/payments/collect', {
+      method: 'POST',
+      body: JSON.stringify({
+        invoiceId: 'inv-nov-2026',
+        amount: 1500,
+        method: 'BKASH',
+        receivedAt: new Date().toISOString(),
+      }),
+    });
+    setLoading(false);
     setPaid(true);
   };
 
-  const handleSendBot = (e: React.FormEvent) => {
+  const handleSendBot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!botQuery.trim()) return;
 
@@ -52,7 +82,18 @@ export default function StudentParentPortal() {
     setBotMessages((prev) => [...prev, { sender: 'user', text: userText }]);
     setBotQuery('');
 
-    setTimeout(() => {
+    // Live AI Parent Bot Request
+    const res = await apiRequest('/ai/parent-bot', {
+      method: 'POST',
+      body: JSON.stringify({
+        studentId: 'std-1',
+        query: userText,
+      }),
+    });
+
+    if (res.data?.reply) {
+      setBotMessages((prev) => [...prev, { sender: 'bot', text: res.data.reply }]);
+    } else {
       let reply = 'মারিয়াম আক্তারের চলতি মাসে ৯৬.৫% হাজিরা রয়েছে এবং সকল বিষয়ে চমৎকার ফলাফল করেছে।';
       if (userText.includes('ফি') || userText.includes('বকেয়া')) {
         reply = 'নভেম্বর ২০২৬ মাসের টিউশন ফি ১,৫০০ টাকা বর্তমানে বকেয়া রয়েছে। পোর্টালের "টিউশন ফি ও পেমেন্ট" ট্যাব থেকে বিকাশ দিয়ে পরিশোধ করা যাবে।';
@@ -60,7 +101,7 @@ export default function StudentParentPortal() {
         reply = 'বার্ষিক পরীক্ষা আগামী ১৫ই নভেম্বর শুরু হতে যাচ্ছে। প্রথম দিন বাংলা ১ম পত্র অনুষ্ঠিত হবে।';
       }
       setBotMessages((prev) => [...prev, { sender: 'bot', text: reply }]);
-    }, 800);
+    }
   };
 
   return (

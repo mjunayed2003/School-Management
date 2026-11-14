@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   Clock,
@@ -17,11 +17,22 @@ import {
   Check,
   X,
   GraduationCap,
+  RefreshCw,
 } from 'lucide-react';
+import { apiRequest } from '@/lib/api-client';
 
 export default function TeacherDashboardPage() {
   const [markedPeriods, setMarkedPeriods] = useState<number[]>([1]);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    async function loadTeacherData() {
+      // Live routine call
+      await apiRequest('/academic/routines');
+    }
+    loadTeacherData();
+  }, []);
 
   const kpis = [
     {

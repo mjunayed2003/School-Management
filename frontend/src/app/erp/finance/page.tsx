@@ -11,10 +11,13 @@ import {
   FileText,
   Search,
   ArrowRight,
+  RefreshCw,
 } from 'lucide-react';
+import { apiRequest } from '@/lib/api-client';
 
 export default function FinancePosPage() {
   const [studentSearch, setStudentSearch] = useState('');
+  const [loading, setLoading] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState({
     id: 'std-1',
     name: 'মারিয়াম আক্তার',
@@ -33,7 +36,35 @@ export default function FinancePosPage() {
   const subtotal = selectedStudent.tuitionFee + selectedStudent.examFee + selectedStudent.lateFine;
   const grandTotal = subtotal - selectedStudent.waiver;
 
-  const handleCollect = () => {
+  const handleSearchStudent = async () => {
+    if (!studentSearch.trim()) return;
+    setLoading(true);
+    const res = await apiRequest(`/students?search=${encodeURIComponent(studentSearch)}`);
+    setLoading(false);
+    if (res.data?.data?.[0]) {
+      const s = res.data.data[0];
+      setSelectedStudent((prev) => ({
+        ...prev,
+        id: s.id,
+        name: s.name,
+        admissionNo: s.admissionNo || prev.admissionNo,
+        roll: s.roll || prev.roll,
+      }));
+    }
+  };
+
+  const handleCollect = async () => {
+    setLoading(true);
+    await apiRequest('/finance/payments/collect', {
+      method: 'POST',
+      body: JSON.stringify({
+        invoiceId: 'inv-1',
+        amount: grandTotal,
+        method: paymentMode,
+        receivedAt: new Date().toISOString(),
+      }),
+    });
+    setLoading(false);
     setReceiptGenerated(true);
   };
 

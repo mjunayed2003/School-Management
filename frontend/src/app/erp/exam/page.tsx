@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   BarChart3,
   Award,
@@ -10,14 +10,17 @@ import {
   Filter,
   CheckCircle2,
   FileSpreadsheet,
+  RefreshCw,
 } from 'lucide-react';
+import { apiRequest } from '@/lib/api-client';
 
 export default function ExamTabulationPage() {
   const [term, setTerm] = useState('বার্ষিক পরীক্ষা ২০২৬');
   const [selectedClass, setSelectedClass] = useState('১০ম শ্রেণি (বিজ্ঞান)');
   const [isLocked, setIsLocked] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const students = [
+  const [students, setStudents] = useState([
     {
       roll: '০১',
       name: 'মারিয়াম আক্তার',
@@ -78,7 +81,28 @@ export default function ExamTabulationPage() {
       status: 'FAILED',
       feeDue: false,
     },
-  ];
+  ]);
+
+  useEffect(() => {
+    async function loadTabulation() {
+      setLoading(true);
+      const res = await apiRequest(`/exam/tabulation-sheet?termId=term-1&classId=class-10&sectionId=sec-a`);
+      setLoading(false);
+      if (res.data?.students && Array.isArray(res.data.students) && res.data.students.length > 0) {
+        setStudents(res.data.students);
+      }
+    }
+    loadTabulation();
+  }, [term, selectedClass]);
+
+  const handleToggleLock = async () => {
+    const nextLocked = !isLocked;
+    setIsLocked(nextLocked);
+    await apiRequest('/exam/terms/term-1/lock', {
+      method: 'PATCH',
+      body: JSON.stringify({ isMarksLocked: nextLocked }),
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -113,7 +137,7 @@ export default function ExamTabulationPage() {
           </select>
           <button
             type="button"
-            onClick={() => setIsLocked(!isLocked)}
+            onClick={handleToggleLock}
             className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all shadow-xs ${
               isLocked
                 ? 'bg-rose-50 text-rose-700 border border-rose-200'
