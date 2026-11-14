@@ -21,6 +21,7 @@
     "db:migrate": "pnpm --filter @smart-campus/backend exec prisma migrate deploy",
     "db:migrate:dev": "pnpm --filter @smart-campus/backend exec prisma migrate dev --create-only",
     "db:seed": "pnpm --filter @smart-campus/backend exec prisma db seed",
+    "verify:rls": "pnpm --filter @smart-campus/backend run verify:rls",
     "prepare": "husky"
   },
   "pnpm": {
