@@ -3,9 +3,25 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { ConfigService } from '../config/config.service.js';
 import { appLogger } from '../logging/pino.logger.js';
 
+export const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export interface TenantContext {
+  tenantId: string;
+  userId?: string | undefined;
+  requestId?: string | undefined;
+}
+
+export interface PlatformContext {
+  reason: string;
+  actorId: string;
+  requestId?: string | undefined;
+}
+
 @Injectable()
 export class TenantDbService implements OnModuleInit, OnModuleDestroy {
-  private prisma: PrismaClient;
+  // PrismaClient is kept strictly private inside core/database and never exposed
+  private readonly prisma: PrismaClient;
 
   constructor(@Inject(ConfigService) private readonly config: ConfigService) {
     const runtimeUrl = this.config.get('databaseUrl').unwrap();
@@ -34,25 +50,39 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Executes a database transaction scoped strictly to the given tenantId.
+   * Executes a database transaction scoped strictly to the given tenant context.
    *
-   * Transaction-local setting 'app.tenant_id' is configured as the very first
-   * statement of the transaction before any business query runs.
-   * This guarantees that PostgreSQL Row-Level Security (RLS) policies
-   * isolate all queries to this tenant alone, preventing tenant leakage.
+   * Validates that tenantId is a valid UUID, then opens an interactive transaction
+   * whose FIRST statement sets transaction-local PostgreSQL settings:
+   *   - app.tenant_id
+   *   - app.user_id
+   *   - app.request_id
+   * using parameterized values (never string concatenation).
    */
-  async runWithTenant<T>(
-    tenantId: string,
+  async run<T>(
+    contextOrTenantId: TenantContext | string,
     operation: (tx: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
-    if (!tenantId || typeof tenantId !== 'string') {
-      throw new Error('TenantDb: tenantId must be a valid non-empty string');
+    const ctx: TenantContext =
+      typeof contextOrTenantId === 'string' ? { tenantId: contextOrTenantId } : contextOrTenantId;
+
+    if (!ctx.tenantId || !UUID_REGEX.test(ctx.tenantId)) {
+      throw new Error(`TenantDb: tenantId must be a valid UUID. Received: '${ctx.tenantId}'`);
     }
+
+    const tenantIdParam = ctx.tenantId;
+    const userIdParam = ctx.userId ?? '';
+    const requestIdParam = ctx.requestId ?? '';
 
     return this.prisma.$transaction(
       async (tx) => {
-        // Enforce transaction-local tenant context (is_local = true)
-        await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenantId}, true);`;
+        // Enforce transaction-local tenant context using parameterized query
+        await tx.$executeRaw`
+          SELECT
+            set_config('app.tenant_id', ${tenantIdParam}, true),
+            set_config('app.user_id', ${userIdParam}, true),
+            set_config('app.request_id', ${requestIdParam}, true);
+        `;
         return operation(tx);
       },
       {
@@ -64,15 +94,50 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Executes a platform-level system operation (e.g., tenant provisioning,
-   * querying platform permissions) without setting a tenant_id.
-   * RLS-enabled tenant tables will yield 0 rows under this context.
+   * Alias for run(tenantId, fn) for convenient invocation.
    */
-  async runSystem<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  async runWithTenant<T>(
+    tenantId: string,
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.run(tenantId, operation);
+  }
+
+  /**
+   * Executes an explicitly named, audited platform-level database task.
+   * Clears app.tenant_id so tenant-owned tables yield 0 rows under RLS.
+   */
+  async runPlatform<T>(
+    context: PlatformContext,
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    if (!context.reason || !context.actorId) {
+      throw new Error('TenantDb.runPlatform requires reason and actorId for auditing');
+    }
+
+    appLogger.warn(
+      {
+        platformAudit: {
+          reason: context.reason,
+          actorId: context.actorId,
+          requestId: context.requestId,
+        },
+      },
+      `[PLATFORM AUDIT] Executing cross-tenant task: "${context.reason}" by ${context.actorId}`,
+    );
+
+    const emptyTenant = '';
+    const actorIdParam = context.actorId;
+    const requestIdParam = context.requestId ?? '';
+
     return this.prisma.$transaction(
       async (tx) => {
-        // Explicitly clear tenant context for platform operations
-        await tx.$executeRaw`SELECT set_config('app.tenant_id', ${''}, true);`;
+        await tx.$executeRaw`
+          SELECT
+            set_config('app.tenant_id', ${emptyTenant}, true),
+            set_config('app.user_id', ${actorIdParam}, true),
+            set_config('app.request_id', ${requestIdParam}, true);
+        `;
         return operation(tx);
       },
       {

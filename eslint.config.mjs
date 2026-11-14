@@ -1,8 +1,8 @@
 import eslint from '@eslint/js';
 import tseslintPlugin from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
-import securityPlugin from 'eslint-plugin-security';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
+import securityPlugin from 'eslint-plugin-security';
 
 export default [
   {
@@ -61,6 +61,26 @@ export default [
         },
       ],
       'security/detect-object-injection': 'off', // False positives with strict TypeScript index signatures
+    },
+  },
+  {
+    // Architectural Boundary: PrismaClient must NEVER be imported or used outside backend/src/core/database
+    files: ['backend/src/**/*.ts'],
+    ignores: ['backend/src/core/database/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@prisma/client',
+              importNames: ['PrismaClient'],
+              message:
+                'Direct use of PrismaClient outside core/database is strictly forbidden. All database queries must run through TenantDbService to enforce PostgreSQL Row-Level Security.',
+            },
+          ],
+        },
+      ],
     },
   },
   prettierRecommended,

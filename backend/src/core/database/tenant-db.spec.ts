@@ -18,7 +18,7 @@ describe('TenantDbService Unit Tests', () => {
     const service = new TenantDbService(mockConfig);
 
     await expect(service.runWithTenant('', async () => ({}))).rejects.toThrowError(
-      /tenantId must be a valid non-empty string/,
+      /tenantId must be a valid UUID/,
     );
   });
 
@@ -54,7 +54,7 @@ describe('TenantDbService Unit Tests', () => {
     expect(executedStatements).toEqual([`set_config:${targetTenantId}`]);
   });
 
-  it('executes set_config with empty string for runSystem platform operations', async () => {
+  it('executes set_config with empty string for runPlatform platform operations', async () => {
     const service = new TenantDbService(mockConfig);
 
     const executedStatements: string[] = [];
@@ -75,10 +75,13 @@ describe('TenantDbService Unit Tests', () => {
       },
     } as unknown as { $transaction: unknown });
 
-    const result = await service.runSystem(async (tx) => {
-      expect(tx).toBe(mockTx);
-      return { platformCheck: 'ok' };
-    });
+    const result = await service.runPlatform(
+      { reason: 'System verification', actorId: 'system-actor-id' },
+      async (tx: Prisma.TransactionClient) => {
+        expect(tx).toBe(mockTx);
+        return { platformCheck: 'ok' };
+      },
+    );
 
     expect(result).toEqual({ platformCheck: 'ok' });
     expect(executedStatements).toEqual(['set_config:']);

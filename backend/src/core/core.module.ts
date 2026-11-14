@@ -5,11 +5,13 @@ import { HealthModule } from './health/health.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { SecurityModule } from './security/security.module.js';
+import { TenancyModule } from './tenancy/tenancy.module.js';
 
 @Module({
   imports: [
     ConfigModule,
     DatabaseModule,
+    TenancyModule,
     LoggingModule,
     SecurityModule,
     HealthModule,
@@ -18,6 +20,7 @@ import { SecurityModule } from './security/security.module.js';
   exports: [
     ConfigModule,
     DatabaseModule,
+    TenancyModule,
     LoggingModule,
     SecurityModule,
     HealthModule,
