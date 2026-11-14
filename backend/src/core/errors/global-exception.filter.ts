@@ -1,0 +1,138 @@
+import {
+  type ArgumentsHost,
+  type ExceptionFilter,
+  Catch,
+  HttpException,
+  HttpStatus,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { appLogger } from '../logging/pino.logger.js';
+import { ErrorCode, type ErrorCodeType } from './error-codes.js';
+
+interface ErrorResponseBody {
+  statusCode: number;
+  errorCode: ErrorCodeType;
+  message: string;
+  errors?: unknown[];
+  requestId: string;
+  timestamp: string;
+}
+
+@Catch()
+export class GlobalExceptionsFilter implements ExceptionFilter {
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const ctx = host.switchToHttp();
+    const response = ctx.getResponse<Response>();
+    const request = ctx.getRequest<Request>();
+
+    const requestId =
+      (request.id as string | undefined) ??
+      (request.headers['x-request-id'] as string | undefined) ??
+      'unknown-req-id';
+
+    let statusCode = HttpStatus.INTERNAL_SERVER_ERROR;
+    let errorCode: ErrorCodeType = ErrorCode.INTERNAL_SERVER_ERROR;
+    let clientMessage = 'An internal server error occurred. Please contact support.';
+    let validationErrors: unknown[] | undefined;
+
+    if (exception instanceof HttpException) {
+      statusCode = exception.getStatus();
+      const res = exception.getResponse();
+
+      switch (statusCode) {
+        case HttpStatus.BAD_REQUEST:
+          errorCode = ErrorCode.BAD_REQUEST;
+          clientMessage = 'Bad request';
+          if (typeof res === 'object' && res !== null) {
+            const resObj = res as Record<string, unknown>;
+            if (Array.isArray(resObj['message'])) {
+              errorCode = ErrorCode.VALIDATION_ERROR;
+              clientMessage = 'Validation failed';
+              validationErrors = resObj['message'];
+            } else if (typeof resObj['message'] === 'string') {
+              clientMessage = resObj['message'];
+            }
+          }
+          break;
+
+        case HttpStatus.UNAUTHORIZED:
+          errorCode = ErrorCode.UNAUTHORIZED;
+          clientMessage = 'Unauthorized';
+          break;
+
+        case HttpStatus.FORBIDDEN:
+          errorCode = ErrorCode.FORBIDDEN;
+          clientMessage = 'Forbidden resource';
+          break;
+
+        case HttpStatus.NOT_FOUND:
+          errorCode = ErrorCode.NOT_FOUND;
+          clientMessage = 'Resource not found';
+          break;
+
+        case HttpStatus.CONFLICT:
+          errorCode = ErrorCode.CONFLICT;
+          clientMessage = 'Resource conflict';
+          break;
+
+        case HttpStatus.PAYLOAD_TOO_LARGE:
+          errorCode = ErrorCode.PAYLOAD_TOO_LARGE;
+          clientMessage = 'Payload too large';
+          break;
+
+        case HttpStatus.TOO_MANY_REQUESTS:
+          errorCode = ErrorCode.TOO_MANY_REQUESTS;
+          clientMessage = 'Too many requests. Please try again later.';
+          break;
+
+        case HttpStatus.SERVICE_UNAVAILABLE:
+          errorCode = ErrorCode.SERVICE_UNAVAILABLE;
+          clientMessage = 'Service unavailable';
+          break;
+
+        default:
+          errorCode = ErrorCode.INTERNAL_SERVER_ERROR;
+          clientMessage = 'An internal server error occurred.';
+      }
+    } else if (
+      typeof exception === 'object' &&
+      exception !== null &&
+      'type' in exception &&
+      (exception as { type?: unknown }).type === 'entity.too.large'
+    ) {
+      // Body-parser payload too large
+      statusCode = HttpStatus.PAYLOAD_TOO_LARGE;
+      errorCode = ErrorCode.PAYLOAD_TOO_LARGE;
+      clientMessage = 'Payload too large';
+    }
+
+    // Log the full technical error internally with stack trace and request ID (never send to client)
+    appLogger.error({
+      requestId,
+      statusCode,
+      errorCode,
+      url: request.url,
+      method: request.method,
+      clientIp: request.ip,
+      error:
+        exception instanceof Error
+          ? {
+              name: exception.name,
+              message: exception.message,
+              stack: exception.stack,
+            }
+          : exception,
+    });
+
+    const body: ErrorResponseBody = {
+      statusCode,
+      errorCode,
+      message: clientMessage,
+      ...(validationErrors ? { errors: validationErrors } : {}),
+      requestId,
+      timestamp: new Date().toISOString(),
+    };
+
+    response.status(statusCode).json(body);
+  }
+}

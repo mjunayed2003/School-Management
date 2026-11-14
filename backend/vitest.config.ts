@@ -1,3 +1,4 @@
+import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -7,12 +8,5 @@ export default defineConfig({
     include: ['src/**/*.spec.ts'],
     root: './',
   },
-  esbuild: {
-    target: 'es2022',
-    tsconfigRaw: {
-      compilerOptions: {
-        experimentalDecorators: true,
-      },
-    },
-  },
+  plugins: [swc.vite()],
 });

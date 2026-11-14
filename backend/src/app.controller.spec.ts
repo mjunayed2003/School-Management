@@ -1,5 +1,5 @@
 import { Test, type TestingModule } from '@nestjs/testing';
-import { describe, expect, it, beforeEach } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 
@@ -15,9 +15,14 @@ describe('AppController Unit Test', () => {
     appController = app.get<AppController>(AppController);
   });
 
-  it('returns health status "ok"', () => {
-    const result = appController.getHealth();
+  it('returns application info status "ok"', () => {
+    const result = appController.getInfo();
     expect(result.status).toBe('ok');
     expect(result.timestamp).toBeDefined();
+  });
+
+  it('echoes valid message payload', () => {
+    const result = appController.echoPayload({ message: 'Hello Smart Campus' });
+    expect(result.message).toBe('Hello Smart Campus');
   });
 });

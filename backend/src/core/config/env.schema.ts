@@ -1,0 +1,173 @@
+import { z } from 'zod';
+import { Secret, wrapSecret } from './secret.js';
+
+const FORBIDDEN_SUPABASE_KEYS = [
+  'SUPABASE_ANON_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_SERVICE_KEY',
+  'ANON_KEY',
+  'SERVICE_ROLE_KEY',
+] as const;
+
+const REAL_PROVIDER_KEYS = [
+  'SENDGRID_API_KEY',
+  'TWILIO_AUTH_TOKEN',
+  'BKASH_APP_SECRET',
+  'SSLCOMMERZ_STORE_PASS',
+  'NAGAD_PRIVATE_KEY',
+] as const;
+
+const rawEnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: z.coerce.number().int().min(1000).max(65535).default(4000),
+  DATABASE_URL: z
+    .string()
+    .min(1, 'DATABASE_URL is required')
+    .refine((url) => url.startsWith('postgresql://') || url.startsWith('postgres://'), {
+      message: 'DATABASE_URL must be a valid PostgreSQL connection string',
+    }),
+  DIRECT_URL: z
+    .string()
+    .optional()
+    .refine((url) => !url || url.startsWith('postgresql://') || url.startsWith('postgres://'), {
+      message: 'DIRECT_URL must be a valid PostgreSQL connection string',
+    }),
+  ALLOWED_DEV_DB_HOST: z.string().default('127.0.0.1,localhost'),
+  REDIS_URL: z
+    .string()
+    .default('redis://127.0.0.1:6379')
+    .refine((url) => url.startsWith('redis://') || url.startsWith('rediss://'), {
+      message: 'REDIS_URL must start with redis:// or rediss://',
+    }),
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters long'),
+  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters long'),
+  JWT_ACCESS_EXPIRY: z.string().default('15m'),
+  JWT_REFRESH_EXPIRY: z.string().default('7d'),
+  ENCRYPTION_KEY: z
+    .string()
+    .length(64, 'ENCRYPTION_KEY must be a 64-character hex string (32 bytes) for AES-256-GCM'),
+  CORS_ORIGINS: z.string().default('http://localhost:3000,http://127.0.0.1:3000'),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
+  BODY_LIMIT: z.string().default('100kb'),
+  RATE_LIMIT_TTL_MS: z.coerce.number().int().min(1000).default(60000),
+  RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(100),
+  RATE_LIMIT_SENSITIVE_MAX: z.coerce.number().int().min(1).default(10),
+});
+
+export interface AppConfig {
+  nodeEnv: 'development' | 'production' | 'test';
+  isProduction: boolean;
+  isDevelopment: boolean;
+  isTest: boolean;
+  port: number;
+  databaseUrl: Secret<string>;
+  directUrl?: Secret<string>;
+  allowedDevDbHosts: string[];
+  redisUrl: Secret<string>;
+  jwtAccessSecret: Secret<string>;
+  jwtRefreshSecret: Secret<string>;
+  jwtAccessExpiry: string;
+  jwtRefreshExpiry: string;
+  encryptionKey: Secret<string>;
+  corsOrigins: string[];
+  trustProxyHops: number;
+  bodyLimit: string;
+  rateLimitTtlMs: number;
+  rateLimitMax: number;
+  rateLimitSensitiveMax: number;
+}
+
+export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  // 1. Supabase Prohibited Key Check
+  for (const forbiddenKey of FORBIDDEN_SUPABASE_KEYS) {
+    if (env[forbiddenKey] && env[forbiddenKey]?.trim() !== '') {
+      throw new Error(
+        `FATAL CONFIGURATION ERROR: Forbidden key '${forbiddenKey}' detected in environment. ` +
+          'The platform must never use Supabase data API keys. Database connections must use explicit ' +
+          'database roles (e.g. app_runtime).',
+      );
+    }
+  }
+
+  // 2. Real Provider Check in Development
+  const nodeEnv = env.NODE_ENV ?? 'development';
+  if (nodeEnv === 'development') {
+    for (const providerKey of REAL_PROVIDER_KEYS) {
+      if (env[providerKey] && env[providerKey]?.trim() !== '') {
+        throw new Error(
+          `FATAL CONFIGURATION ERROR: Real provider credential '${providerKey}' is configured in development mode. ` +
+            'The application must refuse to run with real external provider credentials in development. ' +
+            'Use fake console-logging providers.',
+        );
+      }
+    }
+  }
+
+  // 3. Schema Parsing with Zod
+  const parseResult = rawEnvSchema.safeParse(env);
+  if (!parseResult.success) {
+    const errorDetails = parseResult.error.issues
+      .map((issue) => ` - ${issue.path.join('.')}: ${issue.message}`)
+      .join('\n');
+    throw new Error(
+      `FATAL CONFIGURATION ERROR: Invalid environment configuration:\n${errorDetails}`,
+    );
+  }
+
+  const raw = parseResult.data;
+
+  // 4. Allowed Dev Database Host Check
+  const allowedDevDbHosts = raw.ALLOWED_DEV_DB_HOST.split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h.length > 0);
+
+  if (raw.NODE_ENV !== 'production') {
+    const parseHost = (connStr: string): string => {
+      try {
+        const u = new URL(connStr);
+        return u.hostname.toLowerCase();
+      } catch {
+        const match = /@([^:/]+)/.exec(connStr);
+        return match?.[1]?.toLowerCase() ?? '';
+      }
+    };
+
+    const dbHost = parseHost(raw.DATABASE_URL);
+    const isAllowed = allowedDevDbHosts.some(
+      (allowed) => dbHost === allowed || dbHost.endsWith(`.${allowed}`),
+    );
+    if (!isAllowed) {
+      throw new Error(
+        `SAFETY GUARD VIOLATION: Database host '${dbHost}' is not in ALLOWED_DEV_DB_HOST [${allowedDevDbHosts.join(', ')}]. ` +
+          `Refusing startup in ${raw.NODE_ENV} to protect unauthorized databases.`,
+      );
+    }
+  }
+
+  const corsOrigins = raw.CORS_ORIGINS.split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+
+  return {
+    nodeEnv: raw.NODE_ENV,
+    isProduction: raw.NODE_ENV === 'production',
+    isDevelopment: raw.NODE_ENV === 'development',
+    isTest: raw.NODE_ENV === 'test',
+    port: raw.PORT,
+    databaseUrl: wrapSecret(raw.DATABASE_URL),
+    ...(raw.DIRECT_URL ? { directUrl: wrapSecret(raw.DIRECT_URL) } : {}),
+    allowedDevDbHosts,
+    redisUrl: wrapSecret(raw.REDIS_URL),
+    jwtAccessSecret: wrapSecret(raw.JWT_ACCESS_SECRET),
+    jwtRefreshSecret: wrapSecret(raw.JWT_REFRESH_SECRET),
+    jwtAccessExpiry: raw.JWT_ACCESS_EXPIRY,
+    jwtRefreshExpiry: raw.JWT_REFRESH_EXPIRY,
+    encryptionKey: wrapSecret(raw.ENCRYPTION_KEY),
+    corsOrigins,
+    trustProxyHops: raw.TRUST_PROXY_HOPS,
+    bodyLimit: raw.BODY_LIMIT,
+    rateLimitTtlMs: raw.RATE_LIMIT_TTL_MS,
+    rateLimitMax: raw.RATE_LIMIT_MAX,
+    rateLimitSensitiveMax: raw.RATE_LIMIT_SENSITIVE_MAX,
+  };
+}

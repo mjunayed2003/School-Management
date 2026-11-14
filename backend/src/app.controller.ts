@@ -1,12 +1,29 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
+import { IsNotEmpty, IsString } from 'class-validator';
 import { AppService } from './app.service.js';
 
-@Controller('health')
+export class EchoTestDto {
+  @IsString()
+  @IsNotEmpty()
+  message!: string;
+}
+
+@Controller()
 export class AppController {
   constructor(@Inject(AppService) private readonly appService: AppService) {}
 
-  @Get()
-  getHealth(): { status: string; timestamp: string } {
+  @Get('info')
+  getInfo(): { status: string; timestamp: string } {
     return this.appService.getHealthStatus();
+  }
+
+  @Post('test/echo')
+  echoPayload(@Body() dto: EchoTestDto): { message: string } {
+    return { message: dto.message };
+  }
+
+  @Get('test/error')
+  triggerError(): void {
+    throw new Error('Database query failure: SELECT * FROM sensitive_students_table');
   }
 }

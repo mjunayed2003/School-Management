@@ -1,29 +1,48 @@
-import { Logger } from '@nestjs/common';
+import express from 'express';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { validateStartupConfig } from './core/config/env.validator.js';
+import { ConfigService } from './core/config/config.service.js';
+import { GlobalExceptionsFilter } from './core/errors/global-exception.filter.js';
+import {
+  httpLoggerMiddleware,
+  requestIdHeaderMiddleware,
+} from './core/logging/logging.middleware.js';
+import { NestPinoLogger } from './core/logging/nest-pino.adapter.js';
+import { configureAppSecurity } from './core/security/security.config.js';
+import { createGlobalValidationPipe } from './core/validation/validation.pipe.js';
 
 async function bootstrap(): Promise<void> {
-  const logger = new Logger('Bootstrap');
-
-  // Enforce startup security checks & host guard
-  const config = validateStartupConfig(process.env);
-  logger.log(`Starting application in [${config.nodeEnv}] environment...`);
-
-  const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix('api/v1');
-
-  const corsOrigins = process.env.CORS_ORIGINS
-    ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim())
-    : ['http://localhost:3000', 'http://127.0.0.1:3000'];
-
-  app.enableCors({
-    origin: corsOrigins,
-    credentials: true,
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: true,
+    bodyParser: false,
   });
 
-  await app.listen(config.port);
-  logger.log(`Smart Campus Backend listening on port ${config.port}`);
+  const config = app.get(ConfigService);
+  const logger = app.get(NestPinoLogger);
+
+  // 1. Logger & Request ID
+  app.useLogger(logger);
+  app.use(requestIdHeaderMiddleware);
+  app.use(httpLoggerMiddleware);
+
+  // 2. Security (Helmet, CSP, HSTS, CORS, Trust Proxy)
+  configureAppSecurity(app, config);
+
+  // 3. Body parser size limits
+  const bodyLimit = config.get('bodyLimit');
+  app.use(express.json({ limit: bodyLimit }));
+  app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
+
+  // 4. Global Validation Pipe & Exception Filter
+  app.useGlobalPipes(createGlobalValidationPipe());
+  app.useGlobalFilters(new GlobalExceptionsFilter());
+
+  // 5. Global API Prefix
+  app.setGlobalPrefix('api/v1');
+
+  const port = config.get('port');
+  await app.listen(port);
+  logger.log(`Smart Campus Backend listening on port ${port} in [${config.get('nodeEnv')}] mode`);
 }
 
 void bootstrap();
