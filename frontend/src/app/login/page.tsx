@@ -35,22 +35,118 @@ export default function LoginPage() {
         router.push('/erp/dashboard');
       }
     } else {
-      // Fallback demo redirect
+      // Fallback demo redirect with isolated role & school data
       if (email.includes('superadmin')) {
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            name: 'সুপার অ্যাডমিনিস্ট্রেটর',
+            role: 'SUPER_ADMIN',
+            roleName: 'সিস্টেম সুপার অ্যাডমিন',
+            schoolName: 'SchoolOS Cloud Platform',
+            subdomain: 'admin',
+            schoolId: 'global-platform',
+            email,
+          })
+        );
         router.push('/superadmin');
       } else if (email.includes('student') || email.includes('parent')) {
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            name: 'আফরিন সুলতানা (শিক্ষার্থী)',
+            role: 'STUDENT',
+            roleName: 'শিক্ষার্থী ও অভিভাবক',
+            schoolName: 'আইডিয়াল স্কুল অ্যান্ড কলেজ',
+            subdomain: 'ideal',
+            schoolId: 'sch-demo-ideal-01',
+            email,
+          })
+        );
         router.push('/portal');
       } else if (email.includes('teacher')) {
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            name: 'জনাব রফিকুল ইসলাম',
+            role: 'TEACHER',
+            roleName: 'সিনিয়র শিক্ষক (Teacher)',
+            schoolName: 'আইডিয়াল স্কুল অ্যান্ড কলেজ',
+            subdomain: 'ideal',
+            schoolId: 'sch-demo-ideal-01',
+            email,
+          })
+        );
         router.push('/erp/teacher');
       } else if (email.includes('accountant')) {
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            name: 'জনাব এম. এ. হাসান',
+            role: 'ACCOUNTANT',
+            roleName: 'প্রধান হিসাবরক্ষক (Accountant)',
+            schoolName: 'আইডিয়াল স্কুল অ্যান্ড কলেজ',
+            subdomain: 'ideal',
+            schoolId: 'sch-demo-ideal-01',
+            email,
+          })
+        );
         router.push('/erp/accountant');
       } else if (email.includes('librarian')) {
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            name: 'জনাব এ. টি. এম. শামসুল হক',
+            role: 'LIBRARIAN',
+            roleName: 'লাইব্রেরিয়ান (Librarian)',
+            schoolName: 'আইডিয়াল স্কুল অ্যান্ড কলেজ',
+            subdomain: 'ideal',
+            schoolId: 'sch-demo-ideal-01',
+            email,
+          })
+        );
         router.push('/erp/librarian');
       } else if (email.includes('receptionist')) {
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            name: 'ফারহানা আক্তার',
+            role: 'RECEPTIONIST',
+            roleName: 'ফ্রন্ট ডেস্ক এক্সিকিউটিভ',
+            schoolName: 'আইডিয়াল স্কুল অ্যান্ড কলেজ',
+            subdomain: 'ideal',
+            schoolId: 'sch-demo-ideal-01',
+            email,
+          })
+        );
         router.push('/erp/receptionist');
       } else if (email.includes('branch')) {
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            name: 'জনাব সাজ্জাদ হোসাইন',
+            role: 'BRANCH_MANAGER',
+            roleName: 'শাখা প্রধান ও ম্যানেজার',
+            schoolName: 'আইডিয়াল স্কুল (বনশ্রী শাখা)',
+            subdomain: 'ideal',
+            schoolId: 'sch-demo-ideal-01',
+            email,
+          })
+        );
         router.push('/erp/branch-manager');
       } else {
+        localStorage.setItem(
+          'user_info',
+          JSON.stringify({
+            name: 'প্রফেসর এ. কে. আজাদ',
+            role: 'PRINCIPAL',
+            roleName: 'অধ্যক্ষ (Principal)',
+            schoolName: 'আইডিয়াল স্কুল অ্যান্ড কলেজ',
+            subdomain: 'ideal',
+            schoolId: 'sch-demo-ideal-01',
+            email,
+          })
+        );
         router.push('/erp/dashboard');
       }
     }
