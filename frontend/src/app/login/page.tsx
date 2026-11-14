@@ -40,13 +40,33 @@ export default function LoginPage() {
         router.push('/superadmin');
       } else if (email.includes('student') || email.includes('parent')) {
         router.push('/portal');
+      } else if (email.includes('teacher')) {
+        router.push('/erp/teacher');
+      } else if (email.includes('accountant')) {
+        router.push('/erp/accountant');
+      } else if (email.includes('librarian')) {
+        router.push('/erp/librarian');
+      } else if (email.includes('receptionist')) {
+        router.push('/erp/receptionist');
+      } else if (email.includes('branch')) {
+        router.push('/erp/branch-manager');
       } else {
         router.push('/erp/dashboard');
       }
     }
   };
 
-  const handleDemoFill = (role: 'superadmin' | 'principal' | 'teacher' | 'accountant' | 'student') => {
+  const handleDemoFill = (
+    role:
+      | 'superadmin'
+      | 'principal'
+      | 'teacher'
+      | 'accountant'
+      | 'student'
+      | 'librarian'
+      | 'receptionist'
+      | 'branch'
+  ) => {
     switch (role) {
       case 'superadmin':
         setEmail('superadmin@schoolos.com');
@@ -63,6 +83,18 @@ export default function LoginPage() {
       case 'accountant':
         setEmail('accountant@demo.schoolos.com');
         setPassword('Accountant@123456');
+        break;
+      case 'librarian':
+        setEmail('librarian@demo.schoolos.com');
+        setPassword('Librarian@123456');
+        break;
+      case 'receptionist':
+        setEmail('receptionist@demo.schoolos.com');
+        setPassword('Receptionist@123456');
+        break;
+      case 'branch':
+        setEmail('branch@demo.schoolos.com');
+        setPassword('Branch@123456');
         break;
       case 'student':
         setEmail('student@demo.schoolos.com');
@@ -184,6 +216,27 @@ export default function LoginPage() {
                 className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold border border-slate-200 text-left transition-colors"
               >
                 💼 হিসাবরক্ষক (Accounts)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoFill('librarian')}
+                className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold border border-slate-200 text-left transition-colors"
+              >
+                📚 লাইব্রেরিয়ান (Library)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoFill('receptionist')}
+                className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold border border-slate-200 text-left transition-colors"
+              >
+                🛎️ রিসেপশনিস্ট (Front Desk)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDemoFill('branch')}
+                className="py-2 px-3 rounded-xl bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-[11px] font-semibold border border-slate-200 text-left transition-colors"
+              >
+                🏢 ব্রাঞ্চ ম্যানেজার (Branch)
               </button>
               <button
                 type="button"

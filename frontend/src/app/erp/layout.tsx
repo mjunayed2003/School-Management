@@ -21,6 +21,11 @@ import {
   Search,
   ChevronDown,
   Building2,
+  BookOpen,
+  Receipt,
+  Users,
+  ShieldCheck,
+  Briefcase,
 } from 'lucide-react';
 
 export default function ErpLayout({ children }: { children: React.ReactNode }) {
@@ -31,7 +36,17 @@ export default function ErpLayout({ children }: { children: React.ReactNode }) {
     {
       title: 'মূল ড্যাশবোর্ড',
       items: [
-        { name: 'ওভারভিউ ড্যাশবোর্ড', href: '/erp/dashboard', icon: LayoutDashboard },
+        { name: 'অধ্যক্ষ ওভারভিউ', href: '/erp/dashboard', icon: LayoutDashboard },
+      ],
+    },
+    {
+      title: 'রোল-বেজড প্যানেল',
+      items: [
+        { name: 'শিক্ষক প্যানেল', href: '/erp/teacher', icon: UserCheck },
+        { name: 'হিসাবরক্ষক ড্যাশবোর্ড', href: '/erp/accountant', icon: Receipt },
+        { name: 'লাইব্রেরিয়ান প্যানেল', href: '/erp/librarian', icon: BookOpen },
+        { name: 'রিসেপশন ও ভিজিটর ডেস্ক', href: '/erp/receptionist', icon: Users },
+        { name: 'ব্রাঞ্চ ম্যানেজার প্যানেল', href: '/erp/branch-manager', icon: Building2 },
       ],
     },
     {
@@ -216,6 +231,57 @@ export default function ErpLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
+
+        {/* Mobile Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs flex">
+            <div className="w-72 max-w-[85vw] bg-white h-full flex flex-col p-4 shadow-2xl">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white">
+                    <School className="w-4 h-4" />
+                  </div>
+                  <span className="font-bold text-xs text-slate-900">SchoolOS মেনু</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-1 rounded-lg text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto py-3 space-y-4">
+                {menuSections.map((sec, sIdx) => (
+                  <div key={sIdx} className="space-y-1">
+                    <p className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      {sec.title}
+                    </p>
+                    {sec.items.map((item) => {
+                      const isActive = pathname === item.href;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold ${
+                            isActive
+                              ? 'bg-indigo-50 text-indigo-700 font-bold'
+                              : 'text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <item.icon className="w-4 h-4" />
+                          <span>{item.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
+          </div>
+        )}
 
         {/* Page Content Body */}
         <main className="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
