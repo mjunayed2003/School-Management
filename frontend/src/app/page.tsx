@@ -212,6 +212,67 @@ export default function SaaSMarketingLanding() {
               <div className="text-xs text-slate-500 font-medium mt-1">লেসন প্ল্যান ও প্রশ্ন ব্যাংক</div>
             </div>
           </div>
+
+          {/* All-in-One Multi-Institution Support Showcase */}
+          <div className="mt-16 p-6 sm:p-8 rounded-3xl bg-white border border-slate-200 shadow-sm max-w-5xl mx-auto text-left">
+            <div className="text-center mb-6">
+              <span className="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                একক প্ল্যাটফর্ম • সকল ধরনের শিক্ষাপ্রতিষ্ঠানের জন্য
+              </span>
+              <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2">
+                কিন্ডারগার্টেন, স্কুল, কলেজ ও মাদ্রাসা—সবার জন্য বিশেষায়িত মডিউল
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                প্রতিটি প্রতিষ্ঠানের নিজস্ব কারিকুলাম, ক্লাস প্যাটার্ন ও মূল্যায়ন পদ্ধতি অনুযায়ী স্বয়ংক্রিয়ভাবে রূপান্তরযোগ্য
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="p-4 rounded-2xl border border-rose-100 bg-rose-50/40 space-y-2">
+                <span className="text-2xl">🧸</span>
+                <h4 className="text-sm font-bold text-slate-900">কিন্ডারগার্টেন ও প্রি-স্কুল</h4>
+                <p className="text-[11px] text-slate-600">
+                  প্লে, নার্সারি ও কেজি ক্লাস; তারকা মূল্যায়ন (৫-স্টার রেটিং); ওটিপিসহ নিরাপদ প্যারেন্ট পিকআপ গেটপাস ও ডে-কেয়ার ট্র্যাকিং।
+                </p>
+                <Link href="/erp/kindergarten" className="text-[11px] font-bold text-rose-600 hover:text-rose-700 inline-block pt-1">
+                  কেজি মডিউল দেখুন →
+                </Link>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-indigo-100 bg-indigo-50/40 space-y-2">
+                <span className="text-2xl">🏫</span>
+                <h4 className="text-sm font-bold text-slate-900">সাধারণ স্কুল (১ম-১০ম)</h4>
+                <p className="text-[11px] text-slate-600">
+                  এনসিটিবি সৃজনশীল কারিকুলাম, ৪র্থ বিষয় সাবজেক্ট রুলসহ GPA ৫.০০ ট্যাবুলেশন শিট, বায়োমেট্রিক হাজিরা ও অনুপস্থিত SMS।
+                </p>
+                <Link href="/erp/dashboard" className="text-[11px] font-bold text-indigo-600 hover:text-indigo-700 inline-block pt-1">
+                  স্কুল ড্যাশবোর্ড দেখুন →
+                </Link>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-sky-100 bg-sky-50/40 space-y-2">
+                <span className="text-2xl">🎓</span>
+                <h4 className="text-sm font-bold text-slate-900">কলেজ (একাদশ-দ্বাদশ)</h4>
+                <p className="text-[11px] text-slate-600">
+                  এইচএসসি বিজ্ঞান, মানবিক ও বাণিজ্য গ্রুপ; সিকিউ-এমসিকিউ-ব্যবহারিক স্প্লিট মার্কস; টেস্ট পরীক্ষা ও বোর্ড এডমিট কার্ড ক্লিয়ারেন্স।
+                </p>
+                <Link href="/erp/college" className="text-[11px] font-bold text-sky-600 hover:text-sky-700 inline-block pt-1">
+                  কলেজ স্যুট দেখুন →
+                </Link>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-emerald-100 bg-emerald-50/40 space-y-2">
+                <span className="text-2xl">🕌</span>
+                <h4 className="text-sm font-bold text-slate-900">কওমি ও আলিয়া মাদ্রাসা</h4>
+                <p className="text-[11px] text-slate-600">
+                  হিফজুল কুরআন ডায়েরি (সবক-সবকি-আমুক্তা); ৫ ওয়াক্ত নামাজ জামাত হাজিরা; লিল্লাহ বোর্ডিং ও মেস মিল ব্যবস্থাপনা।
+                </p>
+                <Link href="/erp/madrasa" className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 inline-block pt-1">
+                  মাদ্রাসা স্যুট দেখুন →
+                </Link>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

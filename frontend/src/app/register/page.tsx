@@ -10,6 +10,7 @@ export default function SchoolRegisterPage() {
   const router = useRouter();
   const [formData, setFormData] = useState({
     schoolName: '',
+    institutionType: 'SCHOOL',
     subdomain: '',
     adminFirstName: '',
     adminLastName: '',
@@ -106,19 +107,36 @@ export default function SchoolRegisterPage() {
             {/* School Name */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                স্কুল বা শিক্ষাপ্রতিষ্ঠানের নাম
+                প্রতিষ্ঠান বা বিদ্যালয়ের নাম
               </label>
               <div className="relative">
                 <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                 <input
                   type="text"
                   required
-                  placeholder="যেমন: আইডিয়াল স্কুল অ্যান্ড কলেজ"
+                  placeholder="যেমন: আইডিয়াল স্কুল অ্যান্ড কলেজ / জামিয়া মাদরাসা"
                   className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-colors"
                   value={formData.schoolName}
                   onChange={(e) => setFormData({ ...formData, schoolName: e.target.value })}
                 />
               </div>
+            </div>
+
+            {/* Institution Category / Type */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                প্রতিষ্ঠানের ধরন (Institution Category)
+              </label>
+              <select
+                value={formData.institutionType}
+                onChange={(e) => setFormData({ ...formData, institutionType: e.target.value })}
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white transition-colors font-medium"
+              >
+                <option value="SCHOOL">🏫 সাধারণ বিদ্যালয় / স্কুল (১ম - ১০ম শ্রেণি)</option>
+                <option value="KINDERGARTEN">🧸 কিন্ডারগার্টেন ও প্রি-স্কুল (Play, Nursery, KG)</option>
+                <option value="COLLEGE">🎓 উচ্চ মাধ্যমিক কলেজ (একাদশ ও দ্বাদশ শ্রেণি / HSC)</option>
+                <option value="MADRASA">🕌 আলিয়া ও কওমি মাদ্রাসা (নূরানী, হিফজ, কিতাব, দাখিল, আলিম)</option>
+              </select>
             </div>
 
             {/* Subdomain */}

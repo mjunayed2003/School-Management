@@ -26,6 +26,8 @@ import {
   Users,
   ShieldCheck,
   Briefcase,
+  Baby,
+  Moon,
 } from 'lucide-react';
 
 export default function ErpLayout({ children }: { children: React.ReactNode }) {
@@ -37,6 +39,14 @@ export default function ErpLayout({ children }: { children: React.ReactNode }) {
       title: 'মূল ড্যাশবোর্ড',
       items: [
         { name: 'অধ্যক্ষ ওভারভিউ', href: '/erp/dashboard', icon: LayoutDashboard },
+      ],
+    },
+    {
+      title: 'প্রতিষ্ঠান বিশেষ স্যুট (All-in-One)',
+      items: [
+        { name: '🧸 কিন্ডারগার্টেন ও প্রি-স্কুল', href: '/erp/kindergarten', icon: Baby, badge: 'KG' },
+        { name: '🕌 মাদ্রাসা ও হিফজ ট্র্যাকার', href: '/erp/madrasa', icon: Moon, badge: 'মাদ্রাসা' },
+        { name: '🎓 কলেজ ও এইচএসসি বোর্ড', href: '/erp/college', icon: GraduationCap, badge: 'কলেজ' },
       ],
     },
     {
