@@ -1,6 +1,6 @@
 # Developer Onboarding & Quick Start Guide
 
-Welcome to the **Smart Campus Management Platform** engineering workspace. This guide allows any new engineer to bootstrap the development environment, launch local dependencies via Docker, and start development in **under 10 minutes**.
+Welcome to the **Smart Campus Management Platform** engineering workspace. This guide enables any engineer to set up their local development environment and run the full stack in **under 10 minutes**, with **NO local Docker containers required**.
 
 ---
 
@@ -8,101 +8,132 @@ Welcome to the **Smart Campus Management Platform** engineering workspace. This 
 
 Ensure the following tools are installed on your host machine:
 
-- **Node.js:** `v22.14.0` (Active LTS) - Recommended installation via [nvm](https://github.com/nvm-sh/nvm):
+- **Node.js:** `v22.14.0` (Active LTS) - Pinned in [.nvmrc](file:///D:/Node%20Project/School_Management_System/.nvmrc). Use [nvm](https://github.com/nvm-sh/nvm):
   ```bash
   nvm use || nvm install
   ```
-- **pnpm:** `10.x` or higher (enable via corepack):
+- **pnpm:** `v10.x` or higher (enable via corepack):
   ```bash
   corepack enable
   corepack prepare pnpm@latest --activate
   ```
-- **Docker & Docker Compose:** Docker Desktop or Docker Engine `v24+`.
-- **Git:** With conventional commit support.
+- **Git:** With standard conventional commit support.
+- **Hosted Cloud Accounts:**
+  - **Dev PostgreSQL:** Hosted [Supabase](https://supabase.com) project (development tier).
+  - **Dev Redis:** Hosted [Upstash Redis](https://upstash.com) cluster with TLS (`rediss://`).
 
 ---
 
 ## 2. Clone & Install Dependencies (2 Minutes)
 
-Clone the repository and install dependencies with `pnpm`:
+Clone the repository and install all workspace dependencies using `pnpm`:
 
 ```bash
 git clone https://github.com/your-org/School_Management_System.git
 cd School_Management_System
 
-# Install all workspace dependencies
+# Install dependencies across backend, frontend, and packages
 pnpm install
 ```
 
 ---
 
-## 3. Environment Configuration (1 Minute)
+## 3. Environment Configuration (2 Minutes)
 
-Initialize your local environment variables from the template:
+The monorepo uses separate environment templates for backend and frontend.
+
+### 3.1 Backend Configuration
+
+Copy the template:
 
 ```bash
-# Copy the development environment template
-cp .env.example .env
+cp backend/.env.example backend/.env
 ```
 
-> [!NOTE]
-> The ports in `.env.example` and `docker-compose.dev.yml` are bound strictly to `127.0.0.1` for local developer workstation security.
+Open `backend/.env` and update the database and Redis credentials:
+
+- `DATABASE_URL`: Session pooler URL using the unprivileged `app_runtime` role (`sslmode=require`).
+- `DIRECT_URL`: Direct database connection using owner role (`postgres`), used only for running migrations.
+- `ALLOWED_DEV_DB_HOST`: Hostname of your dev Supabase instance (safety guard preventing accidental connection to production).
+- `REDIS_URL`: Hosted TLS Redis URL (`rediss://...`).
+- `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET`: Development secret keys.
+- `ENCRYPTION_KEY`: 32-byte (64 hex characters) AES-256 key for sensitive data fields.
+
+### 3.2 Frontend Configuration
+
+Copy the template:
+
+```bash
+cp frontend/.env.example frontend/.env
+```
+
+Ensure `NEXT_PUBLIC_API_URL` points to `http://localhost:4000/api/v1`.
 
 ---
 
-## 4. Launch Local Infrastructure (2 Minutes)
+## 4. Supabase Hardening Checklist (2 Minutes)
 
-Start PostgreSQL 16, Redis 7, and Mailpit using Docker Compose:
+To protect minors' data and enforce PostgreSQL Row-Level Security (RLS), perform this one-time checklist in your Supabase project dashboard:
 
-```bash
-# Launch containers in detached mode
-docker compose -f docker-compose.dev.yml up -d
-
-# Verify services are healthy
-docker compose -f docker-compose.dev.yml ps
-```
-
-The following local services will be available:
-
-- **PostgreSQL 16:** `127.0.0.1:5432` (Database: `smart_campus_dev`)
-- **Redis 7:** `127.0.0.1:6379`
-- **Mailpit (Web Mailbox):** [http://127.0.0.1:8025](http://127.0.0.1:8025)
-- **Mailpit (SMTP Ingress):** `127.0.0.1:1025`
+- [ ] **Disable PostgREST Data API Auto-Exposure:**
+  - Navigate to **Project Settings > API**.
+  - In development and production, disable exposing public tables or revoke all privileges from `anon` and `authenticated` roles on `schema public`.
+  - The platform backend connects directly via Node.js PostgreSQL driver (`pg` / `Prisma`); it never uses Supabase REST API or client SDKs.
+- [ ] **Never Use Supabase API Keys:**
+  - Do not set `SUPABASE_ANON_KEY` or `SUPABASE_SERVICE_ROLE_KEY` in application environment files.
+  - The backend startup validator will abort immediately if any Supabase API key is detected.
+- [ ] **Enforce TLS for All Connections:**
+  - Ensure all database URLs include `?sslmode=require`.
+- [ ] **Verify Database Roles:**
+  - Confirm `app_runtime` has `NOBYPASSRLS` and does not own the tables.
 
 ---
 
-## 5. Build & Start Development Servers (3 Minutes)
+## 5. Database Migration & Baseline Seed (1 Minute)
 
-Run the monorepo development servers concurrently:
+Run the Prisma migration runner against your hosted database:
 
 ```bash
-# Run backend API, frontend web, and packages in watch mode
+# Apply pending migrations using DIRECT_URL (owner role)
+pnpm db:migrate
+
+# Seed initial baseline configurations
+pnpm db:seed
+```
+
+---
+
+## 6. Start Development Servers (1 Minute)
+
+Run both the NestJS API and Next.js Web Portal simultaneously with hot reload:
+
+```bash
 pnpm dev
 ```
 
-- **NestJS API Server:** [http://127.0.0.1:4000/api/v1](http://127.0.0.1:4000/api/v1)
-- **Next.js Web Portal:** [http://127.0.0.1:3000](http://127.0.0.1:3000)
+The servers will be accessible at:
+
+- **NestJS API Server:** [http://localhost:4000/api/v1](http://localhost:4000/api/v1)
+- **API Health Check:** [http://localhost:4000/api/v1/health](http://localhost:4000/api/v1/health)
+- **Next.js Web Portal:** [http://localhost:3000](http://localhost:3000)
 
 ---
 
-## 6. Daily Development Commands
+## 7. Daily Development Commands
 
-| Command                                         | Purpose                                                               |
-| :---------------------------------------------- | :-------------------------------------------------------------------- |
-| `pnpm build`                                    | Compiles all packages and applications with strict TypeScript checks. |
-| `pnpm lint`                                     | Runs ESLint across all workspaces with `eslint-plugin-security`.      |
-| `pnpm format`                                   | Formats all files with Prettier.                                      |
-| `pnpm typecheck`                                | Validates TypeScript types across all workspaces with `tsc --noEmit`. |
-| `pnpm test`                                     | Runs all unit test suites using Vitest.                               |
-| `pnpm test:e2e`                                 | Executes end-to-end API HTTP integration tests with Supertest.        |
-| `docker compose -f docker-compose.dev.yml down` | Stops the local database, Redis, and Mailpit containers.              |
+All development tasks are managed through root pnpm scripts:
 
----
-
-## 7. Pre-commit Hooks & Code Quality
-
-The repository utilizes **Husky** and **lint-staged** to verify quality before commits are accepted:
-
-1. **Linting & Formatting:** Automatically formats changed files and runs ESLint security rules.
-2. **Secret Scanning:** Executes Gitleaks against staged files to prevent accidental credential leakage.
-3. **Commit Conventions:** Enforces [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat(auth): add totp verification`, `fix(attendance): prevent duplicate roll call`).
+| Command               | Description                                                                             |
+| :-------------------- | :-------------------------------------------------------------------------------------- |
+| `pnpm dev`            | Starts backend and frontend concurrently in watch/hot-reload mode.                      |
+| `pnpm build`          | Compiles all workspaces (backend, frontend, shared) with strict TypeScript checks.      |
+| `pnpm lint`           | Runs ESLint with `eslint-plugin-security` across all workspaces.                        |
+| `pnpm lint:fix`       | Automatically fixes ESLint rule violations.                                             |
+| `pnpm format`         | Formats code with Prettier.                                                             |
+| `pnpm format:check`   | Verifies formatting compliance across all files.                                        |
+| `pnpm typecheck`      | Runs `tsc --noEmit` across all workspaces.                                              |
+| `pnpm test`           | Executes unit test suites with Vitest across all packages.                              |
+| `pnpm test:e2e`       | Runs API HTTP integration tests with Supertest against NestJS.                          |
+| `pnpm db:migrate`     | Deploys migrations to database using `prisma migrate deploy` (`DIRECT_URL`).            |
+| `pnpm db:migrate:dev` | Generates a new migration SQL file for review using `prisma migrate dev --create-only`. |
+| `pnpm db:seed`        | Runs the database seed script with safety guard verification.                           |

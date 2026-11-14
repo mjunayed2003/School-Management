@@ -31,7 +31,7 @@ To accelerate validation and mitigation, please include:
 
 1. Detailed description of the vulnerability and its potential impact.
 2. Step-by-step reproduction instructions or a minimal Proof of Concept (PoC).
-3. The affected URL, endpoint, or package (`apps/api`, `apps/web`, `packages/shared`).
+3. The affected URL, endpoint, or package (`backend`, `frontend`, `packages/shared`).
 4. Whether tenant data or minor PII was accessible or affected.
 5. Any potential remediations or patches you recommend.
 

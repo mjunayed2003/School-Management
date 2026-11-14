@@ -192,5 +192,6 @@ jobs:
       - name: Run Integration Tests
         env:
           DATABASE_URL: postgresql://test_user:test_secure_password_ci_only_123@127.0.0.1:5432/smart_campus_test?schema=public
+          ALLOWED_DEV_DB_HOST: 127.0.0.1
           NODE_ENV: test
         run: pnpm test:e2e

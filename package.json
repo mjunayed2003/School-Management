@@ -9,21 +9,32 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "dev": "pnpm --filter \"@smart-campus/*\" --parallel dev",
-    "build": "pnpm --filter \"@smart-campus/*\" build",
-    "lint": "eslint \"{apps,packages}/**/*.{ts,tsx}\"",
-    "lint:fix": "eslint \"{apps,packages}/**/*.{ts,tsx}\" --fix",
+    "dev": "pnpm --filter \"@smart-campus/*\" --parallel run dev",
+    "build": "pnpm --recursive run build",
+    "lint": "eslint \"{backend,frontend,packages}/**/*.{ts,tsx}\"",
+    "lint:fix": "eslint \"{backend,frontend,packages}/**/*.{ts,tsx}\" --fix",
     "format": "prettier --write \"**/*.{ts,tsx,json,md,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,json,md,yml,yaml}\"",
     "typecheck": "pnpm --recursive run typecheck",
     "test": "pnpm --recursive run test",
-    "test:e2e": "pnpm --filter @smart-campus/api test:e2e",
+    "test:e2e": "pnpm --filter @smart-campus/backend test:e2e",
+    "db:migrate": "pnpm --filter @smart-campus/backend exec prisma migrate deploy",
+    "db:migrate:dev": "pnpm --filter @smart-campus/backend exec prisma migrate dev --create-only",
+    "db:seed": "pnpm --filter @smart-campus/backend exec prisma db seed",
     "prepare": "husky"
   },
   "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "@swc/core",
+      "esbuild",
+      "prisma"
+    ],
     "overrides": {
       "tinypool": ">=2.1.2",
-      "postcss": ">=8.5.18"
+      "postcss": ">=8.5.18",
+      "deepmerge-ts": ">=8.0.0"
     }
   },
   "devDependencies": {

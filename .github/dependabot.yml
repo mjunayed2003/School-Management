@@ -23,11 +23,11 @@ updates:
 
   # Maintain Dockerfile dependencies
   - package-ecosystem: 'docker'
-    directory: '/apps/api'
+    directory: '/backend'
     schedule:
       interval: 'weekly'
 
   - package-ecosystem: 'docker'
-    directory: '/apps/web'
+    directory: '/frontend'
     schedule:
       interval: 'weekly'

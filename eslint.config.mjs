@@ -28,7 +28,8 @@ export default [
         project: [
           './tsconfig.base.json',
           './packages/*/tsconfig.json',
-          './apps/*/tsconfig.json',
+          './backend/tsconfig.json',
+          './frontend/tsconfig.json',
         ],
         tsconfigRootDir: import.meta.dirname,
       },
@@ -49,6 +50,14 @@ export default [
           argsIgnorePattern: '^_',
           varsIgnorePattern: '^_',
           caughtErrorsIgnorePattern: '^_',
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'MemberExpression[property.name=/^\\$(queryRawUnsafe|executeRawUnsafe)$/]',
+          message:
+            '$queryRawUnsafe and $executeRawUnsafe are strictly forbidden for security reasons. Use parameterized queries only.',
         },
       ],
       'security/detect-object-injection': 'off', // False positives with strict TypeScript index signatures

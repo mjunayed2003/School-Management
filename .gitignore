@@ -5,7 +5,14 @@ node_modules/
 # Environment files and credentials (CRITICAL: Never commit secrets)
 .env
 .env.*
+*.env
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
 !.env.example
+!backend/.env.example
+!frontend/.env.example
 
 # Production and build outputs
 dist/

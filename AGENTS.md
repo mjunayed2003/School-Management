@@ -1,46 +1,22 @@
-# PROJECT: Smart Campus Management Platform
+Create AGENTS.md at the repository root with these permanent rules.
 
-## What this is
+PROJECT: Smart Campus Management Platform, a multi-tenant SaaS for Bangladeshi KG, school, madrasa, college and polytechnic. It stores sensitive data of minors, so security is the top priority.
 
-A multi-tenant SaaS campus management platform for Bangladeshi educational institutions: KG, school, madrasa, college and polytechnic. It covers academics, admissions, attendance, exams, finance and accounting, HR, student welfare, communication, operations (transport, library, hostel, canteen, assets), reporting, device integration, and platform administration (billing, support, onboarding). It stores sensitive data of minors, so security and privacy are the top priority.
+STACK: TypeScript strict, NestJS in /backend, Prisma ORM with PostgreSQL provider, Redis (hosted, TLS) for queues and rate limiting, Next.js in /frontend. NO Docker for local development; the developer runs everything directly with pnpm and uses hosted database URLs from .env. Bangla (Unicode) is first-class everywhere; Arabic for madrasa.
 
-## Stack
+ARCHITECTURE: Modular monolith in /backend/src: core/ (config, database, tenancy, logging, security, errors, queue, storage, events) and modules/ (one folder per domain: controllers, services, repositories, dto, events, tests). core never imports modules. Modules talk through *.public-api.ts services or domain events, never another module's repositories or tables. Institution type behavior comes from configuration/templates, not hardcoded if-else. Money as integer minor units. Dates in UTC, shown in Asia/Dhaka. All lists paginated with a hard max page size. Features enabled per tenant plan via server-side flags.
 
-TypeScript (strict mode everywhere), NestJS (API), PostgreSQL with Row-Level Security, Redis (cache and queues), Next.js (web and PWA), Docker. Monorepo layout: apps/api, apps/web, packages/shared, docs/.
+SECURITY RULES:
 
-## Language
+1. Every tenant-owned table has tenant_id NOT NULL, RLS enabled and FORCED, policy USING and WITH CHECK on tenant_id = current_setting('app.tenant_id', true)::uuid (missing setting means no rows). Composite FKs (tenant_id, id) so cross-tenant references are impossible.
+2. tenant_id comes only from the authenticated token, never from client input.
+3. The PrismaClient must NEVER be used outside the TenantDb wrapper in core/database. Every query runs in a transaction whose first statement sets app.tenant_id with set_config(..., true) (transaction-local). $queryRawUnsafe and $executeRawUnsafe are forbidden (ESLint rule).
+4. Two DB URLs: DIRECT_URL (owner role, used ONLY by prisma migrate) and DATABASE_URL (app_runtime role: not superuser, not owner, no BYPASSRLS, DML only on granted tables) used by the app. RLS policies, FORCE RLS, GRANTs and triggers live in hand-reviewed SQL inside Prisma migration files (use prisma migrate dev --create-only, then edit the SQL).
+5. Deny-by-default authorization, object-level checks (IDOR), Argon2id, short-lived JWT + rotating refresh tokens, rate limiting, mandatory 2FA for admin/accountant/super admin.
+6. Validate all input with allowlist schemas (reject unknown fields). No hardcoded secrets; validated env config; never log secrets or personal data. Encrypt sensitive fields (NID, birth registration, phone, health) at application level.
+7. Append-only audit log written in the same transaction as the change.
+8. Files: validate by content, size limits, random names, tenant-scoped, signed short-lived URLs.
+9. Payments/webhooks: signature verification, idempotency, server-side amounts only.
+10. Generic errors to clients; details only in server logs. Report every new dependency and why.
 
-Bangla (Unicode) is first-class: UI, SMS, PDFs, search, sorting, number and date formatting. Arabic support is required for madrasa. Never assume ASCII-only names.
-
-## Architecture principles
-
-1. Modular monolith: each domain is an isolated module with its own folder, public service interface, DTOs, events and tests. Modules talk through service interfaces and domain events, never by reaching into another module's tables.
-2. Every module can be enabled or disabled per tenant plan through feature flags enforced on the server.
-3. Institution type (kg, school, madrasa, college, polytechnic) changes behavior through configuration and templates, never through hardcoded if-else on type.
-4. All business rules (grading, fees, academic structure, leave policy) are configurable per tenant and versioned.
-5. Money is stored as integer minor units. Dates are stored in UTC and shown in Asia/Dhaka.
-6. Every list endpoint is paginated, filterable and has a hard maximum page size.
-
-## Security rules (non-negotiable)
-
-1. Every tenant-owned table has tenant_id NOT NULL and a PostgreSQL RLS policy. tenant_id comes only from the authenticated session, never from client input.
-2. Deny by default authorization. Role and permission checks on the server for every route. Always prevent IDOR by checking ownership and tenant.
-3. Passwords: Argon2id. Short-lived access tokens, rotating refresh tokens with reuse detection. Rate limiting and lockout. TOTP 2FA mandatory for admin, accountant and super admin.
-4. Validate all input with allowlist schemas and reject unknown fields. Parameterized queries only. Strict security headers and CORS allowlist.
-5. No hardcoded secrets. Validated environment config. Never log secrets, tokens or personal data.
-6. Encrypt sensitive fields at rest at application level (birth registration number, NID, phone, health data) with key rotation support.
-7. Append-only audit log for all sensitive actions: who, when, tenant, old value, new value, IP.
-8. File uploads: validate by content, size limits, random names, tenant-scoped storage, signed short-lived URLs.
-9. Payments and webhooks: signature verification, idempotency, server-side amounts only.
-10. Dependencies: pinned, minimal, scanned. Report every new dependency and the reason.
-11. Generic errors to clients, detailed logs on the server only.
-
-## Working rules
-
-- Before coding: write a short plan and list the files you will change. Keep each change small and focused.
-- Write tests for every feature, including negative tests: cross-tenant access, privilege escalation, IDOR, invalid input.
-- Never weaken a security check to make a test pass.
-- Document each module in docs/modules/<name>.md.
-- Use dummy data only. Never request or store real credentials or real student data.
-- Finish every task with: summary, files changed, security assumptions, open risks.
-- If a requirement is ambiguous, state your assumption in the plan and continue; do not silently guess.
+WORKING RULES: Write a short plan and list files before coding. Keep changes small. Write tests for every feature including negative ones (cross-tenant, escalation, IDOR, invalid input). Never weaken a security check to pass a test. Dummy data only, never real credentials or student data. Document modules in docs/modules/. End every task with: summary, files changed, security assumptions, open risks. State assumptions explicitly instead of guessing silently.

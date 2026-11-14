@@ -1,11 +1,12 @@
 {
-  "name": "@smart-campus/api",
+  "name": "@smart-campus/backend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "nest build",
     "start": "nest start",
+    "dev": "nest start --watch",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
@@ -14,11 +15,16 @@
     "test:watch": "vitest",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
   },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
   "dependencies": {
     "@nestjs/common": "^11.0.10",
     "@nestjs/core": "^11.0.10",
     "@nestjs/platform-express": "^11.0.10",
+    "@prisma/client": "^6.4.1",
     "@smart-campus/shared": "workspace:*",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"
   },
@@ -29,8 +35,11 @@
     "@swc/core": "^1.10.18",
     "@types/express": "^5.0.0",
     "@types/node": "^22.13.4",
+    "@types/pg": "^8.23.1",
     "@types/supertest": "^6.0.2",
+    "prisma": "^6.4.1",
     "supertest": "^7.0.0",
+    "tsx": "^4.19.3",
     "typescript": "^5.7.3",
     "unplugin-swc": "^1.5.1",
     "vitest": "^3.0.5"

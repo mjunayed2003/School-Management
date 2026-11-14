@@ -8,7 +8,7 @@
 
 ## 1. Context and Problem Statement
 
-The Smart Campus Management Platform requires a fast, reliable, and unified testing framework across its monorepo packages (`apps/api`, `apps/web`, `packages/shared`). As established in [AGENTS.md](file:///D:/Node%20Project/School_Management_System/backend/AGENTS.md), comprehensive unit and integration testing—including negative tests for cross-tenant access, IDOR vulnerabilities, and privilege escalation—is non-negotiable.
+The Smart Campus Management Platform requires a fast, reliable, and unified testing framework across its monorepo packages (`backend`, `frontend`, `packages/shared`). As established in [AGENTS.md](file:///D:/Node%20Project/School_Management_System/backend/AGENTS.md), comprehensive unit and integration testing—including negative tests for cross-tenant access, IDOR vulnerabilities, and privilege escalation—is non-negotiable.
 
 We must select a test runner for unit tests and a framework for HTTP API integration testing that:
 
@@ -53,7 +53,7 @@ We must select a test runner for unit tests and a framework for HTTP API integra
 
 **Chosen Option:** **Option 2: Vitest for Unit Tests, Supertest for API HTTP Tests**.
 
-We adopt **Vitest** across all monorepo packages (`apps/api`, `apps/web`, `packages/shared`) for unit and domain logic testing. For API integration testing in `apps/api`, we standardize on **Supertest** (`supertest` and `@types/supertest`) to exercise NestJS HTTP endpoints, guards, filters, and interceptors against an ephemeral test application instance.
+We adopt **Vitest** across all monorepo packages (`backend`, `frontend`, `packages/shared`) for unit and domain logic testing. For API integration testing in `backend`, we standardize on **Supertest** (`supertest` and `@types/supertest`) to exercise NestJS HTTP endpoints, guards, filters, and interceptors against an ephemeral test application instance.
 
 ---
 
@@ -68,7 +68,7 @@ We adopt **Vitest** across all monorepo packages (`apps/api`, `apps/web`, `packa
 ### Negative Consequences & Mitigations
 
 - **NestJS Decorator & Metadata Reflection:**
-  - _Mitigation:_ Vitest configuration in `apps/api/vitest.config.ts` includes `unplugin-swc` or SWC transformer plugins with `experimentalDecorators: true` and `emitDecoratorMetadata: true` to ensure NestJS dependency injection works flawlessly under Vitest.
+  - _Mitigation:_ Vitest configuration in `backend/vitest.config.ts` includes `unplugin-swc` or SWC transformer plugins with `experimentalDecorators: true` and `emitDecoratorMetadata: true` to ensure NestJS dependency injection works flawlessly under Vitest.
 
 ---
 
