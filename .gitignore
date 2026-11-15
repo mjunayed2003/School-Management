@@ -3,8 +3,6 @@ node_modules/
 .pnpm-store/
 
 # Environment files and credentials (CRITICAL: Never commit secrets)
-.env
-.env.*
 *.env
 backend/.env
 backend/.env.*
@@ -42,7 +40,6 @@ desktop.ini
 
 # IDE and Editor configurations
 .idea/
-.vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
 *.suo
@@ -59,3 +56,4 @@ temp/
 
 # Git and hook artifacts
 .husky/_/
+config.bat
