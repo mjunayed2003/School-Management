@@ -9,8 +9,8 @@
     "pnpm": ">=10.0.0"
   },
   "scripts": {
-    "dev": "pnpm --filter \"@smart-campus/*\" --parallel run dev",
-    "build": "pnpm --recursive run build",
+    "dev": "node init && pnpm --filter \"@smart-campus/*\" --parallel run dev",
+    "build": "node init && pnpm --recursive run build",
     "lint": "eslint \"{backend,frontend,packages}/**/*.{ts,tsx}\"",
     "lint:fix": "eslint \"{backend,frontend,packages}/**/*.{ts,tsx}\" --fix",
     "format": "prettier --write \"**/*.{ts,tsx,json,md,yml,yaml}\"",
