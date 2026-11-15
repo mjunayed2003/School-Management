@@ -17,7 +17,15 @@ const SECRET_PATTERNS = [
   'apikey',
   'api_key',
   'authorization',
+  'bidx',
+  'blindindex',
+  'phonebidx',
+  'nidbidx',
+  'birthregnobidx',
 ];
+
+export const CIPHERTEXT_BUNDLE_REGEX =
+  /^v[a-zA-Z0-9_-]+:[0-9a-fA-F]{24}:[0-9a-fA-F]{32}:[0-9a-fA-F]+$/;
 
 const NATIONAL_ID_PATTERNS = [
   'nid',
@@ -95,6 +103,8 @@ export function redactSensitiveAuditData(
 
     if (SECRET_PATTERNS.some((p) => normalizedKey.includes(p))) {
       result[key] = '[REDACTED_SECRET]';
+    } else if (typeof value === 'string' && CIPHERTEXT_BUNDLE_REGEX.test(value.trim())) {
+      result[key] = '[ENCRYPTED_PII]';
     } else if (NATIONAL_ID_PATTERNS.some((p) => normalizedKey.includes(p))) {
       result[key] = '[REDACTED_NATIONAL_IDENTIFIER]';
     } else if (FINANCIAL_PATTERNS.some((p) => normalizedKey.includes(p))) {

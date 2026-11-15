@@ -132,3 +132,14 @@ export const calculateStudentGpaDtoSchema = z
   .strict();
 
 export type CalculateStudentGpaDto = z.infer<typeof calculateStudentGpaDtoSchema>;
+
+export const calculateSubjectRequestSchema = z
+  .object({
+    policyId: z.string().uuid(),
+    subject: subjectScoreInputSchema,
+  })
+  .strict();
+export type CalculateSubjectRequestDto = z.infer<typeof calculateSubjectRequestSchema>;
+
+export const calculateOverallRequestSchema = calculateStudentGpaDtoSchema;
+export type CalculateOverallRequestDto = CalculateStudentGpaDto;

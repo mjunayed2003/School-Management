@@ -64,6 +64,13 @@ export default [
     },
   },
   {
+    // Test mocks and fixtures require flexible typing for deep Prisma/Nest mock graphs
+    files: ['**/*.spec.ts', '**/*.spec.tsx', '**/*.test.ts', '**/*.test.tsx'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
+  {
     // Architectural Boundary: PrismaClient must NEVER be imported or used outside backend/src/core/database
     files: ['backend/src/**/*.ts'],
     ignores: ['backend/src/core/database/**'],

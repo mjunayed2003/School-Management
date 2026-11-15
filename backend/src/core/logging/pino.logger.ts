@@ -10,6 +10,7 @@ export const SENSITIVE_KEY_PATTERNS = [
   /otp/i,
   /nid/i,
   /birth_?registration/i,
+  /birth_?reg/i,
   /phone/i,
   /mobile/i,
   /email/i,
@@ -17,13 +18,22 @@ export const SENSITIVE_KEY_PATTERNS = [
   /cookie/i,
   /recovery_?codes?/i,
   /\bcode\b/i,
+  /bidx/i,
+  /blind_?index/i,
+  /ciphertext/i,
 ];
+
+export const CIPHERTEXT_BUNDLE_REGEX =
+  /^v[a-zA-Z0-9_-]+:[0-9a-fA-F]{24}:[0-9a-fA-F]{32}:[0-9a-fA-F]+$/;
 
 /**
  * Recursively redacts sensitive keys from any arbitrary object or array.
  */
 export function deepRedact<T>(input: T, seen = new WeakSet()): T {
   if (input === null || typeof input !== 'object') {
+    if (typeof input === 'string' && CIPHERTEXT_BUNDLE_REGEX.test(input.trim())) {
+      return '[ENCRYPTED_PII]' as unknown as T;
+    }
     return input;
   }
 
@@ -39,8 +49,9 @@ export function deepRedact<T>(input: T, seen = new WeakSet()): T {
 
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-    const isSensitive = SENSITIVE_KEY_PATTERNS.some((pattern) => pattern.test(key));
-    if (isSensitive) {
+    if (typeof value === 'string' && CIPHERTEXT_BUNDLE_REGEX.test(value.trim())) {
+      result[key] = '[ENCRYPTED_PII]';
+    } else if (SENSITIVE_KEY_PATTERNS.some((pattern) => pattern.test(key))) {
       result[key] = '[REDACTED]';
     } else if (value !== null && typeof value === 'object') {
       result[key] = deepRedact(value, seen);
@@ -87,14 +98,41 @@ export function createPinoLogger(options?: LoggerOptions): Logger {
         'nid',
         '*.nid',
         '*.*.nid',
+        'nidBidx',
+        '*.nidBidx',
+        '*.*.nidBidx',
+        'nid_bidx',
+        '*.nid_bidx',
+        '*.*.nid_bidx',
         'birthRegistration',
         '*.birthRegistration',
+        'birthRegNo',
+        '*.birthRegNo',
+        '*.*.birthRegNo',
+        'birth_reg_no',
+        '*.birth_reg_no',
+        '*.*.birth_reg_no',
+        'birthRegNoBidx',
+        '*.birthRegNoBidx',
+        '*.*.birthRegNoBidx',
+        'birth_reg_no_bidx',
+        '*.birth_reg_no_bidx',
+        '*.*.birth_reg_no_bidx',
         'phone',
         '*.phone',
         '*.*.phone',
+        'phoneBidx',
+        '*.phoneBidx',
+        '*.*.phoneBidx',
+        'phone_bidx',
+        '*.phone_bidx',
+        '*.*.phone_bidx',
         'email',
         '*.email',
         '*.*.email',
+        'ciphertext',
+        '*.ciphertext',
+        '*.*.ciphertext',
       ],
       censor: '[REDACTED]',
     },

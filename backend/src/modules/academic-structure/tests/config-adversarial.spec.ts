@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import type { AuditService } from '../../../core/audit/audit.service.js';
+import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import type { ConfigService } from '../../../core/config/config.service.js';
 import {
   sanitizeIdentifierCode,
   sanitizeUnicodeText,
@@ -19,11 +17,11 @@ import { FixedPoint } from '../../grading/engine/fixed-point.js';
 import { calculateOverallResult } from '../../grading/engine/gpa-calculator.js';
 import { PdfService } from '../../../core/pdf/pdf.service.js';
 import { I18nService } from '../../../core/i18n/i18n.service.js';
-import { wrapSecret } from '../../../core/config/config.service.js';
+import { wrapSecret } from '../../../core/config/secret.js';
 
 describe('Adversarial & Regression Review: Academic Structure, Grading, Fee Structure & Branding/PDF', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
-  const TENANT_B = '22222222-2222-2222-2222-222222222222';
+  const _TENANT_B = '22222222-2222-2222-2222-222222222222';
   const ACTOR_ID = '33333333-3333-3333-3333-333333333333';
   const APP_SECRET = 'super-secret-key-that-is-at-least-32-characters-long';
 
@@ -36,9 +34,13 @@ describe('Adversarial & Regression Review: Academic Structure, Grading, Fee Stru
         if (key === 'jwtAccessSecret') return wrapSecret(APP_SECRET);
         return undefined;
       }),
-    } as any;
+    } as unknown as ConfigService;
 
-    const service = new BrandingService({} as any, {} as any, mockConfigService);
+    const service = new BrandingService(
+      {} as unknown as TenantDbService,
+      {} as unknown as AuditService,
+      mockConfigService,
+    );
 
     it('rejects path traversal attempts in tenantId with BadRequestException', () => {
       expect(() => {
@@ -102,10 +104,10 @@ describe('Adversarial & Regression Review: Academic Structure, Grading, Fee Stru
       };
 
       const mockTenantDb = {
-        run: vi.fn(async (_tenantId: string, cb: any) => cb(mockTx)),
-      } as any;
+        run: vi.fn(async (_tenantId: string, cb: (tx: unknown) => unknown) => cb(mockTx)),
+      } as unknown as TenantDbService;
 
-      const service = new FeeStructureService(mockTenantDb, {} as any);
+      const service = new FeeStructureService(mockTenantDb, {} as unknown as AuditService);
 
       await expect(
         service.addFeePlanItem(
@@ -133,10 +135,10 @@ describe('Adversarial & Regression Review: Academic Structure, Grading, Fee Stru
       };
 
       const mockTenantDb = {
-        run: vi.fn(async (_tenantId: string, cb: any) => cb(mockTx)),
-      } as any;
+        run: vi.fn(async (_tenantId: string, cb: (tx: unknown) => unknown) => cb(mockTx)),
+      } as unknown as TenantDbService;
 
-      const service = new FeeStructureService(mockTenantDb, {} as any);
+      const service = new FeeStructureService(mockTenantDb, {} as unknown as AuditService);
 
       await expect(
         service.addDiscountRule(
@@ -181,10 +183,10 @@ describe('Adversarial & Regression Review: Academic Structure, Grading, Fee Stru
       };
 
       const mockTenantDb = {
-        run: vi.fn(async (_tenantId: string, cb: any) => cb(mockTx)),
-      } as any;
+        run: vi.fn(async (_tenantId: string, cb: (tx: unknown) => unknown) => cb(mockTx)),
+      } as unknown as TenantDbService;
 
-      const service = new GradeScaleService(mockTenantDb, {} as any);
+      const service = new GradeScaleService(mockTenantDb, {} as unknown as AuditService);
 
       await expect(
         service.updateGradeScale(
@@ -220,10 +222,10 @@ describe('Adversarial & Regression Review: Academic Structure, Grading, Fee Stru
       };
 
       const mockTenantDb = {
-        run: vi.fn(async (_tenantId: string, cb: any) => cb(mockTx)),
-      } as any;
+        run: vi.fn(async (_tenantId: string, cb: (tx: unknown) => unknown) => cb(mockTx)),
+      } as unknown as TenantDbService;
 
-      const service = new AcademicTemplateService(mockTenantDb, {} as any);
+      const service = new AcademicTemplateService(mockTenantDb, {} as unknown as AuditService);
 
       await expect(service.applyTemplate(TENANT_A, 'POLYTECHNIC', ACTOR_ID)).rejects.toThrow(
         BadRequestException,

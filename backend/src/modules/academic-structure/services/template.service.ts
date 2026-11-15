@@ -44,8 +44,8 @@ export class AcademicTemplateService {
         if (
           tenant &&
           tenant.institutionType &&
-          tenant.institutionType !== 'CUSTOM' &&
-          tenant.institutionType !== institutionType.toUpperCase()
+          (tenant.institutionType as string) !== 'CUSTOM' &&
+          (tenant.institutionType as string) !== institutionType.toUpperCase()
         ) {
           throw new BadRequestException(
             `Tenant institution type is '${tenant.institutionType}', cannot apply incompatible '${institutionType}' template`,

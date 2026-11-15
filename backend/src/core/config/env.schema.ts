@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import { Secret, wrapSecret } from './secret.js';
 
@@ -17,44 +18,63 @@ const REAL_PROVIDER_KEYS = [
   'NAGAD_PRIVATE_KEY',
 ] as const;
 
-const rawEnvSchema = z.object({
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  PORT: z.coerce.number().int().min(1000).max(65535).default(4000),
-  DATABASE_URL: z
-    .string()
-    .min(1, 'DATABASE_URL is required')
-    .refine((url) => url.startsWith('postgresql://') || url.startsWith('postgres://'), {
-      message: 'DATABASE_URL must be a valid PostgreSQL connection string',
-    }),
-  DIRECT_URL: z
-    .string()
-    .optional()
-    .refine((url) => !url || url.startsWith('postgresql://') || url.startsWith('postgres://'), {
-      message: 'DIRECT_URL must be a valid PostgreSQL connection string',
-    }),
-  ALLOWED_DEV_DB_HOST: z.string().default('127.0.0.1,localhost'),
-  REDIS_URL: z
-    .string()
-    .default('redis://127.0.0.1:6379')
-    .refine((url) => url.startsWith('redis://') || url.startsWith('rediss://'), {
-      message: 'REDIS_URL must start with redis:// or rediss://',
-    }),
-  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters long'),
-  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters long'),
-  JWT_ACCESS_EXPIRY: z.string().default('15m'),
-  JWT_REFRESH_EXPIRY: z.string().default('7d'),
-  ENCRYPTION_KEY: z
-    .string()
-    .length(64, 'ENCRYPTION_KEY must be a 64-character hex string (32 bytes) for AES-256-GCM'),
-  CORS_ORIGINS: z.string().default('http://localhost:3000,http://127.0.0.1:3000'),
-  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
-  BODY_LIMIT: z.string().default('100kb'),
-  RATE_LIMIT_TTL_MS: z.coerce.number().int().min(1000).default(60000),
-  RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(100),
-  RATE_LIMIT_SENSITIVE_MAX: z.coerce.number().int().min(1).default(10),
-  PLATFORM_ALLOWED_IPS: z.string().optional().default(''),
-  PLATFORM_FRONTEND_ORIGIN: z.string().optional().default(''),
-});
+const rawEnvSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+    PORT: z.coerce.number().int().min(1000).max(65535).default(4000),
+    DATABASE_URL: z
+      .string()
+      .min(1, 'DATABASE_URL is required')
+      .refine((url) => url.startsWith('postgresql://') || url.startsWith('postgres://'), {
+        message: 'DATABASE_URL must be a valid PostgreSQL connection string',
+      }),
+    DIRECT_URL: z
+      .string()
+      .optional()
+      .refine((url) => !url || url.startsWith('postgresql://') || url.startsWith('postgres://'), {
+        message: 'DIRECT_URL must be a valid PostgreSQL connection string',
+      }),
+    ALLOWED_DEV_DB_HOST: z.string().default('127.0.0.1,localhost'),
+    REDIS_URL: z
+      .string()
+      .default('redis://127.0.0.1:6379')
+      .refine((url) => url.startsWith('redis://') || url.startsWith('rediss://'), {
+        message: 'REDIS_URL must start with redis:// or rediss://',
+      }),
+    JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters long'),
+    JWT_REFRESH_SECRET: z
+      .string()
+      .min(32, 'JWT_REFRESH_SECRET must be at least 32 characters long'),
+    JWT_ACCESS_EXPIRY: z.string().default('15m'),
+    JWT_REFRESH_EXPIRY: z.string().default('7d'),
+    ENCRYPTION_KEY: z
+      .string()
+      .length(64, 'ENCRYPTION_KEY must be a 64-character hex string (32 bytes) for AES-256-GCM')
+      .optional(),
+    ENCRYPTION_KEYS: z.string().optional(),
+    ENCRYPTION_CURRENT_KEY_VERSION: z.string().default('v1'),
+    BLIND_INDEX_KEY: z
+      .string()
+      .min(32, 'BLIND_INDEX_KEY must be at least 32 characters long')
+      .optional(),
+    CORS_ORIGINS: z.string().default('http://localhost:3000,http://127.0.0.1:3000'),
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
+    BODY_LIMIT: z.string().default('100kb'),
+    RATE_LIMIT_TTL_MS: z.coerce.number().int().min(1000).default(60000),
+    RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(100),
+    RATE_LIMIT_SENSITIVE_MAX: z.coerce.number().int().min(1).default(10),
+    PLATFORM_ALLOWED_IPS: z.string().optional().default(''),
+    PLATFORM_FRONTEND_ORIGIN: z.string().optional().default(''),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.ENCRYPTION_KEY && !data.ENCRYPTION_KEYS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Either ENCRYPTION_KEY or ENCRYPTION_KEYS must be configured',
+        path: ['ENCRYPTION_KEY'],
+      });
+    }
+  });
 
 export interface AppConfig {
   nodeEnv: 'development' | 'production' | 'test';
@@ -71,6 +91,9 @@ export interface AppConfig {
   jwtAccessExpiry: string;
   jwtRefreshExpiry: string;
   encryptionKey: Secret<string>;
+  encryptionKeys: Secret<Record<string, string>>;
+  encryptionCurrentVersion: string;
+  blindIndexKey: Secret<string>;
   corsOrigins: string[];
   trustProxyHops: number;
   bodyLimit: string;
@@ -152,6 +175,63 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
+  // 5. Parse Encryption Keys and Blind Index Key
+  const encryptionKeys: Record<string, string> = {};
+  if (raw.ENCRYPTION_KEYS) {
+    const pairs = raw.ENCRYPTION_KEYS.split(',')
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+    for (const pair of pairs) {
+      const colonIdx = pair.indexOf(':');
+      if (colonIdx === -1) {
+        throw new Error(
+          `FATAL CONFIGURATION ERROR: Invalid ENCRYPTION_KEYS entry '${pair}'. Format must be version:key.`,
+        );
+      }
+      const version = pair.slice(0, colonIdx).trim();
+      const keyVal = pair.slice(colonIdx + 1).trim();
+      if (!/^[a-zA-Z0-9_-]+$/.test(version)) {
+        throw new Error(
+          `FATAL CONFIGURATION ERROR: Invalid key version '${version}' in ENCRYPTION_KEYS.`,
+        );
+      }
+      let keyBuf: Buffer;
+      if (/^[0-9a-fA-F]{64}$/.test(keyVal)) {
+        keyBuf = Buffer.from(keyVal, 'hex');
+      } else {
+        keyBuf = Buffer.from(keyVal, 'base64');
+      }
+      if (keyBuf.length !== 32) {
+        throw new Error(
+          `FATAL CONFIGURATION ERROR: Encryption key for version '${version}' must decode to exactly 32 bytes (64 hex or 44 base64 chars).`,
+        );
+      }
+      encryptionKeys[version] = keyVal;
+    }
+  }
+
+  if (raw.ENCRYPTION_KEY) {
+    if (!encryptionKeys['v1']) {
+      encryptionKeys['v1'] = raw.ENCRYPTION_KEY;
+    }
+  }
+
+  const currentVersion = raw.ENCRYPTION_CURRENT_KEY_VERSION;
+  if (!encryptionKeys[currentVersion]) {
+    throw new Error(
+      `FATAL CONFIGURATION ERROR: ENCRYPTION_CURRENT_KEY_VERSION '${currentVersion}' is not defined in configured encryption keys.`,
+    );
+  }
+
+  const activeKey = encryptionKeys[currentVersion]!;
+
+  const blindIndexKey = raw.BLIND_INDEX_KEY
+    ? raw.BLIND_INDEX_KEY
+    : crypto
+        .createHmac('sha256', raw.JWT_ACCESS_SECRET)
+        .update('smart-campus-blind-index-key-salt')
+        .digest('hex');
+
   return {
     nodeEnv: raw.NODE_ENV,
     isProduction: raw.NODE_ENV === 'production',
@@ -166,7 +246,10 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
     jwtRefreshSecret: wrapSecret(raw.JWT_REFRESH_SECRET),
     jwtAccessExpiry: raw.JWT_ACCESS_EXPIRY,
     jwtRefreshExpiry: raw.JWT_REFRESH_EXPIRY,
-    encryptionKey: wrapSecret(raw.ENCRYPTION_KEY),
+    encryptionKey: wrapSecret(activeKey),
+    encryptionKeys: wrapSecret(encryptionKeys),
+    encryptionCurrentVersion: currentVersion,
+    blindIndexKey: wrapSecret(blindIndexKey),
     corsOrigins,
     trustProxyHops: raw.TRUST_PROXY_HOPS,
     bodyLimit: raw.BODY_LIMIT,

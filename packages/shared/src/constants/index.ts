@@ -37,6 +37,19 @@ export const FEE_CONFIG_PERMISSIONS = ['feeconfig.read', 'feeconfig.manage'] as 
 
 export const BRANDING_PERMISSIONS = ['branding.read', 'branding.manage'] as const;
 
+export const SECURITY_PERMISSIONS = ['pii.reveal', 'security.manage'] as const;
+
+export const STUDENT_PERMISSIONS = [
+  'student.read',
+  'student.create',
+  'student.update',
+  'student.delete',
+] as const;
+
+export const TEACHER_PERMISSIONS = ['teacher.read', 'teacher.manage'] as const;
+
+export const GUARDIAN_PERMISSIONS = ['guardian.read', 'guardian.manage'] as const;
+
 export const POISHA_PER_BDT = 100n;
 export const DEFAULT_TIMEZONE = 'Asia/Dhaka';
 export const DEFAULT_LOCALE = 'bn-BD';

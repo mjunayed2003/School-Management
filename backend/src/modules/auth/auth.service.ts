@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuditService } from '../../core/audit/audit.service.js';
@@ -35,6 +36,7 @@ import { LockoutService } from './lockout.service.js';
 import { PasswordService } from './password.service.js';
 import { TokenService } from './token.service.js';
 import { TwoFactorService } from './two-factor.service.js';
+import { FieldEncryptionService } from '../../core/security/field-encryption/field-encryption.service.js';
 
 @Injectable()
 export class AuthService implements AuthPublicService {
@@ -47,6 +49,9 @@ export class AuthService implements AuthPublicService {
     @Inject(LockoutService) private readonly lockoutService: LockoutService,
     @Inject(AuditService) private readonly auditService: AuditService,
     @Inject(FakeMailService) private readonly fakeMailService: FakeMailService,
+    @Optional()
+    @Inject(FieldEncryptionService)
+    private readonly fieldEncryption?: FieldEncryptionService,
   ) {}
 
   /**
@@ -862,13 +867,24 @@ export class AuthService implements AuthPublicService {
         throw new BadRequestException('An account with this email has already been registered');
       }
 
+      // Encrypt sensitive phone field and compute blind index for exact search
+      const encryptedPhone =
+        dto.phone && this.fieldEncryption
+          ? this.fieldEncryption.encryptField(dto.phone)
+          : (dto.phone ?? null);
+      const phoneBidx =
+        dto.phone && this.fieldEncryption
+          ? this.fieldEncryption.blindIndex(dto.phone, 'phone')
+          : null;
+
       // Create user
       const user = await tx.user.create({
         data: {
           tenantId,
           email: invitation.email,
           fullName: dto.fullName,
-          phone: dto.phone ?? null,
+          phone: encryptedPhone,
+          phoneBidx,
           passwordHash,
           status: 'ACTIVE',
         },

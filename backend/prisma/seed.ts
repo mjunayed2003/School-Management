@@ -82,6 +82,56 @@ async function main(): Promise<void> {
         module: 'Branding',
         description: 'Configure and update tenant branding, logo uploads, and document templates',
       },
+      {
+        code: 'pii.reveal',
+        module: 'Security',
+        description: 'Authorize decryption and unmasked viewing of sensitive PII (audited)',
+      },
+      {
+        code: 'security.manage',
+        module: 'Security',
+        description: 'Manage security configurations and key rotation jobs',
+      },
+      {
+        code: 'student.read',
+        module: 'Students',
+        description: 'View student profiles, enrollments, and academic history',
+      },
+      {
+        code: 'student.create',
+        module: 'Students',
+        description: 'Admit and register new students',
+      },
+      {
+        code: 'student.update',
+        module: 'Students',
+        description: 'Update student profiles and enrollment records',
+      },
+      {
+        code: 'student.delete',
+        module: 'Students',
+        description: 'Soft-delete or deactivate student records',
+      },
+      {
+        code: 'teacher.read',
+        module: 'Teachers',
+        description: 'View teacher directory and profiles',
+      },
+      {
+        code: 'teacher.manage',
+        module: 'Teachers',
+        description: 'Create, update, and manage teacher profiles and assignments',
+      },
+      {
+        code: 'guardian.read',
+        module: 'Guardians',
+        description: 'View guardian contact and relationship records',
+      },
+      {
+        code: 'guardian.manage',
+        module: 'Guardians',
+        description: 'Create, update, and link guardians to students',
+      },
     ];
 
     const permissionRecords = [];

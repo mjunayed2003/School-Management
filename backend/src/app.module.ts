@@ -10,7 +10,10 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { BrandingModule } from './modules/branding/branding.module.js';
 import { FeeStructureModule } from './modules/fee-structure/fee-structure.module.js';
 import { GradingModule } from './modules/grading/grading.module.js';
+import { GuardiansModule } from './modules/guardians/guardians.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
+import { StudentsModule } from './modules/students/students.module.js';
+import { TeachersModule } from './modules/teachers/teachers.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 
 @Module({
@@ -24,6 +27,9 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
     GradingModule,
     FeeStructureModule,
     BrandingModule,
+    TeachersModule,
+    GuardiansModule,
+    StudentsModule,
   ],
   controllers: [AppController],
   providers: [
