@@ -1,0 +1,64 @@
+import { z } from 'zod';
+
+export const loginSchema = z.object({
+  email: z.string().email('Invalid email address format').toLowerCase().trim(),
+  password: z.string().min(1, 'Password is required'),
+});
+
+export const createInvitationSchema = z.object({
+  email: z.string().email('Invalid email address format').toLowerCase().trim(),
+  roleId: z.string().uuid('Invalid role ID format'),
+});
+
+export const acceptInvitationSchema = z.object({
+  token: z.string().min(32, 'Invalid or malformed invitation token').trim(),
+  password: z.string().min(10, 'Password must be at least 10 characters long'),
+  fullName: z.string().min(2, 'Full name must be at least 2 characters long').trim(),
+  phone: z.string().optional(),
+});
+
+export const requestPasswordResetSchema = z.object({
+  email: z.string().email('Invalid email address format').toLowerCase().trim(),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(32, 'Invalid or malformed reset token').trim(),
+  newPassword: z.string().min(10, 'New password must be at least 10 characters long'),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(10, 'New password must be at least 10 characters long'),
+});
+
+export const refreshTokenSchema = z.object({
+  refreshToken: z.string().optional(),
+});
+
+export const confirmTwoFactorSchema = z.object({
+  code: z
+    .string()
+    .length(6, 'TOTP code must be exactly 6 digits')
+    .regex(/^\d{6}$/, 'Code must contain only digits'),
+});
+
+export const verifyTwoFactorSchema = z.object({
+  twoFactorToken: z.string().min(1, '2FA token is required'),
+  code: z.string().min(6, 'Verification code or recovery code must be provided').trim(),
+});
+
+export const disableTwoFactorSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  code: z.string().min(6, 'Current TOTP code or recovery code is required').trim(),
+});
+
+export type LoginDto = z.infer<typeof loginSchema>;
+export type CreateInvitationDto = z.infer<typeof createInvitationSchema>;
+export type AcceptInvitationDto = z.infer<typeof acceptInvitationSchema>;
+export type RequestPasswordResetDto = z.infer<typeof requestPasswordResetSchema>;
+export type ResetPasswordDto = z.infer<typeof resetPasswordSchema>;
+export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
+export type RefreshTokenDto = z.infer<typeof refreshTokenSchema>;
+export type ConfirmTwoFactorDto = z.infer<typeof confirmTwoFactorSchema>;
+export type VerifyTwoFactorDto = z.infer<typeof verifyTwoFactorSchema>;
+export type DisableTwoFactorDto = z.infer<typeof disableTwoFactorSchema>;

@@ -1,0 +1,869 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AuditService } from '../../../core/audit/audit.service.js';
+import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { ACADEMIC_AUDIT_ACTIONS } from '../academic.constants.js';
+import type {
+  AssignSectionTeacherDto,
+  CreateAcademicYearDto,
+  CreateDepartmentDto,
+  CreateLevelDto,
+  CreateLevelSubjectDto,
+  CreateSectionDto,
+  CreateShiftDto,
+  CreateSubjectDto,
+  CreateSubjectGroupDto,
+  CreateTermDto,
+  UpdateAcademicYearDto,
+  UpdateDepartmentDto,
+  UpdateLevelDto,
+  UpdateLevelSubjectDto,
+  UpdateSectionDto,
+  UpdateShiftDto,
+  UpdateSubjectDto,
+  UpdateSubjectGroupDto,
+  UpdateTermDto,
+} from '../dto/academic.dto.js';
+
+@Injectable()
+export class AcademicStructureService {
+  constructor(
+    @Inject(TenantDbService) private readonly tenantDb: TenantDbService,
+    @Inject(AuditService) private readonly auditService: AuditService,
+  ) {}
+
+  // ============================================================================
+  // 1. ACADEMIC YEARS
+  // ============================================================================
+
+  async createAcademicYear(tenantId: string, dto: CreateAcademicYearDto, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // 1. Check duplicate name
+      const existingName = await tx.academicYear.findFirst({
+        where: { tenantId, name: dto.name, deletedAt: null },
+      });
+      if (existingName) {
+        throw new ConflictException(`Academic year with name '${dto.name}' already exists`);
+      }
+
+      // 2. If status is ACTIVE, verify no other active academic year exists
+      if (dto.status === 'ACTIVE') {
+        const activeYear = await tx.academicYear.findFirst({
+          where: { tenantId, status: 'ACTIVE', deletedAt: null },
+        });
+        if (activeYear) {
+          throw new ConflictException(
+            `Another academic year ('${activeYear.name}') is already active. Only one active academic year permitted per tenant.`,
+          );
+        }
+      }
+
+      const year = await tx.academicYear.create({
+        data: {
+          tenantId,
+          name: dto.name,
+          startDate: new Date(dto.startDate),
+          endDate: new Date(dto.endDate),
+          status: dto.status,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.YEAR_CREATED,
+        entityType: 'AcademicYear',
+        entityId: year.id,
+        newValues: { name: year.name, status: year.status },
+      });
+
+      return year;
+    });
+  }
+
+  async updateAcademicYear(
+    tenantId: string,
+    id: string,
+    dto: UpdateAcademicYearDto,
+    actorId: string,
+    canManage = true,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const year = await tx.academicYear.findFirst({
+        where: { tenantId, id, deletedAt: null },
+      });
+      if (!year) {
+        throw new NotFoundException(`Academic year with ID '${id}' not found`);
+      }
+
+      // Closed Year Mutation Lock: Changes to a closed year need explicit academic.manage
+      if (year.status === 'CLOSED') {
+        if (!canManage) {
+          throw new ForbiddenException(
+            'Forbidden: Modifying a closed academic year requires explicit academic.manage permission',
+          );
+        }
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: actorId,
+          action: ACADEMIC_AUDIT_ACTIONS.CLOSED_YEAR_MODIFIED,
+          entityType: 'AcademicYear',
+          entityId: year.id,
+          metadata: {
+            reason: dto.reason || 'Closed year modification by authorized administrator',
+          },
+          oldValues: { name: year.name, status: year.status },
+          newValues: { ...dto },
+        });
+      }
+
+      // If updating to ACTIVE, ensure no other year is active
+      if (dto.status === 'ACTIVE' && year.status !== 'ACTIVE') {
+        const activeYear = await tx.academicYear.findFirst({
+          where: { tenantId, status: 'ACTIVE', deletedAt: null, NOT: { id } },
+        });
+        if (activeYear) {
+          throw new ConflictException(
+            `Another academic year ('${activeYear.name}') is already active. Only one active academic year permitted per tenant.`,
+          );
+        }
+      }
+
+      const updated = await tx.academicYear.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          name: dto.name ?? year.name,
+          startDate: dto.startDate ? new Date(dto.startDate) : year.startDate,
+          endDate: dto.endDate ? new Date(dto.endDate) : year.endDate,
+          status: dto.status ?? year.status,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action:
+          dto.status === 'CLOSED'
+            ? ACADEMIC_AUDIT_ACTIONS.YEAR_CLOSED
+            : dto.status === 'ACTIVE'
+              ? ACADEMIC_AUDIT_ACTIONS.YEAR_ACTIVATED
+              : ACADEMIC_AUDIT_ACTIONS.YEAR_UPDATED,
+        entityType: 'AcademicYear',
+        entityId: updated.id,
+        oldValues: { name: year.name, status: year.status },
+        newValues: { name: updated.name, status: updated.status },
+      });
+
+      return updated;
+    });
+  }
+
+  async getActiveAcademicYear(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.academicYear.findFirst({
+        where: { tenantId, status: 'ACTIVE', deletedAt: null },
+      });
+    });
+  }
+
+  async listAcademicYears(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.academicYear.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { startDate: 'desc' },
+      });
+    });
+  }
+
+  async getAcademicYearById(tenantId: string, id: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const year = await tx.academicYear.findFirst({
+        where: { tenantId, id, deletedAt: null },
+      });
+      if (!year) {
+        throw new NotFoundException(`Academic year '${id}' not found`);
+      }
+      return year;
+    });
+  }
+
+  // ============================================================================
+  // 2. TERMS
+  // ============================================================================
+
+  async createTerm(tenantId: string, dto: CreateTermDto, actorId: string, canManage = true) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const year = await tx.academicYear.findFirst({
+        where: { tenantId, id: dto.academicYearId, deletedAt: null },
+      });
+      if (!year) {
+        throw new NotFoundException(`Academic year '${dto.academicYearId}' not found`);
+      }
+      if (year.status === 'CLOSED' && !canManage) {
+        throw new ForbiddenException('Forbidden: Cannot add terms to a closed academic year');
+      }
+
+      const existing = await tx.term.findFirst({
+        where: {
+          tenantId,
+          academicYearId: dto.academicYearId,
+          name: dto.name,
+          deletedAt: null,
+        },
+      });
+      if (existing) {
+        throw new ConflictException(
+          `Term '${dto.name}' already exists for academic year '${year.name}'`,
+        );
+      }
+
+      return tx.term.create({
+        data: {
+          tenantId,
+          academicYearId: dto.academicYearId,
+          name: dto.name,
+          startDate: new Date(dto.startDate),
+          endDate: new Date(dto.endDate),
+        },
+      });
+    });
+  }
+
+  async listTerms(tenantId: string, academicYearId?: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.term.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          ...(academicYearId ? { academicYearId } : {}),
+        },
+        orderBy: { startDate: 'asc' },
+      });
+    });
+  }
+
+  // ============================================================================
+  // 3. LEVELS
+  // ============================================================================
+
+  async createLevel(tenantId: string, dto: CreateLevelDto, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.level.findFirst({
+        where: { tenantId, code: dto.code },
+      });
+      if (existing && !existing.deletedAt) {
+        throw new ConflictException(`Level with code '${dto.code}' already exists`);
+      }
+
+      let level;
+      if (existing && existing.deletedAt) {
+        level = await tx.level.update({
+          where: { tenantId_id: { tenantId, id: existing.id } },
+          data: {
+            name: dto.name,
+            nameBn: dto.nameBn || null,
+            orderIndex: dto.orderIndex,
+            deletedAt: null,
+          },
+        });
+      } else {
+        level = await tx.level.create({
+          data: {
+            tenantId,
+            name: dto.name,
+            nameBn: dto.nameBn || null,
+            code: dto.code,
+            orderIndex: dto.orderIndex,
+          },
+        });
+      }
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.LEVEL_CREATED,
+        entityType: 'Level',
+        entityId: level.id,
+        newValues: { name: level.name, code: level.code },
+      });
+
+      return level;
+    });
+  }
+
+  async updateLevel(tenantId: string, id: string, dto: UpdateLevelDto, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const level = await tx.level.findFirst({
+        where: { tenantId, id, deletedAt: null },
+      });
+      if (!level) {
+        throw new NotFoundException(`Level '${id}' not found`);
+      }
+
+      if (dto.code && dto.code !== level.code) {
+        const duplicate = await tx.level.findFirst({
+          where: { tenantId, code: dto.code, deletedAt: null, NOT: { id } },
+        });
+        if (duplicate) {
+          throw new ConflictException(`Level with code '${dto.code}' already exists`);
+        }
+      }
+
+      const updated = await tx.level.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          name: dto.name ?? level.name,
+          nameBn: dto.nameBn !== undefined ? dto.nameBn : level.nameBn,
+          code: dto.code ?? level.code,
+          orderIndex: dto.orderIndex ?? level.orderIndex,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.LEVEL_UPDATED,
+        entityType: 'Level',
+        entityId: level.id,
+        oldValues: { name: level.name, code: level.code },
+        newValues: { name: updated.name, code: updated.code },
+      });
+
+      return updated;
+    });
+  }
+
+  async deleteLevel(tenantId: string, id: string, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const level = await tx.level.findFirst({
+        where: { tenantId, id, deletedAt: null },
+      });
+      if (!level) {
+        throw new NotFoundException(`Level '${id}' not found`);
+      }
+
+      // Check referential integrity: sections or level_subjects
+      const hasSections = await tx.section.findFirst({
+        where: { tenantId, levelId: id, deletedAt: null },
+      });
+      if (hasSections) {
+        throw new ConflictException('Cannot delete level: Active sections exist under this level');
+      }
+
+      const hasLevelSubjects = await tx.levelSubject.findFirst({
+        where: { tenantId, levelId: id, deletedAt: null },
+      });
+      if (hasLevelSubjects) {
+        throw new ConflictException(
+          'Cannot delete level: Subject curriculum mappings exist for this level',
+        );
+      }
+
+      // Soft delete
+      await tx.level.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { deletedAt: new Date() },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.LEVEL_DELETED,
+        entityType: 'Level',
+        entityId: level.id,
+      });
+
+      return { success: true };
+    });
+  }
+
+  async listLevels(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.level.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { orderIndex: 'asc' },
+      });
+    });
+  }
+
+  // ============================================================================
+  // 4. SHIFTS
+  // ============================================================================
+
+  async createShift(tenantId: string, dto: CreateShiftDto) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.shift.findFirst({
+        where: { tenantId, name: dto.name, deletedAt: null },
+      });
+      if (existing) {
+        throw new ConflictException(`Shift '${dto.name}' already exists`);
+      }
+
+      return tx.shift.create({
+        data: {
+          tenantId,
+          name: dto.name,
+          startTime: dto.startTime,
+          endTime: dto.endTime,
+        },
+      });
+    });
+  }
+
+  async listShifts(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.shift.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { startTime: 'asc' },
+      });
+    });
+  }
+
+  // ============================================================================
+  // 5. DEPARTMENTS
+  // ============================================================================
+
+  async createDepartment(tenantId: string, dto: CreateDepartmentDto) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.department.findFirst({
+        where: { tenantId, code: dto.code, deletedAt: null },
+      });
+      if (existing) {
+        throw new ConflictException(`Department with code '${dto.code}' already exists`);
+      }
+
+      return tx.department.create({
+        data: {
+          tenantId,
+          name: dto.name,
+          nameBn: dto.nameBn || null,
+          code: dto.code,
+        },
+      });
+    });
+  }
+
+  async listDepartments(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.department.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { name: 'asc' },
+      });
+    });
+  }
+
+  // ============================================================================
+  // 6. SUBJECT GROUPS
+  // ============================================================================
+
+  async createSubjectGroup(tenantId: string, dto: CreateSubjectGroupDto) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.subjectGroup.findFirst({
+        where: { tenantId, code: dto.code, deletedAt: null },
+      });
+      if (existing) {
+        throw new ConflictException(`Subject group with code '${dto.code}' already exists`);
+      }
+
+      return tx.subjectGroup.create({
+        data: {
+          tenantId,
+          name: dto.name,
+          nameBn: dto.nameBn || null,
+          code: dto.code,
+        },
+      });
+    });
+  }
+
+  async listSubjectGroups(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.subjectGroup.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { name: 'asc' },
+      });
+    });
+  }
+
+  // ============================================================================
+  // 7. SUBJECTS
+  // ============================================================================
+
+  async createSubject(tenantId: string, dto: CreateSubjectDto, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.subject.findFirst({
+        where: { tenantId, code: dto.code },
+      });
+      if (existing && !existing.deletedAt) {
+        throw new ConflictException(`Subject with code '${dto.code}' already exists`);
+      }
+
+      let subject;
+      if (existing && existing.deletedAt) {
+        subject = await tx.subject.update({
+          where: { tenantId_id: { tenantId, id: existing.id } },
+          data: {
+            name: dto.name,
+            nameBn: dto.nameBn || null,
+            nameEn: dto.nameEn || null,
+            nameAr: dto.nameAr || null,
+            type: dto.type,
+            creditHours: dto.creditHours ? Number(dto.creditHours) : null,
+            passRule: dto.passRule || null,
+            isOptional: dto.isOptional,
+            deletedAt: null,
+          },
+        });
+      } else {
+        subject = await tx.subject.create({
+          data: {
+            tenantId,
+            name: dto.name,
+            nameBn: dto.nameBn || null,
+            nameEn: dto.nameEn || null,
+            nameAr: dto.nameAr || null,
+            code: dto.code,
+            type: dto.type,
+            creditHours: dto.creditHours ? Number(dto.creditHours) : null,
+            passRule: dto.passRule || null,
+            isOptional: dto.isOptional,
+          },
+        });
+      }
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.SUBJECT_CREATED,
+        entityType: 'Subject',
+        entityId: subject.id,
+        newValues: { name: subject.name, code: subject.code },
+      });
+
+      return subject;
+    });
+  }
+
+  async listSubjects(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.subject.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { code: 'asc' },
+      });
+    });
+  }
+
+  async deleteSubject(tenantId: string, id: string, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const subject = await tx.subject.findFirst({
+        where: { tenantId, id, deletedAt: null },
+      });
+      if (!subject) {
+        throw new NotFoundException(`Subject '${id}' not found`);
+      }
+
+      const hasLevelSubject = await tx.levelSubject.findFirst({
+        where: { tenantId, subjectId: id, deletedAt: null },
+      });
+      if (hasLevelSubject) {
+        throw new ConflictException('Cannot delete subject: Level curriculum mappings exist');
+      }
+
+      const hasTeachers = await tx.sectionSubjectTeacher.findFirst({
+        where: { tenantId, subjectId: id, deletedAt: null },
+      });
+      if (hasTeachers) {
+        throw new ConflictException('Cannot delete subject: Active teacher assignments exist');
+      }
+
+      await tx.subject.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { deletedAt: new Date() },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.SUBJECT_DELETED,
+        entityType: 'Subject',
+        entityId: id,
+      });
+
+      return { success: true };
+    });
+  }
+
+  // ============================================================================
+  // 8. SECTIONS
+  // ============================================================================
+
+  async createSection(tenantId: string, dto: CreateSectionDto, actorId: string, canManage = true) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // Validate Academic Year
+      const year = await tx.academicYear.findFirst({
+        where: { tenantId, id: dto.academicYearId, deletedAt: null },
+      });
+      if (!year) {
+        throw new NotFoundException(`Academic year '${dto.academicYearId}' not found`);
+      }
+      if (year.status === 'CLOSED' && !canManage) {
+        throw new ForbiddenException('Forbidden: Cannot add sections to a closed academic year');
+      }
+
+      // Validate Level
+      const level = await tx.level.findFirst({
+        where: { tenantId, id: dto.levelId, deletedAt: null },
+      });
+      if (!level) {
+        throw new NotFoundException(`Level '${dto.levelId}' not found`);
+      }
+
+      // Validate Shift
+      const shift = await tx.shift.findFirst({
+        where: { tenantId, id: dto.shiftId, deletedAt: null },
+      });
+      if (!shift) {
+        throw new NotFoundException(`Shift '${dto.shiftId}' not found`);
+      }
+
+      // Check unique constraint [tenantId, academicYearId, levelId, shiftId, name]
+      const existing = await tx.section.findFirst({
+        where: {
+          tenantId,
+          academicYearId: dto.academicYearId,
+          levelId: dto.levelId,
+          shiftId: dto.shiftId,
+          name: dto.name,
+          deletedAt: null,
+        },
+      });
+      if (existing) {
+        throw new ConflictException(
+          `Section '${dto.name}' already exists in this level, year and shift`,
+        );
+      }
+
+      const section = await tx.section.create({
+        data: {
+          tenantId,
+          academicYearId: dto.academicYearId,
+          levelId: dto.levelId,
+          shiftId: dto.shiftId,
+          name: dto.name,
+          capacity: dto.capacity,
+          classTeacherId: dto.classTeacherId || null,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.SECTION_CREATED,
+        entityType: 'Section',
+        entityId: section.id,
+        newValues: { name: section.name, capacity: section.capacity },
+      });
+
+      return section;
+    });
+  }
+
+  async listSections(tenantId: string, levelId?: string, academicYearId?: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.section.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          ...(levelId ? { levelId } : {}),
+          ...(academicYearId ? { academicYearId } : {}),
+        },
+        include: {
+          level: true,
+          shift: true,
+          academicYear: true,
+        },
+        orderBy: { name: 'asc' },
+      });
+    });
+  }
+
+  async updateSection(
+    tenantId: string,
+    id: string,
+    dto: UpdateSectionDto,
+    actorId: string,
+    canManage = true,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const section = await tx.section.findFirst({
+        where: { tenantId, id, deletedAt: null },
+        include: { academicYear: true },
+      });
+      if (!section) {
+        throw new NotFoundException(`Section '${id}' not found`);
+      }
+
+      if (section.academicYear.status === 'CLOSED' && !canManage) {
+        throw new ForbiddenException(
+          'Forbidden: Modifying sections in a closed year requires explicit academic.manage permission',
+        );
+      }
+
+      const updated = await tx.section.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          name: dto.name ?? section.name,
+          capacity: dto.capacity ?? section.capacity,
+          classTeacherId:
+            dto.classTeacherId !== undefined ? dto.classTeacherId : section.classTeacherId,
+          shiftId: dto.shiftId ?? section.shiftId,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.SECTION_UPDATED,
+        entityType: 'Section',
+        entityId: section.id,
+        oldValues: { name: section.name, capacity: section.capacity },
+        newValues: { name: updated.name, capacity: updated.capacity },
+      });
+
+      return updated;
+    });
+  }
+
+  // ============================================================================
+  // 9. LEVEL SUBJECTS (CURRICULUM MAPPING)
+  // ============================================================================
+
+  async assignLevelSubject(tenantId: string, dto: CreateLevelSubjectDto) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const level = await tx.level.findFirst({
+        where: { tenantId, id: dto.levelId, deletedAt: null },
+      });
+      if (!level) throw new NotFoundException(`Level '${dto.levelId}' not found`);
+
+      const subject = await tx.subject.findFirst({
+        where: { tenantId, id: dto.subjectId, deletedAt: null },
+      });
+      if (!subject) throw new NotFoundException(`Subject '${dto.subjectId}' not found`);
+
+      if (dto.subjectGroupId) {
+        const group = await tx.subjectGroup.findFirst({
+          where: { tenantId, id: dto.subjectGroupId, deletedAt: null },
+        });
+        if (!group) throw new NotFoundException(`Subject Group '${dto.subjectGroupId}' not found`);
+      }
+
+      const existing = await tx.levelSubject.findFirst({
+        where: {
+          tenantId,
+          levelId: dto.levelId,
+          subjectId: dto.subjectId,
+          subjectGroupId: dto.subjectGroupId || null,
+          deletedAt: null,
+        },
+      });
+      if (existing) {
+        throw new ConflictException('This subject is already assigned to this level/group');
+      }
+
+      return tx.levelSubject.create({
+        data: {
+          tenantId,
+          levelId: dto.levelId,
+          subjectId: dto.subjectId,
+          subjectGroupId: dto.subjectGroupId || null,
+          marksDistribution: (dto.marksDistribution as any) || {},
+        },
+      });
+    });
+  }
+
+  async listLevelSubjects(tenantId: string, levelId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const level = await tx.level.findFirst({
+        where: { tenantId, id: levelId, deletedAt: null },
+      });
+      if (!level) throw new NotFoundException(`Level '${levelId}' not found`);
+
+      return tx.levelSubject.findMany({
+        where: { tenantId, levelId, deletedAt: null },
+        include: { subject: true, subjectGroup: true },
+      });
+    });
+  }
+
+  // ============================================================================
+  // 10. TEACHER ASSIGNMENTS
+  // ============================================================================
+
+  async assignSectionTeacher(tenantId: string, dto: AssignSectionTeacherDto, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const section = await tx.section.findFirst({
+        where: { tenantId, id: dto.sectionId, deletedAt: null },
+      });
+      if (!section) throw new NotFoundException(`Section '${dto.sectionId}' not found`);
+
+      const subject = await tx.subject.findFirst({
+        where: { tenantId, id: dto.subjectId, deletedAt: null },
+      });
+      if (!subject) throw new NotFoundException(`Subject '${dto.subjectId}' not found`);
+
+      const existing = await tx.sectionSubjectTeacher.findFirst({
+        where: {
+          tenantId,
+          sectionId: dto.sectionId,
+          subjectId: dto.subjectId,
+          teacherId: dto.teacherId,
+          deletedAt: null,
+        },
+      });
+      if (existing) {
+        return existing;
+      }
+
+      const assignment = await tx.sectionSubjectTeacher.create({
+        data: {
+          tenantId,
+          sectionId: dto.sectionId,
+          subjectId: dto.subjectId,
+          teacherId: dto.teacherId,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.TEACHER_ASSIGNED,
+        entityType: 'SectionSubjectTeacher',
+        entityId: assignment.id,
+        newValues: { sectionId: dto.sectionId, subjectId: dto.subjectId, teacherId: dto.teacherId },
+      });
+
+      return assignment;
+    });
+  }
+
+  async listSectionSubjectTeachers(tenantId: string, sectionId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const section = await tx.section.findFirst({
+        where: { tenantId, id: sectionId, deletedAt: null },
+      });
+      if (!section) throw new NotFoundException(`Section '${sectionId}' not found`);
+
+      return tx.sectionSubjectTeacher.findMany({
+        where: { tenantId, sectionId, deletedAt: null },
+        include: { subject: true },
+      });
+    });
+  }
+}

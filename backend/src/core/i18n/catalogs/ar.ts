@@ -1,0 +1,47 @@
+export const arCatalog = {
+  emails: {
+    welcome: 'مرحبًا بكم في منصة الحرم الجامعي الذكي!',
+    invitation: 'تمت دعوتك للانضمام إلى {institutionName}. ينتهي رابط الدعوة خلال 48 ساعة: {link}',
+    passwordReset: 'تم استلام طلب إعادة تعيين كلمة المرور الخاصة بك. الرمز: {code}',
+    twoFactorAlert: 'تم تسجيل دخول ناجح باستخدام التحقق الثنائي (2FA) إلى حسابك.',
+    feeReminder:
+      'ولي الأمر المحترم، الرسوم المستحقة على الطالب {studentName} لشهر {month} بقيمة {amount} تاكا. تاريخ الاستحقاق: {dueDate}.',
+    paymentReceipt:
+      'تم استلام الدفعة: تم دفع {amount} تاكا بنجاح للطالب {studentName}. رقم الفاتورة: {invoiceNo}.',
+  },
+  sms: {
+    otp: 'رمز التحقق (OTP) الخاص بك هو: {code}. صالح لمدة 5 دقائق. لا تشاركه مع أحد.',
+    attendanceAbsent: 'ولي الأمر المحترم، تغيب الطالب {studentName} عن الحضور اليوم ({date}).',
+    paymentReceived: 'تم استلام المبلغ: {amount} تاكا لحساب الطالب {studentName}. المرجع: {txId}.',
+  },
+  pdfs: {
+    reportCardTitle: 'كشف الدرجات والتقرير الدراسي',
+    studentName: 'اسم الطالب',
+    studentId: 'الرقم الأكاديمي',
+    rollNo: 'رقم القيد',
+    classLevel: 'الصف / المرحلة',
+    section: 'الشعبة',
+    sessionYear: 'العام الدراسي',
+    subject: 'المادة',
+    totalMarks: 'الدرجة العظمى',
+    obtainedMarks: 'الدرجة المحصلة',
+    gradePoint: 'المعدل الفصلي',
+    letterGrade: 'التقدير',
+    status: 'النتيجة',
+    passed: 'ناجح',
+    failed: 'راسب',
+    gpa: 'المعدل التراكمي العام',
+    meritPosition: 'الترتيب العام',
+    classTeacherSignature: 'توقيع معلم الفصل',
+    principalSignature: 'توقيع المدير',
+    generatedOn: 'تاريخ الإصدار',
+    qrVerification: 'امسح رمز الاستجابة السريعة (QR) للتحقق من صحة الوثيقة',
+  },
+  errors: {
+    generic: 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.',
+    unauthorized: 'مطلوب تسجيل الدخول. تم رفض الوصول.',
+    notFound: 'المورد المطلوب غير موجود.',
+    forbidden: 'تم رفض الوصول: صلاحيات غير كافية.',
+    invalidInput: 'البيانات المدخلة غير صحيحة. يرجى التحقق وإعادة المحاولة.',
+  },
+};

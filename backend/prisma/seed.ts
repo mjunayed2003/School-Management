@@ -42,6 +42,46 @@ async function main(): Promise<void> {
         description: 'Collect student tuition fees',
       },
       { code: 'fees:view', module: 'Fees and Finance', description: 'View financial fee reports' },
+      {
+        code: 'academic.read',
+        module: 'Academic Structure',
+        description: 'View academic years, terms, levels, sections, subjects, and assignments',
+      },
+      {
+        code: 'academic.manage',
+        module: 'Academic Structure',
+        description: 'Configure and manage academic structure, templates, and assignments',
+      },
+      {
+        code: 'grading.read',
+        module: 'Grading',
+        description: 'View grade scales, policies, and calculation results',
+      },
+      {
+        code: 'grading.manage',
+        module: 'Grading',
+        description: 'Configure and manage grade scales, versions, and grading policies',
+      },
+      {
+        code: 'feeconfig.read',
+        module: 'Fee Configuration',
+        description: 'View fee heads, plans, installments, and discount rules',
+      },
+      {
+        code: 'feeconfig.manage',
+        module: 'Fee Configuration',
+        description: 'Configure and manage fee structures, plans, discounts, and late fines',
+      },
+      {
+        code: 'branding.read',
+        module: 'Branding',
+        description: 'View tenant branding, logos, colors, and header/footer configurations',
+      },
+      {
+        code: 'branding.manage',
+        module: 'Branding',
+        description: 'Configure and update tenant branding, logo uploads, and document templates',
+      },
     ];
 
     const permissionRecords = [];
@@ -62,10 +102,23 @@ async function main(): Promise<void> {
     console.log('[Seed] Seeding Tenant 1: Dhaka Ideal Model School...');
     const tenant1 = await prisma.tenant.upsert({
       where: { slug: 'dhaka-ideal-school' },
-      update: {},
+      update: {
+        name: 'Dhaka Ideal Model School',
+        nameBn: 'ঢাকা আইডিয়াল মডেল স্কুল',
+        nameEn: 'Dhaka Ideal Model School',
+        subdomain: 'dhaka-ideal-school',
+        institutionType: 'SCHOOL',
+        type: 'SCHOOL',
+        plan: 'STANDARD',
+        status: 'ACTIVE',
+      },
       create: {
         name: 'Dhaka Ideal Model School',
+        nameBn: 'ঢাকা আইডিয়াল মডেল স্কুল',
+        nameEn: 'Dhaka Ideal Model School',
+        subdomain: 'dhaka-ideal-school',
         slug: 'dhaka-ideal-school',
+        institutionType: 'SCHOOL',
         type: 'SCHOOL',
         plan: 'STANDARD',
         status: 'ACTIVE',
@@ -159,26 +212,46 @@ async function main(): Promise<void> {
     });
 
     // Audit Log for Tenant 1
-    await prisma.auditLog.create({
-      data: {
-        tenantId: tenant1.id,
-        userId: t1Admin.id,
-        action: 'TENANT_INITIALIZED',
-        entityType: 'Tenant',
-        entityId: tenant1.id,
-        newValues: { name: tenant1.name, plan: tenant1.plan },
-        ipAddress: '127.0.0.1',
-      },
+    const existingAudit1 = await prisma.auditLog.findFirst({
+      where: { tenantId: tenant1.id, action: 'TENANT_INITIALIZED' },
     });
+    if (!existingAudit1) {
+      await prisma.auditLog.create({
+        data: {
+          tenantId: tenant1.id,
+          userId: t1Admin.id,
+          action: 'TENANT_INITIALIZED',
+          entityType: 'Tenant',
+          entityId: tenant1.id,
+          newValues: { name: tenant1.name, plan: tenant1.plan },
+          ipAddress: '127.0.0.1',
+          sequenceNumber: 1n,
+          hash: 'genesis-t1',
+        },
+      });
+    }
 
     // 4. Seed Tenant 2: Baitul Hikmah Madrasa (Madrasa / Premium Tier)
     console.log('[Seed] Seeding Tenant 2: Baitul Hikmah Madrasa...');
     const tenant2 = await prisma.tenant.upsert({
       where: { slug: 'baitul-hikmah-madrasa' },
-      update: {},
+      update: {
+        name: 'Baitul Hikmah Madrasa',
+        nameBn: 'বায়তুল হিকমাহ মাদ্রাসা',
+        nameEn: 'Baitul Hikmah Madrasa',
+        subdomain: 'baitul-hikmah-madrasa',
+        institutionType: 'MADRASA',
+        type: 'MADRASA',
+        plan: 'PREMIUM',
+        status: 'ACTIVE',
+      },
       create: {
         name: 'Baitul Hikmah Madrasa',
+        nameBn: 'বায়তুল হিকমাহ মাদ্রাসা',
+        nameEn: 'Baitul Hikmah Madrasa',
+        subdomain: 'baitul-hikmah-madrasa',
         slug: 'baitul-hikmah-madrasa',
+        institutionType: 'MADRASA',
         type: 'MADRASA',
         plan: 'PREMIUM',
         status: 'ACTIVE',
@@ -270,17 +343,24 @@ async function main(): Promise<void> {
     });
 
     // Audit Log for Tenant 2
-    await prisma.auditLog.create({
-      data: {
-        tenantId: tenant2.id,
-        userId: t2Admin.id,
-        action: 'TENANT_INITIALIZED',
-        entityType: 'Tenant',
-        entityId: tenant2.id,
-        newValues: { name: tenant2.name, plan: tenant2.plan },
-        ipAddress: '127.0.0.1',
-      },
+    const existingAudit2 = await prisma.auditLog.findFirst({
+      where: { tenantId: tenant2.id, action: 'TENANT_INITIALIZED' },
     });
+    if (!existingAudit2) {
+      await prisma.auditLog.create({
+        data: {
+          tenantId: tenant2.id,
+          userId: t2Admin.id,
+          action: 'TENANT_INITIALIZED',
+          entityType: 'Tenant',
+          entityId: tenant2.id,
+          newValues: { name: tenant2.name, plan: tenant2.plan },
+          ipAddress: '127.0.0.1',
+          sequenceNumber: 1n,
+          hash: 'genesis-t2',
+        },
+      });
+    }
 
     console.log(
       '[Seed] Database seed completed successfully with two fake tenants and dummy data.',

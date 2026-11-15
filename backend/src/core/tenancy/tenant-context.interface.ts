@@ -2,14 +2,24 @@ export interface AuthenticatedPrincipal {
   userId: string;
   tenantId: string;
   role: string;
-  email?: string;
+  email?: string | undefined;
+  sub?: string | undefined;
+  id?: string | undefined;
+  userType?: string | undefined;
+  sessionId?: string | undefined;
+  mfaVerified?: boolean | undefined;
+  isImpersonating?: boolean | undefined;
+  impersonatedBy?: string | undefined;
+  impersonationReason?: string | undefined;
+  impersonationSessionId?: string | undefined;
+  isReadOnly?: boolean | undefined;
 }
 
 export interface TenantContextState {
   tenantId: string;
-  userId?: string;
-  requestId?: string;
-  isPlatform?: boolean;
+  userId?: string | undefined;
+  requestId?: string | undefined;
+  isPlatform?: boolean | undefined;
 }
 
 export interface TenantPublicBranding {

@@ -18,6 +18,8 @@ export interface PlatformContext {
   requestId?: string | undefined;
 }
 
+export type TenantTx = Prisma.TransactionClient;
+
 @Injectable()
 export class TenantDbService implements OnModuleInit, OnModuleDestroy {
   // PrismaClient is kept strictly private inside core/database and never exposed

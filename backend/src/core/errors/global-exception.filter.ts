@@ -107,11 +107,14 @@ export class GlobalExceptionsFilter implements ExceptionFilter {
     }
 
     // Log the full technical error internally with stack trace and request ID (never send to client)
+    // Strip query parameters from URL to avoid recording sensitive query data in log streams
+    const sanitizedUrl = request.url ? request.url.split('?')[0] : '';
+
     appLogger.error({
       requestId,
       statusCode,
       errorCode,
-      url: request.url,
+      url: sanitizedUrl,
       method: request.method,
       clientIp: request.ip,
       error:

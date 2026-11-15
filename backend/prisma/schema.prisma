@@ -36,23 +36,54 @@ enum UserStatus {
 
 // 1. Platform Master Table: Tenants
 model Tenant {
-  id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name      String          @db.VarChar(255)
-  slug      String          @unique @db.VarChar(100)
-  type      InstitutionType @default(SCHOOL)
-  plan      PlanTier        @default(STANDARD)
-  status    TenantStatus    @default(ACTIVE)
-  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy String?         @map("created_by") @db.Uuid
-  updatedBy String?         @map("updated_by") @db.Uuid
-  deletedAt DateTime?       @map("deleted_at") @db.Timestamptz(6)
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String          @default("") @db.VarChar(255)
+  nameBn          String          @default("") @map("name_bn") @db.VarChar(255)
+  nameEn          String          @default("") @map("name_en") @db.VarChar(255)
+  subdomain       String          @unique @default("") @db.VarChar(63)
+  slug            String          @unique @db.VarChar(100)
+  institutionType InstitutionType @default(SCHOOL) @map("institution_type")
+  type            InstitutionType @default(SCHOOL)
+  plan            PlanTier        @default(STANDARD)
+  status          TenantStatus    @default(ACTIVE)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy       String?         @map("created_by") @db.Uuid
+  updatedBy       String?         @map("updated_by") @db.Uuid
+  deletedAt       DateTime?       @map("deleted_at") @db.Timestamptz(6)
 
-  users           User[]
-  roles           Role[]
-  rolePermissions RolePermission[]
-  userRoles       UserRole[]
-  auditLogs       AuditLog[]
+  users               User[]
+  roles               Role[]
+  rolePermissions     RolePermission[]
+  userRoles           UserRole[]
+  auditLogs           AuditLog[]
+  featureFlags        FeatureFlag[]
+  invitations         Invitation[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  loginAttempts       LoginAttempt[]
+  recoveryCodes       TwoFactorRecoveryCode[]
+  academicYears       AcademicYear[]
+  terms               Term[]
+  levels              Level[]
+  shifts              Shift[]
+  departments         Department[]
+  subjectGroups       SubjectGroup[]
+  subjects            Subject[]
+  sections            Section[]
+  levelSubjects       LevelSubject[]
+  sectionSubjectTeachers SectionSubjectTeacher[]
+  gradeScales         GradeScale[]
+  gradeScaleRows      GradeScaleRow[]
+  gradingPolicies     GradingPolicy[]
+  feeHeads            FeeHead[]
+  studentCategories   StudentCategory[]
+  feePlans            FeePlan[]
+  feePlanItems        FeePlanItem[]
+  installmentSchedules InstallmentSchedule[]
+  discountRules       DiscountRule[]
+  lateFineRules       LateFineRule[]
+  branding            TenantBranding?
 
   @@map("tenants")
 }
@@ -86,6 +117,7 @@ model Role {
   tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   rolePermissions RolePermission[]
   userRoles       UserRole[]
+  invitations     Invitation[]
 
   @@id([id])
   @@unique([tenantId, id])
@@ -122,16 +154,22 @@ model User {
   passwordHash     String     @map("password_hash") @db.VarChar(255)
   fullName         String     @map("full_name") @db.VarChar(255)
   status           UserStatus @default(ACTIVE)
-  twoFactorEnabled Boolean    @default(false) @map("two_factor_enabled")
-  twoFactorSecret  String?    @map("two_factor_secret") @db.VarChar(255)
-  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy        String?    @map("created_by") @db.Uuid
-  updatedBy        String?    @map("updated_by") @db.Uuid
-  deletedAt        DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  twoFactorEnabled    Boolean                 @default(false) @map("two_factor_enabled")
+  twoFactorSecret     String?                 @map("two_factor_secret") @db.VarChar(255)
+  twoFactorTempSecret String?                 @map("two_factor_temp_secret") @db.VarChar(255)
+  twoFactorLastStep   BigInt?                 @map("two_factor_last_step")
+  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy           String?                 @map("created_by") @db.Uuid
+  updatedBy           String?                 @map("updated_by") @db.Uuid
+  deletedAt           DateTime?               @map("deleted_at") @db.Timestamptz(6)
 
-  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  userRoles UserRole[]
+  tenant              Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userRoles           UserRole[]
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  invitationsCreated  Invitation[]            @relation("InvitationsCreated")
+  recoveryCodes       TwoFactorRecoveryCode[]
 
   @@id([id])
   @@unique([tenantId, id])
@@ -163,23 +201,814 @@ model UserRole {
 
 // 7. Tenant-Owned Table: Append-only Audit Logs
 model AuditLog {
-  id         String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
-  userId     String?  @map("user_id") @db.Uuid
-  action     String   @db.VarChar(100)
-  entityType String   @map("entity_type") @db.VarChar(100)
-  entityId   String   @map("entity_id") @db.VarChar(100)
-  oldValues  Json?    @map("old_values")
-  newValues  Json?    @map("new_values")
-  ipAddress  String?  @map("ip_address") @db.VarChar(45)
-  userAgent  String?  @map("user_agent") @db.VarChar(255)
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  actorRole      String?  @map("actor_role") @db.VarChar(64)
+  action         String   @db.VarChar(100)
+  entityType     String   @map("entity_type") @db.VarChar(100)
+  entityId       String   @map("entity_id") @db.VarChar(100)
+  oldValues      Json?    @map("old_values")
+  newValues      Json?    @map("new_values")
+  ipAddress      String?  @map("ip_address") @db.VarChar(45)
+  userAgent      String?  @map("user_agent") @db.VarChar(255)
+  sequenceNumber BigInt   @default(1) @map("sequence_number")
+  prevHash       String?  @map("prev_hash") @db.VarChar(64)
+  hash           String   @default("") @db.VarChar(64)
+  metadata       Json?    @map("metadata")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@id([id])
   @@unique([tenantId, id])
+  @@unique([tenantId, sequenceNumber])
   @@index([tenantId, createdAt])
   @@index([tenantId, entityType, entityId])
   @@map("audit_logs")
 }
+
+// 8. Tenant-Owned Table: Dynamic Feature Flags & Entitlements
+model FeatureFlag {
+  id          String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  featureKey  String   @map("feature_key") @db.VarChar(64)
+  isEnabled   Boolean  @default(false) @map("is_enabled")
+  quotaLimits Json     @default("{}") @map("quota_limits")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([id])
+  @@unique([tenantId, id])
+  @@unique([tenantId, featureKey])
+  @@index([tenantId])
+  @@map("feature_flags")
+}
+
+// 9. Tenant-Owned Table: Invitations (No public signup)
+model Invitation {
+  id         String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  email      String    @db.VarChar(255)
+  roleId     String    @map("role_id") @db.Uuid
+  tokenHash  String    @map("token_hash") @db.VarChar(64)
+  invitedBy  String    @map("invited_by") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role       Role      @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Restrict)
+  inviter    User      @relation("InvitationsCreated", fields: [tenantId, invitedBy], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([id])
+  @@unique([tenantId, id])
+  @@unique([tenantId, tokenHash])
+  @@index([tenantId])
+  @@index([tenantId, email])
+  @@map("invitations")
+}
+
+// 10. Tenant-Owned Table: Rotating Refresh Tokens & Session Families
+model RefreshToken {
+  id                String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  familyId          String    @map("family_id") @db.Uuid
+  tokenHash         String    @map("token_hash") @db.VarChar(64)
+  deviceInfo        String?   @map("device_info") @db.VarChar(255)
+  ipAddress         String?   @map("ip_address") @db.VarChar(45)
+  isRevoked         Boolean   @default(false) @map("is_revoked")
+  replacedByTokenId String?   @map("replaced_by_token_id") @db.Uuid
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt        DateTime? @map("last_used_at") @db.Timestamptz(6)
+
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user              User      @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([id])
+  @@unique([tenantId, id])
+  @@unique([tenantId, tokenHash])
+  @@index([tenantId])
+  @@index([tenantId, userId])
+  @@index([tenantId, familyId])
+  @@map("refresh_tokens")
+}
+
+// 11. Tenant-Owned Table: Password Reset Tokens
+model PasswordResetToken {
+  id        String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([id])
+  @@unique([tenantId, id])
+  @@unique([tenantId, tokenHash])
+  @@index([tenantId])
+  @@index([tenantId, userId])
+  @@map("password_reset_tokens")
+}
+
+// 12. Tenant-Owned Table: Login Attempts & Progressive Lockout
+model LoginAttempt {
+  id           String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  identifier   String    @db.VarChar(255)
+  ipAddress    String    @map("ip_address") @db.VarChar(45)
+  failedCount  Int       @default(1) @map("failed_count")
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(6)
+  lastFailedAt DateTime  @default(now()) @map("last_failed_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@id([id])
+  @@unique([tenantId, id])
+  @@unique([tenantId, identifier, ipAddress])
+  @@index([tenantId])
+  @@index([tenantId, ipAddress])
+  @@index([tenantId, identifier])
+  @@map("login_attempts")
+}
+
+// 13. Tenant-Owned Table: Two-Factor Single-Use Recovery Codes
+model TwoFactorRecoveryCode {
+  id        String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash") @db.VarChar(64)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([id])
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId, codeHash])
+  @@index([tenantId])
+  @@index([tenantId, userId])
+  @@map("two_factor_recovery_codes")
+}
+
+// 14. Platform Master Table: Super Admins (Created only via CLI, never API)
+model SuperAdmin {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email            String       @unique @db.VarChar(255)
+  passwordHash     String       @map("password_hash") @db.VarChar(255)
+  fullName         String       @map("full_name") @db.VarChar(255)
+  twoFactorEnabled Boolean      @default(false) @map("two_factor_enabled")
+  twoFactorSecret  String?      @map("two_factor_secret") @db.VarChar(255)
+  twoFactorLastStep BigInt?     @map("two_factor_last_step")
+  status           UserStatus   @default(ACTIVE)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  lastLoginAt      DateTime?    @map("last_login_at") @db.Timestamptz(6)
+
+  sessions         SuperAdminSession[]
+
+  @@map("super_admins")
+}
+
+// 15. Platform Master Table: Super Admin Sessions (Short-lived, dedicated cookies)
+model SuperAdminSession {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  superAdminId String     @map("super_admin_id") @db.Uuid
+  tokenHash    String     @unique @map("token_hash") @db.VarChar(64)
+  ipAddress    String?    @map("ip_address") @db.VarChar(45)
+  userAgent    String?    @map("user_agent") @db.VarChar(255)
+  isRevoked    Boolean    @default(false) @map("is_revoked")
+  expiresAt    DateTime   @map("expires_at") @db.Timestamptz(6)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  superAdmin   SuperAdmin @relation(fields: [superAdminId], references: [id], onDelete: Cascade)
+
+  @@index([superAdminId])
+  @@map("super_admin_sessions")
+}
+
+// 16. Platform Master Table: Impersonation Sessions & Auditing
+model ImpersonationSession {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  superAdminId String    @map("super_admin_id") @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  targetUserId String    @map("target_user_id") @db.Uuid
+  reason       String    @db.VarChar(500)
+  isReadOnly   Boolean   @default(true) @map("is_read_only")
+  isRevoked    Boolean   @default(false) @map("is_revoked")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedBy    String?   @map("revoked_by") @db.Uuid
+
+  @@index([superAdminId])
+  @@index([tenantId, targetUserId])
+  @@map("impersonation_sessions")
+}
+
+// ==============================================================================
+// Academic Structure Module Enums & Models
+// ==============================================================================
+
+enum AcademicYearStatus {
+  PLANNED
+  ACTIVE
+  CLOSED
+}
+
+enum SubjectType {
+  THEORY
+  PRACTICAL
+  BOTH
+}
+
+// 17. Tenant-Owned Table: Academic Years
+model AcademicYear {
+  id        String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String             @map("tenant_id") @db.Uuid
+  name      String             @db.VarChar(100)
+  startDate DateTime           @map("start_date") @db.Date
+  endDate   DateTime           @map("end_date") @db.Date
+  status    AcademicYearStatus @default(PLANNED)
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  terms    Term[]
+  sections Section[]
+  feePlans FeePlan[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("academic_years")
+}
+
+// 18. Tenant-Owned Table: Terms (Semesters / Trimesters / Quarters)
+model Term {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  name           String    @db.VarChar(100)
+  startDate      DateTime  @map("start_date") @db.Date
+  endDate        DateTime  @map("end_date") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, academicYearId, name])
+  @@index([tenantId])
+  @@map("terms")
+}
+
+// 19. Tenant-Owned Table: Levels (Class / Grade / Semester / Year Level)
+model Level {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  name       String    @db.VarChar(100)
+  nameBn     String?   @map("name_bn") @db.VarChar(100)
+  code       String    @db.VarChar(50)
+  orderIndex Int       @default(0) @map("order_index")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sections      Section[]
+  levelSubjects LevelSubject[]
+  feePlanItems  FeePlanItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("levels")
+}
+
+// 20. Tenant-Owned Table: Shifts (Morning / Day / Evening)
+model Shift {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  name      String    @db.VarChar(100)
+  startTime String    @map("start_time") @db.VarChar(10)
+  endTime   String    @map("end_time") @db.VarChar(10)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sections Section[]
+  feePlanItems FeePlanItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("shifts")
+}
+
+// 21. Tenant-Owned Table: Departments
+model Department {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  name      String    @db.VarChar(100)
+  nameBn    String?   @map("name_bn") @db.VarChar(100)
+  code      String    @db.VarChar(50)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("departments")
+}
+
+// 22. Tenant-Owned Table: Subject Groups (Science / Commerce / Arts / Custom)
+model SubjectGroup {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  name      String    @db.VarChar(100)
+  nameBn    String?   @map("name_bn") @db.VarChar(100)
+  code      String    @db.VarChar(50)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  levelSubjects LevelSubject[]
+  feePlanItems  FeePlanItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("subject_groups")
+}
+
+// 23. Tenant-Owned Table: Subjects
+model Subject {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String      @map("tenant_id") @db.Uuid
+  name        String      @db.VarChar(100)
+  nameBn      String?     @map("name_bn") @db.VarChar(100)
+  nameEn      String?     @map("name_en") @db.VarChar(100)
+  nameAr      String?     @map("name_ar") @db.VarChar(100)
+  code        String      @db.VarChar(50)
+  type        SubjectType @default(THEORY)
+  creditHours Decimal?    @map("credit_hours") @db.Decimal(4, 2)
+  passRule    String?     @map("pass_rule") @db.VarChar(100)
+  isOptional  Boolean     @default(false) @map("is_optional")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(6)
+
+  tenant                 Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  levelSubjects          LevelSubject[]
+  sectionSubjectTeachers SectionSubjectTeacher[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("subjects")
+}
+
+// 24. Tenant-Owned Table: Sections
+model Section {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  levelId        String    @map("level_id") @db.Uuid
+  shiftId        String    @map("shift_id") @db.Uuid
+  name           String    @db.VarChar(50)
+  capacity       Int       @default(40)
+  classTeacherId String?   @map("class_teacher_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant                 Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  academicYear           AcademicYear            @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Cascade)
+  level                  Level                   @relation(fields: [tenantId, levelId], references: [tenantId, id], onDelete: Cascade)
+  shift                  Shift                   @relation(fields: [tenantId, shiftId], references: [tenantId, id], onDelete: Cascade)
+  sectionSubjectTeachers SectionSubjectTeacher[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, academicYearId, levelId, shiftId, name])
+  @@index([tenantId])
+  @@map("sections")
+}
+
+// 25. Tenant-Owned Table: Level Subjects (Mapping subjects to levels/groups with marks distribution)
+model LevelSubject {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  levelId           String    @map("level_id") @db.Uuid
+  subjectId         String    @map("subject_id") @db.Uuid
+  subjectGroupId    String?   @map("subject_group_id") @db.Uuid
+  marksDistribution Json      @default("{}") @map("marks_distribution")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  level        Level         @relation(fields: [tenantId, levelId], references: [tenantId, id], onDelete: Cascade)
+  subject      Subject       @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Cascade)
+  subjectGroup SubjectGroup? @relation(fields: [tenantId, subjectGroupId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, levelId, subjectId, subjectGroupId])
+  @@index([tenantId])
+  @@map("level_subjects")
+}
+
+// 26. Tenant-Owned Table: Section Subject Teacher Assignments
+model SectionSubjectTeacher {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  sectionId String    @map("section_id") @db.Uuid
+  subjectId String    @map("subject_id") @db.Uuid
+  teacherId String    @map("teacher_id") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  section Section @relation(fields: [tenantId, sectionId], references: [tenantId, id], onDelete: Cascade)
+  subject Subject @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sectionId, subjectId, teacherId])
+  @@index([tenantId])
+  @@map("section_subject_teachers")
+}
+
+// ==============================================================================
+// Grading Module Enums & Models
+// ==============================================================================
+
+enum GradeScaleType {
+  GPA_5
+  CGPA_4
+  PERCENTAGE
+  CUSTOM
+}
+
+enum RoundingRule {
+  HALF_UP
+  FLOOR
+  CEIL
+  NONE
+}
+
+// 27. Tenant-Owned Table: Grade Scales
+model GradeScale {
+  id        String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  name      String         @db.VarChar(100)
+  scaleType GradeScaleType @default(GPA_5) @map("scale_type")
+  isDefault Boolean        @default(false) @map("is_default")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rows     GradeScaleRow[]
+  policies GradingPolicy[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("grade_scales")
+}
+
+// 28. Tenant-Owned Table: Grade Scale Rows
+model GradeScaleRow {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  gradeScaleId  String   @map("grade_scale_id") @db.Uuid
+  minPercentage Int      @map("min_percentage") // In hundredths: e.g. 8000 = 80.00%
+  maxPercentage Int      @map("max_percentage") // In hundredths: e.g. 10000 = 100.00%
+  letter        String   @db.VarChar(10)        // e.g. "A+", "A", "F"
+  gradePoint    Int      @map("grade_point")    // In hundredths: e.g. 500 = 5.00
+  isFail        Boolean  @default(false) @map("is_fail")
+  description   String?  @db.VarChar(100)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  gradeScale GradeScale @relation(fields: [tenantId, gradeScaleId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, gradeScaleId])
+  @@map("grade_scale_rows")
+}
+
+// 29. Tenant-Owned Table: Grading Policies (Versioned & Immutable once published)
+model GradingPolicy {
+  id                     String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId               String       @map("tenant_id") @db.Uuid
+  gradeScaleId           String       @map("grade_scale_id") @db.Uuid
+  name                   String       @db.VarChar(100)
+  code                   String       @db.VarChar(50)
+  version                Int          @default(1)
+  isLocked               Boolean      @default(false) @map("is_locked")
+  isDefault              Boolean      @default(false) @map("is_default")
+  description            String?      @db.VarChar(255)
+  passMarkPercentage     Int          @default(3300) @map("pass_mark_percentage") // In hundredths: 3300 = 33.00%
+  componentPassRequired  Boolean      @default(true) @map("component_pass_required")
+  failAnySubjectFailsAll Boolean      @default(true) @map("fail_any_subject_fails_all")
+  optionalSubjectRule    Json         @default("{\"enabled\":true,\"bonusThresholdGradePoint\":200,\"failingOptionalFailsOverall\":false}") @map("optional_subject_rule")
+  creditWeighted         Boolean      @default(false) @map("credit_weighted")
+  roundingRule           RoundingRule @default(HALF_UP) @map("rounding_rule")
+  decimalPlaces          Int          @default(2) @map("decimal_places")
+  tieBreakerRules        Json         @default("[\"GPA_DESC\",\"TOTAL_MARKS_DESC\",\"COMPULSORY_MARKS_DESC\",\"ROLL_ASC\"]") @map("tie_breaker_rules")
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt              DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  gradeScale GradeScale @relation(fields: [tenantId, gradeScaleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code, version])
+  @@index([tenantId])
+  @@index([tenantId, code])
+  @@map("grading_policies")
+}
+
+// ==============================================================================
+// Fee Structure Module Enums & Models (Configuration & Calculation)
+// ==============================================================================
+
+enum FeeHeadType {
+  TUITION
+  ADMISSION
+  SESSION
+  EXAM
+  TRANSPORT
+  HOSTEL
+  LIBRARY
+  ID_CARD
+  LABORATORY
+  CUSTOM
+}
+
+enum FeeFrequency {
+  ONE_TIME
+  MONTHLY
+  TERM
+  YEARLY
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+enum DiscountCategory {
+  SIBLING
+  CATEGORY_WAIVER
+  SCHOLARSHIP
+  STAFF_CHILD
+  MERIT
+  CUSTOM
+}
+
+enum LateFineType {
+  FIXED
+  PER_DAY
+}
+
+// 30. Tenant-Owned Table: Fee Heads
+model FeeHead {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  name         String       @db.VarChar(100)
+  nameBn       String?      @map("name_bn") @db.VarChar(100)
+  nameEn       String?      @map("name_en") @db.VarChar(100)
+  code         String       @db.VarChar(50)
+  type         FeeHeadType  @default(CUSTOM)
+  frequency    FeeFrequency @default(MONTHLY)
+  isRefundable Boolean      @default(false) @map("is_refundable")
+  description  String?      @db.VarChar(255)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planItems FeePlanItem[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("fee_heads")
+}
+
+// 31. Tenant-Owned Table: Student Categories (Data-driven quotas/categories)
+model StudentCategory {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  name          String         @db.VarChar(100)
+  nameBn        String?        @map("name_bn") @db.VarChar(100)
+  code          String         @db.VarChar(50)
+  description   String?        @db.VarChar(255)
+  isDefault     Boolean        @default(false) @map("is_default")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planItems     FeePlanItem[]
+  discountRules DiscountRule[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("student_categories")
+}
+
+// 32. Tenant-Owned Table: Fee Plans (Versioned & Immutable once invoices exist)
+model FeePlan {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  name           String    @db.VarChar(100)
+  code           String    @db.VarChar(50)
+  version        Int       @default(1)
+  isLocked       Boolean   @default(false) @map("is_locked")
+  isDefault      Boolean   @default(false) @map("is_default")
+  description    String?   @db.VarChar(255)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  academicYear  AcademicYear          @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Cascade)
+  items         FeePlanItem[]
+  installments  InstallmentSchedule[]
+  discountRules DiscountRule[]
+  lateFineRules LateFineRule[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code, version])
+  @@index([tenantId])
+  @@index([tenantId, code])
+  @@map("fee_plans")
+}
+
+// 33. Tenant-Owned Table: Fee Plan Items (Amounts in poisha)
+model FeePlanItem {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  feePlanId         String   @map("fee_plan_id") @db.Uuid
+  feeHeadId         String   @map("fee_head_id") @db.Uuid
+  levelId           String?  @map("level_id") @db.Uuid
+  studentCategoryId String?  @map("student_category_id") @db.Uuid
+  subjectGroupId    String?  @map("subject_group_id") @db.Uuid
+  shiftId           String?  @map("shift_id") @db.Uuid
+  amount            BigInt   // In poisha (minor units)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  feePlan         FeePlan          @relation(fields: [tenantId, feePlanId], references: [tenantId, id], onDelete: Cascade)
+  feeHead         FeeHead          @relation(fields: [tenantId, feeHeadId], references: [tenantId, id], onDelete: Cascade)
+  level           Level?           @relation(fields: [tenantId, levelId], references: [tenantId, id], onDelete: Cascade)
+  studentCategory StudentCategory? @relation(fields: [tenantId, studentCategoryId], references: [tenantId, id], onDelete: SetNull)
+  subjectGroup    SubjectGroup?    @relation(fields: [tenantId, subjectGroupId], references: [tenantId, id], onDelete: SetNull)
+  shift           Shift?           @relation(fields: [tenantId, shiftId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, feePlanId])
+  @@map("fee_plan_items")
+}
+
+// 34. Tenant-Owned Table: Installment Schedules
+model InstallmentSchedule {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  feePlanId        String   @map("fee_plan_id") @db.Uuid
+  name             String   @db.VarChar(100)
+  dueDate          DateTime @map("due_date") @db.Date
+  percentage       Int      @default(10000) // In hundredths: e.g. 10000 = 100.00%
+  installmentOrder Int      @default(1) @map("installment_order")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  feePlan FeePlan @relation(fields: [tenantId, feePlanId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, feePlanId])
+  @@map("installment_schedules")
+}
+
+// 35. Tenant-Owned Table: Discount Rules (Waivers, scholarships, sibling discounts)
+model DiscountRule {
+  id                   String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String           @map("tenant_id") @db.Uuid
+  feePlanId            String           @map("fee_plan_id") @db.Uuid
+  name                 String           @db.VarChar(100)
+  code                 String           @db.VarChar(50)
+  category             DiscountCategory @default(CUSTOM)
+  discountType         DiscountType     @default(PERCENT) @map("discount_type")
+  discountValue        BigInt           @map("discount_value") // Poisha (fixed) or hundredths (percent, e.g. 1000 = 10.00%)
+  isStackable          Boolean          @default(false) @map("is_stackable")
+  priority             Int              @default(1)
+  minSiblings          Int              @default(0) @map("min_siblings")
+  studentCategoryId    String?          @map("student_category_id") @db.Uuid
+  applicableFeeHeadIds Json             @default("[]") @map("applicable_fee_head_ids")
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt            DateTime?        @map("deleted_at") @db.Timestamptz(6)
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  feePlan         FeePlan          @relation(fields: [tenantId, feePlanId], references: [tenantId, id], onDelete: Cascade)
+  studentCategory StudentCategory? @relation(fields: [tenantId, studentCategoryId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, feePlanId])
+  @@map("discount_rules")
+}
+
+// 36. Tenant-Owned Table: Late Fine Rules
+model LateFineRule {
+  id                   String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String       @map("tenant_id") @db.Uuid
+  feePlanId            String       @map("fee_plan_id") @db.Uuid
+  name                 String       @db.VarChar(100)
+  fineType             LateFineType @default(FIXED) @map("fine_type")
+  amount               BigInt       // Poisha
+  graceDays            Int          @default(0) @map("grace_days")
+  maxFineCap           BigInt?      @map("max_fine_cap") // Poisha cap
+  applicableFeeHeadIds Json         @default("[]") @map("applicable_fee_head_ids")
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt            DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  feePlan FeePlan @relation(fields: [tenantId, feePlanId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, feePlanId])
+  @@map("late_fine_rules")
+}
+
+// ==============================================================================
+// 37. Tenant-Owned Table: Tenant Branding
+// ==============================================================================
+
+model TenantBranding {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String    @unique @map("tenant_id") @db.Uuid
+  logoPath           String?   @map("logo_path") @db.VarChar(255)
+  faviconPath        String?   @map("favicon_path") @db.VarChar(255)
+  primaryColor       String    @default("#1E40AF") @map("primary_color") @db.VarChar(20)
+  secondaryColor     String    @default("#F3F4F6") @map("secondary_color") @db.VarChar(20)
+  institutionNameBn  String    @map("institution_name_bn") @db.VarChar(200)
+  institutionNameEn  String    @map("institution_name_en") @db.VarChar(200)
+  institutionNameAr  String?   @map("institution_name_ar") @db.VarChar(200)
+  address            String?   @db.VarChar(255)
+  phone              String?   @db.VarChar(50)
+  email              String?   @db.VarChar(100)
+  website            String?   @db.VarChar(100)
+  eiin               String?   @db.VarChar(50)
+  registrationNumber String?   @map("registration_number") @db.VarChar(100)
+  headerText         String?   @map("header_text") @db.VarChar(255)
+  footerText         String?   @map("footer_text") @db.VarChar(255)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@map("tenant_brandings")
+}
+
+
+
+

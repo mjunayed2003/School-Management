@@ -52,6 +52,8 @@ const rawEnvSchema = z.object({
   RATE_LIMIT_TTL_MS: z.coerce.number().int().min(1000).default(60000),
   RATE_LIMIT_MAX: z.coerce.number().int().min(1).default(100),
   RATE_LIMIT_SENSITIVE_MAX: z.coerce.number().int().min(1).default(10),
+  PLATFORM_ALLOWED_IPS: z.string().optional().default(''),
+  PLATFORM_FRONTEND_ORIGIN: z.string().optional().default(''),
 });
 
 export interface AppConfig {
@@ -75,6 +77,8 @@ export interface AppConfig {
   rateLimitTtlMs: number;
   rateLimitMax: number;
   rateLimitSensitiveMax: number;
+  platformAllowedIps: string[];
+  platformFrontendOrigin: string;
 }
 
 export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -169,5 +173,10 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
     rateLimitTtlMs: raw.RATE_LIMIT_TTL_MS,
     rateLimitMax: raw.RATE_LIMIT_MAX,
     rateLimitSensitiveMax: raw.RATE_LIMIT_SENSITIVE_MAX,
+    platformAllowedIps: (raw.PLATFORM_ALLOWED_IPS ?? '')
+      .split(',')
+      .map((ip) => ip.trim())
+      .filter((ip) => ip.length > 0),
+    platformFrontendOrigin: (raw.PLATFORM_FRONTEND_ORIGIN ?? '').trim(),
   };
 }

@@ -50,7 +50,8 @@ export class RateLimiterGuard implements CanActivate {
 
     // Safe client IP from trusted proxy setup
     const clientIp = req.ip ?? req.socket.remoteAddress ?? '127.0.0.1';
-    const routeKey = `${req.method}:${req.baseUrl || req.path}`;
+    const targetPath = (req.originalUrl || req.url || req.path).split('?')[0];
+    const routeKey = `${req.method}:${targetPath}`;
     const key = `rl:${isSensitive ? 'sens:' : 'std:'}${routeKey}:${clientIp}`;
 
     const redis = this.redisService.getClient();
@@ -60,18 +61,26 @@ export class RateLimiterGuard implements CanActivate {
 
     if (redis && redis.status === 'ready') {
       try {
-        // Atomic pipeline: INCR + PEXPIRE if new key
-        const results = await redis.multi().incr(key).pttl(key).exec();
+        // Atomic evaluation via Lua script: INCR + PEXPIRE on key creation + PTTL
+        // Completely eliminates race condition where process failure leaves keys without TTL
+        const LUA_ATOMIC_RATE_LIMIT = `
+          local current = redis.call('INCR', KEYS[1])
+          if current == 1 then
+            redis.call('PEXPIRE', KEYS[1], ARGV[1])
+          end
+          local ttl = redis.call('PTTL', KEYS[1])
+          return {current, ttl}
+        `;
 
-        if (results && results[0] && results[1]) {
-          current = Number(results[0][1]);
-          const pttl = Number(results[1][1]);
-          if (pttl === -1) {
-            await redis.pexpire(key, ttlMs);
-            ttlRemaining = ttlMs;
-          } else {
-            ttlRemaining = Math.max(pttl, 0);
-          }
+        const result = (await redis.eval(LUA_ATOMIC_RATE_LIMIT, 1, key, ttlMs)) as
+          [number, number] | null;
+
+        if (Array.isArray(result) && result.length >= 2) {
+          current = Number(result[0]);
+          const pttl = Number(result[1]);
+          ttlRemaining = pttl > 0 ? pttl : ttlMs;
+        } else {
+          current = this.handleInMemoryFallback(key, ttlMs);
         }
       } catch {
         current = this.handleInMemoryFallback(key, ttlMs);

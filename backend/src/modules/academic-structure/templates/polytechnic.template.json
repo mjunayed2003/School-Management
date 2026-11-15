@@ -1,0 +1,110 @@
+{
+  "institutionType": "POLYTECHNIC",
+  "name": "Bangladesh Technical Education Board (BTEB) Diploma Curriculum Template",
+  "description": "4-Year Diploma in Engineering (Semesters 1-8) aligned with BTEB standards.",
+  "levels": [
+    { "name": "1st Semester", "nameBn": "১ম পর্ব", "code": "SEM-01", "orderIndex": 1 },
+    { "name": "2nd Semester", "nameBn": "২য় পর্ব", "code": "SEM-02", "orderIndex": 2 },
+    { "name": "3rd Semester", "nameBn": "৩য় পর্ব", "code": "SEM-03", "orderIndex": 3 },
+    { "name": "4th Semester", "nameBn": "৪র্থ পর্ব", "code": "SEM-04", "orderIndex": 4 },
+    { "name": "5th Semester", "nameBn": "৫ম পর্ব", "code": "SEM-05", "orderIndex": 5 },
+    { "name": "6th Semester", "nameBn": "৬ষ্ঠ পর্ব", "code": "SEM-06", "orderIndex": 6 },
+    { "name": "7th Semester", "nameBn": "৭ম পর্ব", "code": "SEM-07", "orderIndex": 7 },
+    {
+      "name": "8th Semester (Industrial Attachment)",
+      "nameBn": "৮ম পর্ব (ইন্ডাস্ট্রিয়াল এটাচমেন্ট)",
+      "code": "SEM-08",
+      "orderIndex": 8
+    }
+  ],
+  "shifts": [
+    { "name": "1st Shift", "startTime": "08:00", "endTime": "13:00" },
+    { "name": "2nd Shift", "startTime": "13:30", "endTime": "18:30" }
+  ],
+  "departments": [
+    {
+      "name": "Computer Science & Technology",
+      "nameBn": "কম্পিউটার সায়েন্স অ্যান্ড টেকনোলজি",
+      "code": "TECH-CST"
+    },
+    { "name": "Civil Technology", "nameBn": "সিভিল টেকনোলজি", "code": "TECH-CIVIL" },
+    { "name": "Electrical Technology", "nameBn": "ইলেকট্রিক্যাল টেকনোলজি", "code": "TECH-ELEC" },
+    { "name": "Mechanical Technology", "nameBn": "মেকানিক্যাল টেকনোলজি", "code": "TECH-MECH" },
+    { "name": "Electronics Technology", "nameBn": "ইলেকট্রনিক্স টেকনোলজি", "code": "TECH-ELTR" }
+  ],
+  "subjectGroups": [],
+  "subjects": [
+    {
+      "name": "Engineering Drawing",
+      "nameBn": "ইঞ্জিনিয়ারিং ড্রয়িং",
+      "nameEn": "Engineering Drawing",
+      "code": "BTEB-61011",
+      "type": "PRACTICAL",
+      "creditHours": 2.0,
+      "isOptional": false
+    },
+    {
+      "name": "Electrical Engineering Fundamentals",
+      "nameBn": "ইলেকট্রিক্যাল ইঞ্জিনিয়ারিং ফান্ডামেন্টালস",
+      "nameEn": "Electrical Eng Fundamentals",
+      "code": "BTEB-66712",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Mathematics-1",
+      "nameBn": "ম্যাথমেটিক্স-১",
+      "nameEn": "Mathematics-1",
+      "code": "BTEB-65911",
+      "type": "THEORY",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Physics-1",
+      "nameBn": "ফিজিক্স-১",
+      "nameEn": "Physics-1",
+      "code": "BTEB-65912",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Communicative English",
+      "nameBn": "কমিউনিকেটিভ ইংলিশ",
+      "nameEn": "Communicative English",
+      "code": "BTEB-65712",
+      "type": "BOTH",
+      "creditHours": 2.0,
+      "isOptional": false
+    },
+    {
+      "name": "Bangla",
+      "nameBn": "বাংলা",
+      "nameEn": "Bangla",
+      "code": "BTEB-65711",
+      "type": "THEORY",
+      "creditHours": 2.0,
+      "isOptional": false
+    },
+    {
+      "name": "Programming Essentials",
+      "nameBn": "প্রোগ্রামিং এসেনশিয়ালস",
+      "nameEn": "Programming Essentials",
+      "code": "BTEB-66631",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Data Structure & Algorithm",
+      "nameBn": "ডাটা স্ট্রাকচার ও অ্যালগরিদম",
+      "nameEn": "Data Structure & Algorithm",
+      "code": "BTEB-66641",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    }
+  ]
+}

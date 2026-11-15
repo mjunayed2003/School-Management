@@ -1,4 +1,5 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { ConfigService } from './core/config/config.service.js';
@@ -28,7 +29,8 @@ async function bootstrap(): Promise<void> {
   // 2. Security (Helmet, CSP, HSTS, CORS, Trust Proxy)
   configureAppSecurity(app, config);
 
-  // 3. Body parser size limits
+  // 3. Cookie parser & body parser size limits
+  app.use(cookieParser());
   const bodyLimit = config.get('bodyLimit');
   app.use(express.json({ limit: bodyLimit }));
   app.use(express.urlencoded({ extended: true, limit: bodyLimit }));

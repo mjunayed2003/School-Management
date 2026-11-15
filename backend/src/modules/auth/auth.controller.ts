@@ -1,0 +1,462 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Headers,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Ip,
+  Param,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
+import { RateLimit } from '../../core/security/rate-limiter.guard.js';
+import { AUTH_COOKIES, TOKEN_LIFETIMES } from './auth.constants.js';
+import { AuthService } from './auth.service.js';
+import {
+  type AcceptInvitationDto,
+  acceptInvitationSchema,
+  type ChangePasswordDto,
+  changePasswordSchema,
+  type ConfirmTwoFactorDto,
+  confirmTwoFactorSchema,
+  type CreateInvitationDto,
+  createInvitationSchema,
+  type DisableTwoFactorDto,
+  disableTwoFactorSchema,
+  type LoginDto,
+  loginSchema,
+  type RefreshTokenDto,
+  type RequestPasswordResetDto,
+  requestPasswordResetSchema,
+  type ResetPasswordDto,
+  resetPasswordSchema,
+  type VerifyTwoFactorDto,
+  verifyTwoFactorSchema,
+} from './dto/auth.dto.js';
+import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
+import { TwoFactorSetupGuard } from './guards/two-factor-setup.guard.js';
+import { TwoFactorService } from './two-factor.service.js';
+
+interface RequestWithAuthUser extends Request {
+  user?: AuthenticatedPrincipal & { sessionId: string };
+}
+
+@Controller('auth')
+export class AuthController {
+  private readonly isProduction: boolean;
+
+  constructor(
+    @Inject(AuthService) private readonly authService: AuthService,
+    @Inject(TwoFactorService) private readonly twoFactorService: TwoFactorService,
+  ) {
+    this.isProduction = process.env.NODE_ENV === 'production';
+  }
+
+  private setAuthCookies(res: Response, accessToken: string, refreshToken: string): void {
+    // 1. Access Token Cookie (15 min expiry, httpOnly, strict SameSite)
+    res.cookie(AUTH_COOKIES.ACCESS_TOKEN, accessToken, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+    });
+
+    // 2. Refresh Token Cookie (7 days expiry, httpOnly, strict SameSite)
+    res.cookie(AUTH_COOKIES.REFRESH_TOKEN, refreshToken, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
+    });
+  }
+
+  private clearAuthCookies(res: Response): void {
+    res.clearCookie(AUTH_COOKIES.ACCESS_TOKEN, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+    });
+    res.clearCookie(AUTH_COOKIES.REFRESH_TOKEN, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+    });
+  }
+
+  @Post('login')
+  @RateLimit({ isSensitive: true })
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Headers('host') host: string | undefined,
+    @Headers('user-agent') userAgent: string | undefined,
+    @Ip() ipAddress: string,
+    @Body() body: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const validated = loginSchema.parse(body);
+    const result = await this.authService.login(host, validated, ipAddress, userAgent);
+
+    // Case 1: 2FA required on enrolled account -> return short-lived pending state (NO session cookies)
+    if (result.requireTwoFactor) {
+      return {
+        success: true,
+        requireTwoFactor: true,
+        twoFactorToken: result.twoFactorToken,
+        user: result.user,
+      };
+    }
+
+    // Case 2: Mandatory 2FA role requiring initial enrollment -> return short-lived setup token (NO session cookies)
+    if (result.requireTwoFactorEnrollment) {
+      return {
+        success: true,
+        requireTwoFactorEnrollment: true,
+        setupToken: result.setupToken,
+        user: result.user,
+      };
+    }
+
+    // Case 3: Regular login with full tokens -> set secure httpOnly cookies.
+    if (result.tokens) {
+      this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+    }
+
+    return {
+      success: true,
+      user: result.user,
+    };
+  }
+
+  @Post('2fa/verify')
+  @RateLimit({ isSensitive: true })
+  @HttpCode(HttpStatus.OK)
+  async verifyTwoFactor(
+    @Headers('user-agent') userAgent: string | undefined,
+    @Ip() ipAddress: string,
+    @Body() body: VerifyTwoFactorDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const validated = verifyTwoFactorSchema.parse(body);
+    const result = await this.authService.verifyTwoFactorLogin(
+      validated.twoFactorToken,
+      validated.code,
+      ipAddress,
+      userAgent,
+    );
+
+    if (result.tokens) {
+      this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+    }
+
+    return {
+      success: true,
+      message: 'Two-factor authentication verified successfully',
+      user: result.user,
+    };
+  }
+
+  @Post('2fa/enroll')
+  @UseGuards(TwoFactorSetupGuard, TenantAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async startTwoFactorEnrollment(@Req() req: RequestWithAuthUser, @Ip() ipAddress: string) {
+    const user = req.user!;
+    if (user.isImpersonating) {
+      throw new ForbiddenException(
+        'Impersonated sessions cannot modify passwords, 2FA, or security settings',
+      );
+    }
+    const enrollment = await this.twoFactorService.startEnrollment(
+      user.tenantId,
+      user.userId,
+      ipAddress,
+    );
+
+    return {
+      success: true,
+      ...enrollment,
+    };
+  }
+
+  @Post('2fa/confirm')
+  @UseGuards(TwoFactorSetupGuard, TenantAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async confirmTwoFactorEnrollment(
+    @Req() req: RequestWithAuthUser,
+    @Headers('user-agent') userAgent: string | undefined,
+    @Ip() ipAddress: string,
+    @Body() body: ConfirmTwoFactorDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating) {
+      throw new ForbiddenException(
+        'Impersonated sessions cannot modify passwords, 2FA, or security settings',
+      );
+    }
+    const validated = confirmTwoFactorSchema.parse(body);
+
+    const result = await this.authService.confirmTwoFactorEnrollment(
+      user.tenantId,
+      user.userId,
+      validated.code,
+      user.role || 'USER',
+      ipAddress,
+      userAgent,
+    );
+
+    if (result.tokens) {
+      this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+    }
+
+    return {
+      success: true,
+      message: result.message,
+      user: result.user,
+    };
+  }
+
+  @Post('2fa/disable')
+  @RateLimit({ isSensitive: true })
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async disableTwoFactor(
+    @Req() req: RequestWithAuthUser,
+    @Headers('user-agent') userAgent: string | undefined,
+    @Ip() ipAddress: string,
+    @Body() body: DisableTwoFactorDto,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating) {
+      throw new ForbiddenException(
+        'Impersonated sessions cannot modify passwords, 2FA, or security settings',
+      );
+    }
+    const validated = disableTwoFactorSchema.parse(body);
+
+    const result = await this.twoFactorService.disableTwoFactor(
+      user.tenantId,
+      user.userId,
+      validated.currentPassword,
+      validated.code,
+      ipAddress,
+      userAgent,
+    );
+
+    return result;
+  }
+
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Req() req: RequestWithAuthUser,
+    @Headers('user-agent') userAgent: string | undefined,
+    @Ip() ipAddress: string,
+    @Body() body: RefreshTokenDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const cookies = req.cookies as Record<string, string> | undefined;
+    const token = cookies?.[AUTH_COOKIES.REFRESH_TOKEN] ?? body.refreshToken;
+    const rotated = await this.authService.rotateRefreshToken(token, ipAddress, userAgent);
+
+    this.setAuthCookies(res, rotated.accessToken, rotated.refreshToken);
+
+    return {
+      success: true,
+      message: 'Tokens rotated successfully',
+    };
+  }
+
+  @Post('logout')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async logout(
+    @Req() req: RequestWithAuthUser,
+    @Ip() ipAddress: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating) {
+      throw new ForbiddenException('Impersonated sessions cannot terminate user sessions');
+    }
+    await this.authService.logout(user.tenantId, user.userId, user.sessionId, ipAddress);
+
+    this.clearAuthCookies(res);
+
+    return {
+      success: true,
+      message: 'Logged out successfully',
+    };
+  }
+
+  @Post('logout-all')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async logoutAll(
+    @Req() req: RequestWithAuthUser,
+    @Ip() ipAddress: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating) {
+      throw new ForbiddenException('Impersonated sessions cannot terminate user sessions');
+    }
+    await this.authService.logoutAll(user.tenantId, user.userId, ipAddress);
+
+    this.clearAuthCookies(res);
+
+    return {
+      success: true,
+      message: 'Logged out from all devices successfully',
+    };
+  }
+
+  @Get('sessions')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async listSessions(@Req() req: RequestWithAuthUser) {
+    const user = req.user!;
+    const sessions = await this.authService.listSessions(
+      user.tenantId,
+      user.userId,
+      user.sessionId,
+    );
+
+    return {
+      sessions,
+    };
+  }
+
+  @Delete('sessions/:id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async revokeSession(
+    @Req() req: RequestWithAuthUser,
+    @Param('id') sessionIdToRevoke: string,
+    @Ip() ipAddress: string,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating) {
+      throw new ForbiddenException(
+        'Impersonated sessions cannot modify passwords, 2FA, or security settings',
+      );
+    }
+    await this.authService.revokeSession(user.tenantId, user.userId, sessionIdToRevoke, ipAddress);
+
+    return {
+      success: true,
+      message: 'Session terminated successfully',
+    };
+  }
+
+  @Post('invitations')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async createInvitation(
+    @Req() req: RequestWithAuthUser,
+    @Body() body: CreateInvitationDto,
+    @Ip() ipAddress: string,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating && user.isReadOnly) {
+      throw new ForbiddenException('Read-only impersonation session cannot create invitations');
+    }
+    const validated = createInvitationSchema.parse(body);
+
+    const result = await this.authService.createInvitation(
+      user.tenantId,
+      user.userId,
+      user.role || 'USER',
+      validated,
+      ipAddress,
+    );
+
+    return {
+      success: true,
+      invitation: result,
+    };
+  }
+
+  @Post('invitations/accept')
+  @RateLimit({ isSensitive: true })
+  @HttpCode(HttpStatus.OK)
+  async acceptInvitation(
+    @Body() body: AcceptInvitationDto,
+    @Ip() ipAddress: string,
+    @Headers('user-agent') userAgent: string | undefined,
+  ) {
+    const validated = acceptInvitationSchema.parse(body);
+    return this.authService.acceptInvitation(validated, ipAddress, userAgent);
+  }
+
+  @Post('password-reset/request')
+  @RateLimit({ isSensitive: true })
+  @HttpCode(HttpStatus.OK)
+  async requestPasswordReset(
+    @Headers('host') host: string | undefined,
+    @Body() body: RequestPasswordResetDto,
+    @Ip() ipAddress: string,
+  ) {
+    const validated = requestPasswordResetSchema.parse(body);
+    return this.authService.requestPasswordReset(host, validated.email, ipAddress);
+  }
+
+  @Post('password-reset/confirm')
+  @RateLimit({ isSensitive: true })
+  @HttpCode(HttpStatus.OK)
+  async confirmPasswordReset(
+    @Body() body: ResetPasswordDto,
+    @Ip() ipAddress: string,
+    @Headers('user-agent') userAgent: string | undefined,
+  ) {
+    const validated = resetPasswordSchema.parse(body);
+    return this.authService.resetPassword(validated, ipAddress, userAgent);
+  }
+
+  @Post('change-password')
+  @RateLimit({ isSensitive: true })
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async changePassword(
+    @Req() req: RequestWithAuthUser,
+    @Body() body: ChangePasswordDto,
+    @Ip() ipAddress: string,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating) {
+      throw new ForbiddenException(
+        'Impersonated sessions cannot modify passwords, 2FA, or security settings',
+      );
+    }
+    const validated = changePasswordSchema.parse(body);
+
+    return this.authService.changePassword(
+      user.tenantId,
+      user.userId,
+      validated,
+      user.sessionId,
+      ipAddress,
+    );
+  }
+
+  @Get('impersonation-history')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async getImpersonationHistory(@Req() req: RequestWithAuthUser) {
+    const user = req.user!;
+    const history = await this.authService.getImpersonationHistory(user.tenantId, user.userId);
+    return {
+      success: true,
+      history,
+    };
+  }
+}

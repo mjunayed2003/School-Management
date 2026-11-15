@@ -2,6 +2,11 @@ import type { NextFunction, Request, Response } from 'express';
 import { pinoHttp } from 'pino-http';
 import { appLogger, validateOrGenerateRequestId } from './pino.logger.js';
 
+function getSafePath(url?: string): string {
+  if (!url) return '';
+  return url.split('?')[0] ?? '';
+}
+
 const rawHttpLogger = pinoHttp({
   logger: appLogger,
   genReqId: (req: Request) => {
@@ -14,7 +19,7 @@ const rawHttpLogger = pinoHttp({
     req: (req: Request) => ({
       id: req.id,
       method: req.method,
-      url: req.url,
+      url: getSafePath(req.url),
       query: req.query,
       params: req.params,
       headers: {
@@ -29,10 +34,10 @@ const rawHttpLogger = pinoHttp({
     }),
   },
   customSuccessMessage: (req: Request, res: Response) => {
-    return `${req.method} ${req.url} ${res.statusCode}`;
+    return `${req.method} ${getSafePath(req.url)} ${res.statusCode}`;
   },
   customErrorMessage: (req: Request, res: Response, error: Error) => {
-    return `${req.method} ${req.url} ${res.statusCode} - ${error.message}`;
+    return `${req.method} ${getSafePath(req.url)} ${res.statusCode} - ${error.message}`;
   },
 });
 

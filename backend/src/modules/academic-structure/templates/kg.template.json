@@ -1,0 +1,55 @@
+{
+  "institutionType": "KG",
+  "name": "Kindergarten Curriculum Template",
+  "description": "Standard pre-primary foundational curriculum for Bangladeshi Kindergarten schools (Play, Nursery, KG).",
+  "levels": [
+    { "name": "Playgroup", "nameBn": "প্লে", "code": "PLAY", "orderIndex": 1 },
+    { "name": "Nursery", "nameBn": "নার্সারি", "code": "NURSERY", "orderIndex": 2 },
+    { "name": "Kindergarten (KG)", "nameBn": "কেজি", "code": "KG", "orderIndex": 3 }
+  ],
+  "shifts": [{ "name": "Morning Shift", "startTime": "08:00", "endTime": "11:30" }],
+  "departments": [],
+  "subjectGroups": [],
+  "subjects": [
+    {
+      "name": "Bangla Rhymes & Alphabet",
+      "nameBn": "বাংলা ছড়া ও বর্ণমালা",
+      "nameEn": "Bangla Rhymes & Alphabet",
+      "code": "KG-BAN",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "English Rhymes & Alphabet",
+      "nameBn": "ইংরেজি ছড়া ও বর্ণমালা",
+      "nameEn": "English Rhymes & Alphabet",
+      "code": "KG-ENG",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Basic Mathematics & Counting",
+      "nameBn": "প্রাথমিক গণিত ও গণনা",
+      "nameEn": "Basic Mathematics & Counting",
+      "code": "KG-MATH",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Drawing & Colouring",
+      "nameBn": "চিত্রাঙ্কন ও রং করা",
+      "nameEn": "Drawing & Colouring",
+      "code": "KG-DRAW",
+      "type": "PRACTICAL",
+      "isOptional": false
+    },
+    {
+      "name": "General Knowledge & Ethics",
+      "nameBn": "সাধারণ জ্ঞান ও শিষ্টাচার",
+      "nameEn": "General Knowledge & Ethics",
+      "code": "KG-GKE",
+      "type": "THEORY",
+      "isOptional": false
+    }
+  ]
+}

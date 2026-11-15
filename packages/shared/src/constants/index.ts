@@ -2,6 +2,20 @@ export const INSTITUTION_TYPES = ['KG', 'SCHOOL', 'MADRASA', 'COLLEGE', 'POLYTEC
 
 export const PLAN_TIERS = ['BASIC', 'STANDARD', 'PREMIUM'] as const;
 
+export const PLATFORM_ROLES = ['SUPER_ADMIN'] as const;
+
+export const TENANT_ROLES = [
+  'OWNER',
+  'PRINCIPAL',
+  'TEACHER',
+  'CLASS_TEACHER',
+  'ACCOUNTANT',
+  'LIBRARIAN',
+  'GUARDIAN',
+  'STUDENT',
+  'DRIVER',
+] as const;
+
 export const USER_ROLES = [
   'SUPER_ADMIN',
   'OWNER',
@@ -15,8 +29,59 @@ export const USER_ROLES = [
   'DRIVER',
 ] as const;
 
+export const ACADEMIC_PERMISSIONS = ['academic.read', 'academic.manage'] as const;
+
+export const GRADING_PERMISSIONS = ['grading.read', 'grading.manage'] as const;
+
+export const FEE_CONFIG_PERMISSIONS = ['feeconfig.read', 'feeconfig.manage'] as const;
+
+export const BRANDING_PERMISSIONS = ['branding.read', 'branding.manage'] as const;
+
 export const POISHA_PER_BDT = 100n;
 export const DEFAULT_TIMEZONE = 'Asia/Dhaka';
 export const DEFAULT_LOCALE = 'bn-BD';
 export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
+
+export const RESERVED_SUBDOMAINS = [
+  'admin',
+  'administrator',
+  'api',
+  'app',
+  'assets',
+  'auth',
+  'billing',
+  'cdn',
+  'dashboard',
+  'dev',
+  'developer',
+  'docs',
+  'ftp',
+  'graphql',
+  'help',
+  'imap',
+  'mail',
+  'metrics',
+  'monitor',
+  'ns',
+  'ns1',
+  'ns2',
+  'oauth',
+  'payment',
+  'pop',
+  'portal',
+  'root',
+  'secure',
+  'security',
+  'smtp',
+  'ssl',
+  'status',
+  'superadmin',
+  'support',
+  'sysadmin',
+  'system',
+  'test',
+  'vpn',
+  'webmail',
+  'www',
+] as const;

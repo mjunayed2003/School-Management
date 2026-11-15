@@ -1,0 +1,149 @@
+{
+  "institutionType": "SCHOOL",
+  "name": "General School (Class 1-10) Curriculum Template",
+  "description": "National Curriculum and Textbook Board (NCTB) aligned structure for Primary & Secondary schools in Bangladesh.",
+  "levels": [
+    { "name": "Class 1", "nameBn": "১ম শ্রেণি", "code": "CLS-01", "orderIndex": 1 },
+    { "name": "Class 2", "nameBn": "২য় শ্রেণি", "code": "CLS-02", "orderIndex": 2 },
+    { "name": "Class 3", "nameBn": "৩য় শ্রেণি", "code": "CLS-03", "orderIndex": 3 },
+    { "name": "Class 4", "nameBn": "৪র্থ শ্রেণি", "code": "CLS-04", "orderIndex": 4 },
+    { "name": "Class 5", "nameBn": "৫ম শ্রেণি", "code": "CLS-05", "orderIndex": 5 },
+    { "name": "Class 6", "nameBn": "৬ষ্ঠ শ্রেণি", "code": "CLS-06", "orderIndex": 6 },
+    { "name": "Class 7", "nameBn": "৭ম শ্রেণি", "code": "CLS-07", "orderIndex": 7 },
+    { "name": "Class 8", "nameBn": "৮ম শ্রেণি", "code": "CLS-08", "orderIndex": 8 },
+    { "name": "Class 9", "nameBn": "৯ম শ্রেণি", "code": "CLS-09", "orderIndex": 9 },
+    { "name": "Class 10", "nameBn": "১০ম শ্রেণি", "code": "CLS-10", "orderIndex": 10 }
+  ],
+  "shifts": [
+    { "name": "Morning Shift", "startTime": "07:30", "endTime": "12:00" },
+    { "name": "Day Shift", "startTime": "12:30", "endTime": "17:00" }
+  ],
+  "departments": [],
+  "subjectGroups": [
+    { "name": "Science", "nameBn": "বিজ্ঞান", "code": "GRP-SCI" },
+    { "name": "Business Studies", "nameBn": "ব্যবসায় শিক্ষা", "code": "GRP-BUS" },
+    { "name": "Humanities", "nameBn": "মানবিক", "code": "GRP-HUM" }
+  ],
+  "subjects": [
+    {
+      "name": "Bangla 1st Paper",
+      "nameBn": "বাংলা ১ম পত্র",
+      "nameEn": "Bangla 1st Paper",
+      "code": "NCTB-BAN1",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Bangla 2nd Paper",
+      "nameBn": "বাংলা ২য় পত্র",
+      "nameEn": "Bangla 2nd Paper",
+      "code": "NCTB-BAN2",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "English 1st Paper",
+      "nameBn": "ইংরেজি ১ম পত্র",
+      "nameEn": "English 1st Paper",
+      "code": "NCTB-ENG1",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "English 2nd Paper",
+      "nameBn": "ইংরেজি ২য় পত্র",
+      "nameEn": "English 2nd Paper",
+      "code": "NCTB-ENG2",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Mathematics",
+      "nameBn": "গণিত",
+      "nameEn": "Mathematics",
+      "code": "NCTB-MATH",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "General Science",
+      "nameBn": "সাধারণ বিজ্ঞান",
+      "nameEn": "General Science",
+      "code": "NCTB-SCI",
+      "type": "BOTH",
+      "isOptional": false
+    },
+    {
+      "name": "Information and Communication Technology (ICT)",
+      "nameBn": "তথ্য ও যোগাযোগ প্রযুক্তি",
+      "nameEn": "Information & Communication Technology",
+      "code": "NCTB-ICT",
+      "type": "BOTH",
+      "isOptional": false
+    },
+    {
+      "name": "Bangladesh & Global Studies",
+      "nameBn": "বাংলাদেশ ও বিশ্বপরিচয়",
+      "nameEn": "Bangladesh and Global Studies",
+      "code": "NCTB-BGS",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Physics",
+      "nameBn": "পদার্থবিজ্ঞান",
+      "nameEn": "Physics",
+      "code": "NCTB-PHY",
+      "type": "BOTH",
+      "isOptional": false
+    },
+    {
+      "name": "Chemistry",
+      "nameBn": "রসায়ন",
+      "nameEn": "Chemistry",
+      "code": "NCTB-CHEM",
+      "type": "BOTH",
+      "isOptional": false
+    },
+    {
+      "name": "Biology",
+      "nameBn": "জীববিজ্ঞান",
+      "nameEn": "Biology",
+      "code": "NCTB-BIO",
+      "type": "BOTH",
+      "isOptional": false
+    },
+    {
+      "name": "Higher Mathematics",
+      "nameBn": "উচ্চতর গণিত",
+      "nameEn": "Higher Mathematics",
+      "code": "NCTB-HMATH",
+      "type": "BOTH",
+      "isOptional": true
+    },
+    {
+      "name": "Accounting",
+      "nameBn": "হিসাববিজ্ঞান",
+      "nameEn": "Accounting",
+      "code": "NCTB-ACC",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Finance & Banking",
+      "nameBn": "ফিন্যান্স ও ব্যাংকিং",
+      "nameEn": "Finance and Banking",
+      "code": "NCTB-FIN",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "History of Bangladesh & World Civilization",
+      "nameBn": "বাংলাদেশের ইতিহাস ও বিশ্বসভ্যতা",
+      "nameEn": "History of Bangladesh and World Civilization",
+      "code": "NCTB-HIST",
+      "type": "THEORY",
+      "isOptional": false
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+{
+  "institutionType": "COLLEGE",
+  "name": "Higher Secondary & Degree College Curriculum Template",
+  "description": "Intermediate (HSC Class 11-12) and National University affiliated Degree / Honours curriculum template.",
+  "levels": [
+    {
+      "name": "HSC 1st Year (Class 11)",
+      "nameBn": "একাদশ শ্রেণি",
+      "code": "HSC-11",
+      "orderIndex": 1
+    },
+    {
+      "name": "HSC 2nd Year (Class 12)",
+      "nameBn": "দ্বাদশ শ্রেণি",
+      "code": "HSC-12",
+      "orderIndex": 2
+    },
+    {
+      "name": "Degree (Pass) 1st Year",
+      "nameBn": "ডিগ্রি ১ম বর্ষ",
+      "code": "DEG-01",
+      "orderIndex": 3
+    },
+    {
+      "name": "Degree (Pass) 2nd Year",
+      "nameBn": "ডিগ্রি ২য় বর্ষ",
+      "code": "DEG-02",
+      "orderIndex": 4
+    },
+    {
+      "name": "Degree (Pass) 3rd Year",
+      "nameBn": "ডিগ্রি ৩য় বর্ষ",
+      "code": "DEG-03",
+      "orderIndex": 5
+    },
+    { "name": "Honours 1st Year", "nameBn": "অনার্স ১ম বর্ষ", "code": "HON-01", "orderIndex": 6 },
+    { "name": "Honours 2nd Year", "nameBn": "অনার্স ২য় বর্ষ", "code": "HON-02", "orderIndex": 7 },
+    { "name": "Honours 3rd Year", "nameBn": "অনার্স ৩য় বর্ষ", "code": "HON-03", "orderIndex": 8 },
+    { "name": "Honours 4th Year", "nameBn": "অনার্স ৪র্থ বর্ষ", "code": "HON-04", "orderIndex": 9 }
+  ],
+  "shifts": [
+    { "name": "Morning Shift", "startTime": "08:30", "endTime": "13:30" },
+    { "name": "Day Shift", "startTime": "11:30", "endTime": "16:30" }
+  ],
+  "departments": [
+    { "name": "Department of Physics", "nameBn": "পদার্থবিজ্ঞান বিভাগ", "code": "DEPT-PHY" },
+    { "name": "Department of Chemistry", "nameBn": "রসায়ন বিভাগ", "code": "DEPT-CHEM" },
+    { "name": "Department of Mathematics", "nameBn": "গণিত বিভাগ", "code": "DEPT-MATH" },
+    { "name": "Department of Accounting", "nameBn": "হিসাববিজ্ঞান বিভাগ", "code": "DEPT-ACC" },
+    { "name": "Department of Economics", "nameBn": "অর্থনীতি বিভাগ", "code": "DEPT-ECON" }
+  ],
+  "subjectGroups": [
+    { "name": "Science", "nameBn": "বিজ্ঞান", "code": "GRP-SCI" },
+    { "name": "Business Studies", "nameBn": "ব্যবসায় শিক্ষা", "code": "GRP-BUS" },
+    { "name": "Humanities", "nameBn": "মানবিক", "code": "GRP-HUM" }
+  ],
+  "subjects": [
+    {
+      "name": "Bangla 1st Paper",
+      "nameBn": "বাংলা ১ম পত্র",
+      "nameEn": "Bangla 1st Paper",
+      "code": "HSC-BAN1",
+      "type": "THEORY",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Bangla 2nd Paper",
+      "nameBn": "বাংলা ২য় পত্র",
+      "nameEn": "Bangla 2nd Paper",
+      "code": "HSC-BAN2",
+      "type": "THEORY",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "English 1st Paper",
+      "nameBn": "ইংরেজি ১ম পত্র",
+      "nameEn": "English 1st Paper",
+      "code": "HSC-ENG1",
+      "type": "THEORY",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "English 2nd Paper",
+      "nameBn": "ইংরেজি ২য় পত্র",
+      "nameEn": "English 2nd Paper",
+      "code": "HSC-ENG2",
+      "type": "THEORY",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Information and Communication Technology",
+      "nameBn": "তথ্য ও যোগাযোগ প্রযুক্তি",
+      "nameEn": "ICT",
+      "code": "HSC-ICT",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Physics 1st Paper",
+      "nameBn": "পদার্থবিজ্ঞান ১ম পত্র",
+      "nameEn": "Physics 1st Paper",
+      "code": "HSC-PHY1",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Physics 2nd Paper",
+      "nameBn": "পদার্থবিজ্ঞান ২য় পত্র",
+      "nameEn": "Physics 2nd Paper",
+      "code": "HSC-PHY2",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Chemistry 1st Paper",
+      "nameBn": "রসায়ন ১ম পত্র",
+      "nameEn": "Chemistry 1st Paper",
+      "code": "HSC-CHEM1",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Chemistry 2nd Paper",
+      "nameBn": "রসায়ন ২য় পত্র",
+      "nameEn": "Chemistry 2nd Paper",
+      "code": "HSC-CHEM2",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Higher Mathematics 1st Paper",
+      "nameBn": "উচ্চতর গণিত ১ম পত্র",
+      "nameEn": "Higher Math 1st Paper",
+      "code": "HSC-HM1",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": true
+    },
+    {
+      "name": "Biology 1st Paper",
+      "nameBn": "জীববিজ্ঞান ১ম পত্র",
+      "nameEn": "Biology 1st Paper",
+      "code": "HSC-BIO1",
+      "type": "BOTH",
+      "creditHours": 3.0,
+      "isOptional": true
+    },
+    {
+      "name": "Accounting 1st Paper",
+      "nameBn": "হিসাববিজ্ঞান ১ম পত্র",
+      "nameEn": "Accounting 1st Paper",
+      "code": "HSC-ACC1",
+      "type": "THEORY",
+      "creditHours": 3.0,
+      "isOptional": false
+    },
+    {
+      "name": "Business Organization & Management",
+      "nameBn": "ব্যবসায় সংগঠন ও ব্যবস্থাপনা",
+      "nameEn": "Business Org & Mgmt",
+      "code": "HSC-BOM",
+      "type": "THEORY",
+      "creditHours": 3.0,
+      "isOptional": false
+    }
+  ]
+}

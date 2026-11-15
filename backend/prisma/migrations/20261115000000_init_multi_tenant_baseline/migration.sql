@@ -57,14 +57,25 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM PUBLIC;
 
--- 3. Create Custom Enum Types
-CREATE TYPE "InstitutionType" AS ENUM ('KG', 'SCHOOL', 'COLLEGE', 'MADRASA', 'POLYTECHNIC');
-CREATE TYPE "PlanTier" AS ENUM ('BASIC', 'STANDARD', 'PREMIUM');
-CREATE TYPE "TenantStatus" AS ENUM ('ACTIVE', 'SUSPENDED', 'PENDING');
-CREATE TYPE "UserStatus" AS ENUM ('ACTIVE', 'INACTIVE', 'SUSPENDED');
+-- 3. Create Custom Enum Types (Idempotent)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'InstitutionType') THEN
+    CREATE TYPE "InstitutionType" AS ENUM ('KG', 'SCHOOL', 'COLLEGE', 'MADRASA', 'POLYTECHNIC');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'PlanTier') THEN
+    CREATE TYPE "PlanTier" AS ENUM ('BASIC', 'STANDARD', 'PREMIUM');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'TenantStatus') THEN
+    CREATE TYPE "TenantStatus" AS ENUM ('ACTIVE', 'SUSPENDED', 'PENDING');
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'UserStatus') THEN
+    CREATE TYPE "UserStatus" AS ENUM ('ACTIVE', 'INACTIVE', 'SUSPENDED');
+  END IF;
+END $$;
 
 -- 4. Create Platform Master Table: Tenants (Not tenant-owned)
-CREATE TABLE "tenants" (
+CREATE TABLE IF NOT EXISTS "tenants" (
   "id" UUID NOT NULL DEFAULT gen_random_uuid(),
   "name" VARCHAR(255) NOT NULL,
   "slug" VARCHAR(100) NOT NULL,
@@ -80,10 +91,10 @@ CREATE TABLE "tenants" (
   CONSTRAINT "tenants_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "tenants_slug_key" ON "tenants"("slug");
+CREATE UNIQUE INDEX IF NOT EXISTS "tenants_slug_key" ON "tenants"("slug");
 
 -- 5. Create Platform Master Table: System Permissions (Not tenant-owned)
-CREATE TABLE "permissions" (
+CREATE TABLE IF NOT EXISTS "permissions" (
   "id" UUID NOT NULL DEFAULT gen_random_uuid(),
   "code" VARCHAR(100) NOT NULL,
   "module" VARCHAR(100) NOT NULL,
@@ -93,10 +104,10 @@ CREATE TABLE "permissions" (
   CONSTRAINT "permissions_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "permissions_code_key" ON "permissions"("code");
+CREATE UNIQUE INDEX IF NOT EXISTS "permissions_code_key" ON "permissions"("code");
 
 -- 6. Create Tenant-Owned Table: Roles
-CREATE TABLE "roles" (
+CREATE TABLE IF NOT EXISTS "roles" (
   "id" UUID NOT NULL DEFAULT gen_random_uuid(),
   "tenant_id" UUID NOT NULL,
   "name" VARCHAR(100) NOT NULL,
@@ -114,10 +125,10 @@ CREATE TABLE "roles" (
   CONSTRAINT "roles_tenant_id_name_key" UNIQUE ("tenant_id", "name")
 );
 
-CREATE INDEX "roles_tenant_id_idx" ON "roles"("tenant_id");
+CREATE INDEX IF NOT EXISTS "roles_tenant_id_idx" ON "roles"("tenant_id");
 
 -- 7. Create Tenant-Owned Table: Role Permissions Mapping
-CREATE TABLE "role_permissions" (
+CREATE TABLE IF NOT EXISTS "role_permissions" (
   "id" UUID NOT NULL DEFAULT gen_random_uuid(),
   "tenant_id" UUID NOT NULL,
   "role_id" UUID NOT NULL,
@@ -132,10 +143,10 @@ CREATE TABLE "role_permissions" (
   CONSTRAINT "role_permissions_tenant_id_role_id_permission_id_key" UNIQUE ("tenant_id", "role_id", "permission_id")
 );
 
-CREATE INDEX "role_permissions_tenant_id_role_id_idx" ON "role_permissions"("tenant_id", "role_id");
+CREATE INDEX IF NOT EXISTS "role_permissions_tenant_id_role_id_idx" ON "role_permissions"("tenant_id", "role_id");
 
 -- 8. Create Tenant-Owned Table: Users
-CREATE TABLE "users" (
+CREATE TABLE IF NOT EXISTS "users" (
   "id" UUID NOT NULL DEFAULT gen_random_uuid(),
   "tenant_id" UUID NOT NULL,
   "email" VARCHAR(255),
@@ -157,10 +168,10 @@ CREATE TABLE "users" (
   CONSTRAINT "users_tenant_id_email_key" UNIQUE ("tenant_id", "email")
 );
 
-CREATE INDEX "users_tenant_id_status_idx" ON "users"("tenant_id", "status");
+CREATE INDEX IF NOT EXISTS "users_tenant_id_status_idx" ON "users"("tenant_id", "status");
 
 -- 9. Create Tenant-Owned Table: User Roles Mapping
-CREATE TABLE "user_roles" (
+CREATE TABLE IF NOT EXISTS "user_roles" (
   "id" UUID NOT NULL DEFAULT gen_random_uuid(),
   "tenant_id" UUID NOT NULL,
   "user_id" UUID NOT NULL,
@@ -176,11 +187,11 @@ CREATE TABLE "user_roles" (
   CONSTRAINT "user_roles_tenant_id_user_id_role_id_key" UNIQUE ("tenant_id", "user_id", "role_id")
 );
 
-CREATE INDEX "user_roles_tenant_id_user_id_idx" ON "user_roles"("tenant_id", "user_id");
-CREATE INDEX "user_roles_tenant_id_role_id_idx" ON "user_roles"("tenant_id", "role_id");
+CREATE INDEX IF NOT EXISTS "user_roles_tenant_id_user_id_idx" ON "user_roles"("tenant_id", "user_id");
+CREATE INDEX IF NOT EXISTS "user_roles_tenant_id_role_id_idx" ON "user_roles"("tenant_id", "role_id");
 
 -- 10. Create Tenant-Owned Table: Audit Logs
-CREATE TABLE "audit_logs" (
+CREATE TABLE IF NOT EXISTS "audit_logs" (
   "id" UUID NOT NULL DEFAULT gen_random_uuid(),
   "tenant_id" UUID NOT NULL,
   "user_id" UUID,
@@ -198,8 +209,8 @@ CREATE TABLE "audit_logs" (
   CONSTRAINT "audit_logs_tenant_id_id_key" UNIQUE ("tenant_id", "id")
 );
 
-CREATE INDEX "audit_logs_tenant_id_created_at_idx" ON "audit_logs"("tenant_id", "created_at");
-CREATE INDEX "audit_logs_tenant_id_entity_type_entity_id_idx" ON "audit_logs"("tenant_id", "entity_type", "entity_id");
+CREATE INDEX IF NOT EXISTS "audit_logs_tenant_id_created_at_idx" ON "audit_logs"("tenant_id", "created_at");
+CREATE INDEX IF NOT EXISTS "audit_logs_tenant_id_entity_type_entity_id_idx" ON "audit_logs"("tenant_id", "entity_type", "entity_id");
 
 -- ==============================================================================
 -- ROW-LEVEL SECURITY (RLS) POLICIES
@@ -210,6 +221,7 @@ CREATE INDEX "audit_logs_tenant_id_entity_type_entity_id_idx" ON "audit_logs"("t
 -- Roles Table RLS
 ALTER TABLE "roles" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "roles" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "roles_tenant_isolation_policy" ON "roles";
 CREATE POLICY "roles_tenant_isolation_policy" ON "roles"
   FOR ALL
   USING ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
@@ -218,6 +230,7 @@ CREATE POLICY "roles_tenant_isolation_policy" ON "roles"
 -- Role Permissions Table RLS
 ALTER TABLE "role_permissions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "role_permissions" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "role_permissions_tenant_isolation_policy" ON "role_permissions";
 CREATE POLICY "role_permissions_tenant_isolation_policy" ON "role_permissions"
   FOR ALL
   USING ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
@@ -226,6 +239,7 @@ CREATE POLICY "role_permissions_tenant_isolation_policy" ON "role_permissions"
 -- Users Table RLS
 ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "users" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "users_tenant_isolation_policy" ON "users";
 CREATE POLICY "users_tenant_isolation_policy" ON "users"
   FOR ALL
   USING ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
@@ -234,6 +248,7 @@ CREATE POLICY "users_tenant_isolation_policy" ON "users"
 -- User Roles Table RLS
 ALTER TABLE "user_roles" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "user_roles" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "user_roles_tenant_isolation_policy" ON "user_roles";
 CREATE POLICY "user_roles_tenant_isolation_policy" ON "user_roles"
   FOR ALL
   USING ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
@@ -242,6 +257,7 @@ CREATE POLICY "user_roles_tenant_isolation_policy" ON "user_roles"
 -- Audit Logs Table RLS
 ALTER TABLE "audit_logs" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "audit_logs" FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "audit_logs_tenant_isolation_policy" ON "audit_logs";
 CREATE POLICY "audit_logs_tenant_isolation_policy" ON "audit_logs"
   FOR ALL
   USING ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)

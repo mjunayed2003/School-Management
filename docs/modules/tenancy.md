@@ -88,3 +88,42 @@ Certain platform-level maintenance routines (nightly billing sweeps, platform he
 | **Role Least Privilege**              | `app_runtime` cannot alter tables, disable RLS, or create roles.                              | Passed |
 | **Supabase Role Revocation**          | `anon` and `authenticated` roles have 0 access to application tables.                         | Passed |
 | **Queue Dead-Lettering**              | Background jobs lacking `tenantId` fail immediately to dead-letter queue.                     | Passed |
+| **Bad Subdomains Rejected**           | Reserved words, non-RFC 1035 labels, and consecutive hyphens are rejected.                    | Passed |
+| **Feature Flag Enforcement**          | Disabled feature blocked with 403 Forbidden even with a valid authenticated token.            | Passed |
+
+---
+
+## 7. Tenant Entity & Subdomain Registration
+
+The `Tenant` entity encapsulates the institutional profile:
+
+- `name_bn`: Institution name in Bengali script (e.g., `'মিরপুর কমার্স কলেজ'`).
+- `name_en`: Official institution name in English script.
+- `institution_type`: Institutional model configuration (`KG`, `SCHOOL`, `MADRASA`, `COLLEGE`, `POLYTECHNIC`).
+- `subdomain`: Unique DNS subdomain label (RFC 1035).
+- `plan`: Active tier (`BASIC`, `STANDARD`, `PREMIUM`).
+- `status`: Institutional lifecycle state (`ACTIVE`, `SUSPENDED`, `PENDING`).
+
+### Subdomain Validation Rules:
+
+- Length: 3 to 63 characters.
+- Characters: Lowercase alphanumeric and hyphens only (`^[a-z0-9-]+$`).
+- Disallowed: Cannot begin or end with a hyphen, and cannot contain consecutive hyphens (`--`).
+- **Reserved Subdomains Blocked:** Words reserved by the platform infrastructure are strictly prohibited (`admin`, `administrator`, `api`, `app`, `assets`, `auth`, `billing`, `cdn`, `dashboard`, `dev`, `developer`, `docs`, `ftp`, `graphql`, `help`, `imap`, `mail`, `metrics`, `monitor`, `ns`, `ns1`, `ns2`, `oauth`, `payment`, `pop`, `portal`, `root`, `secure`, `security`, `smtp`, `ssl`, `status`, `superadmin`, `support`, `sysadmin`, `system`, `test`, `vpn`, `webmail`, `www`).
+
+---
+
+## 8. Server-Side Feature Flags Engine
+
+Feature entitlements are controlled at the server layer to enforce plan boundaries and commercial licensing:
+
+### Plan Entitlement Matrix:
+
+- **`BASIC`**: Core academics, attendance, student registration, basic homework and syllabus tracking. (Enterprise operations disabled).
+- **`STANDARD`**: Basic + examinations & report cards, library management, inventory, statutory reports.
+- **`PREMIUM`**: Full double-entry accounting, payroll, bus GPS telematics, hostel management, canteen POS, biometric device turnstiles, LMS online examinations, AI predictive analytics, multi-branch operations.
+
+### Overrides & Route Guard:
+
+- `FeatureFlagsService.isFeatureEnabled(tenantId, featureKey)` evaluates explicit overrides in `feature_flags` before falling back to the active plan tier.
+- `@RequiresFeature('FEATURE_KEY')` guard intercepts incoming requests, resolves the authenticated tenant context, and throws `403 Forbidden` (`FEATURE_DISABLED`) if the feature is not active for the institution.

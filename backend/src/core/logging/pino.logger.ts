@@ -15,6 +15,8 @@ export const SENSITIVE_KEY_PATTERNS = [
   /email/i,
   /authorization/i,
   /cookie/i,
+  /recovery_?codes?/i,
+  /\bcode\b/i,
 ];
 
 /**

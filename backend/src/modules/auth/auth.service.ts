@@ -1,0 +1,1189 @@
+import crypto from 'node:crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { AuditService } from '../../core/audit/audit.service.js';
+import { TenantDbService, type TenantTx } from '../../core/database/tenant-db.service.js';
+import { TenantResolverService } from '../../core/tenancy/tenant-resolver.service.js';
+import {
+  AUTH_AUDIT_ACTIONS,
+  MANDATORY_MFA_ROLES,
+  TOKEN_LIFETIMES,
+  TWO_FACTOR_CONFIG,
+} from './auth.constants.js';
+import {
+  type AuthPublicService,
+  type AuthTokens,
+  type LoginResult,
+  type PublicAuthPrincipal,
+  type SessionInfo,
+} from './auth.public-api.js';
+import type {
+  AcceptInvitationDto,
+  ChangePasswordDto,
+  CreateInvitationDto,
+  LoginDto,
+  ResetPasswordDto,
+} from './dto/auth.dto.js';
+import { FakeMailService } from './fake-mail.service.js';
+import { LockoutService } from './lockout.service.js';
+import { PasswordService } from './password.service.js';
+import { TokenService } from './token.service.js';
+import { TwoFactorService } from './two-factor.service.js';
+
+@Injectable()
+export class AuthService implements AuthPublicService {
+  constructor(
+    @Inject(TenantDbService) private readonly tenantDb: TenantDbService,
+    @Inject(TenantResolverService) private readonly tenantResolver: TenantResolverService,
+    @Inject(PasswordService) private readonly passwordService: PasswordService,
+    @Inject(TokenService) private readonly tokenService: TokenService,
+    @Inject(TwoFactorService) private readonly twoFactorService: TwoFactorService,
+    @Inject(LockoutService) private readonly lockoutService: LockoutService,
+    @Inject(AuditService) private readonly auditService: AuditService,
+    @Inject(FakeMailService) private readonly fakeMailService: FakeMailService,
+  ) {}
+
+  /**
+   * Public API Implementation: Validates if a session is currently active and unrevoked.
+   */
+  async validateActiveSession(
+    tenantId: string,
+    userId: string,
+    sessionId: string,
+  ): Promise<boolean> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const session = await tx.refreshToken.findFirst({
+        where: {
+          tenantId,
+          userId,
+          id: sessionId,
+          isRevoked: false,
+          expiresAt: { gt: new Date() },
+        },
+      });
+      return session !== null;
+    });
+  }
+
+  /**
+   * Public API Implementation: Retrieves basic principal details for cross-module authorization.
+   */
+  async getUserPrincipal(tenantId: string, userId: string): Promise<PublicAuthPrincipal | null> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findFirst({
+        where: { tenantId, id: userId, status: 'ACTIVE' },
+      });
+      if (!user) {
+        return null;
+      }
+      return {
+        userId: user.id,
+        tenantId,
+        userType: 'USER',
+        sessionId: '',
+      };
+    });
+  }
+
+  /**
+   * Authenticates user credentials within the tenant identified by the Host header.
+   * Guarantees constant timing to prevent user enumeration attacks.
+   */
+  async login(
+    hostHeader: string | undefined,
+    dto: LoginDto,
+    ipAddress: string,
+    userAgent?: string,
+  ): Promise<LoginResult> {
+    // 1. Identify tenant from Host/subdomain allowlist
+    let slug: string | null = null;
+    try {
+      slug = this.tenantResolver.resolveSlugFromHost(hostHeader);
+    } catch {
+      await this.passwordService.dummyVerifyPassword();
+      throw new UnauthorizedException('Invalid email, password, or account locked');
+    }
+
+    if (!slug) {
+      await this.passwordService.dummyVerifyPassword();
+      throw new UnauthorizedException('Invalid email, password, or account locked');
+    }
+
+    const tenant = await this.tenantDb.runPlatform(
+      { reason: `Resolve tenant for login: ${slug}`, actorId: 'auth_login' },
+      async (tx) => {
+        return tx.tenant.findUnique({
+          where: { slug },
+          select: { id: true, status: true },
+        });
+      },
+    );
+
+    if (!tenant || tenant.status !== 'ACTIVE') {
+      await this.passwordService.dummyVerifyPassword();
+      throw new UnauthorizedException('Invalid email, password, or account locked');
+    }
+
+    const tenantId = tenant.id;
+
+    // 2. Perform authentication within the isolated tenant context
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // Check progressive lockout
+      const lockout = await this.lockoutService.checkLockout(tx, tenantId, dto.email, ipAddress);
+
+      if (lockout.isLocked) {
+        await this.passwordService.dummyVerifyPassword();
+        await this.auditService.record(tx, {
+          tenantId,
+          action: AUTH_AUDIT_ACTIONS.LOCKOUT,
+          entityType: 'User',
+          entityId: dto.email,
+          ipAddress: ipAddress ?? null,
+          userAgent: userAgent ?? null,
+          metadata: { lockedUntil: lockout.lockedUntil?.toISOString() },
+        });
+        throw new UnauthorizedException('Invalid email, password, or account locked');
+      }
+
+      // Query user
+      const user = await tx.user.findUnique({
+        where: {
+          tenantId_email: {
+            tenantId,
+            email: dto.email,
+          },
+        },
+      });
+
+      if (!user || user.status !== 'ACTIVE') {
+        await this.passwordService.dummyVerifyPassword();
+        const failure = await this.lockoutService.recordFailure(tx, tenantId, dto.email, ipAddress);
+
+        await this.auditService.record(tx, {
+          tenantId,
+          action: failure.wasJustLocked
+            ? AUTH_AUDIT_ACTIONS.LOCKOUT
+            : AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+          entityType: 'User',
+          entityId: dto.email,
+          ipAddress: ipAddress ?? null,
+          userAgent: userAgent ?? null,
+          metadata: { failedCount: failure.failedCount },
+        });
+
+        throw new UnauthorizedException('Invalid email, password, or account locked');
+      }
+
+      // Verify Argon2id password hash
+      const isPasswordValid = await this.passwordService.verifyPassword(
+        user.passwordHash,
+        dto.password,
+      );
+
+      if (!isPasswordValid) {
+        const failure = await this.lockoutService.recordFailure(tx, tenantId, dto.email, ipAddress);
+
+        await this.auditService.record(tx, {
+          tenantId,
+          action: failure.wasJustLocked
+            ? AUTH_AUDIT_ACTIONS.LOCKOUT
+            : AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
+          entityType: 'User',
+          entityId: user.id,
+          userId: user.id,
+          ipAddress: ipAddress ?? null,
+          userAgent: userAgent ?? null,
+          metadata: { failedCount: failure.failedCount },
+        });
+
+        throw new UnauthorizedException('Invalid email, password, or account locked');
+      }
+
+      // Reset failed lockout attempts on success
+      await this.lockoutService.clearAttempts(tx, tenantId, dto.email, ipAddress);
+
+      // Check user roles for mandatory 2FA enforcement
+      const userRoles = await tx.userRole.findMany({
+        where: { tenantId, userId: user.id },
+        include: { role: true },
+      });
+      const roleNames = userRoles.map((ur) => ur.role.name.toUpperCase());
+      const isMandatoryRole = roleNames.some((r) => MANDATORY_MFA_ROLES.has(r));
+
+      // 1. Mandatory 2FA role, but user has not enrolled yet -> return 5-minute setup token
+      if (isMandatoryRole && !user.twoFactorEnabled) {
+        const setupToken = this.tokenService.generateAccessToken(
+          {
+            userId: user.id,
+            tenantId,
+            userType: roleNames[0] || 'USER',
+            sessionId: 'mfa-setup-pending',
+            twoFactorSetupRequired: true,
+          },
+          TWO_FACTOR_CONFIG.PENDING_TOKEN_EXPIRY_SECONDS,
+        );
+
+        return {
+          requireTwoFactorEnrollment: true,
+          setupToken,
+          user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.fullName,
+            status: user.status,
+            twoFactorEnabled: false,
+          },
+        };
+      }
+
+      // 2. User has 2FA enabled -> return 5-minute partial 2FA pending state
+      if (user.twoFactorEnabled) {
+        const twoFactorToken = this.tokenService.generateAccessToken(
+          {
+            userId: user.id,
+            tenantId,
+            userType: roleNames[0] || 'USER',
+            sessionId: 'mfa-verify-pending',
+            twoFactorPending: true,
+          },
+          TWO_FACTOR_CONFIG.PENDING_TOKEN_EXPIRY_SECONDS,
+        );
+
+        return {
+          requireTwoFactor: true,
+          twoFactorToken,
+          user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.fullName,
+            status: user.status,
+            twoFactorEnabled: true,
+          },
+        };
+      }
+
+      // 3. Regular user without 2FA -> issue full tokens and session
+      return this.issueFullSession(
+        tx,
+        tenantId,
+        user,
+        roleNames[0] || 'USER',
+        ipAddress,
+        userAgent,
+        false,
+      );
+    });
+  }
+
+  /**
+   * Completes two-factor verification during login and issues full session cookies.
+   */
+  async verifyTwoFactorLogin(
+    twoFactorToken: string,
+    code: string,
+    ipAddress: string,
+    userAgent?: string,
+  ): Promise<LoginResult> {
+    const payload = this.tokenService.verifyAccessToken(twoFactorToken);
+
+    if (!payload.twoFactorPending) {
+      throw new UnauthorizedException('Invalid two-factor session token state');
+    }
+
+    const tenantId = payload.tenantId;
+    const userId = payload.userId;
+
+    // Verify 2FA challenge code
+    await this.twoFactorService.verifyTwoFactor(tenantId, userId, code, ipAddress, userAgent);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+      });
+
+      if (!user || user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('User account is invalid or inactive');
+      }
+
+      return this.issueFullSession(
+        tx,
+        tenantId,
+        user,
+        (payload.userType as string) || 'USER',
+        ipAddress,
+        userAgent,
+        true, // mfaVerified = true!
+      );
+    });
+  }
+
+  /**
+   * Confirms two-factor enrollment with the TOTP code and issues an active session.
+   */
+  async confirmTwoFactorEnrollment(
+    tenantId: string,
+    userId: string,
+    code: string,
+    userType: string,
+    ipAddress: string,
+    userAgent?: string,
+  ): Promise<LoginResult & { message: string }> {
+    const confirmation = await this.twoFactorService.confirmEnrollment(
+      tenantId,
+      userId,
+      code,
+      ipAddress,
+      userAgent,
+    );
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+      });
+
+      if (!user || user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('User account is invalid or inactive');
+      }
+
+      const sessionResult = await this.issueFullSession(
+        tx,
+        tenantId,
+        user,
+        userType,
+        ipAddress,
+        userAgent,
+        true, // mfaVerified = true!
+      );
+
+      return {
+        ...sessionResult,
+        message: confirmation.message,
+      };
+    });
+  }
+
+  /**
+   * Helper to issue a full authenticated session with rotating refresh token.
+   */
+  private async issueFullSession(
+    tx: TenantTx,
+    tenantId: string,
+    user: {
+      id: string;
+      email: string | null;
+      fullName: string;
+      status: string;
+      twoFactorEnabled: boolean;
+    },
+    userType: string,
+    ipAddress: string,
+    userAgent?: string,
+    mfaVerified = false,
+  ): Promise<LoginResult> {
+    const familyId = crypto.randomUUID();
+    const opaqueRefresh = this.tokenService.generateOpaqueToken(40);
+    const refreshExpiresAt = new Date(
+      Date.now() + TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
+    );
+
+    const session = await tx.refreshToken.create({
+      data: {
+        tenantId,
+        userId: user.id,
+        familyId,
+        tokenHash: opaqueRefresh.hash,
+        deviceInfo: userAgent?.slice(0, 255) ?? null,
+        ipAddress,
+        expiresAt: refreshExpiresAt,
+      },
+    });
+
+    const accessToken = this.tokenService.generateAccessToken({
+      userId: user.id,
+      tenantId,
+      userType,
+      sessionId: session.id,
+      mfaVerified,
+    });
+
+    await this.auditService.record(tx, {
+      tenantId,
+      userId: user.id,
+      action: AUTH_AUDIT_ACTIONS.LOGIN_SUCCESS,
+      entityType: 'User',
+      entityId: user.id,
+      ipAddress: ipAddress ?? null,
+      userAgent: userAgent ?? null,
+      metadata: { sessionId: session.id, mfaVerified },
+    });
+
+    return {
+      tokens: {
+        accessToken,
+        refreshToken: opaqueRefresh.token,
+        sessionId: session.id,
+      },
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        status: user.status,
+        twoFactorEnabled: user.twoFactorEnabled,
+      },
+    };
+  }
+
+  /**
+   * Rotates a refresh token and returns a new access/refresh pair.
+   * Performs critical token-reuse detection: revokes the entire token family if an already-used token is presented.
+   */
+  async rotateRefreshToken(
+    presentedToken: string | undefined,
+    ipAddress: string,
+    userAgent?: string,
+  ): Promise<AuthTokens> {
+    if (!presentedToken) {
+      throw new UnauthorizedException('Refresh token is required');
+    }
+
+    const tokenHash = this.tokenService.hashToken(presentedToken);
+
+    // Platform lookup to find which tenant and family this token belongs to
+    const tokenRecord = await this.tenantDb.runPlatform(
+      { reason: 'Refresh token rotation lookup', actorId: 'auth_refresh' },
+      async (tx) => {
+        return tx.refreshToken.findFirst({
+          where: { tokenHash },
+          include: { user: true },
+        });
+      },
+    );
+
+    if (!tokenRecord) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    const tenantId = tokenRecord.tenantId;
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // Check expiry
+      if (tokenRecord.expiresAt <= new Date()) {
+        throw new UnauthorizedException('Refresh token has expired');
+      }
+
+      // 1. ATOMIC COMPARE-AND-SWAP: Only ONE transaction can rotate an unrevoked token
+      const atomicClaim = await tx.refreshToken.updateMany({
+        where: {
+          id: tokenRecord.id,
+          isRevoked: false,
+        },
+        data: {
+          isRevoked: true,
+          lastUsedAt: new Date(),
+        },
+      });
+
+      if (atomicClaim.count === 0) {
+        // Token was ALREADY revoked either earlier or in a concurrent race!
+        // Immediately revoke the ENTIRE token family (reuse detection)!
+        await tx.refreshToken.updateMany({
+          where: {
+            tenantId,
+            familyId: tokenRecord.familyId,
+          },
+          data: {
+            isRevoked: true,
+          },
+        });
+
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: tokenRecord.userId,
+          action: AUTH_AUDIT_ACTIONS.REFRESH_TOKEN_REUSED,
+          entityType: 'RefreshToken',
+          entityId: tokenRecord.id,
+          ipAddress: ipAddress ?? null,
+          userAgent: userAgent ?? null,
+          metadata: {
+            familyId: tokenRecord.familyId,
+            warning: 'Refresh token reuse detected. Entire token family has been revoked.',
+          },
+        });
+
+        throw new UnauthorizedException(
+          'Security violation: Refresh token reuse detected. All sessions in this family have been terminated.',
+        );
+      }
+
+      // 2. Issue successor refresh token in the same family
+      const newOpaqueRefresh = this.tokenService.generateOpaqueToken(40);
+      const refreshExpiresAt = new Date(
+        Date.now() + TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
+      );
+
+      const newSession = await tx.refreshToken.create({
+        data: {
+          tenantId,
+          userId: tokenRecord.userId,
+          familyId: tokenRecord.familyId,
+          tokenHash: newOpaqueRefresh.hash,
+          deviceInfo: userAgent?.slice(0, 255) ?? tokenRecord.deviceInfo,
+          ipAddress,
+          expiresAt: refreshExpiresAt,
+        },
+      });
+
+      // 3. Link successor session ID to the rotated token
+      await tx.refreshToken.update({
+        where: { id: tokenRecord.id },
+        data: {
+          replacedByTokenId: newSession.id,
+        },
+      });
+
+      // 4. Generate new JWT access token
+      const accessToken = this.tokenService.generateAccessToken({
+        userId: tokenRecord.userId,
+        tenantId,
+        userType: 'USER',
+        sessionId: newSession.id,
+        mfaVerified: Boolean(tokenRecord.user?.twoFactorEnabled),
+      });
+
+      return {
+        accessToken,
+        refreshToken: newOpaqueRefresh.token,
+        sessionId: newSession.id,
+      };
+    });
+  }
+
+  /**
+   * Logs out the current session by revoking its refresh token.
+   */
+  async logout(
+    tenantId: string,
+    userId: string,
+    sessionId: string,
+    ipAddress?: string,
+  ): Promise<void> {
+    await this.tenantDb.run(tenantId, async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: {
+          tenantId,
+          id: sessionId,
+          userId,
+        },
+        data: {
+          isRevoked: true,
+          lastUsedAt: new Date(),
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId,
+        action: AUTH_AUDIT_ACTIONS.LOGOUT,
+        entityType: 'Session',
+        entityId: sessionId,
+        ipAddress: ipAddress ?? null,
+      });
+    });
+  }
+
+  /**
+   * Logs out from all active sessions and devices for the user.
+   */
+  async logoutAll(tenantId: string, userId: string, ipAddress?: string): Promise<void> {
+    await this.tenantDb.run(tenantId, async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: {
+          tenantId,
+          userId,
+          isRevoked: false,
+        },
+        data: {
+          isRevoked: true,
+          lastUsedAt: new Date(),
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId,
+        action: AUTH_AUDIT_ACTIONS.LOGOUT_ALL,
+        entityType: 'User',
+        entityId: userId,
+        ipAddress: ipAddress ?? null,
+      });
+    });
+  }
+
+  /**
+   * Lists active sessions for the authenticated user.
+   */
+  async listSessions(
+    tenantId: string,
+    userId: string,
+    currentSessionId: string,
+  ): Promise<SessionInfo[]> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const sessions = await tx.refreshToken.findMany({
+        where: {
+          tenantId,
+          userId,
+          isRevoked: false,
+          expiresAt: { gt: new Date() },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      return sessions.map((s) => ({
+        id: s.id,
+        deviceInfo: s.deviceInfo,
+        ipAddress: s.ipAddress,
+        createdAt: s.createdAt,
+        lastUsedAt: s.lastUsedAt,
+        isCurrent: s.id === currentSessionId,
+      }));
+    });
+  }
+
+  /**
+   * Revokes a specific session owned by the authenticated user (IDOR protected).
+   */
+  async revokeSession(
+    tenantId: string,
+    userId: string,
+    sessionIdToRevoke: string,
+    ipAddress?: string,
+  ): Promise<void> {
+    await this.tenantDb.run(tenantId, async (tx) => {
+      const session = await tx.refreshToken.findFirst({
+        where: {
+          tenantId,
+          id: sessionIdToRevoke,
+          userId,
+        },
+      });
+
+      if (!session) {
+        throw new NotFoundException('Session not found or already terminated');
+      }
+
+      await tx.refreshToken.update({
+        where: { id: sessionIdToRevoke },
+        data: { isRevoked: true, lastUsedAt: new Date() },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId,
+        action: AUTH_AUDIT_ACTIONS.SESSION_REVOKED,
+        entityType: 'Session',
+        entityId: sessionIdToRevoke,
+        ipAddress: ipAddress ?? null,
+      });
+    });
+  }
+
+  /**
+   * Creates an invitation for a new user. Public signup is forbidden.
+   * Single-use token expires in 48 hours.
+   */
+  async createInvitation(
+    tenantId: string,
+    invitedByUserId: string,
+    invitedByRole: string,
+    dto: CreateInvitationDto,
+    ipAddress?: string,
+  ): Promise<{ id: string; email: string; expiresAt: Date; invitationToken?: string | undefined }> {
+    const inviterRole = (invitedByRole || '').toUpperCase();
+    const ALLOWED_INVITER_ROLES = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'OWNER'];
+
+    if (!ALLOWED_INVITER_ROLES.includes(inviterRole)) {
+      throw new ForbiddenException(
+        'Forbidden: Only institution administrators and principals can issue invitations',
+      );
+    }
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // Check if user already exists
+      const existingUser = await tx.user.findUnique({
+        where: {
+          tenantId_email: {
+            tenantId,
+            email: dto.email,
+          },
+        },
+      });
+
+      if (existingUser) {
+        throw new BadRequestException('A user with this email already exists in this institution');
+      }
+
+      // Verify role belongs to tenant
+      const role = await tx.role.findFirst({
+        where: {
+          tenantId,
+          id: dto.roleId,
+        },
+      });
+
+      if (!role) {
+        throw new BadRequestException('The selected role does not exist in this institution');
+      }
+
+      const roleName = role.name.toUpperCase();
+      if (roleName === 'SUPER_ADMIN') {
+        throw new ForbiddenException(
+          'Security violation: Cannot invite or assign the platform super_admin role',
+        );
+      }
+
+      if (inviterRole !== 'SUPER_ADMIN' && inviterRole !== 'OWNER' && roleName === 'OWNER') {
+        throw new ForbiddenException('Forbidden: Only institution owners can invite another owner');
+      }
+
+      const opaqueToken = this.tokenService.generateOpaqueToken(32);
+      const expiresAt = new Date(Date.now() + TOKEN_LIFETIMES.INVITATION_HOURS * 60 * 60 * 1000);
+
+      const invitation = await tx.invitation.create({
+        data: {
+          tenantId,
+          email: dto.email,
+          roleId: dto.roleId,
+          tokenHash: opaqueToken.hash,
+          invitedBy: invitedByUserId,
+          expiresAt,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: invitedByUserId,
+        action: AUTH_AUDIT_ACTIONS.INVITATION_CREATED,
+        entityType: 'Invitation',
+        entityId: invitation.id,
+        ipAddress: ipAddress ?? null,
+        metadata: { email: dto.email, roleId: dto.roleId },
+      });
+
+      // Dispatch invitation email via development fake mail provider
+      await this.fakeMailService.sendMail({
+        to: dto.email,
+        subject: 'You have been invited to Smart Campus',
+        template: 'invitation',
+        data: {
+          invitationToken: opaqueToken.token,
+          expiresAt: expiresAt.toISOString(),
+        },
+      });
+
+      return {
+        id: invitation.id,
+        email: invitation.email,
+        expiresAt: invitation.expiresAt,
+        invitationToken: process.env.NODE_ENV !== 'production' ? opaqueToken.token : undefined,
+      };
+    });
+  }
+
+  /**
+   * Accepts an invitation and creates the user account. Single-use token.
+   */
+  async acceptInvitation(
+    dto: AcceptInvitationDto,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<{ success: boolean; message: string }> {
+    const tokenHash = this.tokenService.hashToken(dto.token);
+
+    const invitation = await this.tenantDb.runPlatform(
+      { reason: 'Invitation lookup for acceptance', actorId: 'auth_invitation' },
+      async (tx) => {
+        return tx.invitation.findFirst({
+          where: { tokenHash },
+        });
+      },
+    );
+
+    if (!invitation || invitation.acceptedAt !== null || invitation.expiresAt <= new Date()) {
+      throw new BadRequestException('Invitation is invalid, expired, or has already been accepted');
+    }
+
+    const tenantId = invitation.tenantId;
+
+    // Validate password policy
+    const policyResult = this.passwordService.validatePasswordPolicy(dto.password, {
+      email: invitation.email,
+      fullName: dto.fullName,
+    });
+
+    if (!policyResult.valid) {
+      throw new BadRequestException(policyResult.errors.join('; '));
+    }
+
+    const passwordHash = await this.passwordService.hashPassword(dto.password);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // Atomic compare-and-swap: mark invitation accepted only if acceptedAt is null
+      const claimInvitation = await tx.invitation.updateMany({
+        where: {
+          id: invitation.id,
+          acceptedAt: null,
+        },
+        data: { acceptedAt: new Date() },
+      });
+
+      if (claimInvitation.count === 0) {
+        throw new BadRequestException(
+          'Invitation is invalid, expired, or has already been accepted',
+        );
+      }
+
+      // Re-verify no race condition on user email
+      const existing = await tx.user.findUnique({
+        where: {
+          tenantId_email: {
+            tenantId,
+            email: invitation.email,
+          },
+        },
+      });
+
+      if (existing) {
+        throw new BadRequestException('An account with this email has already been registered');
+      }
+
+      // Create user
+      const user = await tx.user.create({
+        data: {
+          tenantId,
+          email: invitation.email,
+          fullName: dto.fullName,
+          phone: dto.phone ?? null,
+          passwordHash,
+          status: 'ACTIVE',
+        },
+      });
+
+      // Assign invited role
+      await tx.userRole.create({
+        data: {
+          tenantId,
+          userId: user.id,
+          roleId: invitation.roleId,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: user.id,
+        action: AUTH_AUDIT_ACTIONS.INVITATION_ACCEPTED,
+        entityType: 'User',
+        entityId: user.id,
+        ipAddress: ipAddress ?? null,
+        userAgent: userAgent ?? null,
+        metadata: { invitationId: invitation.id },
+      });
+
+      return {
+        success: true,
+        message: 'Account created successfully. You may now log in.',
+      };
+    });
+  }
+
+  /**
+   * Requests a password reset link. Returns constant response whether email exists or not.
+   */
+  async requestPasswordReset(
+    hostHeader: string | undefined,
+    email: string,
+    ipAddress?: string,
+  ): Promise<{ message: string }> {
+    const genericResponse = {
+      message:
+        'If an account exists with this email address, password reset instructions have been sent.',
+    };
+
+    let slug: string | null = null;
+    try {
+      slug = this.tenantResolver.resolveSlugFromHost(hostHeader);
+    } catch {
+      return genericResponse;
+    }
+
+    if (!slug) {
+      return genericResponse;
+    }
+
+    const tenant = await this.tenantDb.runPlatform(
+      { reason: 'Resolve tenant for password reset', actorId: 'auth_reset' },
+      async (tx) => {
+        return tx.tenant.findUnique({
+          where: { slug },
+          select: { id: true, status: true },
+        });
+      },
+    );
+
+    if (!tenant || tenant.status !== 'ACTIVE') {
+      return genericResponse;
+    }
+
+    const tenantId = tenant.id;
+
+    await this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findUnique({
+        where: {
+          tenantId_email: {
+            tenantId,
+            email: email.toLowerCase().trim(),
+          },
+        },
+      });
+
+      if (!user || user.status !== 'ACTIVE') {
+        return; // Don't disclose non-existence
+      }
+
+      const opaqueToken = this.tokenService.generateOpaqueToken(32);
+      const expiresAt = new Date(Date.now() + TOKEN_LIFETIMES.PASSWORD_RESET_MINUTES * 60 * 1000);
+
+      await tx.passwordResetToken.create({
+        data: {
+          tenantId,
+          userId: user.id,
+          tokenHash: opaqueToken.hash,
+          expiresAt,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: user.id,
+        action: AUTH_AUDIT_ACTIONS.PASSWORD_RESET_REQUESTED,
+        entityType: 'User',
+        entityId: user.id,
+        ipAddress: ipAddress ?? null,
+      });
+
+      await this.fakeMailService.sendMail({
+        to: user.email!,
+        subject: 'Reset your Smart Campus password',
+        template: 'password-reset',
+        data: {
+          resetToken: opaqueToken.token,
+          expiresAt: expiresAt.toISOString(),
+        },
+      });
+    });
+
+    return genericResponse;
+  }
+
+  /**
+   * Resets password using a single-use token. Revokes ALL active sessions for the user.
+   */
+  async resetPassword(
+    dto: ResetPasswordDto,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<{ success: boolean; message: string }> {
+    const tokenHash = this.tokenService.hashToken(dto.token);
+
+    const tokenRecord = await this.tenantDb.runPlatform(
+      { reason: 'Password reset token lookup', actorId: 'auth_reset' },
+      async (tx) => {
+        return tx.passwordResetToken.findFirst({
+          where: { tokenHash },
+          include: { user: true },
+        });
+      },
+    );
+
+    if (!tokenRecord || tokenRecord.usedAt !== null || tokenRecord.expiresAt <= new Date()) {
+      throw new BadRequestException(
+        'Password reset token is invalid, expired, or has already been used',
+      );
+    }
+
+    const tenantId = tokenRecord.tenantId;
+
+    // Validate password policy
+    const policyResult = this.passwordService.validatePasswordPolicy(dto.newPassword, {
+      email: tokenRecord.user.email ?? null,
+      fullName: tokenRecord.user.fullName,
+    });
+
+    if (!policyResult.valid) {
+      throw new BadRequestException(policyResult.errors.join('; '));
+    }
+
+    const newPasswordHash = await this.passwordService.hashPassword(dto.newPassword);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // Atomic compare-and-swap: consume token only if usedAt is null
+      const claimToken = await tx.passwordResetToken.updateMany({
+        where: {
+          id: tokenRecord.id,
+          usedAt: null,
+        },
+        data: { usedAt: new Date() },
+      });
+
+      if (claimToken.count === 0) {
+        throw new BadRequestException(
+          'Password reset token is invalid, expired, or has already been used',
+        );
+      }
+
+      // 1. Update user password
+      await tx.user.update({
+        where: { id: tokenRecord.userId },
+        data: { passwordHash: newPasswordHash },
+      });
+
+      // 2. Revoke ALL active sessions for the user across all devices
+      await tx.refreshToken.updateMany({
+        where: {
+          tenantId,
+          userId: tokenRecord.userId,
+          isRevoked: false,
+        },
+        data: {
+          isRevoked: true,
+          lastUsedAt: new Date(),
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: tokenRecord.userId,
+        action: AUTH_AUDIT_ACTIONS.PASSWORD_RESET_SUCCESS,
+        entityType: 'User',
+        entityId: tokenRecord.userId,
+        ipAddress: ipAddress ?? null,
+        userAgent: userAgent ?? null,
+      });
+
+      return {
+        success: true,
+        message:
+          'Password has been reset successfully. All previous sessions have been logged out.',
+      };
+    });
+  }
+
+  /**
+   * Changes the authenticated user's password. Requires current password and revokes all other sessions.
+   */
+  async changePassword(
+    tenantId: string,
+    userId: string,
+    dto: ChangePasswordDto,
+    currentSessionId: string,
+    ipAddress?: string,
+  ): Promise<{ success: boolean; message: string }> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+      });
+
+      if (!user) {
+        throw new NotFoundException('User account not found');
+      }
+
+      // Verify current password
+      const isCurrentValid = await this.passwordService.verifyPassword(
+        user.passwordHash,
+        dto.currentPassword,
+      );
+
+      if (!isCurrentValid) {
+        throw new BadRequestException('Current password does not match');
+      }
+
+      // Validate new password against policy
+      const policyResult = this.passwordService.validatePasswordPolicy(dto.newPassword, {
+        email: user.email ?? null,
+        fullName: user.fullName,
+      });
+
+      if (!policyResult.valid) {
+        throw new BadRequestException(policyResult.errors.join('; '));
+      }
+
+      const newPasswordHash = await this.passwordService.hashPassword(dto.newPassword);
+
+      // 1. Update password
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash: newPasswordHash },
+      });
+
+      // 2. Revoke all OTHER sessions for this user, keeping the current session active
+      await tx.refreshToken.updateMany({
+        where: {
+          tenantId,
+          userId,
+          id: { not: currentSessionId },
+          isRevoked: false,
+        },
+        data: {
+          isRevoked: true,
+          lastUsedAt: new Date(),
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId,
+        action: AUTH_AUDIT_ACTIONS.PASSWORD_CHANGED,
+        entityType: 'User',
+        entityId: userId,
+        ipAddress: ipAddress ?? null,
+      });
+
+      return {
+        success: true,
+        message: 'Password changed successfully. Other active sessions have been terminated.',
+      };
+    });
+  }
+
+  /**
+   * Retrieves impersonation history for a user, allowing them to see all platform accesses on their account.
+   */
+  async getImpersonationHistory(tenantId: string, userId: string) {
+    return this.tenantDb.runPlatform(
+      { reason: `Impersonation history inspection for user '${userId}'`, actorId: userId },
+      async (tx) => {
+        return tx.impersonationSession.findMany({
+          where: {
+            tenantId,
+            targetUserId: userId,
+          },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            reason: true,
+            isReadOnly: true,
+            isRevoked: true,
+            createdAt: true,
+            expiresAt: true,
+            revokedAt: true,
+          },
+        });
+      },
+    );
+  }
+}

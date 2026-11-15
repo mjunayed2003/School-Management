@@ -1,0 +1,164 @@
+{
+  "institutionType": "MADRASA",
+  "name": "Bangladesh Madrasah Education Board (BMEB) Curriculum Template",
+  "description": "Comprehensive Alia Madrasa curriculum including Ibtedayee, Dakhil, Alim, Fazil, and Kamil with Arabic and Islamic studies.",
+  "levels": [
+    {
+      "name": "Ibtedayee Class 1",
+      "nameBn": "ইবতেদায়ী ১ম শ্রেণি",
+      "code": "IBT-01",
+      "orderIndex": 1
+    },
+    {
+      "name": "Ibtedayee Class 2",
+      "nameBn": "ইবতেদায়ী ২য় শ্রেণি",
+      "code": "IBT-02",
+      "orderIndex": 2
+    },
+    {
+      "name": "Ibtedayee Class 3",
+      "nameBn": "ইবতেদায়ী ৩য় শ্রেণি",
+      "code": "IBT-03",
+      "orderIndex": 3
+    },
+    {
+      "name": "Ibtedayee Class 4",
+      "nameBn": "ইবতেদায়ী ৪র্থ শ্রেণি",
+      "code": "IBT-04",
+      "orderIndex": 4
+    },
+    {
+      "name": "Ibtedayee Class 5",
+      "nameBn": "ইবতেদায়ী ৫ম শ্রেণি",
+      "code": "IBT-05",
+      "orderIndex": 5
+    },
+    { "name": "Dakhil Class 6", "nameBn": "দাখিল ৬ষ্ঠ শ্রেণি", "code": "DKH-06", "orderIndex": 6 },
+    { "name": "Dakhil Class 7", "nameBn": "দাখিল ৭ম শ্রেণি", "code": "DKH-07", "orderIndex": 7 },
+    { "name": "Dakhil Class 8", "nameBn": "দাখিল ৮ম শ্রেণি", "code": "DKH-08", "orderIndex": 8 },
+    { "name": "Dakhil Class 9", "nameBn": "দাখিল ৯ম শ্রেণি", "code": "DKH-09", "orderIndex": 9 },
+    { "name": "Dakhil Class 10", "nameBn": "দাখিল ১০ম শ্রেণি", "code": "DKH-10", "orderIndex": 10 },
+    { "name": "Alim 1st Year", "nameBn": "আলিম ১ম বর্ষ", "code": "ALM-01", "orderIndex": 11 },
+    { "name": "Alim 2nd Year", "nameBn": "আলিম ২য় বর্ষ", "code": "ALM-02", "orderIndex": 12 },
+    { "name": "Fazil 1st Year", "nameBn": "ফাযিল ১ম বর্ষ", "code": "FZL-01", "orderIndex": 13 },
+    { "name": "Fazil 2nd Year", "nameBn": "ফাযিল ২য় বর্ষ", "code": "FZL-02", "orderIndex": 14 },
+    { "name": "Kamil 1st Year", "nameBn": "কামিল ১ম বর্ষ", "code": "KML-01", "orderIndex": 15 },
+    { "name": "Kamil 2nd Year", "nameBn": "কামিল ২য় বর্ষ", "code": "KML-02", "orderIndex": 16 }
+  ],
+  "shifts": [{ "name": "Morning Shift", "startTime": "08:00", "endTime": "13:00" }],
+  "departments": [
+    {
+      "name": "Department of Al-Quran & Islamic Studies",
+      "nameBn": "আল-কুরআন ও ইসলামিক স্টাডিজ বিভাগ",
+      "code": "DEPT-QRN"
+    },
+    {
+      "name": "Department of Al-Hadith & Islamic Studies",
+      "nameBn": "আল-হাদিস ও ইসলামিক স্টাডিজ বিভাগ",
+      "code": "DEPT-HDT"
+    },
+    {
+      "name": "Department of Al-Fiqh & Islamic Law",
+      "nameBn": "আল-ফিকহ ও ইসলামী আইন বিভাগ",
+      "code": "DEPT-FQH"
+    },
+    {
+      "name": "Department of Arabic Language & Literature",
+      "nameBn": "আরবি ভাষা ও সাহিত্য বিভাগ",
+      "code": "DEPT-ARB"
+    }
+  ],
+  "subjectGroups": [
+    { "name": "General (Am)", "nameBn": "সাধারণ", "code": "GRP-GEN" },
+    { "name": "Science (Muzawwad)", "nameBn": "বিজ্ঞান", "code": "GRP-SCI" },
+    { "name": "Mujawwid", "nameBn": "মুজাব্বিদ", "code": "GRP-MJW" }
+  ],
+  "subjects": [
+    {
+      "name": "Quran Majeed & Tajweed",
+      "nameBn": "কুরআন মাজিদ ও তাজবিদ",
+      "nameEn": "Quran Majeed & Tajweed",
+      "nameAr": "القرآن المجيد والتجويد",
+      "code": "BMEB-QRN",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Hadith Sharif & Usul al-Hadith",
+      "nameBn": "হাদিস শরিফ ও উসুলুল হাদিস",
+      "nameEn": "Hadith Sharif & Usul al-Hadith",
+      "nameAr": "الحديث الشريف وأصول الحديث",
+      "code": "BMEB-HDT",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Al-Fiqh & Usul al-Fiqh",
+      "nameBn": "আল-ফিকহ ও উসুলুল ফিকহ",
+      "nameEn": "Al-Fiqh & Usul al-Fiqh",
+      "nameAr": "الفقه وأصول الفقه",
+      "code": "BMEB-FQH",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Arabic 1st Paper (Adab & Nahw)",
+      "nameBn": "আরবি ১ম পত্র",
+      "nameEn": "Arabic 1st Paper",
+      "nameAr": "اللغة العربية الورقة الأولى",
+      "code": "BMEB-ARB1",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Arabic 2nd Paper (Sarf & Insha)",
+      "nameBn": "আরবি ২য় পত্র",
+      "nameEn": "Arabic 2nd Paper",
+      "nameAr": "اللغة العربية الورقة الثانية",
+      "code": "BMEB-ARB2",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Islamic History & Culture",
+      "nameBn": "ইসলামের ইতিহাস",
+      "nameEn": "Islamic History",
+      "nameAr": "التاريخ الإسلامي",
+      "code": "BMEB-HIST",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Bangla",
+      "nameBn": "বাংলা",
+      "nameEn": "Bangla",
+      "code": "BMEB-BAN",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "English",
+      "nameBn": "ইংরেজি",
+      "nameEn": "English",
+      "code": "BMEB-ENG",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Mathematics",
+      "nameBn": "গণিত",
+      "nameEn": "Mathematics",
+      "code": "BMEB-MATH",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Information and Communication Technology (ICT)",
+      "nameBn": "তথ্য ও যোগাযোগ প্রযুক্তি",
+      "nameEn": "ICT",
+      "code": "BMEB-ICT",
+      "type": "BOTH",
+      "isOptional": false
+    }
+  ]
+}
