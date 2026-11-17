@@ -39,6 +39,25 @@ export interface PdfReportCardData {
   locale?: 'bn' | 'en' | 'ar' | undefined;
 }
 
+export interface PdfReceiptItem {
+  headName: string;
+  amountPoisha: bigint | string | number;
+}
+
+export interface PdfReceiptData {
+  tenant: PdfTenantHeader;
+  receiptNumber: string;
+  paymentDate: Date | string;
+  student: PdfStudentInfo;
+  paymentMethod: string;
+  transactionReference?: string | null | undefined;
+  items: PdfReceiptItem[];
+  totalAmountPoisha: bigint | string | number;
+  receivedBy: string;
+  verificationUrl: string;
+  locale?: 'bn' | 'en' | 'ar' | undefined;
+}
+
 export interface PdfGenerationOptions {
   timeoutMs?: number | undefined;
   maxSizeBytes?: number | undefined;

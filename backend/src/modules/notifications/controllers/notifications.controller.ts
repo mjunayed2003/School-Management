@@ -1,0 +1,185 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { RateLimit } from '../../../core/security/rate-limiter.guard.js';
+import { TenantAuthGuard } from '../../../core/tenancy/tenant-auth.guard.js';
+import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
+import {
+  type CreateTemplateDto,
+  createTemplateSchema,
+  type EstimateCostDto,
+  estimateCostSchema,
+  type SendEmailDto,
+  sendEmailSchema,
+  type SendSmsDto,
+  sendSmsSchema,
+  type SendTemplatedSmsDto,
+  sendTemplatedSmsSchema,
+  type TopupWalletDto,
+  topupWalletSchema,
+} from '../dto/notification.dto.js';
+import {
+  NotificationPermissionGuard,
+  RequireNotificationPermission,
+} from '../guards/notification-permission.guard.js';
+import { NotificationAbuseService } from '../services/notification-abuse.service.js';
+import { NotificationTemplateService } from '../services/notification-template.service.js';
+import { NotificationsService } from '../services/notifications.service.js';
+import { SmsWalletService } from '../services/sms-wallet.service.js';
+import { estimateSmsCost } from '../utils/sms-segment.util.js';
+
+interface RequestWithPrincipal extends Request {
+  user?: AuthenticatedPrincipal;
+}
+
+@Controller('notifications')
+@UseGuards(JwtAuthGuard, TenantAuthGuard, NotificationPermissionGuard)
+export class NotificationsController {
+  constructor(
+    @Inject(NotificationsService)
+    private readonly notificationsService: NotificationsService,
+    @Inject(SmsWalletService)
+    private readonly walletService: SmsWalletService,
+    @Inject(NotificationTemplateService)
+    private readonly templateService: NotificationTemplateService,
+    @Inject(NotificationAbuseService)
+    private readonly abuseService: NotificationAbuseService,
+  ) {}
+
+  @Post('sms')
+  @HttpCode(HttpStatus.OK)
+  @RequireNotificationPermission('send')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async sendSms(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = sendSmsSchema.parse(body) as SendSmsDto;
+    return this.notificationsService.sendSms(principal.tenantId, dto, principal);
+  }
+
+  @Post('sms/templated')
+  @HttpCode(HttpStatus.OK)
+  @RequireNotificationPermission('send')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async sendTemplatedSms(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = sendTemplatedSmsSchema.parse(body) as SendTemplatedSmsDto;
+    return this.notificationsService.sendTemplatedSms(principal.tenantId, dto, principal);
+  }
+
+  @Post('email')
+  @HttpCode(HttpStatus.OK)
+  @RequireNotificationPermission('send')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async sendEmail(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = sendEmailSchema.parse(body) as SendEmailDto;
+    return this.notificationsService.sendEmail(principal.tenantId, dto, principal);
+  }
+
+  @Post('estimate')
+  @HttpCode(HttpStatus.OK)
+  @RateLimit({ ttlMs: 60000, max: 100 })
+  estimateCost(@Body() body: unknown) {
+    const dto = estimateCostSchema.parse(body) as EstimateCostDto;
+    return estimateSmsCost(dto.text, dto.isMasking);
+  }
+
+  // ============================================================================
+  // TEMPLATES
+  // ============================================================================
+
+  @Post('templates')
+  @HttpCode(HttpStatus.CREATED)
+  @RequireNotificationPermission('send')
+  async createTemplate(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = createTemplateSchema.parse(body) as CreateTemplateDto;
+    return this.templateService.createTemplate(principal.tenantId, dto, principal);
+  }
+
+  @Get('templates/:code')
+  @RequireNotificationPermission('read')
+  async getTemplate(
+    @Req() req: RequestWithPrincipal,
+    @Param('code') code: string,
+    @Query('language') language?: string,
+  ) {
+    const principal = req.user!;
+    return this.templateService.getTemplate(principal.tenantId, code, language ?? 'bn');
+  }
+
+  // ============================================================================
+  // PREPAID WALLET & LEDGER
+  // ============================================================================
+
+  @Get('wallet')
+  @RequireNotificationPermission('wallet')
+  async getWallet(@Req() req: RequestWithPrincipal) {
+    const principal = req.user!;
+    return this.walletService.getOrCreateWallet(principal.tenantId);
+  }
+
+  @Post('wallet/topup')
+  @HttpCode(HttpStatus.OK)
+  @RequireNotificationPermission('wallet')
+  async topupWallet(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = topupWalletSchema.parse(body) as TopupWalletDto;
+    return this.walletService.topupWallet(principal.tenantId, dto.amountPoisha, {
+      idempotencyKey: dto.idempotencyKey,
+      description: dto.description,
+      ...(dto.referenceId ? { referenceId: dto.referenceId } : {}),
+      principal,
+    });
+  }
+
+  @Get('wallet/ledger')
+  @RequireNotificationPermission('wallet')
+  async getWalletLedger(
+    @Req() req: RequestWithPrincipal,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const principal = req.user!;
+    return this.walletService.getLedgerHistory(principal.tenantId, {
+      page: page ? Number.parseInt(page, 10) : 1,
+      limit: limit ? Number.parseInt(limit, 10) : 20,
+    });
+  }
+
+  // ============================================================================
+  // OPT-OUT SUPPRESSION MANAGEMENT
+  // ============================================================================
+
+  @Post('opt-out')
+  @HttpCode(HttpStatus.OK)
+  async addOptOut(
+    @Req() req: RequestWithPrincipal,
+    @Body() body: { recipient: string; reason?: string },
+  ) {
+    const principal = req.user!;
+    await this.abuseService.addOptOut(principal.tenantId, body.recipient, 'SMS', body.reason);
+    return { success: true, message: 'Recipient registered on opt-out suppression list' };
+  }
+
+  @Delete('opt-out/:recipient')
+  @RequireNotificationPermission('wallet')
+  async removeOptOut(@Req() req: RequestWithPrincipal, @Param('recipient') recipient: string) {
+    const principal = req.user!;
+    await this.abuseService.removeOptOut(principal.tenantId, recipient, 'SMS');
+    return { success: true, message: 'Recipient removed from opt-out suppression list' };
+  }
+}

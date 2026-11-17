@@ -67,7 +67,6 @@ export class TeachersService implements TeachersPublicService, OnModuleInit {
         this.fieldEncryption.decryptField(teacher.phone),
         'phone',
       ),
-      phoneBidx: teacher.phoneBidx,
       email: teacher.email,
       status: teacher.status,
       createdAt: teacher.createdAt.toISOString(),

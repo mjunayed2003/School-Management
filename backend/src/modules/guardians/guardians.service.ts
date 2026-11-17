@@ -75,11 +75,9 @@ export class GuardiansService implements GuardiansPublicService, OnModuleInit {
       nameEn: guardian.nameEn,
       relationshipType: guardian.relationshipType,
       phone: maskedPhone,
-      phoneBidx: guardian.phoneBidx,
       email: guardian.email,
       occupation: guardian.occupation,
       nid: maskedNid,
-      nidBidx: guardian.nidBidx,
       address: guardian.address as Record<string, unknown> | null,
       createdAt: guardian.createdAt.toISOString(),
       updatedAt: guardian.updatedAt.toISOString(),
@@ -509,8 +507,55 @@ export class GuardiansService implements GuardiansPublicService, OnModuleInit {
    * Siblings are identified as students who share one or more active guardians
    * within the same tenant.
    */
-  async getStudentSiblings(tenantId: string, studentId: string): Promise<SiblingSummary[]> {
+  async getStudentSiblings(
+    tenantId: string,
+    studentId: string,
+    principal?: AuthenticatedPrincipal,
+  ): Promise<SiblingSummary[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
+      // 0. Verify student exists in tenant
+      const student = await tx.student.findFirst({
+        where: { tenantId, id: studentId, deletedAt: null },
+      });
+      if (!student) {
+        throw new NotFoundException('Student not found');
+      }
+
+      // Check object-level authorization if principal provided
+      if (principal) {
+        const role = (principal.role ?? '').toUpperCase();
+        const isAdminOrStaff =
+          role === 'SUPER_ADMIN' ||
+          role === 'ADMIN' ||
+          role === 'PRINCIPAL' ||
+          role === 'TEACHER' ||
+          role === 'CLASS_TEACHER' ||
+          role === 'ACCOUNTANT';
+
+        if (!isAdminOrStaff) {
+          if (role === 'STUDENT') {
+            if (student.userId !== principal.userId) {
+              throw new NotFoundException('Student not found');
+            }
+          } else if (role === 'GUARDIAN') {
+            const guardian = await tx.guardian.findFirst({
+              where: { tenantId, userId: principal.userId, deletedAt: null },
+              select: { id: true },
+            });
+            if (!guardian) throw new NotFoundException('Student not found');
+
+            const isLinked = await tx.studentGuardian.findFirst({
+              where: { tenantId, studentId, guardianId: guardian.id, deletedAt: null },
+            });
+            if (!isLinked) {
+              throw new NotFoundException('Student not found');
+            }
+          } else {
+            throw new NotFoundException('Student not found');
+          }
+        }
+      }
+
       // 1. Get all active guardians linked to this student
       const studentLinks = await tx.studentGuardian.findMany({
         where: { tenantId, studentId, deletedAt: null },

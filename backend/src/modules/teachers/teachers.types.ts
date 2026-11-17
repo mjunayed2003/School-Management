@@ -11,7 +11,6 @@ export interface TeacherProfile {
   qualification: string;
   joiningDate: string; // ISO date string (YYYY-MM-DD)
   phone: string; // Masked by default
-  phoneBidx?: string;
   email?: string | null;
   status: TeacherStatus;
   createdAt: string;

@@ -8,7 +8,13 @@ import { AcademicStructureModule } from './modules/academic-structure/academic-s
 import { AuditLogsModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BrandingModule } from './modules/branding/branding.module.js';
+import { DataImportModule } from './modules/data-import/data-import.module.js';
+import { AdmissionsModule } from './modules/admissions/admissions.module.js';
+import { AttendanceModule } from './modules/attendance/attendance.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { FeeStructureModule } from './modules/fee-structure/fee-structure.module.js';
+import { FinanceModule } from './modules/finance/finance.module.js';
+import { ExamsModule } from './modules/exams/exams.module.js';
 import { GradingModule } from './modules/grading/grading.module.js';
 import { GuardiansModule } from './modules/guardians/guardians.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
@@ -30,6 +36,12 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
     TeachersModule,
     GuardiansModule,
     StudentsModule,
+    DataImportModule,
+    AdmissionsModule,
+    NotificationsModule,
+    AttendanceModule,
+    FinanceModule,
+    ExamsModule,
   ],
   controllers: [AppController],
   providers: [

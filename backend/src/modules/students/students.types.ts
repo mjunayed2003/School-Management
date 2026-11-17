@@ -13,7 +13,6 @@ export interface StudentProfile {
   religion?: Religion | null;
   bloodGroup?: BloodGroup | null;
   birthRegNo: string; // Masked by default
-  birthRegNoBidx: string;
   address?: Record<string, unknown> | null;
   photoUrl?: string | null;
   categoryId?: string | null;

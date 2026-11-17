@@ -694,7 +694,7 @@ describe('People & Community Domain Security Suite (Teachers, Students, Guardian
           unauthorizedTeacher,
           'Curiosity',
         ),
-      ).rejects.toThrowError(/explicit permission "pii.reveal" is required/);
+      ).rejects.toThrowError(/explicit permission "pii.reveal" is required/i);
     });
   });
 

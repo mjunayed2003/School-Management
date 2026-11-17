@@ -54,6 +54,8 @@ desktop.ini
 # Temporary files and scratch pads
 tmp/
 temp/
+uploads/
+backend/uploads/
 .turbo/
 .cache/
 

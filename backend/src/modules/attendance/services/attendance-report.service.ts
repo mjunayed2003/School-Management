@@ -1,0 +1,389 @@
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
+import type { GuardiansPublicService } from '../../guardians/guardians.public-api.js';
+import type {
+  DailyAttendanceReport,
+  MonthlyAttendanceReport,
+  SectionSummaryReport,
+  StudentAttendancePercentageReport,
+} from '../attendance.types.js';
+import type {
+  DailyReportQueryDto,
+  MonthlyReportQueryDto,
+  SectionSummaryQueryDto,
+  StudentPercentageQueryDto,
+} from '../dto/attendance.dto.js';
+import { AttendanceCalendarService } from './attendance-calendar.service.js';
+
+@Injectable()
+export class AttendanceReportService {
+  constructor(
+    @Inject(TenantDbService)
+    private readonly tenantDb: TenantDbService,
+    @Inject(AttendanceCalendarService)
+    private readonly calendarService: AttendanceCalendarService,
+    @Optional()
+    @Inject('GuardiansPublicService')
+    private readonly guardiansPublicService?: GuardiansPublicService,
+  ) {}
+
+  /**
+   * Generates a daily attendance aggregation for a section or the entire institution.
+   */
+  async getDailyReport(
+    tenantId: string,
+    query: DailyReportQueryDto,
+    _principal?: AuthenticatedPrincipal,
+  ): Promise<DailyAttendanceReport> {
+    const targetDate = new Date(query.date);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const where: Prisma.StudentAttendanceRecordWhereInput = {
+        tenantId,
+        date: targetDate,
+        ...(query.sectionId ? { sectionId: query.sectionId } : {}),
+      };
+
+      const records = await tx.studentAttendanceRecord.findMany({
+        where,
+        select: { status: true },
+      });
+
+      let presentCount = 0;
+      let absentCount = 0;
+      let lateCount = 0;
+      let halfDayCount = 0;
+      let leaveCount = 0;
+      let holidayCount = 0;
+
+      for (const r of records) {
+        switch (r.status) {
+          case 'PRESENT':
+            presentCount++;
+            break;
+          case 'ABSENT':
+            absentCount++;
+            break;
+          case 'LATE':
+            lateCount++;
+            break;
+          case 'HALF_DAY':
+            halfDayCount++;
+            break;
+          case 'LEAVE':
+            leaveCount++;
+            break;
+          case 'HOLIDAY':
+            holidayCount++;
+            break;
+        }
+      }
+
+      const totalStudents = records.length;
+      const totalAttended = presentCount + lateCount + halfDayCount * 0.5;
+      const totalEligible = totalStudents - holidayCount;
+      const attendancePercentage =
+        totalEligible > 0 ? Math.round((totalAttended / totalEligible) * 10000) / 100 : 0;
+
+      return {
+        date: query.date,
+        tenantId,
+        ...(query.sectionId ? { sectionId: query.sectionId } : {}),
+        totalStudents,
+        presentCount,
+        absentCount,
+        lateCount,
+        halfDayCount,
+        leaveCount,
+        holidayCount,
+        attendancePercentage,
+      };
+    });
+  }
+
+  /**
+   * Generates a monthly calendar summary for a section.
+   */
+  async getMonthlyReport(
+    tenantId: string,
+    query: MonthlyReportQueryDto,
+    _principal?: AuthenticatedPrincipal,
+  ): Promise<MonthlyAttendanceReport> {
+    const { year, month, sectionId } = query;
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
+    const endDate = new Date(Date.UTC(year, month - 1, daysInMonth));
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const records = await tx.studentAttendanceRecord.findMany({
+        where: {
+          tenantId,
+          sectionId,
+          date: { gte: startDate, lte: endDate },
+        },
+        select: { date: true, status: true },
+      });
+
+      const dayMap = new Map<
+        string,
+        { present: number; absent: number; late: number; leave: number }
+      >();
+
+      for (const r of records) {
+        const dateKey = r.date.toISOString().substring(0, 10);
+        const existing = dayMap.get(dateKey) ?? {
+          present: 0,
+          absent: 0,
+          late: 0,
+          leave: 0,
+        };
+        if (r.status === 'PRESENT') existing.present++;
+        else if (r.status === 'ABSENT') existing.absent++;
+        else if (r.status === 'LATE') existing.late++;
+        else if (r.status === 'LEAVE') existing.leave++;
+        dayMap.set(dateKey, existing);
+      }
+
+      let totalSchoolDays = 0;
+      const daysSummary = [];
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateObj = new Date(Date.UTC(year, month - 1, d));
+        const dateStr = dateObj.toISOString().substring(0, 10);
+        const workingCheck = await this.calendarService.checkDateWorkingDay(tenantId, dateStr);
+
+        if (workingCheck.isWorkingDay) {
+          totalSchoolDays++;
+        }
+
+        const counts = dayMap.get(dateStr) ?? {
+          present: 0,
+          absent: 0,
+          late: 0,
+          leave: 0,
+        };
+        daysSummary.push({
+          date: dateStr,
+          isWorkingDay: workingCheck.isWorkingDay,
+          holidayReason: workingCheck.reason,
+          ...counts,
+        });
+      }
+
+      return {
+        year,
+        month,
+        sectionId,
+        totalSchoolDays,
+        daysSummary,
+      };
+    });
+  }
+
+  /**
+   * Generates attendance percentage and breakdown for an individual student.
+   * Guardian scope enforced: guardians can only access their own linked children.
+   */
+  async getStudentAttendancePercentage(
+    tenantId: string,
+    query: StudentPercentageQueryDto,
+    principal?: AuthenticatedPrincipal,
+  ): Promise<StudentAttendancePercentageReport> {
+    // 1. Guardian scope check
+    if (principal && (principal.role ?? '').toUpperCase() === 'GUARDIAN') {
+      if (this.guardiansPublicService) {
+        const linkedIds = await this.guardiansPublicService.getLinkedStudentIdsForGuardian(
+          tenantId,
+          principal.userId,
+        );
+        if (!linkedIds.includes(query.studentId)) {
+          // Return 404 instead of 403 to prevent student ID enumeration per AGENTS.md rule 5
+          throw new NotFoundException('Student attendance records not found');
+        }
+      }
+    }
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const student = await tx.student.findUnique({
+        where: { tenantId_id: { tenantId, id: query.studentId } },
+      });
+
+      if (!student) {
+        throw new NotFoundException('Student not found');
+      }
+
+      const where: Prisma.StudentAttendanceRecordWhereInput = {
+        tenantId,
+        studentId: query.studentId,
+      };
+
+      if (query.startDate || query.endDate) {
+        where.date = {
+          ...(query.startDate ? { gte: new Date(query.startDate) } : {}),
+          ...(query.endDate ? { lte: new Date(query.endDate) } : {}),
+        };
+      }
+
+      const records = await tx.studentAttendanceRecord.findMany({
+        where,
+        select: { status: true, date: true },
+      });
+
+      let presentDays = 0;
+      let absentDays = 0;
+      let lateDays = 0;
+      let leaveDays = 0;
+
+      for (const r of records) {
+        if (r.status === 'PRESENT') presentDays++;
+        else if (r.status === 'ABSENT') absentDays++;
+        else if (r.status === 'LATE') lateDays++;
+        else if (r.status === 'LEAVE') leaveDays++;
+      }
+
+      const totalWorkingDays = presentDays + absentDays + lateDays + leaveDays;
+      const attended = presentDays + lateDays;
+      const attendancePercentage =
+        totalWorkingDays > 0 ? Math.round((attended / totalWorkingDays) * 10000) / 100 : 0;
+
+      return {
+        studentId: student.id,
+        studentCode: student.studentCode,
+        nameEn: student.nameEn,
+        nameBn: student.nameBn,
+        startDate: query.startDate ?? '',
+        endDate: query.endDate ?? '',
+        totalWorkingDays,
+        presentDays,
+        absentDays,
+        lateDays,
+        leaveDays,
+        attendancePercentage,
+      };
+    });
+  }
+
+  /**
+   * Generates a section attendance summary report with pagination.
+   */
+  async getSectionSummary(
+    tenantId: string,
+    query: SectionSummaryQueryDto,
+    _principal?: AuthenticatedPrincipal,
+  ): Promise<SectionSummaryReport> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+    const start = new Date(query.startDate);
+    const end = new Date(query.endDate);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const section = await tx.section.findUnique({
+        where: { tenantId_id: { tenantId, id: query.sectionId } },
+      });
+
+      if (!section) {
+        throw new NotFoundException('Section not found');
+      }
+
+      // Total students in section
+      const totalStudents = await tx.student.count({
+        where: { tenantId, currentSectionId: query.sectionId },
+      });
+
+      const students = await tx.student.findMany({
+        where: { tenantId, currentSectionId: query.sectionId },
+        orderBy: [{ currentRollNumber: 'asc' }, { studentCode: 'asc' }],
+        skip,
+        take: limit,
+      });
+
+      const studentIds = students.map((s) => s.id);
+      const records = await tx.studentAttendanceRecord.findMany({
+        where: {
+          tenantId,
+          sectionId: query.sectionId,
+          studentId: { in: studentIds },
+          date: { gte: start, lte: end },
+        },
+        select: { studentId: true, status: true },
+      });
+
+      const statsMap = new Map<
+        string,
+        { present: number; absent: number; late: number; leave: number }
+      >();
+
+      for (const r of records) {
+        const stats = statsMap.get(r.studentId) ?? {
+          present: 0,
+          absent: 0,
+          late: 0,
+          leave: 0,
+        };
+        if (r.status === 'PRESENT') stats.present++;
+        else if (r.status === 'ABSENT') stats.absent++;
+        else if (r.status === 'LATE') stats.late++;
+        else if (r.status === 'LEAVE') stats.leave++;
+        statsMap.set(r.studentId, stats);
+      }
+
+      let totalSectionPercentage = 0;
+      let countedStudents = 0;
+
+      const studentSummaries = students.map((s) => {
+        const stats = statsMap.get(s.id) ?? {
+          present: 0,
+          absent: 0,
+          late: 0,
+          leave: 0,
+        };
+        const totalDays = stats.present + stats.absent + stats.late + stats.leave;
+        const attended = stats.present + stats.late;
+        const percentage = totalDays > 0 ? Math.round((attended / totalDays) * 10000) / 100 : 0;
+
+        if (totalDays > 0) {
+          totalSectionPercentage += percentage;
+          countedStudents++;
+        }
+
+        return {
+          studentId: s.id,
+          studentCode: s.studentCode,
+          nameEn: s.nameEn,
+          nameBn: s.nameBn,
+          rollNumber: s.currentRollNumber ?? undefined,
+          presentDays: stats.present,
+          absentDays: stats.absent,
+          lateDays: stats.late,
+          leaveDays: stats.leave,
+          attendancePercentage: percentage,
+        };
+      });
+
+      const averageAttendancePercentage =
+        countedStudents > 0
+          ? Math.round((totalSectionPercentage / countedStudents) * 100) / 100
+          : 0;
+
+      return {
+        sectionId: section.id,
+        sectionName: section.name,
+        startDate: query.startDate,
+        endDate: query.endDate,
+        totalWorkingDays: 0,
+        totalStudents,
+        averageAttendancePercentage,
+        students: studentSummaries,
+        pagination: {
+          page,
+          limit,
+          total: totalStudents,
+          totalPages: Math.ceil(totalStudents / limit),
+        },
+      };
+    });
+  }
+}

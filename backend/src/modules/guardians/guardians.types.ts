@@ -8,11 +8,9 @@ export interface GuardianProfile {
   nameEn: string;
   relationshipType: GuardianRelationshipType;
   phone: string; // Masked by default
-  phoneBidx: string;
   email?: string | null;
   occupation?: string | null;
   nid?: string | null; // Masked by default
-  nidBidx?: string | null;
   address?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;

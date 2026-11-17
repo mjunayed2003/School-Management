@@ -73,11 +73,18 @@ export class FieldEncryptionService {
 
     // 2. Load blind index key
     const rawBlindKeySecret = this.config.get('blindIndexKey');
+    const isProd = this.config.get('isProduction');
+    const placeholderKey = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
     const rawBlindKey =
       rawBlindKeySecret && typeof rawBlindKeySecret.unwrap === 'function'
         ? rawBlindKeySecret.unwrap()
-        : (rawBlindKeySecret as unknown as string) ||
-          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+        : (rawBlindKeySecret as unknown as string) || placeholderKey;
+
+    if (isProd && (!rawBlindKeySecret || rawBlindKey === placeholderKey)) {
+      throw new Error(
+        'FATAL SECURITY VIOLATION: BLIND_INDEX_KEY is missing or uses insecure default in production',
+      );
+    }
 
     if (/^[0-9a-fA-F]{64}$/.test(rawBlindKey)) {
       this.blindIndexKeyBuffer = Buffer.from(rawBlindKey, 'hex');

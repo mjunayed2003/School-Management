@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -72,7 +73,6 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       religion: student.religion,
       bloodGroup: student.bloodGroup,
       birthRegNo: maskedBirthRegNo,
-      birthRegNoBidx: student.birthRegNoBidx,
       address: student.address as Record<string, unknown> | null,
       photoUrl: student.photoUrl,
       categoryId: student.categoryId,
@@ -711,23 +711,7 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
     userAgent?: string,
   ): Promise<{ fieldName: string; value: string }> {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const student = await tx.student.findFirst({
-        where: { tenantId, id: studentId, deletedAt: null },
-      });
-
-      if (!student) {
-        throw new NotFoundException('Student not found');
-      }
-
-      let ciphertext: string;
-      if (fieldName === 'birthRegNo' || fieldName === 'birth_reg_no') {
-        ciphertext = student.birthRegNo;
-      } else {
-        throw new BadRequestException(
-          `Field '${fieldName}' is not a supported encrypted PII field`,
-        );
-      }
-
+      // 1. Assert that the caller has pii.reveal permission
       const actorPermissions: string[] = [];
       const role = (principal.role ?? '').toUpperCase();
       if (role === 'SUPER_ADMIN' || role === 'OWNER' || role === 'PRINCIPAL') {
@@ -747,6 +731,39 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
           },
         });
         if (hasDbPerm > 0) actorPermissions.push('pii.reveal');
+      }
+
+      if (!actorPermissions.includes('pii.reveal')) {
+        throw new ForbiddenException(
+          'Explicit permission "pii.reveal" is required to reveal unmasked PII',
+        );
+      }
+
+      // 2. Load student and check object-level access (IDOR / Scoped Access)
+      const student = await tx.student.findFirst({
+        where: { tenantId, id: studentId, deletedAt: null },
+        include: {
+          guardians: {
+            where: { deletedAt: null },
+            include: { guardian: true },
+          },
+        },
+      });
+
+      if (!student) {
+        throw new NotFoundException('Student not found');
+      }
+
+      const profile = this.mapToProfile(student, student.guardians ?? []);
+      await this.accessService.enforce(principal, 'READ', 'Student', profile);
+
+      let ciphertext: string;
+      if (fieldName === 'birthRegNo' || fieldName === 'birth_reg_no') {
+        ciphertext = student.birthRegNo;
+      } else {
+        throw new BadRequestException(
+          `Field '${fieldName}' is not a supported encrypted PII field`,
+        );
       }
 
       // Assert permission and write audit entry with zero plaintext

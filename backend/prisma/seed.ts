@@ -132,6 +132,141 @@ async function main(): Promise<void> {
         module: 'Guardians',
         description: 'Create, update, and link guardians to students',
       },
+      {
+        code: 'import.read',
+        module: 'Data Import',
+        description: 'View import batches, dry-run reports, and download import templates',
+      },
+      {
+        code: 'import.run',
+        module: 'Data Import',
+        description: 'Upload, validate, commit, and roll back bulk data import batches',
+      },
+      {
+        code: 'admission.read',
+        module: 'Admissions',
+        description: 'View admission cycles, applications, test marks, and merit lists',
+      },
+      {
+        code: 'admission.manage',
+        module: 'Admissions',
+        description: 'Configure admission cycles, rules, seats, fees, and freeze merit lists',
+      },
+      {
+        code: 'admission.review',
+        module: 'Admissions',
+        description: 'Review applications, enter test marks, change workflow statuses',
+      },
+      {
+        code: 'admission.enroll',
+        module: 'Admissions',
+        description: 'Finalize selection and enroll admitted candidates into students registry',
+      },
+      {
+        code: 'notification.send',
+        module: 'Notifications',
+        description: 'Send manual and templated SMS and email notifications',
+      },
+      {
+        code: 'notification.read',
+        module: 'Notifications',
+        description: 'View notification dispatch logs, delivery statuses, and templates',
+      },
+      {
+        code: 'wallet.manage',
+        module: 'Notifications',
+        description: 'Manage SMS prepaid wallet balance, top-ups, and ledger',
+      },
+      {
+        code: 'attendance.read',
+        module: 'Attendance',
+        description: 'View student and staff attendance records and reports',
+      },
+      {
+        code: 'attendance.mark',
+        module: 'Attendance',
+        description: 'Mark daily/period attendance and scan attendance QR codes',
+      },
+      {
+        code: 'attendance.override',
+        module: 'Attendance',
+        description: 'Override locked historical attendance records with audit reason',
+      },
+      {
+        code: 'leave.request',
+        module: 'Attendance',
+        description: 'Submit staff leave requests and check leave balances',
+      },
+      {
+        code: 'leave.approve',
+        module: 'Attendance',
+        description: 'Review and approve/reject staff leave requests',
+      },
+      {
+        code: 'invoice.read',
+        module: 'Finance',
+        description: 'View student invoices, lines, and due amounts',
+      },
+      {
+        code: 'invoice.generate',
+        module: 'Finance',
+        description: 'Generate bulk student invoices from fee plans',
+      },
+      {
+        code: 'payment.collect',
+        module: 'Finance',
+        description: 'Collect manual fees, record payment allocations, and issue receipts',
+      },
+      {
+        code: 'payment.refund',
+        module: 'Finance',
+        description: 'Request refunds or waivers for student invoices',
+      },
+      {
+        code: 'payment.approve',
+        module: 'Finance',
+        description: 'Maker-checker approval for invoice waivers and fee refunds',
+      },
+      {
+        code: 'ledger.read',
+        module: 'Finance',
+        description: 'View student ledger transactions and immutable audit entries',
+      },
+      {
+        code: 'report.finance',
+        module: 'Finance',
+        description: 'View daily collection reports, cash-book closings, and defaulter lists',
+      },
+      {
+        code: 'exam.manage',
+        module: 'Exams',
+        description: 'Configure and manage exams, schedules, and routines',
+      },
+      {
+        code: 'marks.enter',
+        module: 'Exams',
+        description: 'Enter and update subject marks for assigned sections',
+      },
+      {
+        code: 'marks.review',
+        module: 'Exams',
+        description: 'Review submitted marks and lock marks submissions',
+      },
+      {
+        code: 'results.publish',
+        module: 'Exams',
+        description: 'Publish final calculated exam results to portal and generate tabulation',
+      },
+      {
+        code: 'results.amend',
+        module: 'Exams',
+        description: 'Request or approve post-publication amendments to exam results',
+      },
+      {
+        code: 'results.read',
+        module: 'Exams',
+        description: 'View published results, report cards, and student merit lists',
+      },
     ];
 
     const permissionRecords = [];

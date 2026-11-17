@@ -16,6 +16,9 @@ const REAL_PROVIDER_KEYS = [
   'BKASH_APP_SECRET',
   'SSLCOMMERZ_STORE_PASS',
   'NAGAD_PRIVATE_KEY',
+  'BD_SMS_API_KEY',
+  'BD_SMS_API_SECRET',
+  'SMTP_PASS',
 ] as const;
 
 const rawEnvSchema = z
@@ -65,6 +68,26 @@ const rawEnvSchema = z
     RATE_LIMIT_SENSITIVE_MAX: z.coerce.number().int().min(1).default(10),
     PLATFORM_ALLOWED_IPS: z.string().optional().default(''),
     PLATFORM_FRONTEND_ORIGIN: z.string().optional().default(''),
+    SMS_PROVIDER: z.enum(['fake', 'bd_masking', 'bd_non_masking']).default('fake'),
+    BD_SMS_API_KEY: z.string().optional(),
+    BD_SMS_API_SECRET: z.string().optional(),
+    BD_SMS_SENDER_ID: z.string().optional().default('SCHL_MGMT'),
+    BD_SMS_ENDPOINT_URL: z.string().optional().default('https://api.sms-gateway-bd.com/send'),
+    BD_SMS_WEBHOOK_SECRET: z
+      .string()
+      .optional()
+      .default('webhook-secret-placeholder-key-min32char'),
+    EMAIL_PROVIDER: z.enum(['fake', 'smtp']).default('fake'),
+    SMTP_HOST: z.string().optional(),
+    SMTP_PORT: z.coerce.number().optional().default(587),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASS: z.string().optional(),
+    SMS_MASKING_RATE_POISHA: z.coerce.number().int().min(1).default(50),
+    SMS_NON_MASKING_RATE_POISHA: z.coerce.number().int().min(1).default(25),
+    ATTENDANCE_QR_SECRET: z
+      .string()
+      .min(16)
+      .default('dev_attendance_qr_token_hmac_secret_32bytes_min!'),
   })
   .superRefine((data, ctx) => {
     if (!data.ENCRYPTION_KEY && !data.ENCRYPTION_KEYS) {
@@ -72,6 +95,13 @@ const rawEnvSchema = z
         code: z.ZodIssueCode.custom,
         message: 'Either ENCRYPTION_KEY or ENCRYPTION_KEYS must be configured',
         path: ['ENCRYPTION_KEY'],
+      });
+    }
+    if (data.NODE_ENV === 'production' && !data.BLIND_INDEX_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'BLIND_INDEX_KEY is strictly required in production environment',
+        path: ['BLIND_INDEX_KEY'],
       });
     }
   });
@@ -102,6 +132,20 @@ export interface AppConfig {
   rateLimitSensitiveMax: number;
   platformAllowedIps: string[];
   platformFrontendOrigin: string;
+  smsProvider: 'fake' | 'bd_masking' | 'bd_non_masking';
+  bdSmsApiKey?: Secret<string>;
+  bdSmsApiSecret?: Secret<string>;
+  bdSmsSenderId: string;
+  bdSmsEndpointUrl: string;
+  bdSmsWebhookSecret: Secret<string>;
+  emailProvider: 'fake' | 'smtp';
+  smtpHost?: string;
+  smtpPort: number;
+  smtpUser?: string;
+  smtpPass?: Secret<string>;
+  smsMaskingRatePoisha: number;
+  smsNonMaskingRatePoisha: number;
+  attendanceQrSecret: Secret<string>;
 }
 
 export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -261,5 +305,21 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
       .map((ip) => ip.trim())
       .filter((ip) => ip.length > 0),
     platformFrontendOrigin: (raw.PLATFORM_FRONTEND_ORIGIN ?? '').trim(),
+    smsProvider: raw.SMS_PROVIDER,
+    ...(raw.BD_SMS_API_KEY ? { bdSmsApiKey: wrapSecret(raw.BD_SMS_API_KEY) } : {}),
+    ...(raw.BD_SMS_API_SECRET ? { bdSmsApiSecret: wrapSecret(raw.BD_SMS_API_SECRET) } : {}),
+    bdSmsSenderId: raw.BD_SMS_SENDER_ID ?? 'SCHL_MGMT',
+    bdSmsEndpointUrl: raw.BD_SMS_ENDPOINT_URL ?? 'https://api.sms-gateway-bd.com/send',
+    bdSmsWebhookSecret: wrapSecret(
+      raw.BD_SMS_WEBHOOK_SECRET ?? 'webhook-secret-placeholder-key-min32char',
+    ),
+    attendanceQrSecret: wrapSecret(raw.ATTENDANCE_QR_SECRET),
+    emailProvider: raw.EMAIL_PROVIDER,
+    ...(raw.SMTP_HOST ? { smtpHost: raw.SMTP_HOST } : {}),
+    smtpPort: raw.SMTP_PORT ?? 587,
+    ...(raw.SMTP_USER ? { smtpUser: raw.SMTP_USER } : {}),
+    ...(raw.SMTP_PASS ? { smtpPass: wrapSecret(raw.SMTP_PASS) } : {}),
+    smsMaskingRatePoisha: raw.SMS_MASKING_RATE_POISHA,
+    smsNonMaskingRatePoisha: raw.SMS_NON_MASKING_RATE_POISHA,
   };
 }

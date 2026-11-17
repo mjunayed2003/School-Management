@@ -1,0 +1,181 @@
+import { z } from 'zod';
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from '@smart-campus/shared';
+
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export const studentAttendanceStatusSchema = z.enum([
+  'PRESENT',
+  'ABSENT',
+  'LATE',
+  'HALF_DAY',
+  'LEAVE',
+  'HOLIDAY',
+]);
+
+export const staffAttendanceStatusSchema = z.enum([
+  'PRESENT',
+  'ABSENT',
+  'LATE',
+  'HALF_DAY',
+  'ON_LEAVE',
+  'HOLIDAY',
+]);
+
+export const studentAttendanceItemSchema = z
+  .object({
+    studentId: z.string().uuid('studentId must be a valid UUID'),
+    status: studentAttendanceStatusSchema,
+    remarks: z.string().max(255).optional(),
+  })
+  .strict();
+
+export const bulkMarkStudentAttendanceSchema = z
+  .object({
+    sectionId: z.string().uuid('sectionId must be a valid UUID'),
+    date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format'),
+    period: z.string().min(1).max(50).default('DAILY').optional(),
+    records: z
+      .array(studentAttendanceItemSchema)
+      .min(1, 'At least one student record is required')
+      .max(200, 'Cannot mark more than 200 students per batch'),
+    overrideReason: z.string().min(3).max(500).optional(),
+  })
+  .strict();
+
+export type BulkMarkStudentAttendanceDto = z.infer<typeof bulkMarkStudentAttendanceSchema>;
+
+export const generateQrTokenSchema = z
+  .object({
+    sectionId: z.string().uuid('sectionId must be a valid UUID'),
+    date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format').optional(),
+    period: z.string().min(1).max(50).default('DAILY').optional(),
+  })
+  .strict();
+
+export type GenerateQrTokenDto = z.infer<typeof generateQrTokenSchema>;
+
+export const scanQrAttendanceSchema = z
+  .object({
+    token: z.string().min(10, 'Invalid QR token format'),
+    studentId: z.string().uuid('studentId must be a valid UUID'),
+    scannedBy: z.enum(['STUDENT', 'TEACHER']).default('STUDENT').optional(),
+  })
+  .strict();
+
+export type ScanQrAttendanceDto = z.infer<typeof scanQrAttendanceSchema>;
+
+export const staffAttendanceSchema = z
+  .object({
+    teacherId: z.string().uuid('teacherId must be a valid UUID'),
+    date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format'),
+    status: staffAttendanceStatusSchema,
+    checkInTime: z.string().datetime().optional(),
+    checkOutTime: z.string().datetime().optional(),
+    remarks: z.string().max(255).optional(),
+    overrideReason: z.string().min(3).max(500).optional(),
+  })
+  .strict();
+
+export type StaffAttendanceDto = z.infer<typeof staffAttendanceSchema>;
+
+export const createLeaveRequestSchema = z
+  .object({
+    leaveTypeCode: z.string().min(2).max(50).toUpperCase(),
+    startDate: z.string().regex(DATE_REGEX, 'startDate must be in YYYY-MM-DD format'),
+    endDate: z.string().regex(DATE_REGEX, 'endDate must be in YYYY-MM-DD format'),
+    reason: z.string().min(3, 'Reason must be at least 3 characters').max(500),
+  })
+  .strict()
+  .refine((data) => data.startDate <= data.endDate, {
+    message: 'startDate must be before or equal to endDate',
+    path: ['endDate'],
+  });
+
+export type CreateLeaveRequestDto = z.infer<typeof createLeaveRequestSchema>;
+
+export const reviewLeaveRequestSchema = z
+  .object({
+    status: z.enum(['APPROVED', 'REJECTED']),
+    reviewNote: z.string().max(500).optional(),
+  })
+  .strict();
+
+export type ReviewLeaveRequestDto = z.infer<typeof reviewLeaveRequestSchema>;
+
+export const updateAttendanceSettingSchema = z
+  .object({
+    weeklyOffDays: z
+      .array(z.enum(['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']))
+      .min(1)
+      .optional(),
+    editLockWindowMinutes: z.coerce.number().int().min(15).max(43200).optional(),
+    qrValiditySeconds: z.coerce.number().int().min(15).max(300).optional(),
+    enablePeriodAttendance: z.boolean().optional(),
+    enableAbsentSms: z.boolean().optional(),
+    absentSmsTemplateCode: z.string().min(2).max(100).optional(),
+  })
+  .strict();
+
+export type UpdateAttendanceSettingDto = z.infer<typeof updateAttendanceSettingSchema>;
+
+export const createHolidaySchema = z
+  .object({
+    name: z.string().min(2).max(150),
+    startDate: z.string().regex(DATE_REGEX, 'startDate must be in YYYY-MM-DD format'),
+    endDate: z.string().regex(DATE_REGEX, 'endDate must be in YYYY-MM-DD format'),
+    description: z.string().max(255).optional(),
+    isRecurring: z.boolean().default(false).optional(),
+  })
+  .strict()
+  .refine((data) => data.startDate <= data.endDate, {
+    message: 'startDate must be before or equal to endDate',
+    path: ['endDate'],
+  });
+
+export type CreateHolidayDto = z.infer<typeof createHolidaySchema>;
+
+export const dailyReportQuerySchema = z
+  .object({
+    date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format'),
+    sectionId: z.string().uuid().optional(),
+    levelId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export type DailyReportQueryDto = z.infer<typeof dailyReportQuerySchema>;
+
+export const monthlyReportQuerySchema = z
+  .object({
+    year: z.coerce.number().int().min(2000).max(2100),
+    month: z.coerce.number().int().min(1).max(12),
+    sectionId: z.string().uuid('sectionId must be a valid UUID'),
+  })
+  .strict();
+
+export type MonthlyReportQueryDto = z.infer<typeof monthlyReportQuerySchema>;
+
+export const studentPercentageQuerySchema = z
+  .object({
+    studentId: z.string().uuid('studentId must be a valid UUID'),
+    startDate: z.string().regex(DATE_REGEX).optional(),
+    endDate: z.string().regex(DATE_REGEX).optional(),
+  })
+  .strict();
+
+export type StudentPercentageQueryDto = z.infer<typeof studentPercentageQuerySchema>;
+
+export const sectionSummaryQuerySchema = z
+  .object({
+    sectionId: z.string().uuid('sectionId must be a valid UUID'),
+    startDate: z.string().regex(DATE_REGEX, 'startDate must be YYYY-MM-DD'),
+    endDate: z.string().regex(DATE_REGEX, 'endDate must be YYYY-MM-DD'),
+    page: z.coerce.number().int().min(1).default(1).optional(),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE).optional(),
+  })
+  .strict()
+  .refine((data) => data.startDate <= data.endDate, {
+    message: 'startDate must be before or equal to endDate',
+    path: ['endDate'],
+  });
+
+export type SectionSummaryQueryDto = z.infer<typeof sectionSummaryQuerySchema>;

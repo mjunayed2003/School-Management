@@ -128,6 +128,6 @@ export class GuardiansController {
     @Param('studentId') studentId: string,
   ) {
     const principal = req.user!;
-    return this.guardiansService.getStudentSiblings(principal.tenantId, studentId);
+    return this.guardiansService.getStudentSiblings(principal.tenantId, studentId, principal);
   }
 }

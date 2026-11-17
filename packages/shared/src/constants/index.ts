@@ -50,6 +50,48 @@ export const TEACHER_PERMISSIONS = ['teacher.read', 'teacher.manage'] as const;
 
 export const GUARDIAN_PERMISSIONS = ['guardian.read', 'guardian.manage'] as const;
 
+export const IMPORT_PERMISSIONS = ['import.read', 'import.run'] as const;
+
+export const ADMISSION_PERMISSIONS = [
+  'admission.read',
+  'admission.manage',
+  'admission.review',
+  'admission.enroll',
+] as const;
+
+export const NOTIFICATION_PERMISSIONS = [
+  'notification.send',
+  'notification.read',
+  'wallet.manage',
+] as const;
+
+export const ATTENDANCE_PERMISSIONS = [
+  'attendance.read',
+  'attendance.mark',
+  'attendance.override',
+  'leave.request',
+  'leave.approve',
+] as const;
+
+export const FINANCE_PERMISSIONS = [
+  'invoice.read',
+  'invoice.generate',
+  'payment.collect',
+  'payment.refund',
+  'payment.approve',
+  'ledger.read',
+  'report.finance',
+] as const;
+
+export const EXAM_PERMISSIONS = [
+  'exam.manage',
+  'marks.enter',
+  'marks.review',
+  'results.publish',
+  'results.amend',
+  'results.read',
+] as const;
+
 export const POISHA_PER_BDT = 100n;
 export const DEFAULT_TIMEZONE = 'Asia/Dhaka';
 export const DEFAULT_LOCALE = 'bn-BD';

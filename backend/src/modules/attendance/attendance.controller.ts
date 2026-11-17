@@ -1,0 +1,246 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { RateLimit } from '../../core/security/rate-limiter.guard.js';
+import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import {
+  bulkMarkStudentAttendanceSchema,
+  createHolidaySchema,
+  createLeaveRequestSchema,
+  dailyReportQuerySchema,
+  generateQrTokenSchema,
+  monthlyReportQuerySchema,
+  reviewLeaveRequestSchema,
+  scanQrAttendanceSchema,
+  sectionSummaryQuerySchema,
+  staffAttendanceSchema,
+  studentPercentageQuerySchema,
+  updateAttendanceSettingSchema,
+} from './dto/attendance.dto.js';
+import {
+  AttendancePermissionGuard,
+  RequireAttendancePermission,
+} from './guards/attendance-permission.guard.js';
+import { AttendanceCalendarService } from './services/attendance-calendar.service.js';
+import { AttendanceReportService } from './services/attendance-report.service.js';
+import { StaffAttendanceService } from './services/staff-attendance.service.js';
+import { StudentAttendanceService } from './services/student-attendance.service.js';
+
+interface RequestWithPrincipal extends Request {
+  user?: AuthenticatedPrincipal;
+}
+
+@Controller('api/v1/attendance')
+@UseGuards(TenantAuthGuard, JwtAuthGuard, AttendancePermissionGuard)
+export class AttendanceController {
+  constructor(
+    @Inject(StudentAttendanceService)
+    private readonly studentAttendanceService: StudentAttendanceService,
+    @Inject(StaffAttendanceService)
+    private readonly staffAttendanceService: StaffAttendanceService,
+    @Inject(AttendanceCalendarService)
+    private readonly calendarService: AttendanceCalendarService,
+    @Inject(AttendanceReportService)
+    private readonly reportService: AttendanceReportService,
+  ) {}
+
+  // ============================================================================
+  // STUDENT ATTENDANCE & QR
+  // ============================================================================
+
+  @Post('students/bulk')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 120 })
+  async bulkMarkAttendance(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = bulkMarkStudentAttendanceSchema.parse(body);
+    return this.studentAttendanceService.bulkMarkAttendance(principal.tenantId, dto, principal);
+  }
+
+  @Post('students/qr/generate')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async generateQrToken(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = generateQrTokenSchema.parse(body);
+    return this.studentAttendanceService.generateSectionQrToken(
+      principal.tenantId,
+      dto.sectionId,
+      dto.period ?? 'DAILY',
+      principal,
+    );
+  }
+
+  @Post('students/qr/scan')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 120 })
+  async scanQrAttendance(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = scanQrAttendanceSchema.parse(body);
+    return this.studentAttendanceService.scanQrAttendance(principal.tenantId, dto, principal);
+  }
+
+  // ============================================================================
+  // STAFF ATTENDANCE & LEAVE WORKFLOW
+  // ============================================================================
+
+  @Post('staff')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async markStaffAttendance(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = staffAttendanceSchema.parse(body);
+    return this.staffAttendanceService.markStaffAttendance(principal.tenantId, dto, principal);
+  }
+
+  @Get('staff/leave/balances')
+  @RequireAttendancePermission('leave.request')
+  async getStaffLeaveBalances(
+    @Req() req: RequestWithPrincipal,
+    @Query('teacherId') teacherId?: string,
+    @Query('year') year?: string,
+  ) {
+    const principal = req.user!;
+    const targetTeacherId = teacherId ?? principal.userId;
+    const targetYear = year ? parseInt(year, 10) : new Date().getFullYear();
+    return this.staffAttendanceService.getStaffLeaveBalances(
+      principal.tenantId,
+      targetTeacherId,
+      targetYear,
+    );
+  }
+
+  @Post('staff/leave/request')
+  @HttpCode(HttpStatus.CREATED)
+  @RequireAttendancePermission('leave.request')
+  async requestLeave(
+    @Req() req: RequestWithPrincipal,
+    @Body() body: unknown,
+    @Query('teacherId') teacherId?: string,
+  ) {
+    const principal = req.user!;
+    const targetTeacherId = teacherId ?? principal.userId;
+    const dto = createLeaveRequestSchema.parse(body);
+    return this.staffAttendanceService.requestLeave(
+      principal.tenantId,
+      targetTeacherId,
+      dto,
+      principal,
+    );
+  }
+
+  @Patch('staff/leave/requests/:id/review')
+  @RequireAttendancePermission('leave.approve')
+  async reviewLeaveRequest(
+    @Req() req: RequestWithPrincipal,
+    @Param('id') requestId: string,
+    @Body() body: unknown,
+  ) {
+    const principal = req.user!;
+    const dto = reviewLeaveRequestSchema.parse(body);
+    return this.staffAttendanceService.reviewLeaveRequest(
+      principal.tenantId,
+      requestId,
+      dto,
+      principal,
+    );
+  }
+
+  // ============================================================================
+  // SETTINGS & HOLIDAY CALENDAR
+  // ============================================================================
+
+  @Get('settings')
+  @RequireAttendancePermission('read')
+  async getSettings(@Req() req: RequestWithPrincipal) {
+    const principal = req.user!;
+    return this.calendarService.getOrCreateSettings(principal.tenantId);
+  }
+
+  @Patch('settings')
+  @RequireAttendancePermission('mark')
+  async updateSettings(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = updateAttendanceSettingSchema.parse(body);
+    return this.calendarService.updateSettings(principal.tenantId, dto, principal);
+  }
+
+  @Post('holidays')
+  @HttpCode(HttpStatus.CREATED)
+  @RequireAttendancePermission('mark')
+  async createHoliday(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = createHolidaySchema.parse(body);
+    return this.calendarService.createHoliday(principal.tenantId, dto, principal);
+  }
+
+  @Get('holidays')
+  @RequireAttendancePermission('read')
+  async getHolidays(@Req() req: RequestWithPrincipal, @Query('year') year?: string) {
+    const principal = req.user!;
+    const targetYear = year ? parseInt(year, 10) : undefined;
+    return this.calendarService.getHolidays(principal.tenantId, targetYear);
+  }
+
+  @Delete('holidays/:id')
+  @RequireAttendancePermission('mark')
+  async deleteHoliday(@Req() req: RequestWithPrincipal, @Param('id') holidayId: string) {
+    const principal = req.user!;
+    return this.calendarService.deleteHoliday(principal.tenantId, holidayId, principal);
+  }
+
+  // ============================================================================
+  // REPORTS
+  // ============================================================================
+
+  @Get('reports/daily')
+  @RequireAttendancePermission('read')
+  async getDailyReport(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = dailyReportQuerySchema.parse(query);
+    return this.reportService.getDailyReport(principal.tenantId, dto, principal);
+  }
+
+  @Get('reports/monthly')
+  @RequireAttendancePermission('read')
+  async getMonthlyReport(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = monthlyReportQuerySchema.parse(query);
+    return this.reportService.getMonthlyReport(principal.tenantId, dto, principal);
+  }
+
+  @Get('reports/student')
+  @RequireAttendancePermission('read')
+  async getStudentPercentage(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = studentPercentageQuerySchema.parse(query);
+    return this.reportService.getStudentAttendancePercentage(principal.tenantId, dto, principal);
+  }
+
+  @Get('reports/section')
+  @RequireAttendancePermission('read')
+  async getSectionSummary(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = sectionSummaryQuerySchema.parse(query);
+    return this.reportService.getSectionSummary(principal.tenantId, dto, principal);
+  }
+}

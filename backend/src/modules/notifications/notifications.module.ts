@@ -1,0 +1,69 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '../../core/config/config.service.js';
+import { NotificationCallbackController } from './controllers/notification-callback.controller.js';
+import { NotificationsController } from './controllers/notifications.controller.js';
+import { NotificationEventListener } from './events/notification.events.js';
+import { NotificationPermissionGuard } from './guards/notification-permission.guard.js';
+import { NotificationsPublicServiceImpl } from './notifications.public-api.js';
+import { BdMaskingSmsProvider } from './providers/bd-masking-sms.provider.js';
+import { BdNonMaskingSmsProvider } from './providers/bd-non-masking-sms.provider.js';
+import { FakeEmailProvider } from './providers/fake-email.provider.js';
+import { FakeSmsProvider } from './providers/fake-sms.provider.js';
+import { NotificationAbuseService } from './services/notification-abuse.service.js';
+import { NotificationQueueService } from './services/notification-queue.service.js';
+import { NotificationTemplateService } from './services/notification-template.service.js';
+import { NotificationsService } from './services/notifications.service.js';
+import { SmsWalletService } from './services/sms-wallet.service.js';
+
+@Module({
+  controllers: [NotificationsController, NotificationCallbackController],
+  providers: [
+    FakeSmsProvider,
+    BdMaskingSmsProvider,
+    BdNonMaskingSmsProvider,
+    FakeEmailProvider,
+    {
+      provide: 'SmsProvider',
+      useFactory: (
+        config: ConfigService,
+        fake: FakeSmsProvider,
+        masking: BdMaskingSmsProvider,
+        nonMasking: BdNonMaskingSmsProvider,
+      ) => {
+        const providerType = config.get('smsProvider');
+        if (providerType === 'bd_masking') return masking;
+        if (providerType === 'bd_non_masking') return nonMasking;
+        return fake;
+      },
+      inject: [ConfigService, FakeSmsProvider, BdMaskingSmsProvider, BdNonMaskingSmsProvider],
+    },
+    {
+      provide: 'EmailProvider',
+      useFactory: (fake: FakeEmailProvider) => {
+        return fake;
+      },
+      inject: [FakeEmailProvider],
+    },
+    SmsWalletService,
+    NotificationTemplateService,
+    NotificationAbuseService,
+    NotificationQueueService,
+    NotificationsService,
+    NotificationEventListener,
+    NotificationPermissionGuard,
+    {
+      provide: 'NotificationsPublicService',
+      useClass: NotificationsPublicServiceImpl,
+    },
+    NotificationsPublicServiceImpl,
+  ],
+  exports: [
+    NotificationsService,
+    SmsWalletService,
+    NotificationTemplateService,
+    NotificationAbuseService,
+    'NotificationsPublicService',
+    NotificationsPublicServiceImpl,
+  ],
+})
+export class NotificationsModule {}
