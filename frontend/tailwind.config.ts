@@ -9,6 +9,17 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        brand: {
+          primary: 'var(--brand-primary)',
+          'primary-hover': 'var(--brand-primary-hover)',
+          secondary: 'var(--brand-secondary)',
+          accent: 'var(--brand-accent)',
+          surface: 'var(--brand-surface)',
+          background: 'var(--brand-background)',
+          text: 'var(--brand-text)',
+          'text-muted': 'var(--brand-text-muted)',
+          border: 'var(--brand-border)',
+        },
         campus: {
           50: '#f0f9ff',
           100: '#e0f2fe',
@@ -17,6 +28,10 @@ const config: Config = {
           700: '#0369a1',
           900: '#0c4a6e',
         },
+      },
+      fontFamily: {
+        bengali: ['"Noto Sans Bengali"', 'system-ui', 'sans-serif'],
+        arabic: ['"Noto Naskh Arabic"', 'system-ui', 'sans-serif'],
       },
     },
   },

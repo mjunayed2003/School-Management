@@ -1,0 +1,61 @@
+{
+  "common": {
+    "appName": "Smart Campus",
+    "loading": "Loading...",
+    "save": "Save",
+    "saved": "Saved",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "edit": "Edit",
+    "view": "View",
+    "search": "Search...",
+    "filter": "Filter",
+    "actions": "Actions",
+    "status": "Status",
+    "active": "Active",
+    "inactive": "Inactive",
+    "back": "Back",
+    "next": "Next",
+    "previous": "Previous",
+    "noData": "No data found",
+    "error": "An error occurred",
+    "retry": "Try again",
+    "logout": "Logout",
+    "requestId": "Request ID",
+    "close": "Close"
+  },
+  "auth": {
+    "login": "Login",
+    "emailOrPhone": "Email or Phone",
+    "password": "Password",
+    "forgotPassword": "Forgot password?",
+    "resetPassword": "Reset Password",
+    "inactivityWarning": "Inactivity Warning",
+    "inactivityMessage": "You have been inactive for a while. For your security, you will be logged out soon.",
+    "stayLoggedIn": "Stay Logged In",
+    "sessionExpired": "Your session has expired. Please login again.",
+    "activeSessions": "Active Sessions",
+    "revokeSession": "Revoke Session",
+    "revokeAllOther": "Revoke All Other Sessions"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "students": "Students",
+    "teachers": "Teachers",
+    "guardians": "Guardians",
+    "attendance": "Attendance",
+    "finance": "Finance & Fees",
+    "exams": "Exams & Results",
+    "admissions": "Admissions",
+    "notifications": "Notifications",
+    "settings": "Settings",
+    "portal": "Portal",
+    "platform": "Platform Management"
+  },
+  "table": {
+    "showing": "Showing",
+    "of": "of",
+    "rowsPerPage": "Rows per page"
+  }
+}

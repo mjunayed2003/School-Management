@@ -4,6 +4,19 @@ import tsParser from '@typescript-eslint/parser';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
 import securityPlugin from 'eslint-plugin-security';
 
+const BASE_RESTRICTED_SYNTAX = [
+  {
+    selector: 'MemberExpression[property.name=/^\\$(queryRawUnsafe|executeRawUnsafe)$/]',
+    message:
+      '$queryRawUnsafe and $executeRawUnsafe are strictly forbidden for security reasons. Use parameterized queries only.',
+  },
+  {
+    selector: 'JSXAttribute[name.name="dangerouslySetInnerHTML"]',
+    message:
+      'dangerouslySetInnerHTML is strictly banned across the codebase to prevent XSS vulnerabilities.',
+  },
+];
+
 export default [
   {
     ignores: [
@@ -52,14 +65,7 @@ export default [
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'MemberExpression[property.name=/^\\$(queryRawUnsafe|executeRawUnsafe)$/]',
-          message:
-            '$queryRawUnsafe and $executeRawUnsafe are strictly forbidden for security reasons. Use parameterized queries only.',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...BASE_RESTRICTED_SYNTAX],
       'security/detect-object-injection': 'off', // False positives with strict TypeScript index signatures
     },
   },
@@ -84,6 +90,81 @@ export default [
               importNames: ['PrismaClient'],
               message:
                 'Direct use of PrismaClient outside core/database is strictly forbidden. All database queries must run through TenantDbService to enforce PostgreSQL Row-Level Security.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Frontend Architectural Boundary: (dashboard) cannot import from (portal) or (platform)
+    files: ['frontend/src/app/\\(dashboard\\)/**/*.{ts,tsx}', '**/app/(dashboard)/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BASE_RESTRICTED_SYNTAX,
+        {
+          selector: 'ImportDeclaration[source.value=/.*\\((portal|platform)\\).*/]',
+          message: 'Boundary violation: (dashboard) cannot import from (portal) or (platform).',
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/\\(portal\\)/**', '**/\\(platform\\)/**', '*\\(portal\\)*', '*\\(platform\\)*'],
+              message: 'Boundary violation: (dashboard) cannot import from (portal) or (platform).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Frontend Architectural Boundary: (portal) cannot import from (dashboard) or (platform)
+    files: ['frontend/src/app/\\(portal\\)/**/*.{ts,tsx}', '**/app/(portal)/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BASE_RESTRICTED_SYNTAX,
+        {
+          selector: 'ImportDeclaration[source.value=/.*\\((dashboard|platform)\\).*/]',
+          message: 'Boundary violation: (portal) cannot import from (dashboard) or (platform).',
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/\\(dashboard\\)/**', '**/\\(platform\\)/**', '*\\(dashboard\\)*', '*\\(platform\\)*'],
+              message: 'Boundary violation: (portal) cannot import from (dashboard) or (platform).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Frontend Architectural Boundary: (platform) cannot import from (dashboard) or (portal)
+    files: ['frontend/src/app/\\(platform\\)/**/*.{ts,tsx}', '**/app/(platform)/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BASE_RESTRICTED_SYNTAX,
+        {
+          selector: 'ImportDeclaration[source.value=/.*\\((dashboard|portal)\\).*/]',
+          message: 'Boundary violation: (platform) cannot import from (dashboard) or (portal).',
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/\\(dashboard\\)/**', '**/\\(portal\\)/**', '*\\(dashboard\\)*', '*\\(portal\\)*'],
+              message: 'Boundary violation: (platform) cannot import from (dashboard) or (portal).',
             },
           ],
         },

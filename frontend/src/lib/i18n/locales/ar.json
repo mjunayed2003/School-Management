@@ -1,0 +1,61 @@
+{
+  "common": {
+    "appName": "الحرم الذكي",
+    "loading": "جارٍ التحميل...",
+    "save": "حفظ",
+    "saved": "تم الحفظ",
+    "cancel": "إلغاء",
+    "delete": "حذف",
+    "confirm": "تأكيد",
+    "edit": "تعديل",
+    "view": "عرض",
+    "search": "بحث...",
+    "filter": "تصفية",
+    "actions": "إجراءات",
+    "status": "الحالة",
+    "active": "نشط",
+    "inactive": "غير نشط",
+    "back": "رجوع",
+    "next": "التالي",
+    "previous": "السابق",
+    "noData": "لم يتم العثور على بيانات",
+    "error": "حدث خطأ",
+    "retry": "إعادة المحاولة",
+    "logout": "تسجيل الخروج",
+    "requestId": "معرّف الطلب",
+    "close": "إغلاق"
+  },
+  "auth": {
+    "login": "تسجيل الدخول",
+    "emailOrPhone": "البريد الإلكتروني أو رقم الهاتف",
+    "password": "كلمة المرور",
+    "forgotPassword": "هل نسيت كلمة المرور؟",
+    "resetPassword": "إعادة تعيين كلمة المرور",
+    "inactivityWarning": "تحذير عدم النشاط",
+    "inactivityMessage": "لقد كنت غير نشط لفترة. لحماية حسابك، سيتم تسجيل خروجك قريباً.",
+    "stayLoggedIn": "البقاء مسجلاً",
+    "sessionExpired": "انتهت صلاحية جلستك. يرجى تسجيل الدخول مرة أخرى.",
+    "activeSessions": "الجلسات النشطة",
+    "revokeSession": "إلغاء الجلسة",
+    "revokeAllOther": "إلغاء جميع الجلسات الأخرى"
+  },
+  "nav": {
+    "dashboard": "لوحة التحكم",
+    "students": "الطلاب",
+    "teachers": "المعلمون",
+    "guardians": "أولياء الأمور",
+    "attendance": "الحضور والغياب",
+    "finance": "المالية والرسوم",
+    "exams": "الامتحانات والنتائج",
+    "admissions": "القبول والتسجيل",
+    "notifications": "الإشعارات",
+    "settings": "الإعدادات",
+    "portal": "البوابة",
+    "platform": "إدارة المنصة"
+  },
+  "table": {
+    "showing": "عرض",
+    "of": "من",
+    "rowsPerPage": "صفوف لكل صفحة"
+  }
+}

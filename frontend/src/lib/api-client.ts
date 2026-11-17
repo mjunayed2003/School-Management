@@ -1,0 +1,324 @@
+import type { z } from 'zod';
+
+export interface ApiClientOptions<T = unknown> {
+  schema?: z.ZodType<T>;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  skipAuthRefresh?: boolean;
+}
+
+export interface ApiErrorResponse {
+  statusCode?: number;
+  code?: string;
+  message?: string;
+  requestId?: string;
+  errors?: Array<{ field: string; message: string }>;
+}
+
+export class ApiClientError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId: string;
+  readonly userMessage: string;
+  readonly details?: unknown;
+  readonly validationErrors?: Array<{ field: string; message: string }> | undefined;
+
+  constructor({
+    status,
+    code,
+    requestId,
+    userMessage,
+    details,
+    validationErrors,
+  }: {
+    status: number;
+    code: string;
+    requestId: string;
+    userMessage: string;
+    details?: unknown;
+    validationErrors?: Array<{ field: string; message: string }> | undefined;
+  }) {
+    super(userMessage);
+    this.name = 'ApiClientError';
+    this.status = status;
+    this.code = code;
+    this.requestId = requestId;
+    this.userMessage = userMessage;
+    this.details = details;
+    this.validationErrors = validationErrors;
+    Object.setPrototypeOf(this, ApiClientError.prototype);
+  }
+}
+
+// Sensitive keys that must NEVER be logged or leaked into telemetry/console
+const SENSITIVE_KEYS = new Set([
+  'password',
+  'currentpassword',
+  'newpassword',
+  'token',
+  'accesstoken',
+  'refreshtoken',
+  'sessionid',
+  'secret',
+  'otp',
+  'nid',
+  'birthregistrationnumber',
+  'birthregno',
+  'phone',
+  'phonenumber',
+  'cardnumber',
+  'cvv',
+  'pin',
+]);
+
+/**
+ * Redacts sensitive fields from objects before logging.
+ */
+export function sanitizeForLogging(obj: unknown): unknown {
+  if (obj === null || obj === undefined) return obj;
+  if (typeof obj === 'string') {
+    // If it looks like a JWT, redact it
+    if (/^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+$/.test(obj)) {
+      return '[REDACTED_JWT]';
+    }
+    return obj;
+  }
+  if (typeof obj !== 'object') return obj;
+
+  if (Array.isArray(obj)) {
+    return obj.map(sanitizeForLogging);
+  }
+
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+    const normalizedKey = key.toLowerCase().replace(/[^a-z]/g, '');
+    if (SENSITIVE_KEYS.has(normalizedKey)) {
+      sanitized[key] = '[REDACTED]';
+    } else {
+      sanitized[key] = sanitizeForLogging(value);
+    }
+  }
+  return sanitized;
+}
+
+/**
+ * Retrieves the double-submit CSRF cookie from the document.
+ */
+function getCsrfTokenFromCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
+  return match && match[1] ? decodeURIComponent(match[1]) : null;
+}
+
+// Mutex promise to handle concurrent 401s without multiple refresh calls
+let refreshPromise: Promise<boolean> | null = null;
+
+async function executeSilentRefresh(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    try {
+      const csrfToken = getCsrfTokenFromCookie();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (csrfToken) {
+        headers['X-CSRF-Token'] = csrfToken;
+      }
+
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        headers,
+        credentials: 'include', // httpOnly cookie contains refreshToken
+      });
+
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+function handleSessionExpired() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('auth:session-expired'));
+    // Redirect to login preserving current path
+    const currentPath = window.location.pathname;
+    const returnParam =
+      currentPath !== '/login'
+        ? `?returnUrl=${encodeURIComponent(currentPath)}&session_expired=1`
+        : '';
+    window.location.href = `/login${returnParam}`;
+  }
+}
+
+/**
+ * Core HTTP Request Execution
+ */
+async function request<T>(
+  url: string,
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  body?: unknown,
+  options?: ApiClientOptions<T>,
+  isRetry = false,
+): Promise<T> {
+  const timeoutMs = options?.timeoutMs ?? 15000;
+  const controller = new AbortController();
+
+  let timeoutTimer: NodeJS.Timeout | null = null;
+  if (timeoutMs > 0) {
+    timeoutTimer = setTimeout(() => {
+      controller.abort(new Error(`Request timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+  }
+
+  // Handle caller abort signal
+  if (options?.signal) {
+    options.signal.addEventListener('abort', () => {
+      controller.abort(options.signal?.reason);
+    });
+  }
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...(options?.headers || {}),
+  };
+
+  // State-changing requests enforce CSRF headers and JSON content-type
+  if (method !== 'GET') {
+    if (!headers['Content-Type'] && !(body instanceof FormData)) {
+      headers['Content-Type'] = 'application/json';
+    }
+    headers['X-Requested-With'] = 'XMLHttpRequest';
+    const csrfToken = getCsrfTokenFromCookie();
+    if (csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken;
+    }
+  }
+
+  const fetchOptions: RequestInit = {
+    method,
+    headers,
+    credentials: 'include', // Strictly use httpOnly cookies, never localStorage
+    signal: controller.signal,
+  };
+
+  if (body !== undefined) {
+    fetchOptions.body = body instanceof FormData ? body : JSON.stringify(body);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, fetchOptions);
+  } catch (err: unknown) {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+    const isTimeout =
+      (err as Error)?.name === 'AbortError' || (err as Error)?.message?.includes('timed out');
+    const requestId = crypto.randomUUID();
+
+    throw new ApiClientError({
+      status: isTimeout ? 408 : 0,
+      code: isTimeout ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+      requestId,
+      userMessage: isTimeout
+        ? 'অনুরোধের সময় শেষ হয়ে গেছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+        : 'সার্ভারের সাথে সংযোগ স্থাপন করা সম্ভব হয়নি।',
+      details: (err as Error)?.message,
+    });
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+  }
+
+  const requestId = response.headers.get('x-request-id') || crypto.randomUUID();
+
+  // Handle 401 Unauthorized: Silent refresh once
+  if (
+    response.status === 401 &&
+    !isRetry &&
+    !options?.skipAuthRefresh &&
+    !url.includes('/auth/refresh') &&
+    !url.includes('/auth/login')
+  ) {
+    const refreshed = await executeSilentRefresh();
+    if (refreshed) {
+      // Retry the original request once
+      return request<T>(url, method, body, options, true);
+    } else {
+      handleSessionExpired();
+      throw new ApiClientError({
+        status: 401,
+        code: 'UNAUTHORIZED',
+        requestId,
+        userMessage: 'আপনার সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।',
+      });
+    }
+  }
+
+  // Parse response body
+  let data: unknown = null;
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
+  } else {
+    data = await response.text();
+  }
+
+  if (!response.ok) {
+    const errorData = data as ApiErrorResponse | null;
+    const errorCode = errorData?.code || `HTTP_${response.status}`;
+    const userMessage =
+      errorData?.message ||
+      (response.status >= 500
+        ? 'সার্ভারে সাময়িক সমস্যা হয়েছে। পরে আবার চেষ্টা করুন।'
+        : 'অনুরোধটি সম্পন্ন করা যায়নি।');
+
+    throw new ApiClientError({
+      status: response.status,
+      code: errorCode,
+      requestId,
+      userMessage,
+      details: sanitizeForLogging(errorData),
+      validationErrors: errorData?.errors,
+    });
+  }
+
+  // Schema validation if Zod schema provided
+  if (options?.schema) {
+    const parseResult = options.schema.safeParse(data);
+    if (!parseResult.success) {
+      throw new ApiClientError({
+        status: 200,
+        code: 'SCHEMA_VALIDATION_ERROR',
+        requestId,
+        userMessage: 'সার্ভার থেকে প্রাপ্ত তথ্য প্রত্যাশিত ফরম্যাটে নেই।',
+        details: parseResult.error.format(),
+      });
+    }
+    return parseResult.data;
+  }
+
+  return data as T;
+}
+
+export const apiClient = {
+  get: <T>(url: string, options?: ApiClientOptions<T>) =>
+    request<T>(url, 'GET', undefined, options),
+  post: <T>(url: string, body?: unknown, options?: ApiClientOptions<T>) =>
+    request<T>(url, 'POST', body, options),
+  put: <T>(url: string, body?: unknown, options?: ApiClientOptions<T>) =>
+    request<T>(url, 'PUT', body, options),
+  patch: <T>(url: string, body?: unknown, options?: ApiClientOptions<T>) =>
+    request<T>(url, 'PATCH', body, options),
+  delete: <T>(url: string, options?: ApiClientOptions<T>) =>
+    request<T>(url, 'DELETE', undefined, options),
+};

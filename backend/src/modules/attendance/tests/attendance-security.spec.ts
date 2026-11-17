@@ -145,6 +145,9 @@ describe('Attendance Module Security & Adversarial Test Suite', () => {
             absentSmsTemplateCode: 'STUDENT_ABSENT',
           }),
         },
+        userRole: {
+          count: vi.fn().mockResolvedValue(0),
+        },
       };
 
       const mockTenantDb = {
@@ -164,11 +167,12 @@ describe('Attendance Module Security & Adversarial Test Suite', () => {
         mockTeachersPublicService as any,
       );
 
+      const todayStr = new Date().toISOString().slice(0, 10);
       const result = await service.bulkMarkAttendance(
         TENANT_A,
         {
           sectionId: SECTION_A1,
-          date: '2026-11-16',
+          date: todayStr,
           records: [{ studentId: STUDENT_1, status: 'PRESENT' }],
         },
         TEACHER_PRINCIPAL,
@@ -185,12 +189,13 @@ describe('Attendance Module Security & Adversarial Test Suite', () => {
   // ============================================================================
   describe('2. Idempotency & Duplicate Marking Guarantee', () => {
     it('updates existing attendance record without duplicate row insertion', async () => {
+      const todayStr = new Date().toISOString().slice(0, 10);
       const existingRecord = {
         id: 'rec_existing',
         tenantId: TENANT_A,
         studentId: STUDENT_1,
         sectionId: SECTION_A1,
-        date: new Date('2026-11-16'),
+        date: new Date(todayStr),
         period: 'DAILY',
         status: 'ABSENT',
         remarks: 'Initial mark',
@@ -220,6 +225,9 @@ describe('Attendance Module Security & Adversarial Test Suite', () => {
             absentSmsTemplateCode: 'STUDENT_ABSENT',
           }),
         },
+        userRole: {
+          count: vi.fn().mockResolvedValue(0),
+        },
       };
 
       const mockTenantDb = {
@@ -243,7 +251,7 @@ describe('Attendance Module Security & Adversarial Test Suite', () => {
         TENANT_A,
         {
           sectionId: SECTION_A1,
-          date: '2026-11-16',
+          date: todayStr,
           records: [{ studentId: STUDENT_1, status: 'PRESENT', remarks: 'Late arrived' }],
         },
         ADMIN_PRINCIPAL,

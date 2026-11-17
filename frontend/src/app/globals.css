@@ -2,9 +2,36 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'Noto Sans Bengali';
+  src: url('/fonts/NotoSansBengali-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Noto Naskh Arabic';
+  src: url('/fonts/NotoNaskhArabic-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --foreground-rgb: 15, 23, 42;
   --background-rgb: 248, 250, 252;
+
+  /* Default brand variables, overridable by tenant theme */
+  --brand-primary: #059669;
+  --brand-primary-hover: #047857;
+  --brand-secondary: #0284c7;
+  --brand-accent: #f59e0b;
+  --brand-surface: #ffffff;
+  --brand-background: #f8fafc;
+  --brand-text: #0f172a;
+  --brand-text-muted: #64748b;
+  --brand-border: #e2e8f0;
 }
 
 body {
@@ -12,4 +39,9 @@ body {
   background: rgb(var(--background-rgb));
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
+
+[dir='rtl'] {
+  text-align: right;
+}
+
 
