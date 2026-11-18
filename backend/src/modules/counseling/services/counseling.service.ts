@@ -623,11 +623,7 @@ export class CounselingService {
   /**
    * Soft-deletes a counseling session.
    */
-  async deleteSession(
-    tenantId: string,
-    sessionId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async deleteSession(tenantId: string, sessionId: string, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const session = await tx.counselingSession.findUnique({
         where: { tenantId_id: { tenantId, id: sessionId } },

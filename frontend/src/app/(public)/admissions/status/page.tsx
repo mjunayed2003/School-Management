@@ -327,7 +327,9 @@ function PublicAdmissionStatusContent() {
 
 export default function PublicAdmissionStatusPage() {
   return (
-    <React.Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}>
+    <React.Suspense
+      fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}
+    >
       <PublicAdmissionStatusContent />
     </React.Suspense>
   );

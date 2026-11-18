@@ -10,9 +10,7 @@ import type { Request } from 'express';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 
 export type CounselingPermissionAction =
-  | 'counseling.read'
-  | 'counseling.write'
-  | 'counseling.breakglass';
+  'counseling.read' | 'counseling.write' | 'counseling.breakglass';
 
 export const COUNSELING_PERMISSION_KEY = 'counseling_permission_action';
 export const RequireCounselingPermission = (action: CounselingPermissionAction) =>
@@ -62,7 +60,9 @@ export class CounselingPermissionGuard implements CanActivate {
 
     if (action === 'counseling.breakglass') {
       if (BREAK_GLASS_ROLES.has(role)) return true;
-      throw new ForbiddenException('Only principals and executive leadership can request break-glass access');
+      throw new ForbiddenException(
+        'Only principals and executive leadership can request break-glass access',
+      );
     }
 
     if (action === 'counseling.read') {

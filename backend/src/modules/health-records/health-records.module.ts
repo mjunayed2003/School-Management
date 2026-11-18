@@ -9,13 +9,7 @@ import { HealthRecordsService } from './services/health-records.service.js';
 import { HealthPermissionGuard } from './guards/health-permission.guard.js';
 
 @Module({
-  imports: [
-    DatabaseModule,
-    AuditModule,
-    SecurityModule,
-    StudentsModule,
-    WelfareCommonModule,
-  ],
+  imports: [DatabaseModule, AuditModule, SecurityModule, StudentsModule, WelfareCommonModule],
   controllers: [HealthRecordsController],
   providers: [HealthRecordsService, HealthPermissionGuard],
   exports: [HealthRecordsService],

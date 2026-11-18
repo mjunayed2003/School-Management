@@ -3,7 +3,10 @@ import { COUNSELING_SESSION_TYPES } from '@smart-campus/shared';
 
 export const CreateCounselingSessionSchema = z.object({
   studentId: z.string().uuid(),
-  sessionDate: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
+  sessionDate: z
+    .string()
+    .datetime({ offset: true })
+    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)),
   sessionType: z.enum(COUNSELING_SESSION_TYPES),
   notes: z.string().min(5, 'Session notes must be at least 5 characters'),
   actionPlan: z.string().max(2000).optional(),
@@ -29,7 +32,12 @@ export const updateCounselingSessionSchema = UpdateCounselingSessionSchema;
 
 export const BreakGlassRequestSchema = z.object({
   studentId: z.string().uuid(),
-  reason: z.string().min(10, 'A detailed written justification of at least 10 characters is mandatory for break-glass emergency access'),
+  reason: z
+    .string()
+    .min(
+      10,
+      'A detailed written justification of at least 10 characters is mandatory for break-glass emergency access',
+    ),
   durationMinutes: z.number().int().min(15).max(180).default(60),
 });
 

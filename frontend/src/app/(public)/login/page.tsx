@@ -202,7 +202,9 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <React.Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}>
+    <React.Suspense
+      fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}
+    >
       <LoginContent />
     </React.Suspense>
   );

@@ -92,7 +92,8 @@ function CertificateVerificationInner() {
             সনদপত্র সত্যতা যাচাইকরণ (Certificate Verification)
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-            স্মার্ট ক্যাম্পাস প্ল্যাটফর্মের মাধ্যমে ইস্যুকৃত যেকোনো সনদপত্রের ক্রমিক নম্বর দিয়ে এর সত্যতা যাচাই করুন।
+            স্মার্ট ক্যাম্পাস প্ল্যাটফর্মের মাধ্যমে ইস্যুকৃত যেকোনো সনদপত্রের ক্রমিক নম্বর দিয়ে এর সত্যতা যাচাই
+            করুন।
           </p>
         </div>
 
@@ -172,7 +173,9 @@ function CertificateVerificationInner() {
                   </dl>
 
                   <div className="mt-5 p-3 rounded-lg bg-white/80 border border-slate-200/80 text-[11px] text-slate-500 leading-relaxed">
-                    🔒 <strong>গোপনীয়তা নীতি:</strong> শিক্ষার্থীদের ব্যক্তিগত তথ্য সুরক্ষার স্বার্থে শুধুমাত্র পরিচয় নিশ্চিতকরণযোগ্য ন্যূনতম তথ্য প্রকাশ করা হয়েছে। কোনো ব্যক্তিগত ফোন নম্বর, এনআইডি বা ফলাফল সর্বসাধারণের জন্য উন্মুক্ত নয়।
+                    🔒 <strong>গোপনীয়তা নীতি:</strong> শিক্ষার্থীদের ব্যক্তিগত তথ্য সুরক্ষার স্বার্থে শুধুমাত্র
+                    পরিচয় নিশ্চিতকরণযোগ্য ন্যূনতম তথ্য প্রকাশ করা হয়েছে। কোনো ব্যক্তিগত ফোন নম্বর, এনআইডি বা
+                    ফলাফল সর্বসাধারণের জন্য উন্মুক্ত নয়।
                   </div>
                 </div>
               ) : (
@@ -180,7 +183,8 @@ function CertificateVerificationInner() {
                   <div className="text-3xl">⚠️</div>
                   <h3 className="text-sm font-bold text-amber-900">সনদপত্র পাওয়া যায়নি</h3>
                   <p className="text-xs text-amber-700">
-                    প্রদত্ত নম্বরের কোনো বৈধ সনদ আমাদের কেন্দ্রীয় ডাটাবেজে পাওয়া যায়নি। নম্বরটি সঠিকভাবে টাইপ করা হয়েছে কি না তা নিশ্চিত করুন।
+                    প্রদত্ত নম্বরের কোনো বৈধ সনদ আমাদের কেন্দ্রীয় ডাটাবেজে পাওয়া যায়নি। নম্বরটি সঠিকভাবে
+                    টাইপ করা হয়েছে কি না তা নিশ্চিত করুন।
                   </p>
                 </div>
               )}
@@ -190,7 +194,8 @@ function CertificateVerificationInner() {
 
         {/* Footer Info */}
         <div className="text-center text-xs text-slate-400">
-          Smart Campus Platform &copy; {new Date().getFullYear()} • Secure Institutional Verification
+          Smart Campus Platform &copy; {new Date().getFullYear()} • Secure Institutional
+          Verification
         </div>
       </div>
     </div>

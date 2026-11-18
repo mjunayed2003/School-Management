@@ -189,11 +189,7 @@ export class IdCardsService {
       }
 
       const cardId = crypto.randomUUID();
-      const opaqueSignedToken = this.tokenService.generateOpaqueToken(
-        cardId,
-        tenantId,
-        expiryDate,
-      );
+      const opaqueSignedToken = this.tokenService.generateOpaqueToken(cardId, tenantId, expiryDate);
 
       const card = await tx.idCardRecord.create({
         data: {
@@ -374,10 +370,7 @@ export class IdCardsService {
    * Validates cryptographic signature and checks database status.
    * If deactivated, returns rejected status.
    */
-  async verifyOpaqueTokenPublic(
-    tenantId: string,
-    token: string,
-  ): Promise<VerifyIdCardResult> {
+  async verifyOpaqueTokenPublic(tenantId: string, token: string): Promise<VerifyIdCardResult> {
     const payload = this.tokenService.verifyOpaqueToken(token);
     if (!payload) {
       return {
@@ -609,8 +602,12 @@ export class IdCardsService {
     return {
       cardNumber: card.cardNumber,
       cardHolderType: card.cardHolderType,
-      holderNameBn: isStudent ? card.student?.nameBn || card.student?.nameEn || 'শিক্ষার্থী' : card.user?.fullName || 'স্টাফ',
-      holderNameEn: isStudent ? card.student?.nameEn || card.student?.nameBn || 'STUDENT' : card.user?.fullName || 'STAFF',
+      holderNameBn: isStudent
+        ? card.student?.nameBn || card.student?.nameEn || 'শিক্ষার্থী'
+        : card.user?.fullName || 'স্টাফ',
+      holderNameEn: isStudent
+        ? card.student?.nameEn || card.student?.nameBn || 'STUDENT'
+        : card.user?.fullName || 'STAFF',
       codeOrDesignation: isStudent ? card.student?.studentCode || '' : 'STAFF',
       classLevelEn: card.section?.level?.nameEn,
       classLevelBn: card.section?.level?.nameBn,

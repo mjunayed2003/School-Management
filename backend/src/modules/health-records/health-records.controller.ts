@@ -76,13 +76,7 @@ export class HealthRecordsController {
     const ip = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
 
-    return this.healthService.getEmergencySummary(
-      tenantId,
-      studentId,
-      principal,
-      ip,
-      userAgent,
-    );
+    return this.healthService.getEmergencySummary(tenantId, studentId, principal, ip, userAgent);
   }
 
   /**

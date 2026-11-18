@@ -47,10 +47,7 @@ export class PromotionController {
   @Get('rules/:fromLevelId')
   @HttpCode(HttpStatus.OK)
   @RequirePromotionPermission('promotion.run')
-  async getRule(
-    @Req() req: RequestWithPrincipal,
-    @Param('fromLevelId') fromLevelId: string,
-  ) {
+  async getRule(@Req() req: RequestWithPrincipal, @Param('fromLevelId') fromLevelId: string) {
     const principal = req.user!;
     return this.promotionService.getRule(principal.tenantId, fromLevelId);
   }

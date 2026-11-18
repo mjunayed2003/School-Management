@@ -87,7 +87,9 @@ export default function HealthRecordsPage() {
     },
   ]);
 
-  const [selectedStudentForEdit, setSelectedStudentForEdit] = useState<FullHealthRecord | null>(null);
+  const [selectedStudentForEdit, setSelectedStudentForEdit] = useState<FullHealthRecord | null>(
+    null,
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const filteredEmergencyList = healthProfiles.filter(
@@ -102,7 +104,9 @@ export default function HealthRecordsPage() {
     if (!selectedStudentForEdit) return;
 
     setHealthProfiles((prev) =>
-      prev.map((h) => (h.studentId === selectedStudentForEdit.studentId ? selectedStudentForEdit : h)),
+      prev.map((h) =>
+        h.studentId === selectedStudentForEdit.studentId ? selectedStudentForEdit : h,
+      ),
     );
     setSelectedStudentForEdit(null);
     setFeedback('স্বাস্থ্য রেকর্ড সফলভাবে এনক্রিপ্ট ও আপডেট করা হয়েছে!');
@@ -208,7 +212,8 @@ export default function HealthRecordsPage() {
                 {/* Tap to Call Large Button */}
                 <div className="pt-1">
                   <p className="text-xs text-slate-500 mb-1 font-medium">
-                    জরুরি অভিভাবক যোগাযোগ: <strong>{item.emergencyContactName}</strong> ({item.emergencyContactRelation})
+                    জরুরি অভিভাবক যোগাযোগ: <strong>{item.emergencyContactName}</strong> (
+                    {item.emergencyContactRelation})
                   </p>
                   <a
                     href={`tel:${item.emergencyContactPhone}`}
@@ -261,20 +266,35 @@ export default function HealthRecordsPage() {
                 <tbody className="divide-y divide-slate-100 text-slate-800">
                   {healthProfiles.map((p) => (
                     <tr key={p.studentId} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-brand-primary">#{p.roll}</td>
+                      <td className="py-3 px-4 font-mono font-bold text-brand-primary">
+                        #{p.roll}
+                      </td>
                       <td className="py-3 px-4 font-semibold text-slate-900">{p.studentName}</td>
                       <td className="py-3 px-4 font-mono font-bold">{p.bloodGroup}</td>
-                      <td className="py-3 px-4 text-xs text-slate-700 max-w-[180px] truncate" title={p.chronicConditions}>
+                      <td
+                        className="py-3 px-4 text-xs text-slate-700 max-w-[180px] truncate"
+                        title={p.chronicConditions}
+                      >
                         {p.chronicConditions || 'নেই'}
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-700 max-w-[180px] truncate" title={p.medications}>
+                      <td
+                        className="py-3 px-4 text-xs text-slate-700 max-w-[180px] truncate"
+                        title={p.medications}
+                      >
                         {p.medications || 'নেই'}
                       </td>
-                      <td className="py-3 px-4 text-xs text-slate-500 max-w-[160px] truncate" title={p.doctorInfo}>
+                      <td
+                        className="py-3 px-4 text-xs text-slate-500 max-w-[160px] truncate"
+                        title={p.doctorInfo}
+                      >
                         {p.doctorInfo || '-'}
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <Button size="sm" variant="outline" onClick={() => setSelectedStudentForEdit(p)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setSelectedStudentForEdit(p)}
+                        >
                           সম্পাদনা করুন ✏️
                         </Button>
                       </td>
@@ -296,17 +316,23 @@ export default function HealthRecordsPage() {
                 অভিভাবকের স্বাস্থ্য তথ্য সংশোধনের আবেদনসমূহ
               </h2>
               <p className="text-xs text-slate-500">
-                অভিভাবকের পাঠানো তথ্য সরাসরি ডাটাবেজে যুক্ত হয় না; স্বাস্থ্য স্টাফদের যাচাই ও অনুমোদনের পরই আপডেট হবে।
+                অভিভাবকের পাঠানো তথ্য সরাসরি ডাটাবেজে যুক্ত হয় না; স্বাস্থ্য স্টাফদের যাচাই ও অনুমোদনের পরই
+                আপডেট হবে।
               </p>
             </div>
 
             <div className="divide-y divide-slate-100">
               {guardianRequests.map((req) => (
-                <div key={req.id} className="p-6 flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center">
+                <div
+                  key={req.id}
+                  className="p-6 flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center"
+                >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-slate-900">{req.studentName}</span>
-                      <span className="text-xs text-slate-500">({req.requestedBy} • {req.date})</span>
+                      <span className="text-xs text-slate-500">
+                        ({req.requestedBy} • {req.date})
+                      </span>
                     </div>
                     {req.proposedAllergies && (
                       <p className="text-xs text-amber-900 bg-amber-50 p-2 rounded-lg border border-amber-200">
@@ -318,10 +344,18 @@ export default function HealthRecordsPage() {
                   <div className="flex gap-2 flex-shrink-0">
                     {req.status === 'PENDING' ? (
                       <>
-                        <Button size="sm" variant="outline" onClick={() => alert('আবেদন প্রত্যাখ্যান করা হয়েছে')}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => alert('আবেদন প্রত্যাখ্যান করা হয়েছে')}
+                        >
                           প্রত্যাখ্যান
                         </Button>
-                        <Button size="sm" variant="primary" onClick={() => handleApproveRequest(req.id)}>
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={() => handleApproveRequest(req.id)}
+                        >
                           অনুমোদন ও রেকর্ড আপডেট
                         </Button>
                       </>

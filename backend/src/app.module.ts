@@ -28,6 +28,8 @@ import { WelfareCommonModule } from './modules/welfare-common/welfare-common.mod
 import { DisciplineModule } from './modules/discipline/discipline.module.js';
 import { HealthRecordsModule } from './modules/health-records/health-records.module.js';
 import { CounselingModule } from './modules/counseling/counseling.module.js';
+import { KgModule } from './modules/kg/kg.module.js';
+import { MadrasaModule } from './modules/madrasa/madrasa.module.js';
 
 @Module({
   imports: [
@@ -56,6 +58,8 @@ import { CounselingModule } from './modules/counseling/counseling.module.js';
     DisciplineModule,
     HealthRecordsModule,
     CounselingModule,
+    KgModule,
+    MadrasaModule,
   ],
   controllers: [AppController],
   providers: [

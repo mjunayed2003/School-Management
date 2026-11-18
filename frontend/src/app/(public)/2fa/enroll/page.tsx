@@ -305,7 +305,9 @@ function TwoFactorEnrollContent() {
 
 export default function TwoFactorEnrollPage() {
   return (
-    <React.Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}>
+    <React.Suspense
+      fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}
+    >
       <TwoFactorEnrollContent />
     </React.Suspense>
   );

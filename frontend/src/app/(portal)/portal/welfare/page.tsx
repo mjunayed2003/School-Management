@@ -80,10 +80,10 @@ export default function GuardianWelfarePage() {
         certType === 'TRANSFER_CERTIFICATE'
           ? 'ছাড়পত্র (Transfer Certificate)'
           : certType === 'TESTIMONIAL'
-          ? 'প্রশংসাপত্র (Testimonial)'
-          : certType === 'CHARACTER'
-          ? 'চারিত্রিক সনদ (Character Certificate)'
-          : 'অধ্যয়ন প্রত্যয়নপত্র (Bonafide)',
+            ? 'প্রশংসাপত্র (Testimonial)'
+            : certType === 'CHARACTER'
+              ? 'চারিত্রিক সনদ (Character Certificate)'
+              : 'অধ্যয়ন প্রত্যয়নপত্র (Bonafide)',
       date: new Date().toISOString().split('T')[0]!,
       purpose: certPurpose,
       status: 'PENDING',
@@ -173,9 +173,7 @@ export default function GuardianWelfarePage() {
         <div className="space-y-6">
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900">
-                সন্তানের বর্তমান স্বাস্থ্য প্রোফাইল
-              </h2>
+              <h2 className="text-base font-bold text-slate-900">সন্তানের বর্তমান স্বাস্থ্য প্রোফাইল</h2>
               <Button size="sm" variant="outline" onClick={() => setHealthModalOpen(true)}>
                 ✏️ তথ্য সংশোধনের আবেদন
               </Button>
@@ -184,11 +182,15 @@ export default function GuardianWelfarePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <span className="text-slate-500 font-medium">রক্তের গ্রুপ:</span>
-                <p className="text-base font-bold text-rose-600 mt-0.5">🩸 {healthRecord.bloodGroup}</p>
+                <p className="text-base font-bold text-rose-600 mt-0.5">
+                  🩸 {healthRecord.bloodGroup}
+                </p>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                 <span className="text-slate-500 font-medium">জরুরি অভিভাবক যোগাযোগ:</span>
-                <p className="font-semibold text-slate-900 mt-0.5">{healthRecord.emergencyContact}</p>
+                <p className="font-semibold text-slate-900 mt-0.5">
+                  {healthRecord.emergencyContact}
+                </p>
               </div>
             </div>
 
@@ -200,9 +202,7 @@ export default function GuardianWelfarePage() {
 
           {/* Pending Health Update Requests */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">
-              স্বাস্থ্য তথ্য সংশোধনের আবেদনের তালিকা
-            </h3>
+            <h3 className="text-sm font-bold text-slate-900">স্বাস্থ্য তথ্য সংশোধনের আবেদনের তালিকা</h3>
             {healthRequests.length > 0 ? (
               <div className="divide-y divide-slate-100">
                 {healthRequests.map((req) => (
@@ -213,7 +213,9 @@ export default function GuardianWelfarePage() {
                         {req.status === 'PENDING' ? 'যাচাই চলছে (Pending)' : 'অনুমোদিত'}
                       </span>
                     </div>
-                    <p className="text-slate-500 text-xs">কারণ: {req.reason} • আবেদন: {req.date}</p>
+                    <p className="text-slate-500 text-xs">
+                      কারণ: {req.reason} • আবেদন: {req.date}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -245,10 +247,15 @@ export default function GuardianWelfarePage() {
             </div>
             <div className="divide-y divide-slate-100">
               {certificateRequests.map((c) => (
-                <div key={c.id} className="p-4 sm:p-6 flex justify-between items-center text-xs sm:text-sm">
+                <div
+                  key={c.id}
+                  className="p-4 sm:p-6 flex justify-between items-center text-xs sm:text-sm"
+                >
                   <div>
                     <p className="font-bold text-slate-900">{c.type}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">উদ্দেশ্য: {c.purpose} • তারিখ: {c.date}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      উদ্দেশ্য: {c.purpose} • তারিখ: {c.date}
+                    </p>
                     {c.certificateNumber && (
                       <p className="text-xs font-mono font-bold text-brand-primary mt-1">
                         সনদ নং: {c.certificateNumber}
@@ -277,14 +284,20 @@ export default function GuardianWelfarePage() {
       {activeTab === 'discipline' && (
         <div className="space-y-4">
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
-            ℹ️ শুধুমাত্র বিদ্যালয় কর্তৃপক্ষ কর্তৃক আপনার সাথে শেয়ারকৃত প্রাতিষ্ঠানিক আচরণিক নোটিশসমূহ এখানে প্রদর্শিত হচ্ছে। অভ্যন্তরীণ স্টাফ নোট কখনোই প্রকাশিত হয় না।
+            ℹ️ শুধুমাত্র বিদ্যালয় কর্তৃপক্ষ কর্তৃক আপনার সাথে শেয়ারকৃত প্রাতিষ্ঠানিক আচরণিক নোটিশসমূহ এখানে
+            প্রদর্শিত হচ্ছে। অভ্যন্তরীণ স্টাফ নোট কখনোই প্রকাশিত হয় না।
           </div>
 
           {sharedDisciplineNotices.map((n) => (
-            <div key={n.id} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+            <div
+              key={n.id}
+              className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3"
+            >
               <div className="flex justify-between items-start">
                 <div>
-                  <span className="font-mono text-xs text-brand-primary font-bold">{n.referenceNumber}</span>
+                  <span className="font-mono text-xs text-brand-primary font-bold">
+                    {n.referenceNumber}
+                  </span>
                   <h3 className="text-base font-bold text-slate-900 mt-0.5">{n.title}</h3>
                   <span className="text-xs text-slate-400">তারিখ: {n.date}</span>
                 </div>

@@ -104,7 +104,8 @@ export class IdCardPdfService {
       });
 
       // Subtitle / Card Holder Type
-      const subHeader = card.cardHolderType === 'STUDENT' ? 'STUDENT IDENTITY CARD' : 'STAFF IDENTITY CARD';
+      const subHeader =
+        card.cardHolderType === 'STUDENT' ? 'STUDENT IDENTITY CARD' : 'STAFF IDENTITY CARD';
       frontPage.drawText(subHeader, {
         x: 10,
         y: cardHeight - 30,
@@ -163,13 +164,16 @@ export class IdCardPdfService {
 
       if (card.cardHolderType === 'STUDENT') {
         if (card.classLevelEn) {
-          frontPage.drawText(`Class: ${card.classLevelEn}${card.sectionName ? ' - ' + card.sectionName : ''}`, {
-            x: textX,
-            y: curY,
-            size: 6.5,
-            font: enFont,
-            color: rgb(0.2, 0.2, 0.2),
-          });
+          frontPage.drawText(
+            `Class: ${card.classLevelEn}${card.sectionName ? ' - ' + card.sectionName : ''}`,
+            {
+              x: textX,
+              y: curY,
+              size: 6.5,
+              font: enFont,
+              color: rgb(0.2, 0.2, 0.2),
+            },
+          );
           curY -= 10;
         }
 

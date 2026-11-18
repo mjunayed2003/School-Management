@@ -74,6 +74,33 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     permission: 'counseling.read',
   },
   {
+    id: 'kg',
+    titleKey: 'কেজি ও শিশু বিকাশ',
+    href: '/dashboard/kg',
+    anyPermissions: [
+      'kg.diary.read',
+      'kg.diary.write',
+      'kg.assess',
+      'kg.media.read',
+      'kg.media.upload',
+      'kg.pickup.verify',
+      'kg.pickup.manage',
+    ],
+  },
+  {
+    id: 'madrasa',
+    titleKey: 'মাদরাসা ও হিফজ',
+    href: '/dashboard/madrasa',
+    anyPermissions: [
+      'madrasa.hifz.read',
+      'madrasa.hifz.write',
+      'hostel.read',
+      'hostel.manage',
+      'hostel.visitor.log',
+      'hostel.outpass.approve',
+    ],
+  },
+  {
     id: 'notif',
     titleKey: 'নোটিফিকেশন ও এসএমএস',
     href: '/dashboard/notifications',

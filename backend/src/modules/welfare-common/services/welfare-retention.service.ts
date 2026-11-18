@@ -35,7 +35,9 @@ export class WelfareRetentionService {
       const hardDeleteThreshold = new Date(now);
       hardDeleteThreshold.setFullYear(now.getFullYear() - hardDeleteYears);
 
-      const anonymizedPlaceholder = this.fieldEncryption.encryptField('[ANONYMIZED PER RETENTION POLICY]');
+      const anonymizedPlaceholder = this.fieldEncryption.encryptField(
+        '[ANONYMIZED PER RETENTION POLICY]',
+      );
 
       // 1. Anonymize Discipline records older than anonymize threshold
       const disciplineToAnonymize = await tx.disciplineIncident.findMany({

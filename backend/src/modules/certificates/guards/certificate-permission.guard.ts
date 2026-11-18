@@ -10,10 +10,7 @@ import type { Request } from 'express';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 
 export type CertificatePermissionAction =
-  | 'certificate.request'
-  | 'certificate.approve'
-  | 'certificate.issue'
-  | 'certificate.revoke';
+  'certificate.request' | 'certificate.approve' | 'certificate.issue' | 'certificate.revoke';
 
 export const CERTIFICATE_PERMISSION_KEY = 'certificate_permission_action';
 export const RequireCertificatePermission = (action: CertificatePermissionAction) =>
@@ -21,7 +18,15 @@ export const RequireCertificatePermission = (action: CertificatePermissionAction
 
 const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN']);
 const APPROVER_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN', 'HEADMASTER']);
-const ISSUER_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN', 'HEADMASTER', 'ACCOUNTANT', 'STAFF']);
+const ISSUER_ROLES = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'PRINCIPAL',
+  'ADMIN',
+  'HEADMASTER',
+  'ACCOUNTANT',
+  'STAFF',
+]);
 const REQUESTER_ROLES = new Set([
   'SUPER_ADMIN',
   'OWNER',

@@ -206,13 +206,16 @@ export class CertificatePdfService {
       color: rgb(0.4, 0.4, 0.4),
     });
 
-    page.drawText(data.principalName ? `অধ্যক্ষ / Principal (${data.principalName})` : 'অধ্যক্ষ / Principal', {
-      x: width - margin - 190,
-      y: margin + 50,
-      size: 12,
-      font: bnFont,
-      color: rgb(0.1, 0.1, 0.1),
-    });
+    page.drawText(
+      data.principalName ? `অধ্যক্ষ / Principal (${data.principalName})` : 'অধ্যক্ষ / Principal',
+      {
+        x: width - margin - 190,
+        y: margin + 50,
+        size: 12,
+        font: bnFont,
+        color: rgb(0.1, 0.1, 0.1),
+      },
+    );
 
     const pdfBytes = await pdfDoc.save();
     return Buffer.from(pdfBytes);

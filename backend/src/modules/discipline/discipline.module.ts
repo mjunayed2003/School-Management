@@ -9,13 +9,7 @@ import { DisciplineService } from './services/discipline.service.js';
 import { DisciplinePermissionGuard } from './guards/discipline-permission.guard.js';
 
 @Module({
-  imports: [
-    DatabaseModule,
-    AuditModule,
-    SecurityModule,
-    StudentsModule,
-    WelfareCommonModule,
-  ],
+  imports: [DatabaseModule, AuditModule, SecurityModule, StudentsModule, WelfareCommonModule],
   controllers: [DisciplineController],
   providers: [DisciplineService, DisciplinePermissionGuard],
   exports: [DisciplineService],

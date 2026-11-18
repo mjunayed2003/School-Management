@@ -42,10 +42,7 @@ export class DisciplineController {
    */
   @Post()
   @RequireDisciplinePermission('discipline.write')
-  async createIncident(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createIncident(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const dto = createDisciplineIncidentSchema.parse(body);
@@ -57,10 +54,7 @@ export class DisciplineController {
    */
   @Get()
   @RequireDisciplinePermission('discipline.read')
-  async listIncidents(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async listIncidents(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const validatedQuery = queryDisciplineIncidentsSchema.parse(query);
@@ -113,10 +107,7 @@ export class DisciplineController {
    */
   @Delete(':id')
   @RequireDisciplinePermission('discipline.write')
-  async deleteIncident(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async deleteIncident(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     return this.disciplineService.softDeleteIncident(tenantId, id, principal);

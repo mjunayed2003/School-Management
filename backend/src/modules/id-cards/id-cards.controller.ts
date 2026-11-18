@@ -42,10 +42,7 @@ export class IdCardsController {
     private readonly tenantsService: TenantsPublicService,
   ) {}
 
-  private async resolveTenant(
-    hostHeader?: string,
-    explicitTenantId?: string,
-  ): Promise<string> {
+  private async resolveTenant(hostHeader?: string, explicitTenantId?: string): Promise<string> {
     if (explicitTenantId) {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         explicitTenantId,
@@ -97,10 +94,7 @@ export class IdCardsController {
   @Post('generate/section')
   @UseGuards(TenantAuthGuard, IdCardPermissionGuard)
   @RequireIdCardPermission('idcard.generate')
-  async generateSectionBatch(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async generateSectionBatch(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const dto = generateBatchStudentIdCardsSchema.parse(body);
@@ -113,10 +107,7 @@ export class IdCardsController {
   @Post('generate/single')
   @UseGuards(TenantAuthGuard, IdCardPermissionGuard)
   @RequireIdCardPermission('idcard.generate')
-  async generateSingle(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async generateSingle(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const dto = generateSingleIdCardSchema.parse(body);
@@ -196,10 +187,7 @@ export class IdCardsController {
     const pdfBuffer = await this.idCardsService.getIdCardPdf(tenantId, id);
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename="idcard-${id}.pdf"`,
-    );
+    res.setHeader('Content-Disposition', `inline; filename="idcard-${id}.pdf"`);
     res.setHeader('Content-Length', pdfBuffer.length.toString());
     res.end(pdfBuffer);
   }
@@ -226,10 +214,7 @@ export class IdCardsController {
     );
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename="idcards-section-${sectionId}.pdf"`,
-    );
+    res.setHeader('Content-Disposition', `inline; filename="idcards-section-${sectionId}.pdf"`);
     res.setHeader('Content-Length', pdfBuffer.length.toString());
     res.end(pdfBuffer);
   }

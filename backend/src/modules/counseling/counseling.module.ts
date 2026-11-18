@@ -9,13 +9,7 @@ import { CounselingService } from './services/counseling.service.js';
 import { CounselingPermissionGuard } from './guards/counseling-permission.guard.js';
 
 @Module({
-  imports: [
-    DatabaseModule,
-    AuditModule,
-    SecurityModule,
-    StudentsModule,
-    WelfareCommonModule,
-  ],
+  imports: [DatabaseModule, AuditModule, SecurityModule, StudentsModule, WelfareCommonModule],
   controllers: [CounselingController],
   providers: [CounselingService, CounselingPermissionGuard],
   exports: [CounselingService],

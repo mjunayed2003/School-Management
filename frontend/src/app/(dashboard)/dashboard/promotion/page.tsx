@@ -40,7 +40,9 @@ export default function PromotionWizardPage() {
   const [targetYear, setTargetYear] = useState('2027');
   const [selectedLevel, setSelectedLevel] = useState('class-9');
   const [selectedSection, setSelectedSection] = useState('sec-a');
-  const [rollAssignmentRule, setRollAssignmentRule] = useState<'MERIT_ORDER' | 'ALPHABETICAL' | 'KEEP_EXISTING'>('MERIT_ORDER');
+  const [rollAssignmentRule, setRollAssignmentRule] = useState<
+    'MERIT_ORDER' | 'ALPHABETICAL' | 'KEEP_EXISTING'
+  >('MERIT_ORDER');
 
   const [candidates, setCandidates] = useState<PromotionCandidate[]>([
     {
@@ -163,7 +165,9 @@ export default function PromotionWizardPage() {
       };
 
       setBatches([newBatch, ...batches]);
-      setStatusMessage('প্রমোশন সফলভাবে সম্পন্ন হয়েছে! পরবর্তী শিক্ষাবর্ষের তালিকা তৈরি হয়েছে (Rollback Window: ৭ দিন)।');
+      setStatusMessage(
+        'প্রমোশন সফলভাবে সম্পন্ন হয়েছে! পরবর্তী শিক্ষাবর্ষের তালিকা তৈরি হয়েছে (Rollback Window: ৭ দিন)।',
+      );
       setConfirmCommitOpen(false);
     } catch {
       setStatusMessage('প্রমোশন প্রক্রিয়া ব্যর্থ হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
@@ -178,11 +182,11 @@ export default function PromotionWizardPage() {
     try {
       await new Promise((resolve) => setTimeout(resolve, 500));
       setBatches((prev) =>
-        prev.map((b) =>
-          b.batchId === confirmRollbackBatchId ? { ...b, isRolledBack: true } : b,
-        ),
+        prev.map((b) => (b.batchId === confirmRollbackBatchId ? { ...b, isRolledBack: true } : b)),
       );
-      setStatusMessage(`ব্যাচ ${confirmRollbackBatchId} সফলভাবে পূর্বাবস্থায় ফিরিয়ে আনা (Rollback) হয়েছে।`);
+      setStatusMessage(
+        `ব্যাচ ${confirmRollbackBatchId} সফলভাবে পূর্বাবস্থায় ফিরিয়ে আনা (Rollback) হয়েছে।`,
+      );
       setConfirmRollbackBatchId(null);
     } finally {
       setIsProcessing(false);
@@ -198,7 +202,8 @@ export default function PromotionWizardPage() {
             শিক্ষার্থী প্রমোশন ও পরবর্তী বর্ষে স্থানান্তর (Promotion Wizard)
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            বার্ষিক ফলাফল, হাজিরা এবং বকেয়ার ভিত্তিতে স্বয়ংক্রিয় প্রমোশন প্রস্তাব, ওভাররাইড এবং পারমাণবিক ব্যাচ প্রসেসিং।
+            বার্ষিক ফলাফল, হাজিরা এবং বকেয়ার ভিত্তিতে স্বয়ংক্রিয় প্রমোশন প্রস্তাব, ওভাররাইড এবং পারমাণবিক
+            ব্যাচ প্রসেসিং।
           </p>
         </div>
         <div className="flex gap-2">
@@ -282,7 +287,8 @@ export default function PromotionWizardPage() {
                   ২. শিক্ষার্থীভিত্তিক প্রমোশন প্রিভিউ ও ওভাররাইড তালিকা
                 </h2>
                 <p className="text-xs text-slate-500">
-                  মোট শিক্ষার্থী: {candidates.length} জন। কোনো পরিবর্তন প্রয়োজন হলে &apos;ওভাররাইড&apos; বাটনে ক্লিক করে কারণসহ পরিবর্তন করুন।
+                  মোট শিক্ষার্থী: {candidates.length} জন। কোনো পরিবর্তন প্রয়োজন হলে &apos;ওভাররাইড&apos;
+                  বাটনে ক্লিক করে কারণসহ পরিবর্তন করুন।
                 </p>
               </div>
               <Can permission="promotion.run">
@@ -326,17 +332,23 @@ export default function PromotionWizardPage() {
                                 : 'bg-rose-100 text-rose-800'
                             }`}
                           >
-                            {c.resultStatus === 'PASSED' ? `উত্তীর্ণ (GPA ${c.gpa})` : `অনুত্তীর্ণ (GPA ${c.gpa})`}
+                            {c.resultStatus === 'PASSED'
+                              ? `উত্তীর্ণ (GPA ${c.gpa})`
+                              : `অনুত্তীর্ণ (GPA ${c.gpa})`}
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                          <span className={c.attendancePercent < 75 ? 'text-amber-600 font-bold' : ''}>
+                          <span
+                            className={c.attendancePercent < 75 ? 'text-amber-600 font-bold' : ''}
+                          >
                             {c.attendancePercent}%
                           </span>
                         </td>
                         <td className="py-3 px-4">
                           {c.duesAmountMinor > 0 ? (
-                            <span className="text-rose-600 font-medium">৳{(c.duesAmountMinor / 100).toLocaleString('bn-BD')}</span>
+                            <span className="text-rose-600 font-medium">
+                              ৳{(c.duesAmountMinor / 100).toLocaleString('bn-BD')}
+                            </span>
                           ) : (
                             <span className="text-emerald-600">পরিশোধিত</span>
                           )}
@@ -353,8 +365,8 @@ export default function PromotionWizardPage() {
                               finalAction === 'PROMOTE'
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : finalAction === 'REPEAT'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-purple-100 text-purple-800'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-purple-100 text-purple-800'
                             }`}
                           >
                             {finalAction === 'PROMOTE' && 'প্রমোশন (উত্তীর্ণ)'}
@@ -363,7 +375,10 @@ export default function PromotionWizardPage() {
                             {finalAction === 'PASS_OUT' && 'সমাপ্ত (পাস আউট)'}
                           </span>
                           {c.overrideReason && (
-                            <p className="text-[11px] text-slate-500 mt-0.5 max-w-[160px] truncate" title={c.overrideReason}>
+                            <p
+                              className="text-[11px] text-slate-500 mt-0.5 max-w-[160px] truncate"
+                              title={c.overrideReason}
+                            >
                               কারণ: {c.overrideReason}
                             </p>
                           )}
@@ -392,7 +407,8 @@ export default function PromotionWizardPage() {
               সম্পন্ন প্রমোশন ব্যাচ ও ৭ দিনের রোলব্যাক উইন্ডো
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              যেকোনো ব্যাচে কোনো ত্রুটি পরিলক্ষিত হলে নির্ধারিত ৭ দিনের মধ্যে রোলব্যাক করলে শিক্ষার্থীগণ পূর্বের বর্ষ ও শ্রেণিতে ফেরত যাবে।
+              যেকোনো ব্যাচে কোনো ত্রুটি পরিলক্ষিত হলে নির্ধারিত ৭ দিনের মধ্যে রোলব্যাক করলে শিক্ষার্থীগণ
+              পূর্বের বর্ষ ও শ্রেণিতে ফেরত যাবে।
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -412,7 +428,9 @@ export default function PromotionWizardPage() {
               <tbody className="divide-y divide-slate-100 text-slate-800">
                 {batches.map((b) => (
                   <tr key={b.batchId}>
-                    <td className="py-3 px-4 font-mono font-semibold text-brand-primary">{b.batchId}</td>
+                    <td className="py-3 px-4 font-mono font-semibold text-brand-primary">
+                      {b.batchId}
+                    </td>
                     <td className="py-3 px-4">{b.date}</td>
                     <td className="py-3 px-4">
                       {b.sourceYear} &rarr; {b.targetYear}
@@ -459,7 +477,8 @@ export default function PromotionWizardPage() {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
             <h3 className="text-lg font-bold text-slate-900">সিদ্ধান্ত ওভাররাইড করুন</h3>
             <p className="text-xs text-slate-500">
-              সিস্টেম প্রস্তাবিত সিদ্ধান্ত পরিবর্তন করার কারণ উল্লেখ করা বাধ্যতামূলক (যা অডিট ট্রেইলে সংরক্ষিত হবে)।
+              সিস্টেম প্রস্তাবিত সিদ্ধান্ত পরিবর্তন করার কারণ উল্লেখ করা বাধ্যতামূলক (যা অডিট ট্রেইলে সংরক্ষিত
+              হবে)।
             </p>
             <div className="space-y-3">
               <Select

@@ -78,11 +78,7 @@ describe('Welfare & Lifecycle Frontend Screens (Unit & Integration)', () => {
     id: 'usr-counselor-1',
     name: 'ফাহমিদা নাসরিন (Counselor)',
     role: 'COUNSELOR',
-    permissions: [
-      'counseling.read',
-      'counseling.write',
-      'student.read',
-    ],
+    permissions: ['counseling.read', 'counseling.write', 'student.read'],
   };
 
   const principalUser: CurrentUser = {
@@ -150,7 +146,9 @@ describe('Welfare & Lifecycle Frontend Screens (Unit & Integration)', () => {
 
       // Enter override reason
       const reasonInput = screen.getByLabelText(/ওভাররাইডের সুনির্দিষ্ট কারণ/i);
-      fireEvent.change(reasonInput, { target: { value: 'অভিভাবকের বিশেষ লিখিত আবেদনের প্রেক্ষিতে' } });
+      fireEvent.change(reasonInput, {
+        target: { value: 'অভিভাবকের বিশেষ লিখিত আবেদনের প্রেক্ষিতে' },
+      });
 
       const saveBtn = screen.getByRole('button', { name: /সংরক্ষণ করুন/i });
       fireEvent.click(saveBtn);

@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import crypto from 'node:crypto';
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { AuditService } from '../../../core/audit/audit.service.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
@@ -90,14 +86,50 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
 
   beforeEach(() => {
     dbTenants = [
-      { id: TENANT_A, name: 'Dhaka Ideal Academy', nameBn: 'ঢাকা আইডিয়াল একাডেমি', nameEn: 'Dhaka Ideal Academy', subdomain: 'ideal' },
-      { id: TENANT_B, name: 'Chittagong High School', nameBn: 'চট্টগ্রাম হাই স্কুল', nameEn: 'Chittagong High School', subdomain: 'ctg' },
+      {
+        id: TENANT_A,
+        name: 'Dhaka Ideal Academy',
+        nameBn: 'ঢাকা আইডিয়াল একাডেমি',
+        nameEn: 'Dhaka Ideal Academy',
+        subdomain: 'ideal',
+      },
+      {
+        id: TENANT_B,
+        name: 'Chittagong High School',
+        nameBn: 'চট্টগ্রাম হাই স্কুল',
+        nameEn: 'Chittagong High School',
+        subdomain: 'ctg',
+      },
     ];
     dbUsers = [
-      { id: PRINCIPAL_ADMIN_A.userId, tenantId: TENANT_A, fullName: 'Admin User', role: 'ADMIN', email: 'admin@ideal.bd' },
-      { id: PRINCIPAL_CHECKER_A.userId, tenantId: TENANT_A, fullName: 'Principal Checker', role: 'PRINCIPAL', email: 'principal@ideal.bd' },
-      { id: PRINCIPAL_GUARDIAN_1.userId, tenantId: TENANT_A, fullName: 'Guardian One', role: 'GUARDIAN', email: 'guardian1@test.com' },
-      { id: PRINCIPAL_ADMIN_B.userId, tenantId: TENANT_B, fullName: 'Admin B', role: 'ADMIN', email: 'admin@ctg.bd' },
+      {
+        id: PRINCIPAL_ADMIN_A.userId,
+        tenantId: TENANT_A,
+        fullName: 'Admin User',
+        role: 'ADMIN',
+        email: 'admin@ideal.bd',
+      },
+      {
+        id: PRINCIPAL_CHECKER_A.userId,
+        tenantId: TENANT_A,
+        fullName: 'Principal Checker',
+        role: 'PRINCIPAL',
+        email: 'principal@ideal.bd',
+      },
+      {
+        id: PRINCIPAL_GUARDIAN_1.userId,
+        tenantId: TENANT_A,
+        fullName: 'Guardian One',
+        role: 'GUARDIAN',
+        email: 'guardian1@test.com',
+      },
+      {
+        id: PRINCIPAL_ADMIN_B.userId,
+        tenantId: TENANT_B,
+        fullName: 'Admin B',
+        role: 'ADMIN',
+        email: 'admin@ctg.bd',
+      },
     ];
     dbStudents = [
       {
@@ -167,7 +199,9 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
     dbIdCardRecords = [];
     dbAuditLogs = [];
     // Student 1 is linked to Guardian 1, Student 2 is NOT
-    dbGuardianStudentLinks = [{ tenantId: TENANT_A, guardianId: PRINCIPAL_GUARDIAN_1.userId, studentId: STUDENT_1 }];
+    dbGuardianStudentLinks = [
+      { tenantId: TENANT_A, guardianId: PRINCIPAL_GUARDIAN_1.userId, studentId: STUDENT_1 },
+    ];
 
     mockConfigService = {
       get: vi.fn().mockImplementation((key: string) => {
@@ -193,9 +227,11 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
           .filter((l) => l.tenantId === tId && l.studentId === sId)
           .map((l) => l.guardianId);
       }),
-      listStudentsBySection: vi.fn().mockImplementation(async (tId, _yearId, _levelId, _sectionId) => {
-        return dbStudents.filter((s) => s.tenantId === tId);
-      }),
+      listStudentsBySection: vi
+        .fn()
+        .mockImplementation(async (tId, _yearId, _levelId, _sectionId) => {
+          return dbStudents.filter((s) => s.tenantId === tId);
+        }),
       createEnrollment: vi.fn().mockImplementation(async (tId, data, _principal) => {
         const id = `enr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const record = { id, tenantId: tId, ...data, createdAt: new Date() };
@@ -231,8 +267,10 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
         levelId: LEVEL_CLASS_6,
       }),
       getLevelById: vi.fn().mockImplementation(async (tId: string, lId: string) => {
-        if (lId === LEVEL_CLASS_6) return { id: LEVEL_CLASS_6, name: 'Class 6', nameEn: 'Class 6', rankOrder: 6 };
-        if (lId === LEVEL_CLASS_7) return { id: LEVEL_CLASS_7, name: 'Class 7', nameEn: 'Class 7', rankOrder: 7 };
+        if (lId === LEVEL_CLASS_6)
+          return { id: LEVEL_CLASS_6, name: 'Class 6', nameEn: 'Class 6', rankOrder: 6 };
+        if (lId === LEVEL_CLASS_7)
+          return { id: LEVEL_CLASS_7, name: 'Class 7', nameEn: 'Class 7', rankOrder: 7 };
         return null;
       }),
       getNextLevel: vi.fn().mockResolvedValue({
@@ -273,20 +311,26 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
           const sId = where.id || where.tenantId_id?.id;
           return dbStudents.find((s) => s.tenantId === activeTenantId && s.id === sId) ?? null;
         }),
-        findMany: vi.fn().mockImplementation(async () => dbStudents.filter((s) => s.tenantId === activeTenantId)),
+        findMany: vi
+          .fn()
+          .mockImplementation(async () => dbStudents.filter((s) => s.tenantId === activeTenantId)),
       },
       studentGuardian: {
         findMany: vi.fn().mockImplementation(async ({ where }: any) => {
           return dbGuardianStudentLinks.filter(
-            (g) => g.tenantId === activeTenantId && (!where.guardianId || g.guardianId === where.guardianId),
+            (g) =>
+              g.tenantId === activeTenantId &&
+              (!where.guardianId || g.guardianId === where.guardianId),
           );
         }),
       },
       section: {
         findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
           const id = where.id || where.tenantId_id?.id;
-          if (id === SECTION_6A) return { id: SECTION_6A, tenantId: activeTenantId, levelId: LEVEL_CLASS_6, name: 'A' };
-          if (id === SECTION_7A) return { id: SECTION_7A, tenantId: activeTenantId, levelId: LEVEL_CLASS_7, name: 'A' };
+          if (id === SECTION_6A)
+            return { id: SECTION_6A, tenantId: activeTenantId, levelId: LEVEL_CLASS_6, name: 'A' };
+          if (id === SECTION_7A)
+            return { id: SECTION_7A, tenantId: activeTenantId, levelId: LEVEL_CLASS_7, name: 'A' };
           return null;
         }),
       },
@@ -311,7 +355,12 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
           );
         }),
         create: vi.fn().mockImplementation(async ({ data }: any) => {
-          const rec = { id: `enr-${Date.now()}-${Math.random()}`, tenantId: activeTenantId, ...data, createdAt: new Date() };
+          const rec = {
+            id: `enr-${Date.now()}-${Math.random()}`,
+            tenantId: activeTenantId,
+            ...data,
+            createdAt: new Date(),
+          };
           dbEnrollments.push(rec);
           return rec;
         }),
@@ -330,25 +379,38 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
             dbPromotionRules[existingIdx] = { ...dbPromotionRules[existingIdx], ...update };
             return dbPromotionRules[existingIdx];
           }
-          const rule = { id: `rule-${dbPromotionRules.length + 1}`, tenantId: activeTenantId, ...create };
+          const rule = {
+            id: `rule-${dbPromotionRules.length + 1}`,
+            tenantId: activeTenantId,
+            ...create,
+          };
           dbPromotionRules.push(rule);
           return rule;
         }),
         findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
           const lId = where.tenantId_levelId?.levelId;
-          return dbPromotionRules.find((r) => r.tenantId === activeTenantId && r.levelId === lId) ?? null;
+          return (
+            dbPromotionRules.find((r) => r.tenantId === activeTenantId && r.levelId === lId) ?? null
+          );
         }),
       },
       promotionBatch: {
         count: vi.fn().mockImplementation(async () => dbPromotionBatches.length),
         create: vi.fn().mockImplementation(async ({ data }: any) => {
-          const batch = { id: crypto.randomUUID(), tenantId: activeTenantId, ...data, createdAt: new Date() };
+          const batch = {
+            id: crypto.randomUUID(),
+            tenantId: activeTenantId,
+            ...data,
+            createdAt: new Date(),
+          };
           dbPromotionBatches.push(batch);
           return batch;
         }),
         findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
           const id = where.tenantId_id?.id || where.id;
-          const b = dbPromotionBatches.find((batch) => batch.tenantId === activeTenantId && batch.id === id);
+          const b = dbPromotionBatches.find(
+            (batch) => batch.tenantId === activeTenantId && batch.id === id,
+          );
           if (!b) return null;
           const studentActions = dbPromotionActions.filter((a) => a.batchId === b.id);
           return {
@@ -359,7 +421,9 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
         }),
         update: vi.fn().mockImplementation(async ({ where, data }: any) => {
           const id = where.tenantId_id?.id || where.id;
-          const batch = dbPromotionBatches.find((b) => b.tenantId === activeTenantId && b.id === id);
+          const batch = dbPromotionBatches.find(
+            (b) => b.tenantId === activeTenantId && b.id === id,
+          );
           if (batch) Object.assign(batch, data);
           return batch;
         }),
@@ -376,7 +440,9 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
           }
         }),
         findMany: vi.fn().mockImplementation(async ({ where }: any) => {
-          return dbPromotionActions.filter((a) => a.tenantId === activeTenantId && a.batchId === where.batchId);
+          return dbPromotionActions.filter(
+            (a) => a.tenantId === activeTenantId && a.batchId === where.batchId,
+          );
         }),
         update: vi.fn().mockImplementation(async ({ where, data }: any) => {
           const id = where.tenantId_id?.id || where.id;
@@ -392,7 +458,12 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
             (cnt) => cnt.tenantId === activeTenantId && cnt.typeCode === typeCode,
           );
           if (!c) {
-            c = { id: `cnt-${dbCertificateCounters.length + 1}`, tenantId: activeTenantId, lastNumber: 0n, ...create };
+            c = {
+              id: `cnt-${dbCertificateCounters.length + 1}`,
+              tenantId: activeTenantId,
+              lastNumber: 0n,
+              ...create,
+            };
             dbCertificateCounters.push(c);
           }
           if (update?.lastNumber?.increment) {
@@ -404,7 +475,9 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
           const id = where.tenantId_id?.id || where.id;
           const typeCode = where.tenantId_typeCode?.typeCode;
           const c = dbCertificateCounters.find(
-            (cnt) => cnt.tenantId === activeTenantId && (cnt.id === id || (typeCode && cnt.typeCode === typeCode)),
+            (cnt) =>
+              cnt.tenantId === activeTenantId &&
+              (cnt.id === id || (typeCode && cnt.typeCode === typeCode)),
           );
           if (!c) throw new Error('Counter not found');
           if (data.lastNumber?.increment) {
@@ -424,10 +497,15 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
       certificateTemplate: {
         upsert: vi.fn().mockImplementation(async ({ where, create, update }: any) => {
           let t = dbCertificateTemplates.find(
-            (tpl) => tpl.tenantId === activeTenantId && tpl.typeCode === where.tenantId_typeCode.typeCode,
+            (tpl) =>
+              tpl.tenantId === activeTenantId && tpl.typeCode === where.tenantId_typeCode.typeCode,
           );
           if (!t) {
-            t = { id: `tpl-${dbCertificateTemplates.length + 1}`, tenantId: activeTenantId, ...create };
+            t = {
+              id: `tpl-${dbCertificateTemplates.length + 1}`,
+              tenantId: activeTenantId,
+              ...create,
+            };
             dbCertificateTemplates.push(t);
           } else {
             Object.assign(t, update);
@@ -437,7 +515,9 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
         findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
           return (
             dbCertificateTemplates.find(
-              (tpl) => tpl.tenantId === activeTenantId && tpl.typeCode === where.tenantId_typeCode.typeCode,
+              (tpl) =>
+                tpl.tenantId === activeTenantId &&
+                tpl.typeCode === where.tenantId_typeCode.typeCode,
             ) ?? null
           );
         }),
@@ -461,7 +541,9 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
         }),
         findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
           const id = where.tenantId_id?.id || where.id;
-          const cert = dbCertificateRecords.find((c) => c.tenantId === activeTenantId && c.id === id);
+          const cert = dbCertificateRecords.find(
+            (c) => c.tenantId === activeTenantId && c.id === id,
+          );
           if (!cert) return null;
           const student = dbStudents.find((s) => s.id === cert.studentId);
           const tenant = dbTenants.find((t) => t.id === activeTenantId);
@@ -480,14 +562,20 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
         }),
         update: vi.fn().mockImplementation(async ({ where, data }: any) => {
           const id = where.tenantId_id?.id || where.id;
-          const cert = dbCertificateRecords.find((c) => c.tenantId === activeTenantId && c.id === id);
+          const cert = dbCertificateRecords.find(
+            (c) => c.tenantId === activeTenantId && c.id === id,
+          );
           if (cert) Object.assign(cert, data);
           return cert;
         }),
       },
       idCardRecord: {
         create: vi.fn().mockImplementation(async ({ data }: any) => {
-          const card = { id: data.id || `idc-${dbIdCardRecords.length + 1}`, tenantId: activeTenantId, ...data };
+          const card = {
+            id: data.id || `idc-${dbIdCardRecords.length + 1}`,
+            tenantId: activeTenantId,
+            ...data,
+          };
           dbIdCardRecords.push(card);
           return card;
         }),
@@ -634,7 +722,9 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
     );
     expect(firstCommit.isAlreadyCommitted).toBe(false);
 
-    const initialEnrollmentsCount = dbEnrollments.filter((e) => e.academicYearId === YEAR_2026).length;
+    const initialEnrollmentsCount = dbEnrollments.filter(
+      (e) => e.academicYearId === YEAR_2026,
+    ).length;
     expect(initialEnrollmentsCount).toBe(2);
 
     // Second commit attempt for same batch is idempotent and does not duplicate
@@ -646,7 +736,9 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
     expect(secondCommit.isAlreadyCommitted).toBe(true);
 
     // Count remains exactly 2 (zero duplicates)
-    const finalEnrollmentsCount = dbEnrollments.filter((e) => e.academicYearId === YEAR_2026).length;
+    const finalEnrollmentsCount = dbEnrollments.filter(
+      (e) => e.academicYearId === YEAR_2026,
+    ).length;
     expect(finalEnrollmentsCount).toBe(2);
   });
 
@@ -824,10 +916,18 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
       PRINCIPAL_ADMIN_A,
     );
     await certificatesService.approveCertificate(TENANT_A, cert.id, {}, PRINCIPAL_CHECKER_A);
-    const issued = await certificatesService.issueCertificate(TENANT_A, cert.id, { isDuplicate: false }, PRINCIPAL_ADMIN_A);
+    const issued = await certificatesService.issueCertificate(
+      TENANT_A,
+      cert.id,
+      { isDuplicate: false },
+      PRINCIPAL_ADMIN_A,
+    );
 
     // 2. Public verification while VALID
-    const validVerify = await certificatesService.verifyCertificatePublic(TENANT_A, issued.verificationCode);
+    const validVerify = await certificatesService.verifyCertificatePublic(
+      TENANT_A,
+      issued.verificationCode,
+    );
     expect(validVerify.isValid).toBe(true);
     expect(validVerify.status).toBe('VALID');
     expect(validVerify.certificateNumber).toBeDefined();
@@ -841,7 +941,10 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
     );
 
     // 4. Public verification after REVOCATION
-    const revokedVerify = await certificatesService.verifyCertificatePublic(TENANT_A, issued.verificationCode);
+    const revokedVerify = await certificatesService.verifyCertificatePublic(
+      TENANT_A,
+      issued.verificationCode,
+    );
     expect(revokedVerify.isValid).toBe(false);
     expect(revokedVerify.status).toBe('REVOKED');
     expect(revokedVerify.revocationReason).toBe('Expelled due to misconduct');
@@ -852,7 +955,10 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
   // =========================================================================
   it('8. Verification endpoint cannot be enumerated and strictly avoids leaking sensitive PII', async () => {
     // 1. Unknown or random verification code
-    const notFound = await certificatesService.verifyCertificatePublic(TENANT_A, 'non-existent-code-12345');
+    const notFound = await certificatesService.verifyCertificatePublic(
+      TENANT_A,
+      'non-existent-code-12345',
+    );
     expect(notFound.isValid).toBe(false);
     expect(notFound.status).toBe('NOT_FOUND');
 
@@ -863,9 +969,17 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
       PRINCIPAL_ADMIN_A,
     );
     await certificatesService.approveCertificate(TENANT_A, cert.id, {}, PRINCIPAL_CHECKER_A);
-    const issued = await certificatesService.issueCertificate(TENANT_A, cert.id, { isDuplicate: false }, PRINCIPAL_ADMIN_A);
+    const issued = await certificatesService.issueCertificate(
+      TENANT_A,
+      cert.id,
+      { isDuplicate: false },
+      PRINCIPAL_ADMIN_A,
+    );
 
-    const verified = await certificatesService.verifyCertificatePublic(TENANT_A, issued.verificationCode);
+    const verified = await certificatesService.verifyCertificatePublic(
+      TENANT_A,
+      issued.verificationCode,
+    );
     expect(verified.isValid).toBe(true);
     expect(verified.studentName).toBe('র*** আ****');
     expect(verified.institutionName).toBe('ঢাকা আইডিয়াল একাডেমি');
@@ -894,7 +1008,10 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
     );
 
     // Active token verifies successfully
-    const activeCheck = await idCardsService.verifyOpaqueTokenPublic(TENANT_A, card.opaqueSignedToken);
+    const activeCheck = await idCardsService.verifyOpaqueTokenPublic(
+      TENANT_A,
+      card.opaqueSignedToken,
+    );
     expect(activeCheck.isValid).toBe(true);
     expect(activeCheck.status).toBe('ACTIVE');
     expect(activeCheck.cardNumber).toBe(card.cardNumber);
@@ -908,7 +1025,10 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
     );
 
     // 3. Scan same token -> REJECTED!
-    const deactCheck = await idCardsService.verifyOpaqueTokenPublic(TENANT_A, card.opaqueSignedToken);
+    const deactCheck = await idCardsService.verifyOpaqueTokenPublic(
+      TENANT_A,
+      card.opaqueSignedToken,
+    );
     expect(deactCheck.isValid).toBe(false);
     expect(deactCheck.status).toBe('DEACTIVATED');
     expect(deactCheck.deactivationReason).toBe('Lost card reported by student guardian');

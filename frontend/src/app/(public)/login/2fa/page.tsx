@@ -177,7 +177,9 @@ function TwoFactorVerifyContent() {
 
 export default function TwoFactorVerifyPage() {
   return (
-    <React.Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}>
+    <React.Suspense
+      fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}
+    >
       <TwoFactorVerifyContent />
     </React.Suspense>
   );

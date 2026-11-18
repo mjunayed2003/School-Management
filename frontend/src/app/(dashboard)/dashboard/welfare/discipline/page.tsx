@@ -6,7 +6,17 @@ import { Button, Input, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
 
 type DisciplineSeverity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-type IncidentType = 'BULLYING' | 'DISRUPTION' | 'ACADEMIC_DISHONESTY' | 'FIGHTING' | 'VANDALISM' | 'SUBSTANCE' | 'ATTENDANCE_BREACH' | 'INSUBORDINATION' | 'HARASSMENT' | 'OTHER';
+type IncidentType =
+  | 'BULLYING'
+  | 'DISRUPTION'
+  | 'ACADEMIC_DISHONESTY'
+  | 'FIGHTING'
+  | 'VANDALISM'
+  | 'SUBSTANCE'
+  | 'ATTENDANCE_BREACH'
+  | 'INSUBORDINATION'
+  | 'HARASSMENT'
+  | 'OTHER';
 
 interface DisciplineIncidentItem {
   id: string;
@@ -39,7 +49,8 @@ export default function DisciplinePage() {
       incidentType: 'FIGHTING',
       severity: 'HIGH',
       title: 'বিরতির সময় শ্রেণিকক্ষে মারামারি',
-      description: 'বিরতির সময় অন্য শিক্ষার্থীর সাথে শারীরিক সংঘর্ষে লিপ্ত হয় এবং এতে শ্রেণিকক্ষের আসবাব ক্ষতিগ্রস্ত হয়।',
+      description:
+        'বিরতির সময় অন্য শিক্ষার্থীর সাথে শারীরিক সংঘর্ষে লিপ্ত হয় এবং এতে শ্রেণিকক্ষের আসবাব ক্ষতিগ্রস্ত হয়।',
       actionTaken: 'অভিভাবককে তলব এবং ৩ দিনের জন্য লাইব্রেরি সুবিধা স্থগিত।',
       followUp: 'অভিভাবক উপস্থিত হয়ে অঙ্গীকারনামা প্রদান করেছেন।',
       internalNotes: 'শিক্ষার্থীর পারিবারিক কাউন্সিলিং প্রয়োজন হতে পারে। পূর্ববর্তী আচরণ পর্যবেক্ষণ জরুরি।',
@@ -66,7 +77,9 @@ export default function DisciplinePage() {
 
   // Form State for Entry
   const [studentNameInput, setStudentNameInput] = useState('');
-  const [incidentDateInput, setIncidentDateInput] = useState(new Date().toISOString().split('T')[0]!);
+  const [incidentDateInput, setIncidentDateInput] = useState(
+    new Date().toISOString().split('T')[0]!,
+  );
   const [incidentTypeInput, setIncidentTypeInput] = useState<IncidentType>('DISRUPTION');
   const [severityInput, setSeverityInput] = useState<DisciplineSeverity>('MEDIUM');
   const [titleInput, setTitleInput] = useState('');
@@ -207,19 +220,27 @@ export default function DisciplinePage() {
               <tbody className="divide-y divide-slate-100 text-slate-800">
                 {filteredIncidents.map((inc) => (
                   <tr key={inc.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-brand-primary">{inc.incidentNumber}</td>
+                    <td className="py-3 px-4 font-mono font-bold text-brand-primary">
+                      {inc.incidentNumber}
+                    </td>
                     <td className="py-3 px-4 text-xs font-mono">{inc.incidentDate}</td>
                     <td className="py-3 px-4 font-semibold text-slate-900">{inc.studentName}</td>
-                    <td className="py-3 px-4 max-w-[220px] truncate" title={inc.title}>{inc.title}</td>
+                    <td className="py-3 px-4 max-w-[220px] truncate" title={inc.title}>
+                      {inc.title}
+                    </td>
                     <td className="py-3 px-4">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${getSeverityBadge(inc.severity)}`}>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-xs ${getSeverityBadge(inc.severity)}`}
+                      >
                         {inc.severity}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600">{inc.reportedByName}</td>
                     <td className="py-3 px-4">
                       {inc.notifyGuardian ? (
-                        <span className="text-xs text-emerald-600 font-medium">অবহিত করা হয়েছে</span>
+                        <span className="text-xs text-emerald-600 font-medium">
+                          অবহিত করা হয়েছে
+                        </span>
                       ) : (
                         <span className="text-xs text-slate-400">অভ্যন্তরীণ</span>
                       )}
@@ -270,7 +291,10 @@ export default function DisciplinePage() {
                   { label: 'বুলিং বা কটূক্তি (BULLYING)', value: 'BULLYING' },
                   { label: 'শ্রেণিকক্ষে বিশৃঙ্খলা (DISRUPTION)', value: 'DISRUPTION' },
                   { label: 'পরীক্ষায় অসদুপায় (ACADEMIC_DISHONESTY)', value: 'ACADEMIC_DISHONESTY' },
-                  { label: 'অনুপস্থিতি / সমাবেশ বর্জন (ATTENDANCE_BREACH)', value: 'ATTENDANCE_BREACH' },
+                  {
+                    label: 'অনুপস্থিতি / সমাবেশ বর্জন (ATTENDANCE_BREACH)',
+                    value: 'ATTENDANCE_BREACH',
+                  },
                   { label: 'অন্যান্য (OTHER)', value: 'OTHER' },
                 ]}
               />
@@ -329,8 +353,12 @@ export default function DisciplinePage() {
                 onChange={(e) => setNotifyGuardianInput(e.target.checked)}
                 className="w-4 h-4 rounded text-brand-primary focus:ring-brand-primary"
               />
-              <label htmlFor="notifyGuardian" className="text-xs sm:text-sm text-slate-700 font-medium">
-                অভিভাবককে সাধারণ সতর্কবার্তা নোটিফিকেশন পাঠান (এসএমএস/নোটিসে ঘটনার বিবরণ থাকবে না, শুধু স্কুলে যোগাযোগের বার্তা যাবে)
+              <label
+                htmlFor="notifyGuardian"
+                className="text-xs sm:text-sm text-slate-700 font-medium"
+              >
+                অভিভাবককে সাধারণ সতর্কবার্তা নোটিফিকেশন পাঠান (এসএমএস/নোটিসে ঘটনার বিবরণ থাকবে না, শুধু
+                স্কুলে যোগাযোগের বার্তা যাবে)
               </label>
             </div>
 
@@ -359,7 +387,9 @@ export default function DisciplinePage() {
                 <p className="font-bold text-slate-900">{selectedIncident.studentName}</p>
                 <p className="text-xs text-slate-500">তারিখ: {selectedIncident.incidentDate}</p>
               </div>
-              <span className={`px-2.5 py-1 rounded text-xs ${getSeverityBadge(selectedIncident.severity)}`}>
+              <span
+                className={`px-2.5 py-1 rounded text-xs ${getSeverityBadge(selectedIncident.severity)}`}
+              >
                 {selectedIncident.severity}
               </span>
             </div>
@@ -382,7 +412,9 @@ export default function DisciplinePage() {
 
             {selectedIncident.internalNotes && (
               <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
-                <h4 className="text-xs font-bold text-amber-900 uppercase">🔒 অভ্যন্তরীণ স্টাফ নোট (গোপনীয়)</h4>
+                <h4 className="text-xs font-bold text-amber-900 uppercase">
+                  🔒 অভ্যন্তরীণ স্টাফ নোট (গোপনীয়)
+                </h4>
                 <p className="mt-1 text-xs text-amber-800 leading-relaxed">
                   {selectedIncident.internalNotes}
                 </p>

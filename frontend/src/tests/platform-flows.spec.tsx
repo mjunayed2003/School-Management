@@ -1,10 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import {
-  PlatformProvider,
-  PLATFORM_INACTIVITY_TIMEOUT_MS,
-} from '../lib/platform/platform-context';
+import { PlatformProvider, PLATFORM_INACTIVITY_TIMEOUT_MS } from '../lib/platform/platform-context';
 import { ImpersonationBanner } from '../components/platform/impersonation-banner';
 import { PlatformLayoutInner } from '../app/(platform)/layout';
 import PlatformTenantsPage from '../app/(platform)/platform/tenants/page';

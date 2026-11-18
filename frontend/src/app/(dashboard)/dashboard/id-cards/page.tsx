@@ -83,7 +83,9 @@ export default function IdCardsPage() {
     setDownloadSuccess(null);
     try {
       await new Promise((resolve) => setTimeout(resolve, 800));
-      setDownloadSuccess(`সফলভাবে ${previewStudents.length} টি আইডি কার্ডযুক্ত A4 প্রিন্ট-রেডি পিডিএফ তৈরি হয়েছে!`);
+      setDownloadSuccess(
+        `সফলভাবে ${previewStudents.length} টি আইডি কার্ডযুক্ত A4 প্রিন্ট-রেডি পিডিএফ তৈরি হয়েছে!`,
+      );
     } finally {
       setIsGenerating(false);
     }
@@ -172,7 +174,8 @@ export default function IdCardsPage() {
               লাইভ প্রিন্ট প্রিভিউ (Preview Grid)
             </h2>
             <p className="text-xs text-slate-500">
-              নির্বাচিত শাখার শিক্ষার্থীদের জন্য আইডি কার্ড লেআউট। প্রতি A4 পাতায় ৮টি কার্ড স্বয়ংক্রিয়ভাবে সাজানো হবে।
+              নির্বাচিত শাখার শিক্ষার্থীদের জন্য আইডি কার্ড লেআউট। প্রতি A4 পাতায় ৮টি কার্ড স্বয়ংক্রিয়ভাবে
+              সাজানো হবে।
             </p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full">
@@ -213,7 +216,9 @@ export default function IdCardsPage() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">শ্রেণি ও শাখা:</span>
-                    <span>{st.level}, {st.section}</span>
+                    <span>
+                      {st.level}, {st.section}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">রোল:</span>

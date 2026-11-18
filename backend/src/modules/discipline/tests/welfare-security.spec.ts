@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { ConfigService } from '../../../core/config/config.service.js';
@@ -128,11 +124,13 @@ describe('Welfare Security Suite: Discipline, Health Records, Counseling', () =>
         }
         return Promise.resolve(null);
       }),
-      getLinkedGuardianIdsForStudent: vi.fn().mockImplementation((tenantId: string, studentId: string) => {
-        if (studentId === STUDENT_A) return Promise.resolve([GUARDIAN_A_USER]);
-        if (studentId === STUDENT_B) return Promise.resolve([GUARDIAN_B_USER]);
-        return Promise.resolve([]);
-      }),
+      getLinkedGuardianIdsForStudent: vi
+        .fn()
+        .mockImplementation((tenantId: string, studentId: string) => {
+          if (studentId === STUDENT_A) return Promise.resolve([GUARDIAN_A_USER]);
+          if (studentId === STUDENT_B) return Promise.resolve([GUARDIAN_B_USER]);
+          return Promise.resolve([]);
+        }),
       getStudentByUserId: vi.fn().mockResolvedValue(null),
     };
 
@@ -249,11 +247,7 @@ describe('Welfare Security Suite: Discipline, Health Records, Counseling', () =>
       mockStudentsService,
     );
 
-    retentionService = new WelfareRetentionService(
-      mockTenantDb,
-      mockAuditService,
-      fieldEncryption,
-    );
+    retentionService = new WelfareRetentionService(mockTenantDb, mockAuditService, fieldEncryption);
   });
 
   // ============================================================================
@@ -270,7 +264,9 @@ describe('Welfare Security Suite: Discipline, Health Records, Counseling', () =>
         incidentType: 'FIGHTING',
         severity: 'HIGH',
         title: 'Physical altercation in hallway',
-        descriptionEncrypted: fieldEncryption.encryptField('Two students were fighting in the hallway'),
+        descriptionEncrypted: fieldEncryption.encryptField(
+          'Two students were fighting in the hallway',
+        ),
         actionTaken: 'Detention',
         followUp: null,
         internalNotesEncrypted: fieldEncryption.encryptField('Internal notes here'),
@@ -353,7 +349,9 @@ describe('Welfare Security Suite: Discipline, Health Records, Counseling', () =>
         counselorId: COUNSELOR_USER,
         sessionDate: new Date('2026-11-01'),
         sessionType: 'INDIVIDUAL',
-        notesEncrypted: fieldEncryption.encryptField('Highly sensitive counseling notes regarding trauma'),
+        notesEncrypted: fieldEncryption.encryptField(
+          'Highly sensitive counseling notes regarding trauma',
+        ),
         actionPlanEncrypted: fieldEncryption.encryptField('Weekly check-ins'),
         sharedSummary: 'Student is participating well in sessions',
         isSharedWithGuardian: false,
@@ -549,7 +547,9 @@ describe('Welfare Security Suite: Discipline, Health Records, Counseling', () =>
 
       // Decrypting the saved column reproduces the exact original plaintext
       expect(fieldEncryption.decryptField(savedData.descriptionEncrypted)).toBe(plainDescription);
-      expect(fieldEncryption.decryptField(savedData.internalNotesEncrypted)).toBe(plainInternalNotes);
+      expect(fieldEncryption.decryptField(savedData.internalNotesEncrypted)).toBe(
+        plainInternalNotes,
+      );
     });
 
     it('verifies that counseling notes are encrypted before database insertion', async () => {

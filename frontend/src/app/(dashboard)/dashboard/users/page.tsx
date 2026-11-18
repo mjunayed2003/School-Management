@@ -3,14 +3,7 @@
 import React, { useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { useAuth } from '@/lib/auth/auth-context';
-import {
-  Button,
-  Input,
-  Select,
-  Modal,
-  ConfirmDialog,
-  Checkbox,
-} from '@/components/ui/index';
+import { Button, Input, Select, Modal, ConfirmDialog, Checkbox } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 
 type UserTab = 'users' | 'roles' | 'audit';

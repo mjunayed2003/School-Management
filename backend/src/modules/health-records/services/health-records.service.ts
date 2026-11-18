@@ -66,12 +66,19 @@ export class HealthRecordsService {
 
     if (!isHealthStaff) {
       if (role === 'GUARDIAN') {
-        const linked = await this.studentsService.getLinkedGuardianIdsForStudent(tenantId, studentId);
+        const linked = await this.studentsService.getLinkedGuardianIdsForStudent(
+          tenantId,
+          studentId,
+        );
         if (!linked.includes(principal.userId)) {
-          throw new ForbiddenException('Access denied: You can only view health records of your linked child');
+          throw new ForbiddenException(
+            'Access denied: You can only view health records of your linked child',
+          );
         }
       } else {
-        throw new ForbiddenException('Access denied: Full health records are restricted to designated health staff');
+        throw new ForbiddenException(
+          'Access denied: Full health records are restricted to designated health staff',
+        );
       }
     }
 
@@ -155,10 +162,15 @@ export class HealthRecordsService {
             }
           }
           if (!isClassTeacher) {
-            throw new ForbiddenException('Access denied: You can only view emergency health summaries for students in your class section');
+            throw new ForbiddenException(
+              'Access denied: You can only view emergency health summaries for students in your class section',
+            );
           }
         } else if (role === 'GUARDIAN') {
-          const linked = await this.studentsService.getLinkedGuardianIdsForStudent(tenantId, studentId);
+          const linked = await this.studentsService.getLinkedGuardianIdsForStudent(
+            tenantId,
+            studentId,
+          );
           if (!linked.includes(principal.userId)) {
             throw new ForbiddenException('Access denied: You can only view your linked child');
           }
@@ -248,15 +260,27 @@ export class HealthRecordsService {
         },
         update: {
           ...(dto.allergies !== undefined && { allergiesEncrypted: encrypt(dto.allergies) }),
-          ...(dto.chronicConditions !== undefined && { chronicConditionsEncrypted: encrypt(dto.chronicConditions) }),
+          ...(dto.chronicConditions !== undefined && {
+            chronicConditionsEncrypted: encrypt(dto.chronicConditions),
+          }),
           ...(dto.medications !== undefined && { medicationsEncrypted: encrypt(dto.medications) }),
-          ...(dto.vaccinationRecords !== undefined && { vaccinationRecordsEncrypted: encrypt(dto.vaccinationRecords) }),
-          ...(dto.disabilitiesSpecialNeeds !== undefined && { disabilitiesSpecialNeedsEncrypted: encrypt(dto.disabilitiesSpecialNeeds) }),
+          ...(dto.vaccinationRecords !== undefined && {
+            vaccinationRecordsEncrypted: encrypt(dto.vaccinationRecords),
+          }),
+          ...(dto.disabilitiesSpecialNeeds !== undefined && {
+            disabilitiesSpecialNeedsEncrypted: encrypt(dto.disabilitiesSpecialNeeds),
+          }),
           ...(dto.doctorInfo !== undefined && { doctorInfoEncrypted: encrypt(dto.doctorInfo) }),
           ...(dto.bloodGroup !== undefined && { bloodGroup: dto.bloodGroup }),
-          ...(dto.emergencyContactName !== undefined && { emergencyContactName: dto.emergencyContactName }),
-          ...(dto.emergencyContactPhone !== undefined && { emergencyContactPhone: dto.emergencyContactPhone }),
-          ...(dto.emergencyContactRelation !== undefined && { emergencyContactRelation: dto.emergencyContactRelation }),
+          ...(dto.emergencyContactName !== undefined && {
+            emergencyContactName: dto.emergencyContactName,
+          }),
+          ...(dto.emergencyContactPhone !== undefined && {
+            emergencyContactPhone: dto.emergencyContactPhone,
+          }),
+          ...(dto.emergencyContactRelation !== undefined && {
+            emergencyContactRelation: dto.emergencyContactRelation,
+          }),
           lastUpdatedById: principal.userId,
         },
       });
@@ -292,7 +316,9 @@ export class HealthRecordsService {
   ) {
     const linked = await this.studentsService.getLinkedGuardianIdsForStudent(tenantId, studentId);
     if (!linked.includes(principal.userId)) {
-      throw new ForbiddenException('Access denied: You can only submit health updates for your linked child');
+      throw new ForbiddenException(
+        'Access denied: You can only submit health updates for your linked child',
+      );
     }
 
     return this.tenantDb.run(tenantId, async (tx) => {
@@ -377,16 +403,34 @@ export class HealthRecordsService {
             lastUpdatedById: principal.userId,
           },
           update: {
-            ...(proposed.allergies !== undefined && { allergiesEncrypted: encrypt(proposed.allergies) }),
-            ...(proposed.chronicConditions !== undefined && { chronicConditionsEncrypted: encrypt(proposed.chronicConditions) }),
-            ...(proposed.medications !== undefined && { medicationsEncrypted: encrypt(proposed.medications) }),
-            ...(proposed.vaccinationRecords !== undefined && { vaccinationRecordsEncrypted: encrypt(proposed.vaccinationRecords) }),
-            ...(proposed.disabilitiesSpecialNeeds !== undefined && { disabilitiesSpecialNeedsEncrypted: encrypt(proposed.disabilitiesSpecialNeeds) }),
-            ...(proposed.doctorInfo !== undefined && { doctorInfoEncrypted: encrypt(proposed.doctorInfo) }),
+            ...(proposed.allergies !== undefined && {
+              allergiesEncrypted: encrypt(proposed.allergies),
+            }),
+            ...(proposed.chronicConditions !== undefined && {
+              chronicConditionsEncrypted: encrypt(proposed.chronicConditions),
+            }),
+            ...(proposed.medications !== undefined && {
+              medicationsEncrypted: encrypt(proposed.medications),
+            }),
+            ...(proposed.vaccinationRecords !== undefined && {
+              vaccinationRecordsEncrypted: encrypt(proposed.vaccinationRecords),
+            }),
+            ...(proposed.disabilitiesSpecialNeeds !== undefined && {
+              disabilitiesSpecialNeedsEncrypted: encrypt(proposed.disabilitiesSpecialNeeds),
+            }),
+            ...(proposed.doctorInfo !== undefined && {
+              doctorInfoEncrypted: encrypt(proposed.doctorInfo),
+            }),
             ...(proposed.bloodGroup !== undefined && { bloodGroup: proposed.bloodGroup }),
-            ...(proposed.emergencyContactName !== undefined && { emergencyContactName: proposed.emergencyContactName }),
-            ...(proposed.emergencyContactPhone !== undefined && { emergencyContactPhone: proposed.emergencyContactPhone }),
-            ...(proposed.emergencyContactRelation !== undefined && { emergencyContactRelation: proposed.emergencyContactRelation }),
+            ...(proposed.emergencyContactName !== undefined && {
+              emergencyContactName: proposed.emergencyContactName,
+            }),
+            ...(proposed.emergencyContactPhone !== undefined && {
+              emergencyContactPhone: proposed.emergencyContactPhone,
+            }),
+            ...(proposed.emergencyContactRelation !== undefined && {
+              emergencyContactRelation: proposed.emergencyContactRelation,
+            }),
             lastUpdatedById: principal.userId,
           },
         });

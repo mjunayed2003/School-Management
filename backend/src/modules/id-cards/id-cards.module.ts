@@ -11,20 +11,9 @@ import { IdCardPdfService } from './services/id-card-pdf.service.js';
 import { IdCardPermissionGuard } from './guards/id-card-permission.guard.js';
 
 @Module({
-  imports: [
-    DatabaseModule,
-    AuditModule,
-    SecurityModule,
-    StudentsModule,
-    TenantsModule,
-  ],
+  imports: [DatabaseModule, AuditModule, SecurityModule, StudentsModule, TenantsModule],
   controllers: [IdCardsController],
-  providers: [
-    IdCardsService,
-    IdCardTokenService,
-    IdCardPdfService,
-    IdCardPermissionGuard,
-  ],
+  providers: [IdCardsService, IdCardTokenService, IdCardPdfService, IdCardPermissionGuard],
   exports: [IdCardsService, IdCardTokenService],
 })
 export class IdCardsModule {}

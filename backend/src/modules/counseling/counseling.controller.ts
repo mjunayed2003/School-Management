@@ -43,10 +43,7 @@ export class CounselingController {
    */
   @Post('sessions')
   @RequireCounselingPermission('counseling.write')
-  async createSession(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createSession(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const dto = createCounselingSessionSchema.parse(body);
@@ -58,10 +55,7 @@ export class CounselingController {
    */
   @Get('sessions')
   @RequireCounselingPermission('counseling.read')
-  async listSessions(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async listSessions(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const validatedQuery = queryCounselingSessionsSchema.parse(query);
@@ -74,10 +68,7 @@ export class CounselingController {
    */
   @Post('break-glass')
   @RequireCounselingPermission('counseling.breakglass')
-  async requestBreakGlass(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async requestBreakGlass(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const dto = breakGlassRequestSchema.parse(body);
@@ -89,10 +80,7 @@ export class CounselingController {
    */
   @Post('break-glass/:id/revoke')
   @RequireCounselingPermission('counseling.breakglass')
-  async revokeBreakGlass(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async revokeBreakGlass(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     return this.counselingService.revokeBreakGlass(tenantId, id, principal);
@@ -143,10 +131,7 @@ export class CounselingController {
    */
   @Delete('sessions/:id')
   @RequireCounselingPermission('counseling.write')
-  async deleteSession(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async deleteSession(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     return this.counselingService.deleteSession(tenantId, id, principal);

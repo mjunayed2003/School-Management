@@ -17,11 +17,7 @@ export class IdCardTokenService {
    * Generates a signed, opaque token for an ID card.
    * Contains ZERO personal data (only cardId, tenantId, exp, and random nonce).
    */
-  generateOpaqueToken(
-    cardId: string,
-    tenantId: string,
-    expiryDate: Date,
-  ): string {
+  generateOpaqueToken(cardId: string, tenantId: string, expiryDate: Date): string {
     const payload: IdCardTokenPayload = {
       cardId,
       tenantId,

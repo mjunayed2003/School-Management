@@ -98,9 +98,7 @@ export default function CertificatesPage() {
   };
 
   const handleApprove = (id: string) => {
-    setRequests((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: 'APPROVED' } : r)),
-    );
+    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status: 'APPROVED' } : r)));
     setFeedback('আবেদনটি অনুমোদিত হয়েছে। এখন এটি ইস্যু করা যাবে।');
   };
 
@@ -134,9 +132,7 @@ export default function CertificatesPage() {
   const handleConfirmRevoke = () => {
     if (!selectedReq) return;
     setRequests((prev) =>
-      prev.map((r) =>
-        r.id === selectedReq.id ? { ...r, status: 'REVOKED' } : r,
-      ),
+      prev.map((r) => (r.id === selectedReq.id ? { ...r, status: 'REVOKED' } : r)),
     );
     setRevokeModalOpen(false);
     setRevokeReason('');
@@ -184,8 +180,12 @@ export default function CertificatesPage() {
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-6 border-b border-slate-100 flex justify-between items-center">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">সনদপত্র আবেদন কিউ (Approval Queue)</h2>
-              <p className="text-xs text-slate-500 mt-0.5">অভিভাবক ও স্টাফদের পক্ষ থেকে জমাকৃত আবেদনসমূহ</p>
+              <h2 className="text-base font-semibold text-slate-900">
+                সনদপত্র আবেদন কিউ (Approval Queue)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                অভিভাবক ও স্টাফদের পক্ষ থেকে জমাকৃত আবেদনসমূহ
+              </p>
             </div>
           </div>
 
@@ -207,8 +207,13 @@ export default function CertificatesPage() {
                   <tr key={req.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3 px-4 font-semibold text-slate-900">{req.studentName}</td>
                     <td className="py-3 px-4">{req.level}</td>
-                    <td className="py-3 px-4 font-medium text-slate-700">{getTypeName(req.type)}</td>
-                    <td className="py-3 px-4 text-xs text-slate-600 max-w-[200px] truncate" title={req.purpose}>
+                    <td className="py-3 px-4 font-medium text-slate-700">
+                      {getTypeName(req.type)}
+                    </td>
+                    <td
+                      className="py-3 px-4 text-xs text-slate-600 max-w-[200px] truncate"
+                      title={req.purpose}
+                    >
                       {req.purpose || '-'}
                     </td>
                     <td className="py-3 px-4 text-xs font-mono">{req.requestedAt}</td>
@@ -227,14 +232,22 @@ export default function CertificatesPage() {
                       <div className="flex justify-center gap-2">
                         {req.status === 'PENDING' && (
                           <Can permission="certificate.approve">
-                            <Button size="sm" variant="outline" onClick={() => handleApprove(req.id)}>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleApprove(req.id)}
+                            >
                               অনুমোদন
                             </Button>
                           </Can>
                         )}
                         {req.status === 'APPROVED' && (
                           <Can permission="certificate.issue">
-                            <Button size="sm" variant="primary" onClick={() => handleOpenIssue(req)}>
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => handleOpenIssue(req)}
+                            >
                               ইস্যু ও প্রিন্ট
                             </Button>
                           </Can>
@@ -258,9 +271,12 @@ export default function CertificatesPage() {
         /* Issued Certificates Tab */
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-6 border-b border-slate-100">
-            <h2 className="text-base font-semibold text-slate-900">ইস্যুকৃত সনদ রেজিস্টার (Issued Certificates)</h2>
+            <h2 className="text-base font-semibold text-slate-900">
+              ইস্যুকৃত সনদ রেজিস্টার (Issued Certificates)
+            </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              প্রতিটি সনদে ইউনিক নম্বর ও কিউআর কোড রয়েছে যার মাধ্যমে পাবলিক ভেরিফিকেশন পেইজ থেকে এর সত্যতা যাচাই করা যায়।
+              প্রতিটি সনদে ইউনিক নম্বর ও কিউআর কোড রয়েছে যার মাধ্যমে পাবলিক ভেরিফিকেশন পেইজ থেকে এর
+              সত্যতা যাচাই করা যায়।
             </p>
           </div>
 
@@ -341,13 +357,16 @@ export default function CertificatesPage() {
         >
           <div className="space-y-4">
             <p className="text-sm text-slate-600">
-              আপনি <strong>{selectedReq.studentName}</strong> এর জন্য <strong>{getTypeName(selectedReq.type)}</strong> ইস্যু করতে যাচ্ছেন।
+              আপনি <strong>{selectedReq.studentName}</strong> এর জন্য{' '}
+              <strong>{getTypeName(selectedReq.type)}</strong> ইস্যু করতে যাচ্ছেন।
             </p>
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1 font-mono">
               <p>শিক্ষার্থী: {selectedReq.studentName}</p>
               <p>শ্রেণি: {selectedReq.level}</p>
               <p>উদ্দেশ্য: {selectedReq.purpose}</p>
-              <p className="text-brand-primary font-bold">পরবর্তী ধারাবাহিক সনদ নম্বর: CERT-2026-GAP-FREE</p>
+              <p className="text-brand-primary font-bold">
+                পরবর্তী ধারাবাহিক সনদ নম্বর: CERT-2026-GAP-FREE
+              </p>
             </div>
             <p className="text-xs text-slate-500">
               সনদ নম্বর প্রদান করার পর এটি প্রতিষ্ঠান প্রধানের সিল ও সাক্ষরযুক্ত পিডিএফ ফরম্যাটে মুদ্রিত হবে।
@@ -373,7 +392,8 @@ export default function CertificatesPage() {
         >
           <div className="space-y-4">
             <p className="text-sm text-rose-700 font-medium">
-              সতর্কতা: সনদ নম্বর <strong>{selectedReq.certificateNumber}</strong> বাতিল করলে পাবলিক যাচাইকরণ পেজে এটি অবিলম্বে &apos;বাতিলকৃত (REVOKED)&apos; হিসেবে প্রদর্শিত হবে।
+              সতর্কতা: সনদ নম্বর <strong>{selectedReq.certificateNumber}</strong> বাতিল করলে পাবলিক
+              যাচাইকরণ পেজে এটি অবিলম্বে &apos;বাতিলকৃত (REVOKED)&apos; হিসেবে প্রদর্শিত হবে।
             </p>
             <Input
               label="বাতিলের সুনির্দিষ্ট কারণ *"

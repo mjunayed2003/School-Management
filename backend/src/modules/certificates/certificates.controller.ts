@@ -48,10 +48,7 @@ export class CertificatesController {
   /**
    * Helper: Resolves tenant ID from verified Host header or fallback tenant query/header.
    */
-  private async resolveTenant(
-    hostHeader?: string,
-    explicitTenantId?: string,
-  ): Promise<string> {
+  private async resolveTenant(hostHeader?: string, explicitTenantId?: string): Promise<string> {
     if (explicitTenantId) {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         explicitTenantId,
@@ -103,10 +100,7 @@ export class CertificatesController {
   @Post('templates')
   @UseGuards(TenantAuthGuard, CertificatePermissionGuard)
   @RequireCertificatePermission('certificate.approve')
-  async saveTemplate(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async saveTemplate(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const dto = saveCertificateTemplateSchema.parse(body);
@@ -118,10 +112,7 @@ export class CertificatesController {
    */
   @Get('templates/:typeCode')
   @UseGuards(TenantAuthGuard)
-  async getTemplate(
-    @Req() req: RequestWithPrincipal,
-    @Param('typeCode') typeCode: string,
-  ) {
+  async getTemplate(@Req() req: RequestWithPrincipal, @Param('typeCode') typeCode: string) {
     const tenantId = req.user!.tenantId;
     if (!Object.values(CertificateTypeCode).includes(typeCode as CertificateTypeCode)) {
       throw new BadRequestException('Invalid certificate type code');
@@ -165,10 +156,7 @@ export class CertificatesController {
   @Post('requests')
   @UseGuards(TenantAuthGuard, CertificatePermissionGuard)
   @RequireCertificatePermission('certificate.request')
-  async requestCertificate(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async requestCertificate(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const dto = requestCertificateSchema.parse(body);
@@ -259,17 +247,10 @@ export class CertificatesController {
     const principal = req.user!;
     const tenantId = principal.tenantId;
 
-    const pdfBuffer = await this.certificatesService.getCertificatePdf(
-      tenantId,
-      id,
-      principal,
-    );
+    const pdfBuffer = await this.certificatesService.getCertificatePdf(tenantId, id, principal);
 
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader(
-      'Content-Disposition',
-      `inline; filename="certificate-${id}.pdf"`,
-    );
+    res.setHeader('Content-Disposition', `inline; filename="certificate-${id}.pdf"`);
     res.setHeader('Content-Length', pdfBuffer.length.toString());
     res.end(pdfBuffer);
   }

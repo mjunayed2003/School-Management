@@ -18,10 +18,7 @@ import type {
   QueryDisciplineIncidentsDto,
   UpdateDisciplineIncidentDto,
 } from '../dto/discipline.dto.js';
-import type {
-  DisciplineIncidentDetail,
-  DisciplineIncidentSummary,
-} from '../discipline.types.js';
+import type { DisciplineIncidentDetail, DisciplineIncidentSummary } from '../discipline.types.js';
 
 const ADMIN_AND_LEADERSHIP_ROLES = new Set([
   'SUPER_ADMIN',
@@ -163,20 +160,30 @@ export class DisciplineService {
           }
 
           if (!isReporter && !isClassTeacherForStudent) {
-            throw new ForbiddenException('Access denied: You can only view incidents for your own class or reported by you');
+            throw new ForbiddenException(
+              'Access denied: You can only view incidents for your own class or reported by you',
+            );
           }
         } else if (role === 'TEACHER') {
           // Regular teachers can ONLY see incidents they reported
           if (incident.reportedById !== principal.userId) {
-            throw new ForbiddenException('Access denied: Teachers can only view discipline incidents they reported');
+            throw new ForbiddenException(
+              'Access denied: Teachers can only view discipline incidents they reported',
+            );
           }
         } else if (role === 'GUARDIAN') {
-          const linkedIds = await this.studentsService.getLinkedGuardianIdsForStudent(tenantId, incident.studentId);
+          const linkedIds = await this.studentsService.getLinkedGuardianIdsForStudent(
+            tenantId,
+            incident.studentId,
+          );
           if (!linkedIds.includes(principal.userId) || !incident.notifyGuardian) {
             throw new ForbiddenException('Access denied: Incident is not accessible');
           }
         } else if (role === 'STUDENT') {
-          const studentProfile = await this.studentsService.getStudentByUserId(tenantId, principal.userId);
+          const studentProfile = await this.studentsService.getStudentByUserId(
+            tenantId,
+            principal.userId,
+          );
           if (studentProfile?.id !== incident.studentId) {
             throw new ForbiddenException('Access denied: You can only view your own records');
           }
@@ -399,7 +406,9 @@ export class DisciplineService {
       const role = (principal.role ?? '').toUpperCase();
       const isLeadership = ADMIN_AND_LEADERSHIP_ROLES.has(role);
       if (!isLeadership && incident.reportedById !== principal.userId) {
-        throw new ForbiddenException('Only administrators or the reporter can delete this incident');
+        throw new ForbiddenException(
+          'Only administrators or the reporter can delete this incident',
+        );
       }
 
       await tx.disciplineIncident.update({

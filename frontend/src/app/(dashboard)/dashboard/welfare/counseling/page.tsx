@@ -161,7 +161,8 @@ export default function CounselingPage() {
                 জরুরি ব্রেক-গ্লাস মোড সক্রিয়: {activeBreakGlass.studentName}
               </p>
               <p className="text-xs text-rose-100">
-                সময় বাকি: <strong>{formatCountdown(remainingSeconds)}</strong> • কাউন্সেলরকে অবহিত করা হয়েছে ও অডিটে সংরক্ষিত।
+                সময় বাকি: <strong>{formatCountdown(remainingSeconds)}</strong> • কাউন্সেলরকে অবহিত
+                করা হয়েছে ও অডিটে সংরক্ষিত।
               </p>
             </div>
           </div>
@@ -183,7 +184,8 @@ export default function CounselingPage() {
             কাউন্সেলিং ও মনস্তাত্ত্বিক সহায়তা নোটস (Counseling Notes)
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            শুধুমাত্র দায়িত্বপ্রাপ্ত কাউন্সেলরদের জন্য সংরক্ষিত। অধ্যক্ষ ও নেতৃত্বের জন্য লিখিত কারণভিত্তিক ব্রেক-গ্লাস প্রটোকল।
+            শুধুমাত্র দায়িত্বপ্রাপ্ত কাউন্সেলরদের জন্য সংরক্ষিত। অধ্যক্ষ ও নেতৃত্বের জন্য লিখিত কারণভিত্তিক
+            ব্রেক-গ্লাস প্রটোকল।
           </p>
         </div>
         <div>
@@ -236,7 +238,9 @@ export default function CounselingPage() {
                 const hasAccess = canReadNotes(s);
                 return (
                   <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-brand-primary">{s.sessionNumber}</td>
+                    <td className="py-3 px-4 font-mono font-bold text-brand-primary">
+                      {s.sessionNumber}
+                    </td>
                     <td className="py-3 px-4 text-xs font-mono">{s.sessionDate}</td>
                     <td className="py-3 px-4 font-medium text-slate-900">{s.studentName}</td>
                     <td className="py-3 px-4">
@@ -291,7 +295,10 @@ export default function CounselingPage() {
               কাউন্সেলিং নোটের গোপনীয়তা সুরক্ষা নিশ্চয়তা
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              শিক্ষার্থীদের মানসিক স্বাস্থ্য ও ব্যক্তিগত কাউন্সেলিং রেকর্ডের সর্বোচ্চ সুরক্ষা নিশ্চিত করতে বিদ্যালয়ের অধ্যক্ষসহ কোনো সাধারণ স্টাফ সরাসরি নোট পড়তে পারেন না। জরুরি পরিস্থিতিতে শিক্ষার্থী সুরক্ষার স্বার্থে লিখিত কারণ এবং সময়সীমা উল্লেখপূর্বক &apos;ব্রেক-গ্লাস&apos; সুবিধা ব্যবহার করতে হবে।
+              শিক্ষার্থীদের মানসিক স্বাস্থ্য ও ব্যক্তিগত কাউন্সেলিং রেকর্ডের সর্বোচ্চ সুরক্ষা নিশ্চিত করতে
+              বিদ্যালয়ের অধ্যক্ষসহ কোনো সাধারণ স্টাফ সরাসরি নোট পড়তে পারেন না। জরুরি পরিস্থিতিতে শিক্ষার্থী
+              সুরক্ষার স্বার্থে লিখিত কারণ এবং সময়সীমা উল্লেখপূর্বক &apos;ব্রেক-গ্লাস&apos; সুবিধা ব্যবহার করতে
+              হবে।
             </p>
           </div>
         </div>
@@ -306,14 +313,19 @@ export default function CounselingPage() {
         >
           <div className="space-y-4">
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 leading-relaxed">
-              ⚠️ <strong>আইনি ও নীতিগত সতর্কতা:</strong> এই জরুরি এক্সেসের লিখিত কারণ ও সময়সীমা বিদ্যালয়ের সিকিউরিটি অডিট চেইনে স্থায়ীভাবে সংরক্ষিত হবে এবং দায়িত্বপ্রাপ্ত কাউন্সেলরকে তাৎক্ষণিক অ্যালার্ট পাঠানো হবে।
+              ⚠️ <strong>আইনি ও নীতিগত সতর্কতা:</strong> এই জরুরি এক্সেসের লিখিত কারণ ও সময়সীমা
+              বিদ্যালয়ের সিকিউরিটি অডিট চেইনে স্থায়ীভাবে সংরক্ষিত হবে এবং দায়িত্বপ্রাপ্ত কাউন্সেলরকে
+              তাৎক্ষণিক অ্যালার্ট পাঠানো হবে।
             </div>
 
             <Select
               label="লক্ষ্য শিক্ষার্থী *"
               value={breakGlassStudentId}
               onChange={(e) => setBreakGlassStudentId(e.target.value)}
-              options={sessions.map((s) => ({ label: `${s.studentName} (${s.sessionNumber})`, value: s.studentId }))}
+              options={sessions.map((s) => ({
+                label: `${s.studentName} (${s.sessionNumber})`,
+                value: s.studentId,
+              }))}
             />
 
             <Select
@@ -363,7 +375,9 @@ export default function CounselingPage() {
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between text-xs">
               <div>
                 <p className="font-bold text-slate-900">{selectedSession.counselorName}</p>
-                <p className="text-slate-500">তারিখ: {selectedSession.sessionDate} • সেশন: {selectedSession.sessionNumber}</p>
+                <p className="text-slate-500">
+                  তারিখ: {selectedSession.sessionDate} • সেশন: {selectedSession.sessionNumber}
+                </p>
               </div>
               <span className="px-2 py-0.5 rounded font-bold bg-purple-100 text-purple-800">
                 {selectedSession.sessionType}
@@ -371,7 +385,9 @@ export default function CounselingPage() {
             </div>
 
             <div>
-              <h4 className="text-xs font-bold text-slate-600 uppercase">🔒 সেশন নোটস (AES-256-GCM Decrypted)</h4>
+              <h4 className="text-xs font-bold text-slate-600 uppercase">
+                🔒 সেশন নোটস (AES-256-GCM Decrypted)
+              </h4>
               <p className="mt-1 text-sm text-slate-800 bg-slate-50 p-4 rounded-xl border border-slate-200 leading-relaxed font-sans">
                 {selectedSession.notes}
               </p>
@@ -379,7 +395,9 @@ export default function CounselingPage() {
 
             {selectedSession.actionPlan && (
               <div>
-                <h4 className="text-xs font-bold text-slate-600 uppercase">কার্যপরিকল্পনা ও ফলো-আপ (Action Plan)</h4>
+                <h4 className="text-xs font-bold text-slate-600 uppercase">
+                  কার্যপরিকল্পনা ও ফলো-আপ (Action Plan)
+                </h4>
                 <p className="mt-1 text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
                   {selectedSession.actionPlan}
                 </p>
@@ -388,7 +406,9 @@ export default function CounselingPage() {
 
             {selectedSession.sharedSummary && (
               <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs">
-                <span className="font-bold text-emerald-900 uppercase">অভিভাবকের সাথে শেয়ারকৃত সারসংক্ষেপ:</span>
+                <span className="font-bold text-emerald-900 uppercase">
+                  অভিভাবকের সাথে শেয়ারকৃত সারসংক্ষেপ:
+                </span>
                 <p className="mt-1 text-emerald-800">{selectedSession.sharedSummary}</p>
               </div>
             )}

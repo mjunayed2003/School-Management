@@ -137,13 +137,16 @@ export class CertificatesService {
         dto.studentId,
       );
       if (!linkedGuardians.includes(principal.userId)) {
-        throw new ForbiddenException('Access denied: You can only request certificates for linked children');
+        throw new ForbiddenException(
+          'Access denied: You can only request certificates for linked children',
+        );
       }
     }
 
     // 3. TC dues check
     const template = await this.getTemplate(tenantId, dto.typeCode);
-    const requiresDuesCleared = dto.typeCode === 'TRANSFER_CERTIFICATE' || (template?.requireDuesCleared ?? false);
+    const requiresDuesCleared =
+      dto.typeCode === 'TRANSFER_CERTIFICATE' || (template?.requireDuesCleared ?? false);
 
     if (requiresDuesCleared) {
       try {
@@ -328,7 +331,9 @@ export class CertificatesService {
       const isDuplicateRequest = dto.isDuplicate || cert.status === 'ISSUED';
 
       if (!isDuplicateRequest && cert.status !== 'APPROVED') {
-        throw new BadRequestException(`Cannot issue certificate in ${cert.status} status. It must be APPROVED first.`);
+        throw new BadRequestException(
+          `Cannot issue certificate in ${cert.status} status. It must be APPROVED first.`,
+        );
       }
 
       // 1. TC verification: Ensure dues are still cleared before physical issuance
@@ -468,9 +473,14 @@ export class CertificatesService {
       // IDOR check: Guardians can only view their own child's certificate
       const role = (principal.role ?? '').toUpperCase();
       if (role === 'GUARDIAN') {
-        const linked = await this.studentsService.getLinkedGuardianIdsForStudent(tenantId, cert.studentId);
+        const linked = await this.studentsService.getLinkedGuardianIdsForStudent(
+          tenantId,
+          cert.studentId,
+        );
         if (!linked.includes(principal.userId)) {
-          throw new ForbiddenException('Access denied: You can only view certificates of linked children');
+          throw new ForbiddenException(
+            'Access denied: You can only view certificates of linked children',
+          );
         }
       }
 
@@ -492,7 +502,9 @@ export class CertificatesService {
         studentCode: cert.student.studentCode,
         institutionNameBn: cert.tenant.nameBn || cert.tenant.name,
         institutionNameEn: cert.tenant.nameEn || cert.tenant.name,
-        issueDate: cert.issuedAt ? cert.issuedAt.toISOString().split('T')[0]! : new Date().toISOString().split('T')[0]!,
+        issueDate: cert.issuedAt
+          ? cert.issuedAt.toISOString().split('T')[0]!
+          : new Date().toISOString().split('T')[0]!,
         isDuplicate: cert.isDuplicate,
         verificationCode: cert.verificationCode,
         verificationUrl,

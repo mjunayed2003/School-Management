@@ -42,11 +42,7 @@ export class PromotionService {
   /**
    * Saves or updates promotion rule for a level.
    */
-  async saveRule(
-    tenantId: string,
-    dto: SavePromotionRuleDto,
-    principal?: AuthenticatedPrincipal,
-  ) {
+  async saveRule(tenantId: string, dto: SavePromotionRuleDto, principal?: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const rule = await tx.promotionRule.upsert({
         where: {
@@ -123,7 +119,8 @@ export class PromotionService {
     const minAttendance = rule?.minAttendancePercentage ?? 75.0;
     const requirePass = rule?.requirePassingResult ?? true;
     const unpaidDuesAction = rule?.unpaidDuesAction ?? 'ALLOW_WITH_WARNING';
-    const assignmentRule = dto.sectionAssignmentRule ?? rule?.sectionAssignmentRule ?? 'KEEP_SECTION';
+    const assignmentRule =
+      dto.sectionAssignmentRule ?? rule?.sectionAssignmentRule ?? 'KEEP_SECTION';
 
     // 2. Fetch students currently enrolled in the specified section or level
     const students = await this.studentsService.listStudentsBySection(
@@ -213,7 +210,10 @@ export class PromotionService {
         fromRollNumber: student.currentRollNumber ?? '0',
         proposedAction,
         targetLevelId: targetLevelId ?? null,
-        targetSectionId: (dto.targetSectionId ?? (proposedAction === 'REPEAT' ? student.currentSectionId : null)) ?? null,
+        targetSectionId:
+          dto.targetSectionId ??
+          (proposedAction === 'REPEAT' ? student.currentSectionId : null) ??
+          null,
         targetRollNumber: null,
         examGpa,
         isExamPass,
@@ -233,7 +233,9 @@ export class PromotionService {
       evaluatedList.sort((a, b) => a.nameEn.localeCompare(b.nameEn));
     } else {
       // KEEP_SECTION: sort by fromRollNumber
-      evaluatedList.sort((a, b) => parseInt(a.fromRollNumber || '0', 10) - parseInt(b.fromRollNumber || '0', 10));
+      evaluatedList.sort(
+        (a, b) => parseInt(a.fromRollNumber || '0', 10) - parseInt(b.fromRollNumber || '0', 10),
+      );
     }
 
     let rollSeq = 1;
@@ -251,7 +253,9 @@ export class PromotionService {
 
       const promotedCount = evaluatedList.filter((e) => e.proposedAction === 'PROMOTE').length;
       const repeatedCount = evaluatedList.filter((e) => e.proposedAction === 'REPEAT').length;
-      const transferredCount = evaluatedList.filter((e) => e.proposedAction === 'TRANSFER_OUT').length;
+      const transferredCount = evaluatedList.filter(
+        (e) => e.proposedAction === 'TRANSFER_OUT',
+      ).length;
       const passedOutCount = evaluatedList.filter((e) => e.proposedAction === 'PASS_OUT').length;
 
       const batch = await tx.promotionBatch.create({
@@ -280,7 +284,8 @@ export class PromotionService {
             studentId: item.studentId,
             action: item.proposedAction,
             fromLevelId: item.fromLevelId,
-            fromSectionId: item.fromSectionId || dto.fromSectionId || '00000000-0000-0000-0000-000000000000',
+            fromSectionId:
+              item.fromSectionId || dto.fromSectionId || '00000000-0000-0000-0000-000000000000',
             fromRollNumber: item.fromRollNumber,
             targetLevelId: item.targetLevelId ?? null,
             targetSectionId: item.targetSectionId ?? null,
@@ -344,7 +349,9 @@ export class PromotionService {
       }
 
       if (batch.status !== 'PREVIEWED') {
-        throw new BadRequestException('Cannot override actions on a batch that is already committed or rolled back');
+        throw new BadRequestException(
+          'Cannot override actions on a batch that is already committed or rolled back',
+        );
       }
 
       const action = await tx.promotionStudentAction.findUnique({
@@ -562,9 +569,13 @@ export class PromotionService {
       const rule = await this.getRule(tenantId, batch.fromLevelId);
       const rollbackWindowDays = rule?.rollbackWindowDays ?? 7;
       if (!batch.committedAt) {
-        throw new BadRequestException('Committed timestamp missing on batch; cannot verify rollback window');
+        throw new BadRequestException(
+          'Committed timestamp missing on batch; cannot verify rollback window',
+        );
       }
-      const deadline = new Date(batch.committedAt.getTime() + rollbackWindowDays * 24 * 60 * 60 * 1000);
+      const deadline = new Date(
+        batch.committedAt.getTime() + rollbackWindowDays * 24 * 60 * 60 * 1000,
+      );
       if (new Date() > deadline) {
         throw new BadRequestException(`Rollback window of ${rollbackWindowDays} days has expired`);
       }
@@ -588,7 +599,11 @@ export class PromotionService {
       for (const item of batch.studentActions) {
         // Delete created enrollment
         if (item.createdEnrollmentId) {
-          await this.studentsService.deleteEnrollment(tenantId, item.createdEnrollmentId, principal);
+          await this.studentsService.deleteEnrollment(
+            tenantId,
+            item.createdEnrollmentId,
+            principal,
+          );
         }
 
         // Revert student current placement back to fromAcademicYearId

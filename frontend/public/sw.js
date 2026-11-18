@@ -39,7 +39,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 1. STRICT PRIVACY RULE: Never intercept or cache API requests, authentication, mutations, or user data
+  // 1. STRICT PRIVACY RULE: Never intercept or cache API requests, authentication, mutations, media, or user data
   if (
     url.pathname.startsWith('/api') ||
     url.pathname.startsWith('/uploads') ||
@@ -49,6 +49,11 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/receipts') ||
     url.pathname.startsWith('/students') ||
     url.pathname.startsWith('/guardians') ||
+    url.pathname.startsWith('/media') ||
+    url.pathname.startsWith('/kg/media') ||
+    url.pathname.startsWith('/stream') ||
+    url.pathname.startsWith('/sanad') ||
+    url.pathname.startsWith('/photos') ||
     url.pathname.includes('/auth') ||
     event.request.method !== 'GET'
   ) {

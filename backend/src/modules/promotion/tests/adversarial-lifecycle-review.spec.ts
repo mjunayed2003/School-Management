@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { ConfigService } from '../../../core/config/config.service.js';
 import { PromotionService } from '../services/promotion.service.js';
 import { CertificatesService } from '../../certificates/services/certificates.service.js';
@@ -28,21 +27,18 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     userId: PRINCIPAL_USER,
     tenantId: TENANT_A,
     role: 'ADMIN',
-    permissions: ['*'],
   };
 
   const PRINCIPAL_COUNSELOR: AuthenticatedPrincipal = {
     userId: COUNSELOR_USER,
     tenantId: TENANT_A,
     role: 'COUNSELOR',
-    permissions: ['counseling:read', 'counseling:write'],
   };
 
   const PRINCIPAL_HEAD: AuthenticatedPrincipal = {
     userId: PRINCIPAL_USER,
     tenantId: TENANT_A,
     role: 'PRINCIPAL',
-    permissions: ['counseling:emergency_read'],
   };
 
   let mockTenantDb: any;
@@ -66,7 +62,6 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
   let dbPromotionBatches: any[];
   let dbCertificates: any[];
   let dbIdCards: any[];
-  let dbCounselingSessions: any[];
   let dbBreakGlasses: any[];
   let rawQueriesExecuted: string[];
 
@@ -74,7 +69,6 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     dbPromotionBatches = [];
     dbCertificates = [];
     dbIdCards = [];
-    dbCounselingSessions = [];
     dbBreakGlasses = [];
     rawQueriesExecuted = [];
 
@@ -130,11 +124,13 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     mockTenantDb = {
       run: vi.fn().mockImplementation(async (tenantId: string, op: any) => {
         const tx: any = {
-          $executeRaw: vi.fn().mockImplementation(async (strings: TemplateStringsArray, ...values: any[]) => {
-            const raw = strings.join('?');
-            rawQueriesExecuted.push(raw);
-            return 1;
-          }),
+          $executeRaw: vi
+            .fn()
+            .mockImplementation(async (strings: TemplateStringsArray, ..._values: any[]) => {
+              const raw = strings.join('?');
+              rawQueriesExecuted.push(raw);
+              return 1;
+            }),
           promotionRule: {
             findUnique: vi.fn().mockResolvedValue({ rollbackWindowDays: 7 }),
           },
@@ -162,7 +158,11 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
               if (!cert) return null;
               return {
                 ...cert,
-                student: { id: cert.studentId, nameBn: 'মুহাম্মদ আব্দুল্লাহ', nameEn: 'Muhammad Abdullah' },
+                student: {
+                  id: cert.studentId,
+                  nameBn: 'মুহাম্মদ আব্দুল্লাহ',
+                  nameEn: 'Muhammad Abdullah',
+                },
                 tenant: { id: tenantId, name: 'Model School', nameBn: 'মডেল স্কুল' },
               };
             }),
@@ -224,14 +224,16 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
               return bg;
             }),
             findFirst: vi.fn().mockImplementation(async ({ where }: any) => {
-              return dbBreakGlasses.find(
-                (bg) =>
-                  bg.tenantId === tenantId &&
-                  bg.principalId === where.principalId &&
-                  bg.studentId === where.studentId &&
-                  bg.isActive &&
-                  new Date(bg.expiresAt) > new Date(),
-              ) || null;
+              return (
+                dbBreakGlasses.find(
+                  (bg) =>
+                    bg.tenantId === tenantId &&
+                    bg.principalId === where.principalId &&
+                    bg.studentId === where.studentId &&
+                    bg.isActive &&
+                    new Date(bg.expiresAt) > new Date(),
+                ) || null
+              );
             }),
             updateMany: vi.fn().mockImplementation(async ({ where, data }: any) => {
               let updatedCount = 0;
@@ -331,7 +333,10 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
       duplicateCount: 0,
     });
 
-    const result = await certificatesService.verifyCertificatePublic(TENANT_A, 'UNISSUED-CODE-12345');
+    const result = await certificatesService.verifyCertificatePublic(
+      TENANT_A,
+      'UNISSUED-CODE-12345',
+    );
     expect(result.isValid).toBe(false);
     expect(result.status).toBe('INVALID_STATUS');
     expect(result.message).toContain('ইস্যু করা হয়নি');
@@ -377,7 +382,11 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     });
 
     await expect(
-      promotionService.rollbackPromotion(TENANT_A, { batchId: 'batch-no-time', reason: 'Audit rollback' }, PRINCIPAL_ADMIN),
+      promotionService.rollbackPromotion(
+        TENANT_A,
+        { batchId: 'batch-no-time', reason: 'Audit rollback' },
+        PRINCIPAL_ADMIN,
+      ),
     ).rejects.toThrow(BadRequestException);
 
     // 2. Expired window (10 days old when window is 7 days)
@@ -392,7 +401,11 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     });
 
     await expect(
-      promotionService.rollbackPromotion(TENANT_A, { batchId: 'batch-expired', reason: 'Late rollback' }, PRINCIPAL_ADMIN),
+      promotionService.rollbackPromotion(
+        TENANT_A,
+        { batchId: 'batch-expired', reason: 'Late rollback' },
+        PRINCIPAL_ADMIN,
+      ),
     ).rejects.toThrow(/Rollback window of 7 days has expired/);
   });
 
@@ -406,7 +419,11 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
       studentActions: [],
     });
 
-    await promotionService.commitPromotion(TENANT_A, { batchId: 'batch-lock-test' }, PRINCIPAL_ADMIN);
+    await promotionService.commitPromotion(
+      TENANT_A,
+      { batchId: 'batch-lock-test' },
+      PRINCIPAL_ADMIN,
+    );
 
     expect(rawQueriesExecuted.some((q) => q.includes('pg_advisory_xact_lock'))).toBe(true);
   });
@@ -417,7 +434,11 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
   it('HIGH FIX: public ID card verification rejects expired cards and masks holder name', async () => {
     // 1. Expired card: token signature is cryptographically valid (future token expiry), but card.expiryDate in DB has passed
     const futureTokenExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-    const expiredCardToken = idCardTokenService.generateOpaqueToken('card-expired', TENANT_A, futureTokenExpiry);
+    const expiredCardToken = idCardTokenService.generateOpaqueToken(
+      'card-expired',
+      TENANT_A,
+      futureTokenExpiry,
+    );
 
     const pastDate = new Date(Date.now() - 24 * 60 * 60 * 1000); // 1 day ago
     dbIdCards.push({
@@ -438,7 +459,11 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
 
     // 2. Active valid card masks holder name
     const futureDate = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
-    const activeCardToken = idCardTokenService.generateOpaqueToken('card-active', TENANT_A, futureDate);
+    const activeCardToken = idCardTokenService.generateOpaqueToken(
+      'card-active',
+      TENANT_A,
+      futureDate,
+    );
 
     dbIdCards.push({
       id: 'card-active',
@@ -466,7 +491,7 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     // Counselor querying student-specific sessions
     await counselingService.listSessions(
       TENANT_A,
-      { studentId: STUDENT_A },
+      { studentId: STUDENT_A, page: 1, limit: 20 },
       PRINCIPAL_COUNSELOR,
     );
 
@@ -488,7 +513,7 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     // First activation
     await counselingService.requestBreakGlass(
       TENANT_A,
-      { studentId: STUDENT_A, reason: 'First emergency concern' },
+      { studentId: STUDENT_A, reason: 'First emergency concern', durationMinutes: 60 },
       PRINCIPAL_HEAD,
     );
     expect(dbBreakGlasses).toHaveLength(1);
@@ -497,7 +522,7 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     // Second activation for same student by same principal
     await counselingService.requestBreakGlass(
       TENANT_A,
-      { studentId: STUDENT_A, reason: 'Second emergency follow-up' },
+      { studentId: STUDENT_A, reason: 'Second emergency follow-up', durationMinutes: 60 },
       PRINCIPAL_HEAD,
     );
 

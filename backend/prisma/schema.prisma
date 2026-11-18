@@ -3017,6 +3017,601 @@ model WelfareRetentionPolicy {
   @@map("welfare_retention_policies")
 }
 
+// ============================================================================
+// KINDERGARTEN (KG) MODULE MODELS (Models 90 - 102)
+// ============================================================================
+
+// 90. Tenant-Owned Table: KG Daily Diary Templates
+model KgDiaryTemplate {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  name            String   @db.VarChar(100)
+  mealOptions     Json     @default("[]") @map("meal_options")
+  napOptions      Json     @default("[]") @map("nap_options")
+  moodOptions     Json     @default("[]") @map("mood_options")
+  activityOptions Json     @default("[]") @map("activity_options")
+  toiletOptions   Json     @default("[]") @map("toilet_options")
+  isDefault       Boolean  @default(false) @map("is_default")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, isDefault])
+  @@map("kg_diary_templates")
+}
+
+// 91. Tenant-Owned Table: KG Daily Diary Entries
+model KgDailyDiaryEntry {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  sectionId          String    @map("section_id") @db.Uuid
+  studentId          String?   @map("student_id") @db.Uuid
+  entryDate          DateTime  @map("entry_date") @db.Date
+  authorId           String    @map("author_id") @db.Uuid
+  entryType          String    @default("PER_CHILD") @map("entry_type") @db.VarChar(20)
+  meals              Json?
+  nap                Json?
+  mood               String?   @db.VarChar(50)
+  toilet             Json?
+  activities         Json?
+  noteToParents      String?   @map("note_to_parents") @db.Text
+  itemsNeeded        String?   @map("items_needed") @db.Text
+  lockedAt           DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockWindowMinutes  Int       @default(120) @map("lock_window_minutes")
+  deletedAt          DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, sectionId, entryDate])
+  @@index([tenantId, studentId, entryDate])
+  @@index([tenantId, authorId, createdAt])
+  @@map("kg_daily_diary_entries")
+}
+
+// 92. Tenant-Owned Table: KG Assessment Domains
+model KgAssessmentDomain {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  code         String   @db.VarChar(50)
+  nameBn       String   @map("name_bn") @db.VarChar(100)
+  nameEn       String   @map("name_en") @db.VarChar(100)
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, displayOrder])
+  @@map("kg_assessment_domains")
+}
+
+// 93. Tenant-Owned Table: KG Assessment Skills
+model KgAssessmentSkill {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  domainId     String   @map("domain_id") @db.Uuid
+  titleBn      String   @map("title_bn") @db.VarChar(255)
+  titleEn      String   @map("title_en") @db.VarChar(255)
+  description  String?  @db.Text
+  displayOrder Int      @default(0) @map("display_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, domainId, displayOrder])
+  @@map("kg_assessment_skills")
+}
+
+// 94. Tenant-Owned Table: KG Student Milestones
+model KgStudentMilestone {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  skillId        String   @map("skill_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  termName       String   @map("term_name") @db.VarChar(50)
+  level          String   @db.VarChar(20)
+  teacherNotes   String?  @map("teacher_notes") @db.Text
+  evaluatedById  String   @map("evaluated_by_id") @db.Uuid
+  evaluatedAt    DateTime @default(now()) @map("evaluated_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, studentId, skillId, academicYearId, termName])
+  @@index([tenantId, studentId, academicYearId])
+  @@map("kg_student_milestones")
+}
+
+// 95. Tenant-Owned Table: KG Media Consents
+model KgMediaConsent {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  studentId        String    @map("student_id") @db.Uuid
+  guardianId       String?   @map("guardian_id") @db.Uuid
+  consentGiven     Boolean   @default(false) @map("consent_given")
+  consentDate      DateTime  @default(now()) @map("consent_date") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revocationReason String?   @map("revocation_reason") @db.Text
+  notes            String?   @db.Text
+  recordedById     String    @map("recorded_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, studentId])
+  @@index([tenantId, studentId, consentGiven])
+  @@map("kg_media_consents")
+}
+
+// 96. Tenant-Owned Table: KG Class Albums
+model KgClassAlbum {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  sectionId   String   @map("section_id") @db.Uuid
+  title       String   @db.VarChar(200)
+  description String?  @db.Text
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, sectionId, createdAt])
+  @@map("kg_class_albums")
+}
+
+// 97. Tenant-Owned Table: KG Media Items
+model KgMediaItem {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  albumId          String    @map("album_id") @db.Uuid
+  sectionId        String    @map("section_id") @db.Uuid
+  fileStorageKey   String    @map("file_storage_key") @db.VarChar(255)
+  mediaType        String    @default("IMAGE") @map("media_type") @db.VarChar(20)
+  mimeType         String    @map("mime_type") @db.VarChar(50)
+  sizeBytes        Int       @map("size_bytes")
+  width            Int?
+  height           Int?
+  durationSeconds  Int?      @map("duration_seconds")
+  caption          String?   @db.Text
+  uploadedById     String    @map("uploaded_by_id") @db.Uuid
+  sha256Hash       String    @map("sha256_hash") @db.VarChar(64)
+  isMalwareScanned Boolean   @default(true) @map("is_malware_scanned")
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, albumId, createdAt])
+  @@index([tenantId, sectionId, deletedAt])
+  @@map("kg_media_items")
+}
+
+// 98. Tenant-Owned Table: KG Media Tags
+model KgMediaTag {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  mediaItemId String   @map("media_item_id") @db.Uuid
+  studentId   String   @map("student_id") @db.Uuid
+  taggedById  String   @map("tagged_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, mediaItemId, studentId])
+  @@index([tenantId, studentId])
+  @@map("kg_media_tags")
+}
+
+// 99. Tenant-Owned Table: KG Media Access Logs
+model KgMediaAccessLog {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  mediaItemId String   @map("media_item_id") @db.Uuid
+  studentId   String?  @map("student_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  userRole    String   @map("user_role") @db.VarChar(50)
+  action      String   @default("VIEW") @db.VarChar(50)
+  ipAddress   String?  @map("ip_address") @db.VarChar(45)
+  userAgent   String?  @map("user_agent") @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, mediaItemId, createdAt])
+  @@index([tenantId, userId, createdAt])
+  @@map("kg_media_access_logs")
+}
+
+// 100. Tenant-Owned Table: KG Authorized Pickups
+model KgAuthorizedPickup {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  studentId        String   @map("student_id") @db.Uuid
+  name             String   @db.VarChar(150)
+  relationship     String   @db.VarChar(50)
+  phoneEncrypted   String   @map("phone_encrypted") @db.Text
+  phoneBlindIndex  String?  @map("phone_blind_index") @db.VarChar(64)
+  photoUrl         String?  @map("photo_url") @db.Text
+  idNumberMasked   String?  @map("id_number_masked") @db.VarChar(20)
+  isBlocked        Boolean  @default(false) @map("is_blocked")
+  blockReason      String?  @map("block_reason") @db.Text
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, isActive])
+  @@index([tenantId, phoneBlindIndex])
+  @@map("kg_authorized_pickups")
+}
+
+// 101. Tenant-Owned Table: KG Pickup OTP Tokens
+model KgPickupOtpToken {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  studentId      String    @map("student_id") @db.Uuid
+  pickupPersonId String?   @map("pickup_person_id") @db.Uuid
+  personName     String    @map("person_name") @db.VarChar(150)
+  code           String    @db.VarChar(64)
+  tokenType      String    @default("OTP_CODE") @map("token_type") @db.VarChar(20)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  isUsed         Boolean   @default(false) @map("is_used")
+  usedAt         DateTime? @map("used_at") @db.Timestamptz(6)
+  generatedById  String    @map("generated_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, isUsed])
+  @@index([tenantId, code])
+  @@map("kg_pickup_otp_tokens")
+}
+
+// 102. Tenant-Owned Table: KG Pickup Logs
+model KgPickupLog {
+  id                         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId                   String   @map("tenant_id") @db.Uuid
+  studentId                  String   @map("student_id") @db.Uuid
+  pickupPersonName           String   @map("pickup_person_name") @db.VarChar(150)
+  pickupPersonPhoneEncrypted String?  @map("pickup_person_phone_encrypted") @db.Text
+  relationship               String?  @db.VarChar(50)
+  verifiedById               String   @map("verified_by_id") @db.Uuid
+  verificationMethod         String   @map("verification_method") @db.VarChar(50)
+  pickupStatus               String   @map("pickup_status") @db.VarChar(50)
+  failureReason              String?  @map("failure_reason") @db.Text
+  notes                      String?  @db.Text
+  alertTriggered             Boolean  @default(false) @map("alert_triggered")
+  createdAt                  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, createdAt])
+  @@index([tenantId, verifiedById, createdAt])
+  @@map("kg_pickup_logs")
+}
+
+// 103. Tenant-Owned Table: Madrasa Halaqat (Class Groups for Hifz & Nazera)
+model MadrasaHalaqa {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  nameBn         String   @map("name_bn") @db.VarChar(150)
+  nameAr         String   @map("name_ar") @db.VarChar(150)
+  nameEn         String   @map("name_en") @db.VarChar(150)
+  halaqaType     String   @default("HIFZ") @map("halaqa_type") @db.VarChar(50)
+  ustadId        String   @map("ustad_id") @db.Uuid
+  academicYearId String?  @map("academic_year_id") @db.Uuid
+  description    String?  @db.Text
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  students       MadrasaHalaqaStudent[]
+  hifzRecords    MadrasaHifzRecord[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, ustadId, isActive])
+  @@map("madrasa_halaqat")
+}
+
+// 104. Tenant-Owned Table: Madrasa Halaqa Students Enrollment
+model MadrasaHalaqaStudent {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  halaqaId    String    @map("halaqa_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  enrolledAt  DateTime  @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  status      String    @default("ACTIVE") @db.VarChar(30)
+
+  halaqa      MadrasaHalaqa @relation(fields: [tenantId, halaqaId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, halaqaId, studentId])
+  @@index([tenantId, studentId, status])
+  @@map("madrasa_halaqa_students")
+}
+
+// 105. Tenant-Owned Table: Madrasa Daily Hifz & Nazera Progress Records
+model MadrasaHifzRecord {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String   @map("tenant_id") @db.Uuid
+  studentId          String   @map("student_id") @db.Uuid
+  halaqaId           String   @map("halaqa_id") @db.Uuid
+  recordDate         DateTime @map("record_date") @db.Date
+  entryType          String   @default("HIFZ") @map("entry_type") @db.VarChar(30)
+
+  // Sabaq (New Lesson)
+  sabaqPara          Int?     @map("sabaq_para")
+  sabaqSurahNumber   Int?     @map("sabaq_surah_number")
+  sabaqAyahFrom      Int?     @map("sabaq_ayah_from")
+  sabaqAyahTo        Int?     @map("sabaq_ayah_to")
+  sabaqLinesCount    Int?     @map("sabaq_lines_count")
+  sabaqPagesCount    Decimal? @map("sabaq_pages_count") @db.Decimal(5, 2)
+  sabaqRating        String?  @map("sabaq_rating") @db.VarChar(30)
+
+  // Sabqi (Recent Revision)
+  sabqiPara          Int?     @map("sabqi_para")
+  sabqiSurahNumber   Int?     @map("sabqi_surah_number")
+  sabqiQuarterOrHalf String?  @map("sabqi_quarter_or_half") @db.VarChar(30)
+  sabqiRating        String?  @map("sabqi_rating") @db.VarChar(30)
+
+  // Manzil (Old Revision)
+  manzilPara         Int?     @map("manzil_para")
+  manzilRating       String?  @map("manzil_rating") @db.VarChar(30)
+
+  teacherRemarks     String?  @map("teacher_remarks") @db.Text
+  recordedById       String   @map("recorded_by_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  halaqa             MadrasaHalaqa @relation(fields: [tenantId, halaqaId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, recordDate])
+  @@index([tenantId, halaqaId, recordDate])
+  @@map("madrasa_hifz_records")
+}
+
+// 106. Tenant-Owned Table: Madrasa Hifz & Nazera Completion Milestones
+model MadrasaHifzMilestone {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String    @map("tenant_id") @db.Uuid
+  studentId            String    @map("student_id") @db.Uuid
+  milestoneType        String    @map("milestone_type") @db.VarChar(50)
+  completionDate       DateTime  @map("completion_date") @db.Date
+  totalParasCompleted  Int       @map("total_paras_completed")
+  ustadId              String    @map("ustad_id") @db.Uuid
+  certified            Boolean   @default(false)
+  certificateId        String?   @map("certificate_id") @db.Uuid
+  notes                String?   @db.Text
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, milestoneType])
+  @@map("madrasa_hifz_milestones")
+}
+
+// 107. Tenant-Owned Table: Hostel Buildings
+model HostelBuilding {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  nameBn    String   @map("name_bn") @db.VarChar(150)
+  nameAr    String?  @map("name_ar") @db.VarChar(150)
+  nameEn    String   @map("name_en") @db.VarChar(150)
+  code      String   @db.VarChar(50)
+  gender    String   @default("MALE") @db.VarChar(20)
+  capacity  Int      @default(0)
+  wardenId  String?  @map("warden_id") @db.Uuid
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  rooms     HostelRoom[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("hostel_buildings")
+}
+
+// 108. Tenant-Owned Table: Hostel Rooms
+model HostelRoom {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  buildingId       String   @map("building_id") @db.Uuid
+  roomNumber       String   @map("room_number") @db.VarChar(50)
+  floor            Int      @default(1)
+  capacity         Int      @default(4)
+  roomType         String   @default("DORMITORY") @map("room_type") @db.VarChar(50)
+  monthlyFeeMinor  Int      @default(0) @map("monthly_fee_minor")
+  feePlanId        String?  @map("fee_plan_id") @db.Uuid
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  building         HostelBuilding @relation(fields: [tenantId, buildingId], references: [tenantId, id], onDelete: Cascade)
+  beds             HostelBed[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, buildingId, roomNumber])
+  @@map("hostel_rooms")
+}
+
+// 109. Tenant-Owned Table: Hostel Beds
+model HostelBed {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  roomId     String   @map("room_id") @db.Uuid
+  bedNumber  String   @map("bed_number") @db.VarChar(50)
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  room       HostelRoom @relation(fields: [tenantId, roomId], references: [tenantId, id], onDelete: Cascade)
+  allocations HostelBedAllocation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, roomId, bedNumber])
+  @@map("hostel_beds")
+}
+
+// 110. Tenant-Owned Table: Hostel Bed Allocations
+model HostelBedAllocation {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  bedId       String    @map("bed_id") @db.Uuid
+  allocatedAt DateTime  @default(now()) @map("allocated_at") @db.Timestamptz(6)
+  vacatedAt   DateTime? @map("vacated_at") @db.Timestamptz(6)
+  status      String    @default("ACTIVE") @db.VarChar(30)
+  remarks     String?   @db.Text
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  bed         HostelBed @relation(fields: [tenantId, bedId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, status])
+  @@index([tenantId, bedId, status])
+  @@map("hostel_bed_allocations")
+}
+
+// 111. Tenant-Owned Table: Hostel Allocation Movement History
+model HostelAllocationHistory {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String   @map("tenant_id") @db.Uuid
+  studentId            String   @map("student_id") @db.Uuid
+  fromBedId            String?  @map("from_bed_id") @db.Uuid
+  toBedId              String   @map("to_bed_id") @db.Uuid
+  transferDate         DateTime @default(now()) @map("transfer_date") @db.Timestamptz(6)
+  reason               String   @db.Text
+  transferApprovedById String   @map("transfer_approved_by_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, transferDate])
+  @@map("hostel_allocation_histories")
+}
+
+// 112. Tenant-Owned Table: Hostel Meal Plans
+model HostelMealPlan {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  nameBn           String   @map("name_bn") @db.VarChar(150)
+  nameEn           String   @map("name_en") @db.VarChar(150)
+  code             String   @db.VarChar(50)
+  monthlyFeeMinor  Int      @default(0) @map("monthly_fee_minor")
+  isRamadanSpecial Boolean  @default(false) @map("is_ramadan_special")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("hostel_meal_plans")
+}
+
+// 113. Tenant-Owned Table: Hostel Daily Meal Attendance
+model HostelMealAttendance {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  studentId    String   @map("student_id") @db.Uuid
+  mealDate     DateTime @map("meal_date") @db.Date
+  mealType     String   @map("meal_type") @db.VarChar(30)
+  status       String   @default("PRESENT") @db.VarChar(30)
+  recordedById String   @map("recorded_by_id") @db.Uuid
+  remarks      String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, studentId, mealDate, mealType])
+  @@index([tenantId, mealDate, mealType])
+  @@map("hostel_meal_attendances")
+}
+
+// 114. Tenant-Owned Table: Hostel Guardian Visitor Log (Append-Only)
+model HostelVisitorLog {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId                String    @map("tenant_id") @db.Uuid
+  studentId               String    @map("student_id") @db.Uuid
+  visitorName             String    @map("visitor_name") @db.VarChar(150)
+  relationship            String    @db.VarChar(50)
+  visitorPhoneEncrypted   String?   @map("visitor_phone_encrypted") @db.Text
+  visitorPhoneBlindIndex  String?   @map("visitor_phone_blind_index") @db.VarChar(64)
+  nidOrIdMasked           String?   @map("nid_or_id_masked") @db.VarChar(50)
+  timeIn                  DateTime  @default(now()) @map("time_in") @db.Timestamptz(6)
+  timeOut                 DateTime? @map("time_out") @db.Timestamptz(6)
+  approvedById            String    @map("approved_by_id") @db.Uuid
+  notes                   String?   @db.Text
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, timeIn])
+  @@map("hostel_visitor_logs")
+}
+
+// 115. Tenant-Owned Table: Hostel Leave & Outpass Requests
+model HostelOutpassRequest {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId               String    @map("tenant_id") @db.Uuid
+  studentId              String    @map("student_id") @db.Uuid
+  reason                 String    @db.Text
+  destination            String    @db.VarChar(255)
+  outTimeExpected        DateTime  @map("out_time_expected") @db.Timestamptz(6)
+  returnTimeExpected     DateTime  @map("return_time_expected") @db.Timestamptz(6)
+  actualOutTime          DateTime? @map("actual_out_time") @db.Timestamptz(6)
+  actualReturnTime       DateTime? @map("actual_return_time") @db.Timestamptz(6)
+  status                 String    @default("REQUESTED") @db.VarChar(40)
+  guardianConfirmed      Boolean   @default(false) @map("guardian_confirmed")
+  guardianConfirmedAt    DateTime? @map("guardian_confirmed_at") @db.Timestamptz(6)
+  guardianConfirmedById  String?   @map("guardian_confirmed_by_id") @db.Uuid
+  approvedById           String?   @map("approved_by_id") @db.Uuid
+  gateCheckedOutById     String?   @map("gate_checked_out_by_id") @db.Uuid
+  gateCheckedInById      String?   @map("gate_checked_in_by_id") @db.Uuid
+  notes                  String?   @db.Text
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, status])
+  @@index([tenantId, status, outTimeExpected])
+  @@map("hostel_outpass_requests")
+}
+
+// 116. Tenant-Owned Table: Hostel Night Curfew & Bed Attendance
+model HostelNightAttendance {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  attendanceDate DateTime @map("attendance_date") @db.Date
+  status         String   @default("PRESENT") @db.VarChar(40)
+  verifiedById   String   @map("verified_by_id") @db.Uuid
+  remarks        String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, studentId, attendanceDate])
+  @@index([tenantId, attendanceDate, status])
+  @@map("hostel_night_attendances")
+}
+
+// 117. Tenant-Owned Table: Hostel Incidents (Reference Link to Discipline Records)
+model HostelIncident {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String   @map("tenant_id") @db.Uuid
+  studentId            String   @map("student_id") @db.Uuid
+  incidentDate         DateTime @map("incident_date") @db.Date
+  severity             String   @default("MINOR") @db.VarChar(30)
+  title                String   @db.VarChar(200)
+  description          String   @db.Text
+  actionTaken          String?  @map("action_taken") @db.Text
+  reportedById         String   @map("reported_by_id") @db.Uuid
+  disciplineIncidentId String?  @map("discipline_incident_id") @db.Uuid
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, incidentDate])
+  @@map("hostel_incidents")
+}
+
 
 
 

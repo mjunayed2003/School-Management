@@ -30,7 +30,10 @@ test.describe('Welfare & Lifecycle Critical Workflows (E2E)', () => {
     await overrideBtn.click();
 
     await expect(page.locator('text=সিদ্ধান্ত ওভাররাইড করুন')).toBeVisible();
-    await page.fill('input[placeholder*="বিশেষ বিবেচনায়"]', 'অভিভাবকের বিশেষ লিখিত আবেদনের প্রেক্ষিতে');
+    await page.fill(
+      'input[placeholder*="বিশেষ বিবেচনায়"]',
+      'অভিভাবকের বিশেষ লিখিত আবেদনের প্রেক্ষিতে',
+    );
     await page.click('button:has-text("সংরক্ষণ করুন")');
 
     // Trigger Batch Commit

@@ -20,6 +20,8 @@ export const APP_FEATURES = {
   LMS_EXAMS: 'LMS_EXAMS',
   HOMEWORK: 'HOMEWORK',
   LESSON_PLANS: 'LESSON_PLANS',
+  KG: 'KG',
+  MADRASA: 'MADRASA',
 
   // Enterprise & Advanced
   AI_FEATURES: 'AI_FEATURES',

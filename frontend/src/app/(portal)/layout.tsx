@@ -14,7 +14,7 @@ import { registerServiceWorker, clearClientCachesAndStorage } from '@/lib/pwa/pw
 function PortalNavigationInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, setUser } = useAuth();
+  const { setUser } = useAuth();
   const { branding } = useBranding();
   const { childrenList, activeChild, setActiveChildId, isGuardian } = usePortalChild();
   const [isOnline, setIsOnline] = useState(true);
@@ -74,6 +74,18 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
       label: 'স্বাস্থ্য ও সনদ',
       icon: '🏥',
       active: pathname.startsWith('/portal/welfare'),
+    },
+    {
+      href: '/portal/kg',
+      label: 'কেজি ও বিকাশ',
+      icon: '🧸',
+      active: pathname.startsWith('/portal/kg'),
+    },
+    {
+      href: '/portal/madrasa',
+      label: 'হিফজ ও ছাত্রাবাস',
+      icon: '🕌',
+      active: pathname.startsWith('/portal/madrasa'),
     },
     {
       href: '/portal/profile',

@@ -4,7 +4,9 @@ import { DISCIPLINE_INCIDENT_TYPES, DISCIPLINE_SEVERITIES } from '@smart-campus/
 export const CreateDisciplineIncidentSchema = z.object({
   studentId: z.string().uuid(),
   academicYearId: z.string().uuid().optional(),
-  incidentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'incidentDate must be in YYYY-MM-DD format'),
+  incidentDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'incidentDate must be in YYYY-MM-DD format'),
   incidentType: z.enum(DISCIPLINE_INCIDENT_TYPES),
   severity: z.enum(DISCIPLINE_SEVERITIES).default('LOW'),
   title: z.string().min(3).max(255),
