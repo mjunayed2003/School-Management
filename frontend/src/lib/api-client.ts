@@ -276,11 +276,23 @@ async function request<T>(
   if (!response.ok) {
     const errorData = data as ApiErrorResponse | null;
     const errorCode = errorData?.code || `HTTP_${response.status}`;
-    const userMessage =
-      errorData?.message ||
-      (response.status >= 500
-        ? 'সার্ভারে সাময়িক সমস্যা হয়েছে। পরে আবার চেষ্টা করুন।'
-        : 'অনুরোধটি সম্পন্ন করা যায়নি।');
+    let userMessage = errorData?.message;
+
+    if (!userMessage) {
+      if (response.status === 429) {
+        userMessage =
+          'অতিরিক্ত অনুরোধ বা ব্যর্থ প্রচেষ্টার কারণে সাময়িকভাবে স্থগিত করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।';
+      } else if (response.status === 401) {
+        userMessage = 'ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।';
+      } else if (response.status >= 500) {
+        userMessage = 'সার্ভারে সাময়িক সমস্যা হয়েছে। পরে আবার চেষ্টা করুন।';
+      } else {
+        userMessage = 'অনুরোধটি সম্পন্ন করা যায়নি।';
+      }
+    } else if (response.status === 429) {
+      userMessage =
+        'অতিরিক্ত অনুরোধ বা ব্যর্থ প্রচেষ্টার কারণে সাময়িকভাবে স্থগিত করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।';
+    }
 
     throw new ApiClientError({
       status: response.status,

@@ -7,8 +7,8 @@ import {
   formatDhakaDate,
   formatBDT,
   isRtlLocale,
-} from '../lib/i18n/formatters.js';
-import { I18nProvider, useI18n } from '../lib/i18n/i18n-context.js';
+} from '../lib/i18n/formatters';
+import { I18nProvider, useI18n } from '../lib/i18n/i18n-context';
 
 function TestI18nComponent() {
   const { t, locale, setLocale, dir, formatDigits, formatDate, formatCurrency } = useI18n();

@@ -122,6 +122,20 @@ model Tenant {
   examMarks           ExamMark[]
   examResults         ExamResult[]
   examResultAmendments ExamResultAmendment[]
+  promotionRules      PromotionRule[]
+  promotionBatches    PromotionBatch[]
+  promotionStudentActions PromotionStudentAction[]
+  certificateCounters CertificateCounter[]
+  certificateTemplates CertificateTemplate[]
+  certificateRecords  CertificateRecord[]
+  idCardRecords       IdCardRecord[]
+  disciplineIncidents DisciplineIncident[]
+  healthRecords       StudentHealthRecord[]
+  healthUpdateRequests HealthUpdateRequest[]
+  counselingSessions  CounselingSession[]
+  counselingBreakGlass CounselingBreakGlass[]
+  welfareAccessLogs   WelfareAccessLog[]
+  welfareRetentionPolicy WelfareRetentionPolicy?
 
   @@map("tenants")
 }
@@ -216,6 +230,22 @@ model User {
   teacherProfile      Teacher?
   studentProfile      Student?
   guardianProfile     Guardian?
+  promotionBatchesCommitted PromotionBatch[] @relation("PromotionCommittedBy")
+  promotionBatchesRolledBack PromotionBatch[] @relation("PromotionRolledBackBy")
+  certificatesRequested CertificateRecord[] @relation("CertificatesRequested")
+  certificatesReviewed  CertificateRecord[] @relation("CertificatesReviewed")
+  certificatesApproved  CertificateRecord[] @relation("CertificatesApproved")
+  certificatesIssued    CertificateRecord[] @relation("CertificatesIssued")
+  certificatesRevoked   CertificateRecord[] @relation("CertificatesRevoked")
+  idCardsAsHolder       IdCardRecord[]      @relation("IdCardHolderUser")
+  idCardsGenerated      IdCardRecord[]      @relation("IdCardsGenerated")
+  idCardsDeactivated    IdCardRecord[]      @relation("IdCardsDeactivated")
+  disciplineReported    DisciplineIncident[] @relation("DisciplineReportedBy")
+  healthRequestsMade    HealthUpdateRequest[] @relation("HealthRequestedBy")
+  healthRequestsReviewed HealthUpdateRequest[] @relation("HealthReviewedBy")
+  counselingAuthored    CounselingSession[]  @relation("CounselingAuthored")
+  counselingBreakGlassRequester CounselingBreakGlass[] @relation("BreakGlassRequester")
+  welfareAccessLogs     WelfareAccessLog[]
 
   @@id([id])
   @@unique([tenantId, id])
@@ -503,6 +533,11 @@ model AcademicYear {
   admissionCycles AdmissionCycle[]
   invoices Invoice[]
   exams Exam[]
+  promotionBatchesFrom PromotionBatch[] @relation("PromotionFromYear")
+  promotionBatchesTo   PromotionBatch[] @relation("PromotionToYear")
+  certificateRecords   CertificateRecord[]
+  idCardRecords        IdCardRecord[]
+  disciplineIncidents  DisciplineIncident[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -551,6 +586,11 @@ model Level {
   studentEnrollments StudentEnrollment[]
   admissionCycles AdmissionCycle[]
   examSchedules ExamSchedule[]
+  promotionRulesFrom PromotionRule[] @relation("PromotionRuleFromLevel")
+  promotionRulesTo   PromotionRule[] @relation("PromotionRuleToLevel")
+  promotionBatchesFrom PromotionBatch[] @relation("PromotionFromLevel")
+  promotionActionsFrom PromotionStudentAction[] @relation("ActionFromLevel")
+  promotionActionsTarget PromotionStudentAction[] @relation("ActionTargetLevel")
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -674,6 +714,10 @@ model Section {
   qrAttendanceScans      QrAttendanceScan[]
   examSchedules          ExamSchedule[]
   examMarksSubmissions   ExamMarksSubmission[]
+  promotionBatchesFrom   PromotionBatch[] @relation("PromotionFromSection")
+  promotionActionsFrom   PromotionStudentAction[] @relation("ActionFromSection")
+  promotionActionsTarget PromotionStudentAction[] @relation("ActionTargetSection")
+  idCardRecords          IdCardRecord[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, academicYearId, levelId, shiftId, name])
@@ -1223,6 +1267,15 @@ model Student {
   examMarks          ExamMark[]
   examResults        ExamResult[]
   examResultAmendments ExamResultAmendment[]
+  promotionStudentActions PromotionStudentAction[]
+  certificateRecords      CertificateRecord[]
+  idCardRecords           IdCardRecord[]
+  disciplineIncidents     DisciplineIncident[]
+  healthRecord            StudentHealthRecord?
+  healthUpdateRequests    HealthUpdateRequest[]
+  counselingSessions      CounselingSession[]
+  counselingBreakGlass    CounselingBreakGlass[]
+  welfareAccessLogs       WelfareAccessLog[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, studentCode])
@@ -2439,6 +2492,531 @@ model ExamResultAmendment {
   @@index([tenantId, examResultId])
   @@map("exam_result_amendments")
 }
+
+// ==============================================================================
+// 76-82. Lifecycle: Promotion, Certificates, and ID Cards
+// ==============================================================================
+
+enum PromotionAction {
+  PROMOTE
+  REPEAT
+  TRANSFER_OUT
+  PASS_OUT
+}
+
+enum PromotionBatchStatus {
+  PREVIEWED
+  COMMITTED
+  ROLLED_BACK
+}
+
+enum SectionAssignmentRule {
+  KEEP_SECTION
+  MERIT_ORDER
+  ALPHABETICAL
+}
+
+enum UnpaidDuesAction {
+  ALLOW_WITH_WARNING
+  BLOCK
+}
+
+enum CertificateTypeCode {
+  TRANSFER_CERTIFICATE
+  TESTIMONIAL
+  CHARACTER_CERTIFICATE
+  BONAFIDE
+  STUDY_CERTIFICATE
+}
+
+enum CertificateStatus {
+  REQUESTED
+  REVIEWED
+  APPROVED
+  ISSUED
+  REJECTED
+  REVOKED
+}
+
+enum IdCardHolderType {
+  STUDENT
+  STAFF
+}
+
+enum IdCardStatus {
+  ACTIVE
+  DEACTIVATED
+  EXPIRED
+  LOST
+  REPLACED
+}
+
+// 76. Tenant-Owned Table: Promotion Rules
+model PromotionRule {
+  id                      String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId                String                @map("tenant_id") @db.Uuid
+  fromLevelId             String                @map("from_level_id") @db.Uuid
+  toLevelId               String?               @map("to_level_id") @db.Uuid
+  minAttendancePercentage Float                 @default(75.0) @map("min_attendance_percentage")
+  requirePassingResult    Boolean               @default(true) @map("require_passing_result")
+  unpaidDuesAction        UnpaidDuesAction      @default(ALLOW_WITH_WARNING) @map("unpaid_dues_action")
+  sectionAssignmentRule   SectionAssignmentRule @default(KEEP_SECTION) @map("section_assignment_rule")
+  rollbackWindowDays      Int                   @default(7) @map("rollback_window_days")
+  isActive                Boolean               @default(true) @map("is_active")
+  createdAt               DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fromLevel Level  @relation("PromotionRuleFromLevel", fields: [tenantId, fromLevelId], references: [tenantId, id], onDelete: Cascade)
+  toLevel   Level? @relation("PromotionRuleToLevel", fields: [tenantId, toLevelId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, fromLevelId])
+  @@index([tenantId])
+  @@map("promotion_rules")
+}
+
+// 77. Tenant-Owned Table: Promotion Batches (Atomic commit and audit)
+model PromotionBatch {
+  id                    String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId              String                @map("tenant_id") @db.Uuid
+  batchNumber           String                @map("batch_number") @db.VarChar(50)
+  fromAcademicYearId    String                @map("from_academic_year_id") @db.Uuid
+  toAcademicYearId      String                @map("to_academic_year_id") @db.Uuid
+  fromLevelId           String                @map("from_level_id") @db.Uuid
+  fromSectionId         String?               @map("from_section_id") @db.Uuid
+  status                PromotionBatchStatus  @default(PREVIEWED)
+  totalStudents         Int                   @default(0) @map("total_students")
+  promotedCount         Int                   @default(0) @map("promoted_count")
+  repeatedCount         Int                   @default(0) @map("repeated_count")
+  transferredCount      Int                   @default(0) @map("transferred_count")
+  passedOutCount        Int                   @default(0) @map("passed_out_count")
+  sectionAssignmentRule SectionAssignmentRule @default(KEEP_SECTION) @map("section_assignment_rule")
+  committedById         String?               @map("committed_by_id") @db.Uuid
+  committedAt           DateTime?             @map("committed_at") @db.Timestamptz(6)
+  rolledBackById        String?               @map("rolled_back_by_id") @db.Uuid
+  rolledBackAt          DateTime?             @map("rolled_back_at") @db.Timestamptz(6)
+  rollbackReason        String?               @map("rollback_reason") @db.Text
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fromAcademicYear AcademicYear             @relation("PromotionFromYear", fields: [tenantId, fromAcademicYearId], references: [tenantId, id], onDelete: Restrict)
+  toAcademicYear   AcademicYear             @relation("PromotionToYear", fields: [tenantId, toAcademicYearId], references: [tenantId, id], onDelete: Restrict)
+  fromLevel        Level                    @relation("PromotionFromLevel", fields: [tenantId, fromLevelId], references: [tenantId, id], onDelete: Restrict)
+  fromSection      Section?                 @relation("PromotionFromSection", fields: [tenantId, fromSectionId], references: [tenantId, id], onDelete: SetNull)
+  committedBy      User?                    @relation("PromotionCommittedBy", fields: [tenantId, committedById], references: [tenantId, id], onDelete: SetNull)
+  rolledBackBy     User?                    @relation("PromotionRolledBackBy", fields: [tenantId, rolledBackById], references: [tenantId, id], onDelete: SetNull)
+  studentActions   PromotionStudentAction[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, batchNumber])
+  @@index([tenantId, fromAcademicYearId, toAcademicYearId])
+  @@map("promotion_batches")
+}
+
+// 78. Tenant-Owned Table: Promotion Student Actions (Individual proposals, overrides, and enrollment link)
+model PromotionStudentAction {
+  id                   String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String           @map("tenant_id") @db.Uuid
+  batchId              String           @map("batch_id") @db.Uuid
+  studentId            String           @map("student_id") @db.Uuid
+  action               PromotionAction
+  fromLevelId          String           @map("from_level_id") @db.Uuid
+  fromSectionId        String           @map("from_section_id") @db.Uuid
+  fromRollNumber       String           @map("from_roll_number") @db.VarChar(50)
+  targetLevelId        String?          @map("target_level_id") @db.Uuid
+  targetSectionId      String?          @map("target_section_id") @db.Uuid
+  targetRollNumber     String?          @map("target_roll_number") @db.VarChar(50)
+  examGpa              Int?             @map("exam_gpa") // Minor units (e.g. 500 = 5.00)
+  isExamPass           Boolean?         @map("is_exam_pass")
+  attendancePercentage Float?           @map("attendance_percentage")
+  dueAmountPoisha      BigInt           @default(0) @map("due_amount_poisha")
+  isOverridden         Boolean          @default(false) @map("is_overridden")
+  overrideReason       String?          @map("override_reason") @db.Text
+  overriddenById       String?          @map("overridden_by_id") @db.Uuid
+  createdEnrollmentId  String?          @map("created_enrollment_id") @db.Uuid
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  batch         PromotionBatch @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Cascade)
+  student       Student        @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  fromLevel     Level          @relation("ActionFromLevel", fields: [tenantId, fromLevelId], references: [tenantId, id], onDelete: Restrict)
+  fromSection   Section        @relation("ActionFromSection", fields: [tenantId, fromSectionId], references: [tenantId, id], onDelete: Restrict)
+  targetLevel   Level?         @relation("ActionTargetLevel", fields: [tenantId, targetLevelId], references: [tenantId, id], onDelete: SetNull)
+  targetSection Section?       @relation("ActionTargetSection", fields: [tenantId, targetSectionId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, batchId, studentId])
+  @@index([tenantId, studentId])
+  @@index([tenantId, batchId])
+  @@map("promotion_student_actions")
+}
+
+// 79. Tenant-Owned Table: Certificate Counters (Locked gap-free counters)
+model CertificateCounter {
+  id         String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String              @map("tenant_id") @db.Uuid
+  typeCode   CertificateTypeCode @map("type_code")
+  prefix     String              @default("CERT") @db.VarChar(20)
+  lastNumber BigInt              @default(0) @map("last_number")
+  updatedAt  DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, typeCode])
+  @@index([tenantId])
+  @@map("certificate_counters")
+}
+
+// 80. Tenant-Owned Table: Certificate Templates
+model CertificateTemplate {
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  typeCode           CertificateTypeCode @map("type_code")
+  titleBn            String              @map("title_bn") @db.VarChar(255)
+  titleEn            String              @map("title_en") @db.VarChar(255)
+  bodyTemplateBn     String              @map("body_template_bn") @db.Text
+  bodyTemplateEn     String              @map("body_template_en") @db.Text
+  requireDuesCleared Boolean             @default(false) @map("require_dues_cleared")
+  isDefault          Boolean             @default(false) @map("is_default")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, typeCode])
+  @@index([tenantId])
+  @@map("certificate_templates")
+}
+
+// 81. Tenant-Owned Table: Certificate Records
+model CertificateRecord {
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId          String              @map("tenant_id") @db.Uuid
+  certificateNumber String              @map("certificate_number") @db.VarChar(50)
+  typeCode          CertificateTypeCode @map("type_code")
+  studentId         String              @map("student_id") @db.Uuid
+  academicYearId    String?             @map("academic_year_id") @db.Uuid
+  status            CertificateStatus   @default(REQUESTED)
+  verificationCode  String              @unique @default(dbgenerated("gen_random_uuid()")) @map("verification_code") @db.VarChar(64)
+  qrCodeData        String?             @map("qr_code_data") @db.Text
+  reason            String?             @db.Text
+  customFields      Json                @default("{}") @map("custom_fields") @db.JsonB
+  rejectionReason   String?             @map("rejection_reason") @db.Text
+  revocationReason  String?             @map("revocation_reason") @db.Text
+  revokedAt         DateTime?           @map("revoked_at") @db.Timestamptz(6)
+  revokedById       String?             @map("revoked_by_id") @db.Uuid
+  isDuplicate       Boolean             @default(false) @map("is_duplicate")
+  duplicateCount    Int                 @default(0) @map("duplicate_count")
+  requestedById     String              @map("requested_by_id") @db.Uuid
+  requestedAt       DateTime            @default(now()) @map("requested_at") @db.Timestamptz(6)
+  reviewedById      String?             @map("reviewed_by_id") @db.Uuid
+  reviewedAt        DateTime?           @map("reviewed_at") @db.Timestamptz(6)
+  approvedById      String?             @map("approved_by_id") @db.Uuid
+  approvedAt        DateTime?           @map("approved_at") @db.Timestamptz(6)
+  issuedById        String?             @map("issued_by_id") @db.Uuid
+  issuedAt          DateTime?           @map("issued_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student      Student       @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  academicYear AcademicYear? @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: SetNull)
+  requestedBy  User          @relation("CertificatesRequested", fields: [tenantId, requestedById], references: [tenantId, id], onDelete: Restrict)
+  reviewedBy   User?         @relation("CertificatesReviewed", fields: [tenantId, reviewedById], references: [tenantId, id], onDelete: SetNull)
+  approvedBy   User?         @relation("CertificatesApproved", fields: [tenantId, approvedById], references: [tenantId, id], onDelete: SetNull)
+  issuedBy     User?         @relation("CertificatesIssued", fields: [tenantId, issuedById], references: [tenantId, id], onDelete: SetNull)
+  revokedBy    User?         @relation("CertificatesRevoked", fields: [tenantId, revokedById], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, certificateNumber])
+  @@index([tenantId, studentId])
+  @@index([tenantId, typeCode, status])
+  @@index([verificationCode])
+  @@map("certificate_records")
+}
+
+// 82. Tenant-Owned Table: ID Card Records
+model IdCardRecord {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String           @map("tenant_id") @db.Uuid
+  cardNumber         String           @map("card_number") @db.VarChar(50)
+  cardHolderType     IdCardHolderType @map("card_holder_type")
+  studentId          String?          @map("student_id") @db.Uuid
+  userId             String?          @map("user_id") @db.Uuid
+  academicYearId     String?          @map("academic_year_id") @db.Uuid
+  sectionId          String?          @map("section_id") @db.Uuid
+  opaqueSignedToken  String           @unique @map("opaque_signed_token") @db.VarChar(255)
+  status             IdCardStatus     @default(ACTIVE)
+  issueDate          DateTime         @map("issue_date") @db.Date
+  expiryDate         DateTime         @map("expiry_date") @db.Date
+  reissuedCount      Int              @default(0) @map("reissued_count")
+  previousCardId     String?          @map("previous_card_id") @db.Uuid
+  deactivationReason String?          @map("deactivation_reason") @db.Text
+  deactivatedAt      DateTime?        @map("deactivated_at") @db.Timestamptz(6)
+  deactivatedById    String?          @map("deactivated_by_id") @db.Uuid
+  generatedById      String           @map("generated_by_id") @db.Uuid
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student       Student?      @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  user          User?         @relation("IdCardHolderUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+  academicYear  AcademicYear? @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: SetNull)
+  section       Section?      @relation(fields: [tenantId, sectionId], references: [tenantId, id], onDelete: SetNull)
+  generatedBy   User          @relation("IdCardsGenerated", fields: [tenantId, generatedById], references: [tenantId, id], onDelete: Restrict)
+  deactivatedBy User?         @relation("IdCardsDeactivated", fields: [tenantId, deactivatedById], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, cardNumber])
+  @@index([tenantId, studentId, status])
+  @@index([tenantId, userId, status])
+  @@index([opaqueSignedToken])
+  @@map("id_card_records")
+}
+
+// ============================================================================
+// WELFARE & RESTRICTED-CLASS DATA: DISCIPLINE, HEALTH, COUNSELING, ACCESS LOGS
+// ============================================================================
+
+enum DisciplineSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DisciplineIncidentType {
+  BULLYING
+  DISRUPTION
+  ACADEMIC_DISHONESTY
+  VANDALISM
+  SUBSTANCE
+  ATTENDANCE_VIOLATION
+  UNIFORM_VIOLATION
+  OTHER
+}
+
+enum HealthUpdateRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CounselingSessionType {
+  INDIVIDUAL
+  GROUP
+  ACADEMIC
+  BEHAVIORAL
+  TRAUMA
+  CRISIS
+}
+
+enum WelfareModuleType {
+  DISCIPLINE
+  HEALTH
+  COUNSELING
+}
+
+enum WelfareAccessAction {
+  READ
+  EMERGENCY_READ
+  BREAKGLASS_READ
+}
+
+// 83. Tenant-Owned Table: Discipline Incidents
+model DisciplineIncident {
+  id                     String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId               String                 @map("tenant_id") @db.Uuid
+  incidentNumber         String                 @map("incident_number") @db.VarChar(50)
+  incidentDate           DateTime               @map("incident_date") @db.Date
+  incidentType           DisciplineIncidentType @map("incident_type")
+  severity               DisciplineSeverity     @default(LOW)
+  title                  String                 @db.VarChar(255)
+  descriptionEncrypted   String                 @map("description_encrypted") @db.Text
+  actionTaken            String                 @map("action_taken") @db.Text
+  followUp               String?                @map("follow_up") @db.Text
+  internalNotesEncrypted String?                @map("internal_notes_encrypted") @db.Text
+  studentId              String                 @map("student_id") @db.Uuid
+  reportedById           String                 @map("reported_by_id") @db.Uuid
+  academicYearId         String?                @map("academic_year_id") @db.Uuid
+  notifyGuardian         Boolean                @default(true) @map("notify_guardian")
+  guardianNotifiedAt     DateTime?              @map("guardian_notified_at") @db.Timestamptz(6)
+  deletedAt              DateTime?              @map("deleted_at") @db.Timestamptz(6)
+  anonymizedAt           DateTime?              @map("anonymized_at") @db.Timestamptz(6)
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student      Student       @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  reportedBy   User          @relation("DisciplineReportedBy", fields: [tenantId, reportedById], references: [tenantId, id], onDelete: Restrict)
+  academicYear AcademicYear? @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, incidentNumber])
+  @@index([tenantId, studentId])
+  @@index([tenantId, reportedById])
+  @@index([tenantId, incidentDate])
+  @@map("discipline_incidents")
+}
+
+// 84. Tenant-Owned Table: Student Health Records
+model StudentHealthRecord {
+  id                               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId                         String    @map("tenant_id") @db.Uuid
+  studentId                        String    @map("student_id") @db.Uuid
+  allergiesEncrypted               String?   @map("allergies_encrypted") @db.Text
+  chronicConditionsEncrypted       String?   @map("chronic_conditions_encrypted") @db.Text
+  medicationsEncrypted             String?   @map("medications_encrypted") @db.Text
+  vaccinationRecordsEncrypted      String?   @map("vaccination_records_encrypted") @db.Text
+  disabilitiesSpecialNeedsEncrypted String?  @map("disabilities_special_needs_encrypted") @db.Text
+  doctorInfoEncrypted              String?   @map("doctor_info_encrypted") @db.Text
+  bloodGroup                       String?   @map("blood_group") @db.VarChar(10)
+  emergencyContactName             String?   @map("emergency_contact_name") @db.VarChar(150)
+  emergencyContactPhone            String?   @map("emergency_contact_phone") @db.VarChar(50)
+  emergencyContactRelation         String?   @map("emergency_contact_relation") @db.VarChar(50)
+  lastUpdatedById                  String?   @map("last_updated_by_id") @db.Uuid
+  deletedAt                        DateTime? @map("deleted_at") @db.Timestamptz(6)
+  anonymizedAt                     DateTime? @map("anonymized_at") @db.Timestamptz(6)
+  createdAt                        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, studentId])
+  @@index([tenantId, studentId])
+  @@map("student_health_records")
+}
+
+// 85. Tenant-Owned Table: Health Update Requests (Guardian update submission)
+model HealthUpdateRequest {
+  id                      String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId                String                    @map("tenant_id") @db.Uuid
+  studentId               String                    @map("student_id") @db.Uuid
+  requestedById           String                    @map("requested_by_id") @db.Uuid
+  proposedChangesEncrypted String                   @map("proposed_changes_encrypted") @db.Text
+  status                  HealthUpdateRequestStatus @default(PENDING)
+  reviewedById            String?                   @map("reviewed_by_id") @db.Uuid
+  reviewedAt              DateTime?                 @map("reviewed_at") @db.Timestamptz(6)
+  reviewNotes             String?                   @map("review_notes") @db.Text
+  createdAt               DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student     Student @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  requestedBy User    @relation("HealthRequestedBy", fields: [tenantId, requestedById], references: [tenantId, id], onDelete: Cascade)
+  reviewedBy  User?   @relation("HealthReviewedBy", fields: [tenantId, reviewedById], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId])
+  @@index([tenantId, status])
+  @@map("health_update_requests")
+}
+
+// 86. Tenant-Owned Table: Counseling Sessions
+model CounselingSession {
+  id                   String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String                @map("tenant_id") @db.Uuid
+  sessionNumber        String                @map("session_number") @db.VarChar(50)
+  studentId            String                @map("student_id") @db.Uuid
+  counselorId          String                @map("counselor_id") @db.Uuid
+  sessionDate          DateTime              @map("session_date") @db.Timestamptz(6)
+  sessionType          CounselingSessionType @map("session_type")
+  notesEncrypted       String                @map("notes_encrypted") @db.Text
+  actionPlanEncrypted  String?               @map("action_plan_encrypted") @db.Text
+  sharedSummary        String?               @map("shared_summary") @db.Text
+  isSharedWithGuardian Boolean               @default(false) @map("is_shared_with_guardian")
+  isSharedWithStudent  Boolean               @default(false) @map("is_shared_with_student")
+  deletedAt            DateTime?             @map("deleted_at") @db.Timestamptz(6)
+  anonymizedAt         DateTime?             @map("anonymized_at") @db.Timestamptz(6)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student   Student @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  counselor User    @relation("CounselingAuthored", fields: [tenantId, counselorId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sessionNumber])
+  @@index([tenantId, studentId])
+  @@index([tenantId, counselorId])
+  @@index([tenantId, sessionDate])
+  @@map("counseling_sessions")
+}
+
+// 87. Tenant-Owned Table: Counseling Break-Glass Access
+model CounselingBreakGlass {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  principalId String    @map("principal_id") @db.Uuid
+  counselorId String?   @map("counselor_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  reason      String    @db.Text
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  notifiedAt  DateTime? @map("notified_at") @db.Timestamptz(6)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student   Student @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  principal User    @relation("BreakGlassRequester", fields: [tenantId, principalId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, isActive])
+  @@index([tenantId, principalId])
+  @@map("counseling_break_glass_accesses")
+}
+
+// 88. Tenant-Owned Table: Welfare Access Logs (Restricted-class data access audit)
+model WelfareAccessLog {
+  id         String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String              @map("tenant_id") @db.Uuid
+  userId     String?             @map("user_id") @db.Uuid
+  actorRole  String?             @map("actor_role") @db.VarChar(64)
+  module     WelfareModuleType
+  action     WelfareAccessAction
+  recordId   String              @map("record_id") @db.VarChar(100)
+  studentId  String              @map("student_id") @db.Uuid
+  reasonCode String              @map("reason_code") @db.VarChar(64)
+  ipAddress  String?             @map("ip_address") @db.VarChar(45)
+  userAgent  String?             @map("user_agent") @db.VarChar(255)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  user    User?   @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: SetNull)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, module])
+  @@index([tenantId, userId, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("welfare_access_logs")
+}
+
+// 89. Tenant-Owned Table: Welfare Retention Policy
+model WelfareRetentionPolicy {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId             String    @unique @map("tenant_id") @db.Uuid
+  retentionYears       Int       @default(7) @map("retention_years")
+  anonymizeAfterYears  Int       @default(5) @map("anonymize_after_years")
+  hardDeleteAfterYears Int       @default(10) @map("hard_delete_after_years")
+  autoRunEnabled       Boolean   @default(true) @map("auto_run_enabled")
+  lastRunAt            DateTime? @map("last_run_at") @db.Timestamptz(6)
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@map("welfare_retention_policies")
+}
+
 
 
 

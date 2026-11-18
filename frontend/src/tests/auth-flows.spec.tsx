@@ -1,0 +1,156 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import LoginPage from '../app/(public)/login/page';
+import TwoFactorPage from '../app/(public)/login/2fa/page';
+import RequestPasswordResetPage from '../app/(public)/reset/page';
+import { I18nProvider } from '../lib/i18n/i18n-context';
+import { AuthProvider } from '../lib/auth/auth-context';
+import { apiClient, ApiClientError } from '../lib/api-client';
+
+// Mock next/navigation
+const mockPush = vi.fn();
+const mockReplace = vi.fn();
+let mockSearchParams = new URLSearchParams();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: mockReplace,
+    prefetch: vi.fn(),
+  }),
+  useSearchParams: () => mockSearchParams,
+}));
+
+function renderWithProviders(ui: React.ReactElement) {
+  return render(
+    <I18nProvider>
+      <AuthProvider>{ui}</AuthProvider>
+    </I18nProvider>,
+  );
+}
+
+describe('Auth Security & Public Flows', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    mockSearchParams = new URLSearchParams();
+  });
+
+  describe('Login Generic Error Messages (No User Enumeration)', () => {
+    it('displays identical generic error message when credentials are wrong', async () => {
+      vi.spyOn(apiClient, 'post').mockRejectedValue(
+        new ApiClientError({
+          status: 401,
+          code: 'INVALID_CREDENTIALS',
+          requestId: 'req-test-1',
+          userMessage: 'ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।',
+        }),
+      );
+
+      const { container } = renderWithProviders(<LoginPage />);
+
+      fireEvent.change(screen.getByLabelText(/ইমেইল বা ফোন নম্বর/i), {
+        target: { value: 'unknown@school.edu.bd' },
+      });
+      fireEvent.change(screen.getByLabelText(/পাসওয়ার্ড/i), {
+        target: { value: 'WrongPassword123!' },
+      });
+
+      const form = container.querySelector('form')!;
+      fireEvent.submit(form);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain('ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।');
+
+      // Now test with existing user but wrong password
+      fireEvent.change(screen.getByLabelText(/ইমেইল বা ফোন নম্বর/i), {
+        target: { value: 'admin@school.edu.bd' },
+      });
+      fireEvent.submit(form);
+
+      const alert2 = await screen.findByRole('alert');
+      expect(alert2.textContent).toContain('ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।');
+    });
+
+    it('displays friendly Bangla rate-limit message on 429 Too Many Requests', async () => {
+      vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiClientError({
+          status: 429,
+          code: 'RATE_LIMIT_EXCEEDED',
+          requestId: 'req-test-2',
+          userMessage: 'অতিরিক্ত অনুরোধ পাঠানো হয়েছে। অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করুন।',
+        }),
+      );
+
+      const { container } = renderWithProviders(<LoginPage />);
+
+      fireEvent.change(screen.getByLabelText(/ইমেইল বা ফোন নম্বর/i), {
+        target: { value: 'admin@school.edu.bd' },
+      });
+      fireEvent.change(screen.getByLabelText(/পাসওয়ার্ড/i), {
+        target: { value: 'WrongPassword123!' },
+      });
+
+      const form = container.querySelector('form')!;
+      fireEvent.submit(form);
+
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain(
+        'অতিরিক্ত অনুরোধ পাঠানো হয়েছে। অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করুন।',
+      );
+    });
+  });
+
+  describe('2FA Code Entry Field Security', () => {
+    it('configures 2FA OTP input with numeric mode, pattern, and one-time-code autocomplete', () => {
+      mockSearchParams = new URLSearchParams('token=mock-2fa-token');
+
+      renderWithProviders(<TwoFactorPage />);
+
+      const otpInput = screen.getByLabelText(/ভেরিফিকেশন কোড \(TOTP\)/i) as HTMLInputElement;
+      expect(otpInput).toBeDefined();
+      expect(otpInput.getAttribute('inputmode')).toBe('numeric');
+      expect(otpInput.getAttribute('pattern')).toBe('[0-9]*');
+      expect(otpInput.getAttribute('autocomplete')).toBe('one-time-code');
+      expect(otpInput.getAttribute('maxlength')).toBe('6');
+    });
+
+    it('allows toggling between TOTP OTP and recovery code mode with appropriate autocomplete', () => {
+      mockSearchParams = new URLSearchParams('token=mock-2fa-token');
+
+      renderWithProviders(<TwoFactorPage />);
+
+      const toggleButton = screen.getByRole('button', {
+        name: /রিকভারি কোড ব্যবহার করুন/i,
+      });
+      fireEvent.click(toggleButton);
+
+      const recoveryInput = screen.getByLabelText(/ব্যাকআপ রিকভারি কোড/i) as HTMLInputElement;
+      expect(recoveryInput).toBeDefined();
+      expect(recoveryInput.getAttribute('autocomplete')).toBe('off');
+    });
+  });
+
+  describe('Forgot / Reset Password (No Account Enumeration)', () => {
+    it('displays generic confirmation notice for password reset request without leaking email existence', async () => {
+      vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ success: true });
+
+      const { container } = renderWithProviders(<RequestPasswordResetPage />);
+
+      fireEvent.change(screen.getByLabelText(/ইমেইল বা ফোন নম্বর/i), {
+        target: { value: 'any-user@random-domain.com' },
+      });
+
+      const form = container.querySelector('form')!;
+      fireEvent.submit(form);
+
+      await waitFor(() => {
+        expect(screen.getByText(/অনুরোধ গৃহীত হয়েছে/i)).toBeDefined();
+        expect(screen.getByText(/যদি এই ঠিকানায় কোনো সক্রিয় অ্যাকাউন্ট থেকে থাকে/i)).toBeDefined();
+      });
+
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+});

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useAuth } from '../../lib/auth/auth-context.js';
+import { useAuth } from '../../lib/auth/auth-context';
 
 export interface CanProps {
   permission?: string;

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useMemo, useEffect } from 'react';
-import type { Direction, Locale, Translations } from './types.js';
+import type { Direction, Locale, Translations } from './types';
 import bnTranslations from './locales/bn.json' with { type: 'json' };
 import enTranslations from './locales/en.json' with { type: 'json' };
 import arTranslations from './locales/ar.json' with { type: 'json' };
@@ -11,7 +11,7 @@ import {
   formatDigits,
   formatHijriDate,
   getLocaleDirection,
-} from './formatters.js';
+} from './formatters';
 
 const CATALOGS: Record<Locale, Translations> = {
   bn: bnTranslations as unknown as Translations,
@@ -48,8 +48,18 @@ export function I18nProvider({
     if (typeof document !== 'undefined') {
       document.documentElement.lang = newLocale;
       document.documentElement.dir = getLocaleDirection(newLocale);
+      document.cookie = `app_locale=${newLocale}; path=/; max-age=31536000; SameSite=Lax`;
     }
   };
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      const match = document.cookie.match(/(?:^|;\s*)app_locale=([^;]+)/);
+      if (match && (match[1] === 'bn' || match[1] === 'en' || match[1] === 'ar')) {
+        setLocaleState(match[1] as Locale);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {

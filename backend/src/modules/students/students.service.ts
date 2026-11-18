@@ -844,4 +844,233 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       return links.map((l) => l.guardianId);
     });
   }
+
+  async listStudentsBySection(
+    tenantId: string,
+    academicYearId: string,
+    levelId: string,
+    sectionId?: string,
+  ): Promise<StudentSummary[]> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const whereClause: any = {
+        tenantId,
+        academicYearId,
+        levelId,
+        deletedAt: null,
+      };
+      if (sectionId) {
+        whereClause.sectionId = sectionId;
+      }
+
+      const enrollments = await tx.studentEnrollment.findMany({
+        where: whereClause,
+        include: {
+          student: true,
+        },
+        orderBy: {
+          rollNumber: 'asc',
+        },
+      });
+
+      return enrollments.map((e) => ({
+        id: e.student.id,
+        tenantId: e.student.tenantId,
+        studentCode: e.student.studentCode,
+        nameEn: e.student.nameEn,
+        nameBn: e.student.nameBn,
+        gender: e.student.gender,
+        dateOfBirth: e.student.dateOfBirth.toISOString().split('T')[0]!,
+        currentLevelId: e.levelId,
+        currentSectionId: e.sectionId,
+        currentRollNumber: e.rollNumber,
+        status: e.student.status,
+      }));
+    });
+  }
+
+  async createEnrollment(
+    tenantId: string,
+    data: {
+      studentId: string;
+      academicYearId: string;
+      levelId: string;
+      sectionId: string;
+      rollNumber: string;
+    },
+    principal?: AuthenticatedPrincipal,
+  ): Promise<string> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.studentEnrollment.findUnique({
+        where: {
+          tenantId_studentId_academicYearId: {
+            tenantId,
+            studentId: data.studentId,
+            academicYearId: data.academicYearId,
+          },
+        },
+      });
+
+      if (existing) {
+        return existing.id;
+      }
+
+      const enrollment = await tx.studentEnrollment.create({
+        data: {
+          tenantId,
+          studentId: data.studentId,
+          academicYearId: data.academicYearId,
+          levelId: data.levelId,
+          sectionId: data.sectionId,
+          rollNumber: data.rollNumber,
+          status: 'ACTIVE',
+        },
+      });
+
+      if (principal) {
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId ?? null,
+          actorRole: principal.role ?? null,
+          entityType: 'StudentEnrollment',
+          entityId: enrollment.id,
+          action: 'CREATE',
+          oldValues: null,
+          newValues: { ...data },
+        });
+      }
+
+      return enrollment.id;
+    });
+  }
+
+  async updateStudentPlacement(
+    tenantId: string,
+    studentId: string,
+    data: {
+      currentAcademicYearId?: string;
+      currentLevelId?: string;
+      currentSectionId?: string;
+      currentRollNumber?: string;
+      status?: any;
+    },
+    principal?: AuthenticatedPrincipal,
+  ): Promise<void> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      await tx.student.update({
+        where: {
+          tenantId_id: {
+            tenantId,
+            id: studentId,
+          },
+        },
+        data: {
+          ...(data.currentAcademicYearId !== undefined && {
+            currentAcademicYearId: data.currentAcademicYearId,
+          }),
+          ...(data.currentLevelId !== undefined && { currentLevelId: data.currentLevelId }),
+          ...(data.currentSectionId !== undefined && { currentSectionId: data.currentSectionId }),
+          ...(data.currentRollNumber !== undefined && {
+            currentRollNumber: data.currentRollNumber,
+          }),
+          ...(data.status !== undefined && { status: data.status }),
+        },
+      });
+
+      if (principal) {
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId ?? null,
+          actorRole: principal.role ?? null,
+          entityType: 'Student',
+          entityId: studentId,
+          action: 'UPDATE',
+          oldValues: null,
+          newValues: { updateType: 'PLACEMENT_UPDATE', ...data },
+        });
+      }
+    });
+  }
+
+  async deleteEnrollment(
+    tenantId: string,
+    enrollmentId: string,
+    principal?: AuthenticatedPrincipal,
+  ): Promise<void> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const enrollment = await tx.studentEnrollment.findUnique({
+        where: {
+          tenantId_id: {
+            tenantId,
+            id: enrollmentId,
+          },
+        },
+      });
+
+      if (!enrollment) return;
+
+      await tx.studentEnrollment.delete({
+        where: {
+          tenantId_id: {
+            tenantId,
+            id: enrollmentId,
+          },
+        },
+      });
+
+      if (principal) {
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId ?? null,
+          actorRole: principal.role ?? null,
+          entityType: 'StudentEnrollment',
+          entityId: enrollmentId,
+          action: 'DELETE',
+          oldValues: { studentId: enrollment.studentId },
+          newValues: null,
+        });
+      }
+    });
+  }
+
+  async hasDependentDataInYear(
+    tenantId: string,
+    studentId: string,
+    academicYearId: string,
+  ): Promise<boolean> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const invoiceCount = await tx.invoice.count({
+        where: {
+          tenantId,
+          studentId,
+          academicYearId,
+          status: { notIn: ['CANCELLED', 'DRAFT'] },
+        },
+      });
+      if (invoiceCount > 0) return true;
+
+      const markCount = await tx.examMark.count({
+        where: {
+          tenantId,
+          studentId,
+          exam: {
+            academicYearId,
+          },
+        },
+      });
+      if (markCount > 0) return true;
+
+      const attendanceCount = await tx.studentAttendanceRecord.count({
+        where: {
+          tenantId,
+          studentId,
+          section: {
+            academicYearId,
+          },
+        },
+      });
+      if (attendanceCount > 0) return true;
+
+      return false;
+    });
+  }
 }

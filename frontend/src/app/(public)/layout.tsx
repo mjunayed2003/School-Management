@@ -2,8 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useBranding } from '../../lib/branding/branding-context.js';
-import { useI18n } from '../../lib/i18n/i18n-context.js';
+import { useBranding } from '@/lib/branding/branding-context';
+import { useI18n } from '@/lib/i18n/i18n-context';
 
 export default function PublicLayout({ children }: { children: React.ReactNode }) {
   const { branding } = useBranding();
@@ -69,7 +69,7 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
 
       {/* Main Body */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-md">{children}</div>
+        <div className="w-full max-w-4xl mx-auto">{children}</div>
       </main>
 
       {/* Public Footer */}

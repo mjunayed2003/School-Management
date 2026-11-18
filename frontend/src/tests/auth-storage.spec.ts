@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { apiClient } from '../lib/api-client.js';
+import { apiClient } from '../lib/api-client';
 
 class MemoryStorage implements Storage {
   private store = new Map<string, string>();

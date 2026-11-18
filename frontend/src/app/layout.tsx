@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import './globals.css';
-import { Providers } from '../components/providers.js';
+import { Providers } from '@/components/providers';
 
 export const metadata: Metadata = {
   title: 'Smart Campus Management Platform',
   description: 'Enterprise Multi-tenant SaaS Campus Management Platform',
+  manifest: '/manifest.json',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

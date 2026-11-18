@@ -1,18 +1,91 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth } from '../../lib/auth/auth-context.js';
-import { useBranding } from '../../lib/branding/branding-context.js';
-import { filterNavItems } from '../../lib/auth/navigation.js';
-import type { NavItem } from '../../lib/auth/types.js';
-import { apiClient } from '../../lib/api-client.js';
+import { useAuth } from '@/lib/auth/auth-context';
+import { useBranding } from '@/lib/branding/branding-context';
+import { filterNavItems } from '@/lib/auth/navigation';
+import type { NavItem } from '@/lib/auth/types';
+import { apiClient } from '@/lib/api-client';
 
 const STAFF_NAV_ITEMS: NavItem[] = [
   { id: 'dash', titleKey: 'ড্যাশবোর্ড', href: '/dashboard' },
-  { id: 'att', titleKey: 'উপস্থিতি', href: '/dashboard/attendance', permission: 'attendance.read' },
+  {
+    id: 'setup',
+    titleKey: 'সেটআপ ও কারিকুলাম',
+    href: '/dashboard/setup',
+    permission: 'academic.manage',
+  },
+  {
+    id: 'people',
+    titleKey: 'শিক্ষার্থী ও শিক্ষক',
+    href: '/dashboard/people',
+    permission: 'student.read',
+  },
+  {
+    id: 'admissions',
+    titleKey: 'ভর্তি কার্যক্রম',
+    href: '/dashboard/admissions',
+    permission: 'admission.read',
+  },
+  {
+    id: 'att',
+    titleKey: 'দৈনিক উপস্থিতি',
+    href: '/dashboard/attendance',
+    permission: 'attendance.read',
+  },
   { id: 'fin', titleKey: 'হিসাব ও ফি', href: '/dashboard/finance', permission: 'invoice.read' },
+  { id: 'exams', titleKey: 'পরীক্ষা ও ফলাফল', href: '/dashboard/exams', permission: 'results.read' },
+  {
+    id: 'promotion',
+    titleKey: 'প্রমোশন উইজার্ড',
+    href: '/dashboard/promotion',
+    permission: 'promotion.run',
+  },
+  {
+    id: 'certificates',
+    titleKey: 'সনদপত্র ও প্রত্যয়ন',
+    href: '/dashboard/certificates',
+    permission: 'certificate.issue',
+  },
+  {
+    id: 'idcards',
+    titleKey: 'আইডি কার্ড জেনারেটর',
+    href: '/dashboard/id-cards',
+    permission: 'idcard.generate',
+  },
+  {
+    id: 'discipline',
+    titleKey: 'শৃঙ্খলা ও আচরণিক',
+    href: '/dashboard/welfare/discipline',
+    permission: 'discipline.read',
+  },
+  {
+    id: 'health',
+    titleKey: 'স্বাস্থ্য ও চিকিৎসা কার্ড',
+    href: '/dashboard/welfare/health',
+    permission: 'health.read',
+  },
+  {
+    id: 'counseling',
+    titleKey: 'কাউন্সেলিং নোটস',
+    href: '/dashboard/welfare/counseling',
+    permission: 'counseling.read',
+  },
+  {
+    id: 'notif',
+    titleKey: 'নোটিফিকেশন ও এসএমএস',
+    href: '/dashboard/notifications',
+    permission: 'notification.read',
+  },
+  {
+    id: 'users',
+    titleKey: 'ব্যবহারকারী ও অডিট',
+    href: '/dashboard/users',
+    permission: 'security.manage',
+  },
+  { id: 'sec', titleKey: 'নিরাপত্তা সেটিংস', href: '/dashboard/settings/security' },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -20,6 +93,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { user, setUser } = useAuth();
   const { branding } = useBranding();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const allowedNav = filterNavItems(STAFF_NAV_ITEMS, user?.permissions || [], user?.role);
 
@@ -32,69 +106,127 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
   };
 
+  const navContent = (
+    <div className="flex flex-col h-full">
+      {/* Brand Header */}
+      <div className="h-16 flex items-center px-6 border-b border-slate-800 space-x-3 rtl:space-x-reverse">
+        <div className="w-8 h-8 rounded-lg bg-brand-primary flex items-center justify-center font-bold text-white shadow-sm flex-shrink-0">
+          {branding.shortName.charAt(0) || 'S'}
+        </div>
+        <div className="overflow-hidden">
+          <span className="font-bold text-sm block leading-tight text-white truncate">
+            {branding.name}
+          </span>
+          <span className="text-[10px] text-slate-400 block">স্টাফ ম্যানেজমেন্ট</span>
+        </div>
+      </div>
+
+      {/* Navigation Links */}
+      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        {allowedNav.map((item) => {
+          const isActive =
+            pathname === item.href ||
+            (item.href !== '/dashboard' && pathname.startsWith(item.href));
+          return (
+            <Link
+              key={item.id}
+              href={item.href}
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex items-center px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[44px] ${
+                isActive
+                  ? 'bg-brand-primary text-white font-semibold shadow-xs'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+              }`}
+            >
+              {item.titleKey}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* User Info & Logout Footer */}
+      <div className="p-4 border-t border-slate-800 flex items-center justify-between text-xs bg-slate-950/40">
+        <div className="overflow-hidden mr-2">
+          <p className="font-semibold text-white truncate max-w-[120px]">{user?.name || 'স্টাফ'}</p>
+          <p className="text-[10px] text-slate-400 font-mono">{user?.role || 'TEACHER'}</p>
+        </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          className="text-rose-400 hover:text-rose-300 font-medium px-2.5 py-1.5 rounded hover:bg-slate-800 transition-colors flex-shrink-0"
+        >
+          লগআউট
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="min-h-screen flex bg-slate-50">
-      {/* Sidebar */}
-      <aside className="w-64 bg-slate-900 text-white flex flex-col flex-shrink-0">
-        <div className="h-16 flex items-center px-6 border-b border-slate-800 space-x-3 rtl:space-x-reverse">
-          <div className="w-8 h-8 rounded-lg bg-brand-primary flex items-center justify-center font-bold text-white shadow-sm">
-            {branding.shortName.charAt(0)}
-          </div>
-          <div>
-            <span className="font-bold text-sm block leading-tight text-white">
-              {branding.name}
-            </span>
-            <span className="text-[10px] text-slate-400 block">স্টাফ পোর্টাল</span>
-          </div>
-        </div>
-
-        <nav className="flex-1 px-3 py-4 space-y-1">
-          {allowedNav.map((item) => {
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                className={`flex items-center px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-brand-primary text-white'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                {item.titleKey}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* User Footer */}
-        <div className="p-4 border-t border-slate-800 flex items-center justify-between text-xs">
-          <div>
-            <p className="font-semibold text-white truncate max-w-[120px]">
-              {user?.name || 'স্টাফ'}
-            </p>
-            <p className="text-[11px] text-slate-400">{user?.role || 'TEACHER'}</p>
-          </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="text-rose-400 hover:text-rose-300 font-medium px-2 py-1 rounded hover:bg-slate-800 transition-colors"
-          >
-            লগআউট
-          </button>
-        </div>
+      {/* Desktop Sidebar */}
+      <aside className="hidden md:flex w-64 bg-slate-900 text-white flex-col flex-shrink-0 sticky top-0 h-screen">
+        {navContent}
       </aside>
 
+      {/* Mobile Drawer Overlay */}
+      {mobileMenuOpen && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 md:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="relative flex-1 flex flex-col max-w-xs w-full bg-slate-900 text-white shadow-xl z-10">
+            <div className="absolute top-2 right-2 rtl:right-auto rtl:left-2">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 focus:outline-none min-h-[44px] min-w-[44px] flex items-center justify-center"
+                aria-label="মেনু বন্ধ করুন"
+              >
+                ✕
+              </button>
+            </div>
+            {navContent}
+          </div>
+        </div>
+      )}
+
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between shadow-xs">
-          <h1 className="text-lg font-bold text-slate-900">স্টাফ ম্যানেজমেন্ট ড্যাশবোর্ড</h1>
-          <div className="text-xs text-slate-500">
-            আজকের তারিখ: {new Date().toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between shadow-xs sticky top-0 z-30">
+          <div className="flex items-center space-x-3 rtl:space-x-reverse">
+            {/* Mobile Hamburger Button */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="md:hidden p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
+              aria-label="মেনু খুলুন"
+            >
+              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 6h16M4 12h16M4 18h16"
+                />
+              </svg>
+            </button>
+            <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+              স্মার্ট ক্যাম্পাস পোর্টাল
+            </h1>
+          </div>
+
+          <div className="flex items-center space-x-4 rtl:space-x-reverse text-xs text-slate-500">
+            <span className="hidden sm:inline">
+              ঢাকা সময়: {new Date().toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })}
+            </span>
+            <div className="w-7 h-7 rounded-full bg-brand-primary/10 text-brand-primary font-bold flex items-center justify-center text-xs">
+              {user?.name?.charAt(0) || 'U'}
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );

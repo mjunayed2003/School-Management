@@ -27,7 +27,7 @@ describe('Route Group Boundary Enforcement', () => {
     fs.writeFileSync(
       dashViolationFile,
       `import React from 'react';
-import PortalHomePage from '../../(portal)/page.js';
+import PortalHomePage from '../../(portal)/page';
 
 export function TestDashboard() {
   return <PortalHomePage />;
@@ -39,7 +39,7 @@ export function TestDashboard() {
     fs.writeFileSync(
       dashSafeFile,
       `import React from 'react';
-import { Button } from '../../../components/ui/button.js';
+import { Button } from '../../../components/ui/button';
 
 export function SafeDashboard() {
   return <Button>Safe</Button>;
@@ -51,7 +51,7 @@ export function SafeDashboard() {
     fs.writeFileSync(
       portalViolationFile,
       `import React from 'react';
-import DashboardHomePage from '../../(dashboard)/page.js';
+import DashboardHomePage from '../../(dashboard)/page';
 
 export function TestPortal() {
   return <DashboardHomePage />;
@@ -63,7 +63,7 @@ export function TestPortal() {
     fs.writeFileSync(
       platformViolationFile,
       `import React from 'react';
-import DashboardHomePage from '../../(dashboard)/page.js';
+import DashboardHomePage from '../../(dashboard)/page';
 
 export function TestPlatform() {
   return <DashboardHomePage />;

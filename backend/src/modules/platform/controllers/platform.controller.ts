@@ -192,4 +192,25 @@ export class PlatformController {
     const actorId = req.user!.userId;
     return this.platformService.listActiveImpersonations(actorId, ipAddress);
   }
+
+  @Get('audit')
+  @RateLimit({ max: 30, ttlMs: 60000 })
+  async listPlatformAuditLogs(
+    @Req() req: RequestWithPrincipal,
+    @Ip() ipAddress: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('action') action?: string,
+    @Query('tenantId') tenantId?: string,
+    @Query('entityType') entityType?: string,
+  ) {
+    const actorId = req.user!.userId;
+    return this.platformService.listPlatformAuditLogs(actorId, ipAddress, {
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+      action,
+      tenantId,
+      entityType,
+    });
+  }
 }

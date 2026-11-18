@@ -1,8 +1,8 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
-import { InactivityTracker } from '../components/auth/inactivity-tracker.js';
-import { apiClient } from '../lib/api-client.js';
+import { InactivityTracker } from '../components/auth/inactivity-tracker';
+import { apiClient } from '../lib/api-client';
 
 describe('Inactivity Auto-Logout', () => {
   beforeEach(() => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildCspHeader, buildSecurityHeaders, middleware } from '../middleware.js';
+import { buildCspHeader, buildSecurityHeaders, middleware } from '../middleware';
 import { NextRequest } from 'next/server';
 
 describe('CSP and Security Headers', () => {

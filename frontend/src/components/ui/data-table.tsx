@@ -2,9 +2,9 @@
 
 import React from 'react';
 import clsx from 'clsx';
-import { Skeleton } from './skeleton.js';
-import { EmptyState } from './empty-state.js';
-import { toBengaliDigits } from '../../lib/i18n/formatters.js';
+import { Skeleton } from './skeleton';
+import { EmptyState } from './empty-state';
+import { toBengaliDigits } from '../../lib/i18n/formatters';
 
 export interface Column<T> {
   key: string;

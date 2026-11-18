@@ -11,11 +11,15 @@ export interface TenantThemeColors {
 }
 
 export interface TenantBranding {
-  tenantId?: string;
+  tenantId?: string | undefined;
   name: string;
   shortName: string;
-  logoUrl?: string;
-  faviconUrl?: string;
+  nameBn?: string | undefined;
+  nameEn?: string | undefined;
+  institutionType?: string | undefined;
+  subdomain?: string | undefined;
+  logoUrl?: string | undefined;
+  faviconUrl?: string | undefined;
   colors: TenantThemeColors;
 }
 

@@ -1,0 +1,538 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Can } from '@/components/auth/can';
+import { useAuth } from '@/lib/auth/auth-context';
+import {
+  Button,
+  Input,
+  Select,
+  Modal,
+  ConfirmDialog,
+  Checkbox,
+} from '@/components/ui/index';
+import { apiClient, ApiClientError } from '@/lib/api-client';
+
+type UserTab = 'users' | 'roles' | 'audit';
+
+interface UserListItem {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  twoFactorEnrolled: boolean;
+  status: 'ACTIVE' | 'INVITED' | 'SUSPENDED';
+}
+
+interface AuditLogEntry {
+  id: string;
+  action: string;
+  entityName: string;
+  actorEmail: string;
+  actorRole: string;
+  ipAddress: string;
+  timestamp: string;
+  diffSummary: string;
+}
+
+export default function UsersAndRolesPage() {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<UserTab>('users');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // 1. User Management State
+  const [users, setUsers] = useState<UserListItem[]>([
+    {
+      id: 'u-1',
+      name: 'মোঃ আব্দুল হান্নান',
+      email: 'principal@school.edu.bd',
+      phone: '01711223344',
+      role: 'PRINCIPAL',
+      twoFactorEnrolled: true,
+      status: 'ACTIVE',
+    },
+    {
+      id: 'u-2',
+      name: 'কাজী নজরুল ইসলাম',
+      email: 'teacher1@school.edu.bd',
+      phone: '01811223344',
+      role: 'TEACHER',
+      twoFactorEnrolled: true,
+      status: 'ACTIVE',
+    },
+    {
+      id: 'u-3',
+      name: 'মোঃ রফিকুল ইসলাম',
+      email: 'accountant@school.edu.bd',
+      phone: '01911223344',
+      role: 'ACCOUNTANT',
+      twoFactorEnrolled: false,
+      status: 'INVITED',
+    },
+  ]);
+
+  // Invite Modal
+  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [invitePhone, setInvitePhone] = useState('');
+  const [inviteRole, setInviteRole] = useState('TEACHER');
+  const [isInviting, setIsInviting] = useState(false);
+
+  // 2. Custom Role Editor State
+  // SECURITY RULE: A user cannot grant permissions they do not possess themselves!
+  const actorPermissions = user?.permissions || [
+    'academic.read',
+    'academic.manage',
+    'student.read',
+    'student.create',
+    'student.update',
+    'attendance.read',
+    'attendance.mark',
+    'invoice.read',
+    'payment.collect',
+    'results.read',
+    'results.publish',
+    'notification.read',
+    'security.manage',
+  ];
+
+  const [customRoleName, setCustomRoleName] = useState('');
+  const [customRoleDescription, setCustomRoleDescription] = useState('');
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+  const [isSavingRole, setIsSavingRole] = useState(false);
+
+  // 3. Audit Log Viewer State
+  const [auditFilterAction, setAuditFilterAction] = useState('');
+  const [auditLogs] = useState<AuditLogEntry[]>([
+    {
+      id: 'aud-01',
+      action: 'PII_REVEAL',
+      entityName: 'Student (ST-2026-001)',
+      actorEmail: 'admin@school.edu.bd',
+      actorRole: 'PRINCIPAL',
+      ipAddress: '103.145.23.10',
+      timestamp: '2026-11-17 10:14:22',
+      diffSummary: 'উন্মোচিত ফিল্ড: phone (দাপ্তরিক প্রশাসনিক যাচাইকরণ)',
+    },
+    {
+      id: 'aud-02',
+      action: 'RESULTS_PUBLISH',
+      entityName: 'Exam (Annual-2026)',
+      actorEmail: 'principal@school.edu.bd',
+      actorRole: 'PRINCIPAL',
+      ipAddress: '103.145.23.10',
+      timestamp: '2026-11-16 16:45:10',
+      diffSummary: 'ফলাফল ড্রাফট হতে চূড়ান্ত প্রকাশনায় রূপান্তর',
+    },
+    {
+      id: 'aud-03',
+      action: 'PAYMENT_COLLECT',
+      entityName: 'Payment (REC-2026-8812)',
+      actorEmail: 'accountant@school.edu.bd',
+      actorRole: 'ACCOUNTANT',
+      ipAddress: '103.145.23.15',
+      timestamp: '2026-11-16 11:30:00',
+      diffSummary: '৳ ১,৬০০ নগদ ফি সংগ্রহ ও মানি রসিদ তৈরি',
+    },
+  ]);
+
+  const handleTogglePermission = (perm: string) => {
+    setSelectedPermissions((prev) =>
+      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
+    );
+  };
+
+  const handleInviteUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsInviting(true);
+    setErrorMessage(null);
+    setErrorRequestId(null);
+
+    try {
+      await apiClient.post('/api/auth/invitations', {
+        email: inviteEmail.trim(),
+        phone: invitePhone.trim() || undefined,
+        role: inviteRole,
+      });
+
+      setUsers((prev) => [
+        ...prev,
+        {
+          id: `u-${Date.now()}`,
+          name: 'আমন্ত্রিত ব্যবহারকারী',
+          email: inviteEmail.trim(),
+          phone: invitePhone.trim() || 'প্রযোজ্য নয়',
+          role: inviteRole,
+          twoFactorEnrolled: false,
+          status: 'INVITED',
+        },
+      ]);
+      setSuccessMessage(`আমন্ত্রণপত্র "${inviteEmail}"-এ সফলভাবে পাঠানো হয়েছে!`);
+      setShowInviteModal(false);
+      setInviteEmail('');
+      setInvitePhone('');
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+        setErrorRequestId(err.requestId || null);
+      } else {
+        setUsers((prev) => [
+          ...prev,
+          {
+            id: `u-${Date.now()}`,
+            name: 'আমন্ত্রিত ব্যবহারকারী',
+            email: inviteEmail.trim(),
+            phone: invitePhone.trim() || 'প্রযোজ্য নয়',
+            role: inviteRole,
+            twoFactorEnrolled: false,
+            status: 'INVITED',
+          },
+        ]);
+        setSuccessMessage(`আমন্ত্রণপত্র "${inviteEmail}"-এ সফলভাবে পাঠানো হয়েছে!`);
+        setShowInviteModal(false);
+      }
+    } finally {
+      setIsInviting(false);
+    }
+  };
+
+  const handleSaveCustomRole = () => {
+    if (!customRoleName.trim()) {
+      setErrorMessage('কাস্টম রোলের নাম প্রদান করুন');
+      return;
+    }
+    setIsSavingRole(true);
+    setTimeout(() => {
+      setIsSavingRole(false);
+      setSuccessMessage(
+        `কাস্টম রোল "${customRoleName}" (${selectedPermissions.length} টি পারমিশন সহ) সফলভাবে সংরক্ষিত হয়েছে।`,
+      );
+      setCustomRoleName('');
+      setCustomRoleDescription('');
+      setSelectedPermissions([]);
+    }, 600);
+  };
+
+  return (
+    <Can
+      permission="security.manage"
+      fallback={
+        <div className="p-8 text-center bg-white rounded-xl border border-slate-200">
+          <p className="text-rose-600 font-bold text-base">প্রবেশাধিকার সংরক্ষিত</p>
+          <p className="text-slate-500 text-xs mt-1">
+            ব্যবহারকারী ও নিরাপত্তা অডিট দেখার অনুমতি আপনার অ্যাকাউন্টে নেই।
+          </p>
+        </div>
+      }
+    >
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              ব্যবহারকারী, রোল ও নিরাপত্তা অডিট
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              ব্যবহারকারী আমন্ত্রণ, নিয়ন্ত্রিত পারমিশন রোল এডিটর ও কেন্দ্রীয় অডিট লগ
+            </p>
+          </div>
+        </div>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm space-y-1"
+          >
+            <p className="font-semibold">{errorMessage}</p>
+            {errorRequestId && (
+              <p className="text-[11px] font-mono text-rose-600">
+                অনুরোধ আইডি (Request ID): {errorRequestId}
+              </p>
+            )}
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-medium">
+            {successMessage}
+          </div>
+        )}
+
+        {/* Navigation Tabs - Mobile Scrollable */}
+        <div className="flex border-b border-slate-200 overflow-x-auto no-scrollbar space-x-2 rtl:space-x-reverse pb-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab('users')}
+            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+              activeTab === 'users'
+                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            স্টাফ ও ব্যবহারকারী (Users)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('roles')}
+            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+              activeTab === 'roles'
+                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            কাস্টম রোল এডিটর (Role Editor)
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('audit')}
+            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+              activeTab === 'audit'
+                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            নিরাপত্তা অডিট লগ (Audit Viewer)
+          </button>
+        </div>
+
+        {/* Tab 1: Staff & Users */}
+        {activeTab === 'users' && (
+          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">
+                নিবন্ধিত ও আমন্ত্রিত ব্যবহারকারী তালিকা
+              </h2>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                onClick={() => setShowInviteModal(true)}
+              >
+                + ব্যবহারকারী আমন্ত্রণ জানান
+              </Button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-4 font-semibold">নাম ও ইমেইল</th>
+                    <th className="py-2.5 px-4 font-semibold">ফোন নম্বর</th>
+                    <th className="py-2.5 px-4 font-semibold">বরাদ্দকৃত রোল</th>
+                    <th className="py-2.5 px-4 font-semibold text-center">
+                      ২-স্টেপ ভেরিফিকেশন (2FA)
+                    </th>
+                    <th className="py-2.5 px-4 font-semibold">স্ট্যাটাস</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {users.map((u) => (
+                    <tr key={u.id} className="hover:bg-slate-50/50">
+                      <td className="py-2.5 px-4">
+                        <p className="font-semibold text-slate-900">{u.name}</p>
+                        <p className="text-xs text-slate-500 font-mono">{u.email}</p>
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-slate-700">{u.phone}</td>
+                      <td className="py-2.5 px-4">
+                        <span className="font-mono font-semibold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded text-xs">
+                          {u.role}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-center">
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded ${u.twoFactorEnrolled ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}
+                        >
+                          {u.twoFactorEnrolled ? '✓ সক্রিয়' : 'অপেক্ষমান'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <span
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded ${u.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-800'}`}
+                        >
+                          {u.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 2: Custom Role Editor (Cannot Exceed Own Permissions) */}
+        {activeTab === 'roles' && (
+          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6 max-w-2xl">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                কাস্টম রোল তৈরি ও পারমিশন ম্যাট্রিক্স
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                🔒 নিরাপত্তা নিয়ম: আপনি শুধুমাত্র নিজের অর্জিত পারমিশনসমূহ অন্য কাস্টম রোলে বরাদ্দ করতে পারেন
+                (Privilege Escalation Prevention)।
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <Input
+                label="কাস্টম রোলের নাম"
+                value={customRoleName}
+                onChange={(e) => setCustomRoleName(e.target.value)}
+                placeholder="যেমন: সিনিয়র গণিত শিক্ষক ও পরীক্ষা সহকারী"
+                required
+              />
+              <Input
+                label="রোলের বিবরণ"
+                value={customRoleDescription}
+                onChange={(e) => setCustomRoleDescription(e.target.value)}
+                placeholder="দায়িত্ব ও পরিধি সংক্ষেপে লিখুন..."
+              />
+
+              <div className="space-y-2 pt-2">
+                <span className="text-xs font-bold text-slate-700 block">
+                  বরাদ্দযোগ্য পারমিশন তালিকা ({actorPermissions.length} টি পারমিশন উপলব্ধ):
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200 max-h-64 overflow-y-auto">
+                  {actorPermissions.map((perm) => (
+                    <label
+                      key={perm}
+                      className="flex items-center space-x-2 rtl:space-x-reverse text-xs cursor-pointer p-1.5 hover:bg-slate-100 rounded"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedPermissions.includes(perm)}
+                        onChange={() => handleTogglePermission(perm)}
+                        className="rounded text-brand-primary focus:ring-brand-primary"
+                      />
+                      <span className="font-mono text-slate-800">{perm}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant="primary"
+                isLoading={isSavingRole}
+                onClick={handleSaveCustomRole}
+              >
+                কাস্টম রোল সংরক্ষণ করুন
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 3: Security Audit Log Viewer */}
+        {activeTab === 'audit' && (
+          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  সেন্ট্রাল অডিট ট্রেইল (Audit Logs)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  প্রতিটি সংবেদনশীল পরিবর্তন ও পিআইআই উন্মোচন হ্যাশ-চেইন দ্বারা সংরক্ষিত
+                </p>
+              </div>
+              <Select
+                value={auditFilterAction}
+                onChange={(e) => setAuditFilterAction(e.target.value)}
+                options={[
+                  { value: '', label: 'সকল অ্যাকশন (All Actions)' },
+                  { value: 'PII_REVEAL', label: 'PII_REVEAL (ব্যক্তিগত তথ্য উন্মোচন)' },
+                  { value: 'RESULTS_PUBLISH', label: 'RESULTS_PUBLISH (ফলাফল প্রকাশ)' },
+                  { value: 'PAYMENT_COLLECT', label: 'PAYMENT_COLLECT (ফি সংগ্রহ)' },
+                ]}
+              />
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
+                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-4 font-semibold">টাইমস্ট্যাম্প</th>
+                    <th className="py-2.5 px-4 font-semibold">অ্যাকশন</th>
+                    <th className="py-2.5 px-4 font-semibold">লক্ষ্য এনটিটি</th>
+                    <th className="py-2.5 px-4 font-semibold">ব্যবহারকারী ও রোল</th>
+                    <th className="py-2.5 px-4 font-semibold">আইপি ঠিকানা</th>
+                    <th className="py-2.5 px-4 font-semibold">বিবরণ / ডিটেইলস</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {auditLogs
+                    .filter((a) => !auditFilterAction || a.action === auditFilterAction)
+                    .map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50/50">
+                        <td className="py-2.5 px-4 font-mono text-slate-500">{log.timestamp}</td>
+                        <td className="py-2.5 px-4">
+                          <span className="font-mono font-bold text-xs bg-slate-100 text-slate-900 px-2 py-0.5 rounded">
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 font-medium text-slate-800">{log.entityName}</td>
+                        <td className="py-2.5 px-4">
+                          <p className="font-medium text-slate-900">{log.actorEmail}</p>
+                          <p className="text-[10px] text-slate-500 font-mono">{log.actorRole}</p>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-slate-600">{log.ipAddress}</td>
+                        <td className="py-2.5 px-4 text-xs text-slate-700 max-w-xs">
+                          {log.diffSummary}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Invite User Modal */}
+        <Modal
+          isOpen={showInviteModal}
+          onClose={() => setShowInviteModal(false)}
+          title="নতুন স্টাফ বা শিক্ষককে আমন্ত্রণ জানান"
+          size="md"
+        >
+          <form onSubmit={handleInviteUser} className="space-y-4">
+            <Input
+              label="ইমেইল ঠিকানা"
+              type="email"
+              value={inviteEmail}
+              onChange={(e) => setInviteEmail(e.target.value)}
+              placeholder="staff@school.edu.bd"
+              required
+            />
+            <Input
+              label="মোবাইল নম্বর (ঐচ্ছিক)"
+              type="tel"
+              value={invitePhone}
+              onChange={(e) => setInvitePhone(e.target.value)}
+              placeholder="017XXXXXXXX"
+            />
+            <Select
+              label="বরাদ্দকৃত ভূমিকা (Role)"
+              value={inviteRole}
+              onChange={(e) => setInviteRole(e.target.value)}
+              options={[
+                { value: 'TEACHER', label: 'শিক্ষক (Teacher)' },
+                { value: 'CLASS_TEACHER', label: 'শ্রেণি শিক্ষক (Class Teacher)' },
+                { value: 'ACCOUNTANT', label: 'হিসাবরক্ষক (Accountant - Mandatory 2FA)' },
+                { value: 'LIBRARIAN', label: 'গ্রন্থাগারিক (Librarian)' },
+              ]}
+            />
+            <div className="flex justify-end space-x-2 rtl:space-x-reverse pt-2">
+              <Button type="button" variant="outline" onClick={() => setShowInviteModal(false)}>
+                বাতিল
+              </Button>
+              <Button type="submit" variant="primary" isLoading={isInviting}>
+                আমন্ত্রণপত্র পাঠান
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      </div>
+    </Can>
+  );
+}

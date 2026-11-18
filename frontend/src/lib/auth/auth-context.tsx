@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
-import type { CurrentUser } from './types.js';
+import type { CurrentUser } from './types';
 
 interface AuthContextValue {
   user: CurrentUser | null;

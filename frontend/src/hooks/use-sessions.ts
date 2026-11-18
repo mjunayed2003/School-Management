@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { apiClient } from '../lib/api-client.js';
+import { apiClient } from '../lib/api-client';
 
 export interface ActiveSession {
   id: string;

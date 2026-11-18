@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Modal } from '../ui/modal.js';
-import { Button } from '../ui/button.js';
-import { apiClient } from '../../lib/api-client.js';
-import { toBengaliDigits } from '../../lib/i18n/formatters.js';
+import { Modal } from '../ui/modal';
+import { Button } from '../ui/button';
+import { apiClient } from '../../lib/api-client';
+import { toBengaliDigits } from '../../lib/i18n/formatters';
 
 export interface InactivityTrackerProps {
   // Defaults: 15 minutes total, warning at 13 minutes (2 min warning window)

@@ -1,4 +1,4 @@
-import type { NavItem } from './types.js';
+import type { NavItem } from './types';
 
 /**
  * Filters a navigation tree based on user permissions and role.

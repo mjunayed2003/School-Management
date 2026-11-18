@@ -1,9 +1,9 @@
 'use client';
 
 import React, { createContext, useContext, useMemo } from 'react';
-import type { TenantBranding } from './branding.types.js';
-import { DEFAULT_BRANDING } from './branding.types.js';
-import { generateCssVariables, sanitizeThemeColors } from './branding.service.js';
+import type { TenantBranding } from './branding.types';
+import { DEFAULT_BRANDING } from './branding.types';
+import { generateCssVariables, sanitizeThemeColors } from './branding.service';
 
 interface BrandingContextValue {
   branding: TenantBranding;

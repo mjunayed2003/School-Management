@@ -3,12 +3,22 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Input, Button } from '../../../components/ui/index.js';
-import { apiClient, ApiClientError } from '../../../lib/api-client.js';
-import { useAuth } from '../../../lib/auth/auth-context.js';
-import type { CurrentUser } from '../../../lib/auth/types.js';
+import { Input, Button } from '@/components/ui/index';
+import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
+import { sanitizeReturnUrl } from '@/lib/auth/redirect-validator';
+import type { CurrentUser } from '@/lib/auth/types';
 
-export default function LoginPage() {
+interface LoginApiResponse {
+  success: boolean;
+  user?: CurrentUser;
+  requireTwoFactor?: boolean;
+  twoFactorToken?: string;
+  requireTwoFactorEnrollment?: boolean;
+  setupToken?: string;
+}
+
+function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const returnUrl = searchParams.get('returnUrl') || '';
@@ -22,14 +32,14 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(
     reason === 'inactivity' ? 'দীর্ঘক্ষণ নিষ্ক্রিয় থাকার কারণে লগআউট করা হয়েছে।' : null,
   );
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setFieldErrors({});
 
-    const errors: Record<string, string> = {};
+    const errors: Record<string, string | undefined> = {};
     if (!identifier.trim()) {
       errors.identifier = 'ইমেইল বা ফোন নম্বর প্রদান করুন';
     }
@@ -45,37 +55,64 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       // Backend sets httpOnly SameSite cookies; NO tokens in localStorage/sessionStorage
-      const response = await apiClient.post<{ user: CurrentUser }>('/api/auth/login', {
+      const response = await apiClient.post<LoginApiResponse>('/api/auth/login', {
         identifier: identifier.trim(),
         password,
       });
 
+      const safeForwardUrl = returnUrl ? sanitizeReturnUrl(returnUrl, '') : '';
+
+      // Case 1: 2FA verified account requiring 6-digit TOTP code
+      if (response && response.requireTwoFactor && response.twoFactorToken) {
+        const target = `/login/2fa?token=${encodeURIComponent(response.twoFactorToken)}${
+          safeForwardUrl ? `&returnUrl=${encodeURIComponent(safeForwardUrl)}` : ''
+        }`;
+        router.push(target);
+        return;
+      }
+
+      // Case 2: Mandatory-2FA roles routed to enrollment until done
+      if (response && response.requireTwoFactorEnrollment && response.setupToken) {
+        const target = `/2fa/enroll?setupToken=${encodeURIComponent(response.setupToken)}${
+          safeForwardUrl ? `&returnUrl=${encodeURIComponent(safeForwardUrl)}` : ''
+        }`;
+        router.push(target);
+        return;
+      }
+
+      // Case 3: Standard authenticated login
       if (response && response.user) {
         setUser(response.user);
 
-        // Redirect based on role or returnUrl
-        if (returnUrl) {
-          router.push(returnUrl);
-        } else if (response.user.role === 'SUPER_ADMIN') {
-          router.push('/platform');
-        } else if (response.user.role === 'STUDENT' || response.user.role === 'GUARDIAN') {
-          router.push('/portal');
-        } else {
-          router.push('/dashboard');
-        }
+        const defaultTarget =
+          response.user.role === 'SUPER_ADMIN'
+            ? '/platform'
+            : response.user.role === 'STUDENT' || response.user.role === 'GUARDIAN'
+              ? '/portal'
+              : '/dashboard';
+
+        const destination = returnUrl ? sanitizeReturnUrl(returnUrl, defaultTarget) : defaultTarget;
+        router.push(destination);
       }
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage);
+        // Enforce: Never display whether an email exists
+        // Identical message for unknown email and wrong password
+        if (err.status === 401 || err.code === 'INVALID_CREDENTIALS') {
+          setErrorMessage('ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।');
+        } else {
+          setErrorMessage(err.userMessage);
+        }
+
         if (err.validationErrors) {
-          const map: Record<string, string> = {};
+          const map: Record<string, string | undefined> = {};
           err.validationErrors.forEach((v) => {
             map[v.field] = v.message;
           });
           setFieldErrors(map);
         }
       } else {
-        setErrorMessage('লগইন ব্যর্থ হয়েছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
+        setErrorMessage('ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।');
       }
     } finally {
       setIsLoading(false);
@@ -160,5 +197,13 @@ export default function LoginPage() {
         </Button>
       </form>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <React.Suspense fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}>
+      <LoginContent />
+    </React.Suspense>
   );
 }

@@ -7,8 +7,12 @@ export const PLATFORM_ROLES = ['SUPER_ADMIN'] as const;
 export const TENANT_ROLES = [
   'OWNER',
   'PRINCIPAL',
+  'VICE_PRINCIPAL',
   'TEACHER',
   'CLASS_TEACHER',
+  'NURSE',
+  'HEALTH_OFFICER',
+  'COUNSELOR',
   'ACCOUNTANT',
   'LIBRARIAN',
   'GUARDIAN',
@@ -20,8 +24,12 @@ export const USER_ROLES = [
   'SUPER_ADMIN',
   'OWNER',
   'PRINCIPAL',
+  'VICE_PRINCIPAL',
   'TEACHER',
   'CLASS_TEACHER',
+  'NURSE',
+  'HEALTH_OFFICER',
+  'COUNSELOR',
   'ACCOUNTANT',
   'LIBRARIAN',
   'GUARDIAN',
@@ -91,6 +99,71 @@ export const EXAM_PERMISSIONS = [
   'results.amend',
   'results.read',
 ] as const;
+
+export const LIFECYCLE_PERMISSIONS = [
+  'promotion.run',
+  'promotion.rollback',
+  'certificate.request',
+  'certificate.approve',
+  'certificate.issue',
+  'certificate.revoke',
+  'idcard.generate',
+] as const;
+
+export const WELFARE_PERMISSIONS = [
+  'discipline.read',
+  'discipline.write',
+  'health.read',
+  'health.write',
+  'health.emergency',
+  'counseling.read',
+  'counseling.write',
+  'counseling.breakglass',
+] as const;
+
+export const DISCIPLINE_SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+export const DISCIPLINE_INCIDENT_TYPES = [
+  'BULLYING',
+  'DISRUPTION',
+  'ACADEMIC_DISHONESTY',
+  'VANDALISM',
+  'SUBSTANCE',
+  'ATTENDANCE_VIOLATION',
+  'UNIFORM_VIOLATION',
+  'OTHER',
+] as const;
+export const HEALTH_UPDATE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export const COUNSELING_SESSION_TYPES = [
+  'INDIVIDUAL',
+  'GROUP',
+  'ACADEMIC',
+  'BEHAVIORAL',
+  'TRAUMA',
+  'CRISIS',
+] as const;
+export const WELFARE_MODULE_TYPES = ['DISCIPLINE', 'HEALTH', 'COUNSELING'] as const;
+export const WELFARE_ACCESS_ACTIONS = ['READ', 'EMERGENCY_READ', 'BREAKGLASS_READ'] as const;
+
+export const PROMOTION_ACTIONS = ['PROMOTE', 'REPEAT', 'TRANSFER_OUT', 'PASS_OUT'] as const;
+export const SECTION_ASSIGNMENT_RULES = ['KEEP_SECTION', 'MERIT_ORDER', 'ALPHABETICAL'] as const;
+export const UNPAID_DUES_ACTIONS = ['ALLOW_WITH_WARNING', 'BLOCK'] as const;
+export const CERTIFICATE_TYPE_CODES = [
+  'TRANSFER_CERTIFICATE',
+  'TESTIMONIAL',
+  'CHARACTER_CERTIFICATE',
+  'BONAFIDE',
+  'STUDY_CERTIFICATE',
+] as const;
+export const CERTIFICATE_STATUSES = [
+  'REQUESTED',
+  'REVIEWED',
+  'APPROVED',
+  'ISSUED',
+  'REJECTED',
+  'REVOKED',
+] as const;
+export const ID_CARD_HOLDER_TYPES = ['STUDENT', 'STAFF'] as const;
+export const ID_CARD_STATUSES = ['ACTIVE', 'DEACTIVATED', 'EXPIRED', 'LOST', 'REPLACED'] as const;
 
 export const POISHA_PER_BDT = 100n;
 export const DEFAULT_TIMEZONE = 'Asia/Dhaka';

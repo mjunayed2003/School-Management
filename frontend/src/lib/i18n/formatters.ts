@@ -1,4 +1,4 @@
-import type { Direction, Locale } from './types.js';
+import type { Direction, Locale } from './types';
 
 const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
 const ARABIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];

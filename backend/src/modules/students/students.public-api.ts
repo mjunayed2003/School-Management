@@ -25,4 +25,43 @@ export interface StudentsPublicService {
     dto: CreateStudentDto,
     principal?: AuthenticatedPrincipal,
   ): Promise<StudentProfile>;
+  listStudentsBySection(
+    tenantId: string,
+    academicYearId: string,
+    levelId: string,
+    sectionId?: string,
+  ): Promise<StudentSummary[]>;
+  createEnrollment(
+    tenantId: string,
+    data: {
+      studentId: string;
+      academicYearId: string;
+      levelId: string;
+      sectionId: string;
+      rollNumber: string;
+    },
+    principal?: AuthenticatedPrincipal,
+  ): Promise<string>;
+  updateStudentPlacement(
+    tenantId: string,
+    studentId: string,
+    data: {
+      currentAcademicYearId?: string;
+      currentLevelId?: string;
+      currentSectionId?: string;
+      currentRollNumber?: string;
+      status?: string;
+    },
+    principal?: AuthenticatedPrincipal,
+  ): Promise<void>;
+  deleteEnrollment(
+    tenantId: string,
+    enrollmentId: string,
+    principal?: AuthenticatedPrincipal,
+  ): Promise<void>;
+  hasDependentDataInYear(
+    tenantId: string,
+    studentId: string,
+    academicYearId: string,
+  ): Promise<boolean>;
 }

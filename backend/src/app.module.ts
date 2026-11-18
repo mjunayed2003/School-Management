@@ -21,6 +21,13 @@ import { PlatformModule } from './modules/platform/platform.module.js';
 import { StudentsModule } from './modules/students/students.module.js';
 import { TeachersModule } from './modules/teachers/teachers.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
+import { PromotionModule } from './modules/promotion/promotion.module.js';
+import { CertificatesModule } from './modules/certificates/certificates.module.js';
+import { IdCardsModule } from './modules/id-cards/id-cards.module.js';
+import { WelfareCommonModule } from './modules/welfare-common/welfare-common.module.js';
+import { DisciplineModule } from './modules/discipline/discipline.module.js';
+import { HealthRecordsModule } from './modules/health-records/health-records.module.js';
+import { CounselingModule } from './modules/counseling/counseling.module.js';
 
 @Module({
   imports: [
@@ -42,6 +49,13 @@ import { TenantsModule } from './modules/tenants/tenants.module.js';
     AttendanceModule,
     FinanceModule,
     ExamsModule,
+    PromotionModule,
+    CertificatesModule,
+    IdCardsModule,
+    WelfareCommonModule,
+    DisciplineModule,
+    HealthRecordsModule,
+    CounselingModule,
   ],
   controllers: [AppController],
   providers: [

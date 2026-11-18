@@ -684,6 +684,69 @@ export class PlatformService {
   }
 
   /**
+   * Cross-tenant platform audit viewer.
+   * Lists immutable audit logs across tenants with pagination and filtering.
+   */
+  async listPlatformAuditLogs(
+    actorId: string,
+    ipAddress: string,
+    query: {
+      page?: number | undefined;
+      limit?: number | undefined;
+      action?: string | undefined;
+      tenantId?: string | undefined;
+      entityType?: string | undefined;
+    },
+  ) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
+    const skip = (page - 1) * limit;
+
+    return this.tenantDb.runPlatform(
+      { reason: 'Platform: List audit logs', actorId },
+      async (tx) => {
+        const where: Prisma.AuditLogWhereInput = {
+          ...(query.action ? { action: query.action } : {}),
+          ...(query.tenantId ? { tenantId: query.tenantId } : {}),
+          ...(query.entityType ? { entityType: query.entityType } : {}),
+        };
+
+        const [total, items] = await Promise.all([
+          tx.auditLog.count({ where }),
+          tx.auditLog.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: { createdAt: 'desc' },
+            include: {
+              tenant: {
+                select: {
+                  id: true,
+                  name: true,
+                  subdomain: true,
+                },
+              },
+            },
+          }),
+        ]);
+
+        return {
+          items: items.map((log) => ({
+            ...log,
+            sequenceNumber: log.sequenceNumber.toString(),
+          })),
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+          },
+        };
+      },
+    );
+  }
+
+  /**
    * Retrieves impersonation audit history for a specific user within their tenant.
    * Enables the impersonated user to see all platform accesses on their account.
    */
