@@ -40,8 +40,27 @@ export class CreateEventDto {
   isAllDay?: boolean;
 
   @IsString()
-  @IsIn(['ACADEMIC', 'HOLIDAY', 'EXAM', 'PARENT_MEETING', 'SPORTS', 'CULTURAL', 'OTHER'])
-  eventType!: 'ACADEMIC' | 'HOLIDAY' | 'EXAM' | 'PARENT_MEETING' | 'SPORTS' | 'CULTURAL' | 'OTHER';
+  @IsIn([
+    'ACADEMIC',
+    'HOLIDAY',
+    'EXAM',
+    'PARENT_MEETING',
+    'SPORTS',
+    'CULTURAL',
+    'MEETING',
+    'ACTIVITY',
+    'OTHER',
+  ])
+  eventType!:
+    | 'ACADEMIC'
+    | 'HOLIDAY'
+    | 'EXAM'
+    | 'PARENT_MEETING'
+    | 'SPORTS'
+    | 'CULTURAL'
+    | 'MEETING'
+    | 'ACTIVITY'
+    | 'OTHER';
 
   @IsString()
   @IsIn(['ALL', 'ROLE', 'LEVEL', 'SECTION', 'INDIVIDUAL'])
@@ -153,8 +172,8 @@ export class UpdateEventDto {
 
 export class RespondEventRsvpDto {
   @IsString()
-  @IsIn(['ATTENDING', 'NOT_ATTENDING', 'MAYBE'])
-  status!: 'ATTENDING' | 'NOT_ATTENDING' | 'MAYBE';
+  @IsIn(['ATTENDING', 'NOT_ATTENDING', 'MAYBE', 'DECLINED'])
+  status!: 'ATTENDING' | 'NOT_ATTENDING' | 'MAYBE' | 'DECLINED';
 
   @IsString()
   @IsOptional()

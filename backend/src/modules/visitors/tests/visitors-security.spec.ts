@@ -331,7 +331,7 @@ describe('Visitors Security Suite: Blacklist, Gate Check-in, Masking & Retention
       expect(report.totalVisitorsToday).toBe(2);
       expect(report.currentlyOnCampusCount).toBe(2);
       expect(report.overstayVisitors).toHaveLength(1);
-      expect(report.overstayVisitors[0].visitorName).toBe('Overstaying Person');
+      expect(report.overstayVisitors[0]?.visitorName).toBe('Overstaying Person');
     });
 
     it('retention cleanup deletes logs older than specified days', async () => {

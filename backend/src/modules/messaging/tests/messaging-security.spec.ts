@@ -474,7 +474,7 @@ describe('Messaging Security Suite: Isolation, Abuse Filter, Privacy & Access Bo
         {},
         GUARDIAN_ACTOR,
       );
-      expect(history.data[0].content).toBe('Secret homework guidance');
+      expect(history.data[0]?.content).toBe('Secret homework guidance');
     });
 
     it('never leaks message text into SMS or notifications (strictly generic text)', async () => {

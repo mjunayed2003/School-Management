@@ -460,7 +460,7 @@ export class TimetableService {
           timetableId: slot.timetableId,
           action: 'SLOT_UPDATED',
           actorId: principal.userId,
-          details: { slotId, changes: dto } as Prisma.InputJsonValue,
+          details: { slotId, changes: dto } as unknown as Prisma.InputJsonValue,
         },
       });
 

@@ -79,6 +79,14 @@ export class CreateNoticeDto {
   @IsBoolean()
   @IsOptional()
   sendPush?: boolean;
+
+  @IsString()
+  @IsOptional()
+  status?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  publishNow?: boolean;
 }
 
 export class UpdateNoticeDto {
@@ -199,6 +207,10 @@ export class UploadNoticeAttachmentDto {
   @IsString()
   @IsNotEmpty()
   base64Payload!: string;
+
+  @IsInt()
+  @IsOptional()
+  fileSizeBytes?: number;
 }
 
 export class QueryNoticesDto {

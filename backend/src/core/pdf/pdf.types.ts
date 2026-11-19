@@ -62,3 +62,32 @@ export interface PdfGenerationOptions {
   timeoutMs?: number | undefined;
   maxSizeBytes?: number | undefined;
 }
+
+export interface PdfPayslipItem {
+  name: string;
+  amountPoisha: bigint | string | number;
+}
+
+export interface PdfPayslipData {
+  tenant: PdfTenantHeader;
+  employee: {
+    id: string;
+    name: string;
+    designation: string;
+    phone?: string | null | undefined;
+  };
+  payslipMonth: string;
+  issueDate: Date | string;
+  basicSalaryPoisha: bigint | string | number;
+  allowances: PdfPayslipItem[];
+  deductions: PdfPayslipItem[];
+  attendanceDeductionPoisha: bigint | string | number;
+  loanDeductionPoisha: bigint | string | number;
+  adjustmentAmountPoisha: bigint | string | number;
+  grossSalaryPoisha: bigint | string | number;
+  totalDeductionsPoisha: bigint | string | number;
+  netSalaryPoisha: bigint | string | number;
+  paymentMethod: string;
+  verificationUrl: string;
+  locale?: 'bn' | 'en' | 'ar' | undefined;
+}

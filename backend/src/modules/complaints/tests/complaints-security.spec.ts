@@ -135,7 +135,7 @@ describe('Complaints & Suggestions Security Suite: Anonymous Tracking, Privacy &
           isAnonymous: true,
           priority: 'NORMAL',
         },
-        null, // No authenticated principal
+        undefined, // No authenticated principal
       );
 
       expect(res.trackingCode).toMatch(/^CMP-[A-F0-9]{16}$/);
@@ -165,7 +165,7 @@ describe('Complaints & Suggestions Security Suite: Anonymous Tracking, Privacy &
           description: 'Please add fresh fruits to the cafeteria.',
           isAnonymous: true,
         },
-        null,
+        undefined,
       );
 
       // Staff adds an internal investigation note
@@ -267,7 +267,7 @@ describe('Complaints & Suggestions Security Suite: Anonymous Tracking, Privacy &
 
       const view = await complaintsService.getComplaintById(TENANT_A, created.id, ADMIN_ACTOR);
       expect(view.notes).toHaveLength(1);
-      expect(view.notes[0].note).toBe('Confidential staff assessment note');
+      expect(view.notes?.[0]?.note).toBe('Confidential staff assessment note');
     });
   });
 
@@ -319,7 +319,7 @@ describe('Complaints & Suggestions Security Suite: Anonymous Tracking, Privacy &
           description: 'Details',
           isAnonymous: true,
         },
-        null,
+        undefined,
       );
 
       // Attempt public tracking under Tenant B

@@ -559,8 +559,8 @@ describe('Notices Security Suite: XSS, Audience Targeting, Lifecycle, Attachment
 
       const publicList = await noticesService.listPublicNotices(TENANT_A);
       expect(publicList.data.length).toBe(1);
-      expect(publicList.data[0].id).toBe(publicNotice.id);
-      expect(publicList.data[0].title).toBe('Admission Open 2026');
+      expect(publicList.data[0]?.id).toBe(publicNotice.id);
+      expect(publicList.data[0]?.title).toBe('Admission Open 2026');
 
       // Individual public get
       const item = await noticesService.getPublicNoticeById(TENANT_A, publicNotice.id);

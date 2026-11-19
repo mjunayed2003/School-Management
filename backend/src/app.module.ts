@@ -39,6 +39,13 @@ import { SemesterSystemModule } from './modules/semester-system/semester-system.
 import { CourseRegistrationModule } from './modules/course-registration/course-registration.module.js';
 import { FormFillupModule } from './modules/form-fillup/form-fillup.module.js';
 import { TimetableModule } from './modules/timetable/timetable.module.js';
+import { DevicesModule } from './modules/devices/devices.module.js';
+import { PayrollModule } from './modules/payroll/payroll.module.js';
+import { LibraryModule } from './modules/library/library.module.js';
+import { TransportModule } from './modules/transport/transport.module.js';
+import { CanteenModule } from './modules/canteen/canteen.module.js';
+import { InventoryModule } from './modules/inventory/inventory.module.js';
+import { CmsModule } from './modules/cms/cms.module.js';
 
 @Module({
   imports: [
@@ -78,6 +85,13 @@ import { TimetableModule } from './modules/timetable/timetable.module.js';
     CourseRegistrationModule,
     FormFillupModule,
     TimetableModule,
+    DevicesModule,
+    PayrollModule,
+    LibraryModule,
+    TransportModule,
+    CanteenModule,
+    InventoryModule,
+    CmsModule,
   ],
   controllers: [AppController],
   providers: [

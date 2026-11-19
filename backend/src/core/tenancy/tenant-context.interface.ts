@@ -13,6 +13,7 @@ export interface AuthenticatedPrincipal {
   impersonationReason?: string | undefined;
   impersonationSessionId?: string | undefined;
   isReadOnly?: boolean | undefined;
+  permissions?: string[] | undefined;
 }
 
 export interface TenantContextState {

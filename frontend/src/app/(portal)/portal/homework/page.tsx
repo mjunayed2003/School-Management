@@ -13,14 +13,16 @@ interface HomeworkDiaryItem {
   instructions: string;
   dueDate: string;
   status: 'PENDING' | 'SUBMITTED' | 'GRADED';
-  submission?: {
-    submittedAt: string;
-    textResponse?: string | undefined;
-    attachmentUrl?: string | undefined;
-    marksAwarded?: number | undefined;
-    maxMarks?: number | undefined;
-    teacherFeedback?: string | undefined;
-  } | undefined;
+  submission?:
+    | {
+        submittedAt: string;
+        textResponse?: string | undefined;
+        attachmentUrl?: string | undefined;
+        marksAwarded?: number | undefined;
+        maxMarks?: number | undefined;
+        teacherFeedback?: string | undefined;
+      }
+    | undefined;
 }
 
 export default function PortalHomeworkPage() {

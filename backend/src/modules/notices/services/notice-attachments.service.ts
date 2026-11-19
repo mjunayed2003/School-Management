@@ -65,10 +65,8 @@ export class NoticeAttachmentsService {
       throw new BadRequestException('Invalid base64 payload');
     }
 
-    if (
-      dto.fileSizeBytes > MAX_ATTACHMENT_SIZE_BYTES ||
-      buffer.length > MAX_ATTACHMENT_SIZE_BYTES
-    ) {
+    const declaredSize = dto.fileSizeBytes ?? buffer.length;
+    if (declaredSize > MAX_ATTACHMENT_SIZE_BYTES || buffer.length > MAX_ATTACHMENT_SIZE_BYTES) {
       throw new BadRequestException('Attachment size exceeds 10MB limit');
     }
 

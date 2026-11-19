@@ -19,6 +19,40 @@ export class AuditService {
   ) {}
 
   /**
+   * Convenience wrapper that records an audit entry within a tenant transaction.
+   */
+  async log(entry: {
+    tenantId: string;
+    userId?: string | null;
+    actorRole?: string | null;
+    action: string;
+    entityType: string;
+    entityId?: string;
+    oldValues?: Record<string, unknown> | null;
+    newValues?: Record<string, unknown> | null;
+    details?: Record<string, unknown>;
+    metadata?: Record<string, unknown>;
+    ipAddress?: string | null;
+    userAgent?: string | null;
+  }): Promise<AuditLog> {
+    return this.tenantDb.run(entry.tenantId, async (tx) => {
+      return this.record(tx, {
+        tenantId: entry.tenantId,
+        userId: entry.userId,
+        actorRole: entry.actorRole,
+        action: entry.action,
+        entityType: entry.entityType,
+        entityId: entry.entityId ?? 'N/A',
+        oldValues: entry.oldValues,
+        newValues: entry.newValues ?? entry.details,
+        ipAddress: entry.ipAddress,
+        userAgent: entry.userAgent,
+        metadata: entry.metadata,
+      });
+    });
+  }
+
+  /**
    * Records an immutable audit log entry in the SAME database transaction as the business operation.
    *
    * 1. Sensitive PII, secrets, and health information are automatically redacted before storage.

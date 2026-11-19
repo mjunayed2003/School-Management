@@ -256,8 +256,8 @@ export class SubstituteTeacherService {
           );
           if (subTeacher && subTeacher.phone) {
             await this.notificationsService.sendSms(tenantId, {
-              recipientPhone: subTeacher.phone,
-              text: `You have been assigned as a substitute teacher for ${slot.subjectName} on ${dto.date} (${slot.period.name}) in room ${slot.room.name}.`,
+              recipient: subTeacher.phone,
+              message: `You have been assigned as a substitute teacher for ${slot.subjectName} on ${dto.date} (${slot.period.name}) in room ${slot.room.name}.`,
             });
             await tx.substituteTeacherAssignment.update({
               where: { tenantId_id: { tenantId, id: assignment.id } },

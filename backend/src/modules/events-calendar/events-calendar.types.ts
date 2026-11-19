@@ -3,11 +3,22 @@
  */
 
 export type EventType =
-  'ACADEMIC' | 'HOLIDAY' | 'EXAM' | 'PARENT_MEETING' | 'SPORTS' | 'CULTURAL' | 'OTHER';
+  | 'ACADEMIC'
+  | 'HOLIDAY'
+  | 'EXAM'
+  | 'PARENT_MEETING'
+  | 'SPORTS'
+  | 'CULTURAL'
+  | 'MEETING'
+  | 'ACTIVITY'
+  | 'OTHER';
 
 export type EventAudienceType = 'ALL' | 'ROLE' | 'LEVEL' | 'SECTION' | 'INDIVIDUAL';
 
-export type RsvpStatus = 'ATTENDING' | 'NOT_ATTENDING' | 'MAYBE';
+export type RsvpStatus = 'ATTENDING' | 'NOT_ATTENDING' | 'MAYBE' | 'DECLINED';
+
+export type CalendarEventType = EventType;
+export type EventRsvpStatus = RsvpStatus;
 
 export interface HijriDateRepresentation {
   day: number;

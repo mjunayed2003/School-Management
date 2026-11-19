@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { type KgDailyDiaryEntry, Prisma } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -339,26 +339,7 @@ export class KgDiaryService {
     });
   }
 
-  private mapDiarySummary(entry: {
-    id: string;
-    tenantId: string;
-    sectionId: string;
-    studentId: string | null;
-    entryDate: Date;
-    authorId: string;
-    entryType: string;
-    meals: string | null;
-    nap: string | null;
-    mood: string | null;
-    toilet: string | null;
-    activities: string | null;
-    noteToParents: string | null;
-    itemsNeeded: string | null;
-    lockWindowMinutes?: number | null;
-    lockedAt?: Date | null;
-    createdAt: Date;
-    updatedAt: Date;
-  }): DailyDiarySummary {
+  private mapDiarySummary(entry: KgDailyDiaryEntry): DailyDiarySummary {
     const lockWindowMs = (entry.lockWindowMinutes || 120) * 60 * 1000;
     const isLocked = !!entry.lockedAt || Date.now() > entry.createdAt.getTime() + lockWindowMs;
 
@@ -367,16 +348,16 @@ export class KgDiaryService {
       tenantId: entry.tenantId,
       sectionId: entry.sectionId,
       studentId: entry.studentId,
-      entryDate: entry.entryDate.toISOString().split('T')[0],
+      entryDate: entry.entryDate ? entry.entryDate.toISOString().split('T')[0]! : '',
       authorId: entry.authorId,
-      entryType: entry.entryType,
-      meals: entry.meals,
-      nap: entry.nap,
+      entryType: entry.entryType as 'PER_CHILD' | 'SECTION_WIDE',
+      meals: entry.meals as DailyDiarySummary['meals'],
+      nap: entry.nap as DailyDiarySummary['nap'],
       mood: entry.mood,
-      toilet: entry.toilet,
-      activities: entry.activities,
+      toilet: entry.toilet as DailyDiarySummary['toilet'],
+      activities: entry.activities as DailyDiarySummary['activities'],
       noteToParents: entry.noteToParents,
-      itemsNeeded: entry.itemsNeeded,
+      itemsNeeded: entry.itemsNeeded as DailyDiarySummary['itemsNeeded'],
       isLocked,
       lockedAt: entry.lockedAt ? entry.lockedAt.toISOString() : undefined,
       createdAt: entry.createdAt.toISOString(),

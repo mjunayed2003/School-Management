@@ -388,6 +388,10 @@ export class CreateOutpassRequestDto {
   @IsUUID()
   studentId!: string;
 
+  @IsOptional()
+  @IsString()
+  outpassType?: string;
+
   @IsString()
   @MaxLength(500)
   reason!: string;

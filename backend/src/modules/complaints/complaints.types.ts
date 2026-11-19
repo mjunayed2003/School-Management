@@ -6,11 +6,14 @@ export type ComplaintCategory =
   | 'FINANCIAL'
   | 'BULLYING'
   | 'HARASSMENT'
+  | 'INFRASTRUCTURE'
+  | 'CANTEEN'
+  | 'SAFETY'
   | 'OTHER';
 
 export type ComplaintType = 'COMPLAINT' | 'SUGGESTION' | 'INQUIRY';
 
-export type ComplaintPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+export type ComplaintPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' | 'NORMAL';
 
 export type ComplaintStatus = 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
 

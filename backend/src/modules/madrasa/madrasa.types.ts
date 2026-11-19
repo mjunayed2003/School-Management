@@ -57,7 +57,7 @@ export interface HifzRecordDetail {
   studentName?: string;
   halaqaId: string;
   recordDate: string;
-  entryType: 'HIFZ' | 'NAZERA';
+  entryType: HalaqaType;
 
   // Sabaq (New Lesson)
   sabaqPara?: number | null;

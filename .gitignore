@@ -25,6 +25,8 @@ out/
 coverage/
 .nyc_output/
 *.lcov
+test-scratch/
+.test-scratch*/
 
 # Debugging and logs
 *.log

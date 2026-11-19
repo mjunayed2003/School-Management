@@ -300,7 +300,12 @@ export class AdmitCardService {
             nameBn?: string;
           }>) || [];
         for (const c of comp) {
-          subjects.push({ code: c.code, nameEn: c.nameEn, nameBn: c.nameBn, type: 'COMPULSORY' });
+          subjects.push({
+            code: c.code,
+            nameEn: c.nameEn,
+            ...(c.nameBn ? { nameBn: c.nameBn } : {}),
+            type: 'COMPULSORY',
+          });
         }
       }
       if (card.formFillup.subjectChoice) {

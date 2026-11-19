@@ -572,8 +572,8 @@ export class SemesterResultsService {
           },
           data: {
             gradePoint: amendment.newGradePoint,
-            letterGrade: letterFromGp(amendment.newGradePoint),
-            isComponentFailed: amendment.newGradePoint === 0,
+            letterGrade: letterFromGp(Number(amendment.newGradePoint)),
+            isComponentFailed: Number(amendment.newGradePoint) === 0,
           },
         });
       }

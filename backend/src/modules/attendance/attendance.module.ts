@@ -48,6 +48,7 @@ import { StudentAttendanceService } from './services/student-attendance.service.
     StaffAttendanceService,
     AttendanceReportService,
     'AttendancePublicService',
+    AttendancePublicServiceImpl,
   ],
 })
 export class AttendanceModule {}
