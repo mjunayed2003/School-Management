@@ -23,10 +23,10 @@ interface StudentSubmission {
   studentName: string;
   rollNo: string;
   submittedAt: string;
-  fileAttachmentName?: string;
+  fileAttachmentName?: string | undefined;
   submissionText: string;
-  marksObtained?: number;
-  teacherFeedback?: string;
+  marksObtained?: number | undefined;
+  teacherFeedback?: string | undefined;
   status: 'SUBMITTED' | 'GRADED' | 'LATE' | 'PENDING';
 }
 

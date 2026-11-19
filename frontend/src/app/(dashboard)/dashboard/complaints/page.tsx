@@ -13,13 +13,13 @@ interface StaffComplaintItem {
   title: string;
   description: string;
   isAnonymous: boolean;
-  submitterName?: string;
-  submitterRole?: string;
+  submitterName?: string | undefined;
+  submitterRole?: string | undefined;
   status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
   dueDate: string;
   createdAt: string;
   internalNotes: { id: string; authorName: string; note: string; createdAt: string }[];
-  resolutionSummary?: string;
+  resolutionSummary?: string | undefined;
 }
 
 export default function ComplaintsStaffInboxPage() {

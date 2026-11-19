@@ -13,7 +13,7 @@ interface LessonPlan {
   teachingAid: string;
   hasHomework: boolean;
   status: 'PLANNED' | 'IN_PROGRESS' | 'COMPLETED';
-  completedDate?: string;
+  completedDate?: string | undefined;
 }
 
 export default function SyllabusCoveragePage() {

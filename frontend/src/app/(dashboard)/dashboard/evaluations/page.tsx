@@ -8,7 +8,7 @@ interface EvaluationQuestion {
   id: string;
   prompt: string;
   type: 'RATING_5' | 'MULTIPLE_CHOICE' | 'TEXT';
-  options?: string[];
+  options?: string[] | undefined;
   isRequired: boolean;
 }
 
@@ -20,7 +20,7 @@ interface EvaluationForm {
   status: 'ACTIVE' | 'DRAFT' | 'CLOSED';
   questionsCount: number;
   responsesCount: number;
-  averageRating?: number;
+  averageRating?: number | undefined;
 }
 
 export default function EvaluationsDashboardPage() {

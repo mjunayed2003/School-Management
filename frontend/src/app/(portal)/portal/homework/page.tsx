@@ -15,12 +15,12 @@ interface HomeworkDiaryItem {
   status: 'PENDING' | 'SUBMITTED' | 'GRADED';
   submission?: {
     submittedAt: string;
-    textResponse?: string;
-    attachmentUrl?: string;
-    marksAwarded?: number;
-    maxMarks?: number;
-    teacherFeedback?: string;
-  };
+    textResponse?: string | undefined;
+    attachmentUrl?: string | undefined;
+    marksAwarded?: number | undefined;
+    maxMarks?: number | undefined;
+    teacherFeedback?: string | undefined;
+  } | undefined;
 }
 
 export default function PortalHomeworkPage() {
@@ -128,7 +128,7 @@ export default function PortalHomeworkPage() {
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
           {isGuardian && activeChild
-            ? `${activeChild.name}-এর নির্ধারিত শ্রেণির বাড়ির কাজ ও জমা দেওয়ার স্ট্যাটাস`
+            ? `${activeChild.nameBn || activeChild.nameEn}-এর নির্ধারিত শ্রেণির বাড়ির কাজ ও জমা দেওয়ার স্ট্যাটাস`
             : 'আপনার শ্রেণির সকল বিষয়ের বাড়ির কাজ ও মূল্যায়ন'}
         </p>
       </div>

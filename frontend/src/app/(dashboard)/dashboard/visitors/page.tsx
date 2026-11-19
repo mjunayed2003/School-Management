@@ -8,18 +8,18 @@ interface VisitorRecord {
   id: string;
   name: string;
   phone: string;
-  nidOrPassport?: string;
+  nidOrPassport?: string | undefined;
   purpose: string;
   hostName: string;
   hostDepartment: string;
   expectedDate: string;
   expectedTime: string;
-  checkInTime?: string;
-  checkOutTime?: string;
-  badgeNumber?: string;
+  checkInTime?: string | undefined;
+  checkOutTime?: string | undefined;
+  badgeNumber?: string | undefined;
   status: 'PRE_REGISTERED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'BLOCKED';
   photoConsentGiven: boolean;
-  notes?: string;
+  notes?: string | undefined;
 }
 
 const BLACKLIST_PHONES = ['01711999999', '01911000000', '01888000111'];
@@ -165,7 +165,7 @@ export default function VisitorGatePage() {
       purpose: walkInPurpose,
       hostName: walkInHost,
       hostDepartment: 'সাধারণ',
-      expectedDate: new Date().toISOString().split('T')[0],
+      expectedDate: new Date().toISOString().split('T')[0] ?? '',
       expectedTime: new Date().toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' }),
       status: 'PRE_REGISTERED',
       photoConsentGiven: false,

@@ -237,7 +237,7 @@ export default function PortalMessagingPage() {
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {isGuardian && activeChild
-              ? `${activeChild.name}-এর নির্ধারিত বিষয়ভিত্তিক শিক্ষকদের সাথে বার্তা বিনিময়`
+              ? `${activeChild.nameBn || activeChild.nameEn}-এর নির্ধারিত বিষয়ভিত্তিক শিক্ষকদের সাথে বার্তা বিনিময়`
               : 'নির্ধারিত শিক্ষকদের সাথে নিরাপদ বার্তা বিনিময়'}
           </p>
         </div>

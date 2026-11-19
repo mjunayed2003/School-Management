@@ -14,10 +14,10 @@ interface NoticeRecord {
   status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'PUBLISHED';
   authorName: string;
   sendSms: boolean;
-  smsCostPoisha?: number;
+  smsCostPoisha?: number | undefined;
   isPinned: boolean;
-  publishedAt?: string;
-  expiresAt?: string;
+  publishedAt?: string | undefined;
+  expiresAt?: string | undefined;
 }
 
 export default function NoticesStaffPage() {

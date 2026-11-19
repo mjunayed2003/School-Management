@@ -9,10 +9,10 @@ interface CalendarEventItem {
   title: string;
   category: 'ACADEMIC' | 'HOLIDAY' | 'EXAM' | 'MEETING' | 'SPORTS' | 'CULTURAL';
   startDate: string;
-  endDate?: string;
-  location?: string;
+  endDate?: string | undefined;
+  location?: string | undefined;
   description: string;
-  hijriDateStr?: string;
+  hijriDateStr?: string | undefined;
   requiresRsvp: boolean;
   attendingCount: number;
 }
