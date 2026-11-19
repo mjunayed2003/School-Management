@@ -70,6 +70,42 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
       active: pathname.startsWith('/portal/results'),
     },
     {
+      href: '/portal/homework',
+      label: 'হোমওয়ার্ক',
+      icon: '📚',
+      active: pathname.startsWith('/portal/homework'),
+    },
+    {
+      href: '/portal/notices',
+      label: 'নোটিশ',
+      icon: '📢',
+      active: pathname.startsWith('/portal/notices'),
+    },
+    {
+      href: '/portal/calendar',
+      label: 'ক্যালেন্ডার',
+      icon: '📆',
+      active: pathname.startsWith('/portal/calendar'),
+    },
+    {
+      href: '/portal/messaging',
+      label: 'মেসেজিং',
+      icon: '💬',
+      active: pathname.startsWith('/portal/messaging'),
+    },
+    {
+      href: '/portal/complaints',
+      label: 'অভিযোগ সেল',
+      icon: '⚖️',
+      active: pathname.startsWith('/portal/complaints'),
+    },
+    {
+      href: '/portal/feedback',
+      label: 'মতামত',
+      icon: '✍️',
+      active: pathname.startsWith('/portal/feedback'),
+    },
+    {
       href: '/portal/welfare',
       label: 'স্বাস্থ্য ও সনদ',
       icon: '🏥',
@@ -86,6 +122,24 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
       label: 'হিফজ ও ছাত্রাবাস',
       icon: '🕌',
       active: pathname.startsWith('/portal/madrasa'),
+    },
+    {
+      href: '/portal/semester',
+      label: 'কোর্স ও সিজিপিএ',
+      icon: '🎓',
+      active: pathname.startsWith('/portal/semester'),
+    },
+    {
+      href: '/portal/form-fillup',
+      label: 'ফরম ফিলাপ',
+      icon: '📄',
+      active: pathname.startsWith('/portal/form-fillup'),
+    },
+    {
+      href: '/portal/timetable',
+      label: 'ক্লাস রুটিন',
+      icon: '⏰',
+      active: pathname.startsWith('/portal/timetable'),
     },
     {
       href: '/portal/profile',

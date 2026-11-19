@@ -11,6 +11,7 @@
 ## Executive Summary
 
 An exhaustive adversarial review was conducted targeting the specialized `kg` and `madrasa` modules of the Smart Campus Management Platform. Because Kindergarten and Madrasa residential institutions handle high-risk minor safeguards—including physical custody handovers, court-ordered restraining orders, child photographs, student whereabouts, and residential allocations—threat vectors were evaluated under aggressive adversarial assumptions:
+
 - Rogue guardians attempting to generate pickup codes or inspect media of unlinked children.
 - Malicious attackers brute-forcing 6-digit gate pickup codes.
 - Tagged child media leakage upon subsequent parental consent revocation.
@@ -157,6 +158,7 @@ The audit identified **2 Critical**, **4 High**, and **3 Medium** vulnerabilitie
 ## Service Worker & Client-Side Media Cache Hardening
 
 To satisfy strict child safeguarding:
+
 1. [sw.js](file:///d:/Node%20Project/School_Management_System/frontend/public/sw.js) explicitly excludes media endpoints (`/media`, `/kg/media`, `/stream`, `/sanad`, `/photos`) from offline caching and CacheStorage.
 2. Signed URLs are issued with a strict 15-minute expiration window (`exp=${epoch}&sig=${hmac}`).
 3. HTTP responses for media streaming enforce `Cache-Control: private, no-store, max-age=0`.
@@ -165,11 +167,11 @@ To satisfy strict child safeguarding:
 
 ## Verification Summary
 
-| Test Suite | Tests Run | Tests Passed | Status |
-| :--- | :---: | :---: | :---: |
-| [kg-security.spec.ts](file:///d:/Node%20Project/School_Management_System/backend/src/modules/kg/tests/kg-security.spec.ts) | 22 | 22 | PASS |
-| [madrasa-security.spec.ts](file:///d:/Node%20Project/School_Management_System/backend/src/modules/madrasa/tests/madrasa-security.spec.ts) | 16 | 16 | PASS |
-| Frontend Test Suites (`pnpm --filter @smart-campus/frontend test`) | 16 suites / 97 tests | 97 | PASS |
+| Test Suite                                                                                                                                |      Tests Run       | Tests Passed | Status |
+| :---------------------------------------------------------------------------------------------------------------------------------------- | :------------------: | :----------: | :----: |
+| [kg-security.spec.ts](file:///d:/Node%20Project/School_Management_System/backend/src/modules/kg/tests/kg-security.spec.ts)                |          22          |      22      |  PASS  |
+| [madrasa-security.spec.ts](file:///d:/Node%20Project/School_Management_System/backend/src/modules/madrasa/tests/madrasa-security.spec.ts) |          16          |      16      |  PASS  |
+| Frontend Test Suites (`pnpm --filter @smart-campus/frontend test`)                                                                        | 16 suites / 97 tests |      97      |  PASS  |
 
 ---
 

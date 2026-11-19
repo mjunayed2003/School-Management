@@ -1,0 +1,409 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Can } from '../../../../components/auth/can';
+import { Button, Modal, Select, Textarea } from '../../../../components/ui';
+
+interface StaffComplaintItem {
+  id: string;
+  trackingCode: string;
+  type: 'COMPLAINT' | 'SUGGESTION';
+  category: 'INFRASTRUCTURE' | 'ACADEMIC' | 'SAFETY' | 'HARASSMENT' | 'CANTEEN' | 'OTHER';
+  priority: 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW';
+  title: string;
+  description: string;
+  isAnonymous: boolean;
+  submitterName?: string;
+  submitterRole?: string;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
+  dueDate: string;
+  createdAt: string;
+  internalNotes: { id: string; authorName: string; note: string; createdAt: string }[];
+  resolutionSummary?: string;
+}
+
+export default function ComplaintsStaffInboxPage() {
+  const [filterCategory, setFilterCategory] = useState<string>('ALL');
+  const [filterStatus, setFilterStatus] = useState<string>('ALL');
+
+  const [complaints, setComplaints] = useState<StaffComplaintItem[]>([
+    {
+      id: 'cmp-01',
+      trackingCode: 'CMP-7C8D1E2F3A4B5069',
+      type: 'COMPLAINT',
+      category: 'SAFETY',
+      priority: 'URGENT',
+      title: 'পূর্ব ব্লকের সিঁড়ির লাইট নষ্ট ও ফাটল পরিলক্ষিত',
+      description:
+        'পূর্ব একাডেমিক ভবনের ২য় তলার সিঁড়ির বাতি গত দুই দিন ধরে জ্বলছে না এবং রেলিং কিছুটা নড়বড়ে।',
+      isAnonymous: false,
+      submitterName: 'শাহরিয়ার কবির (অভিভাবক)',
+      submitterRole: 'GUARDIAN',
+      status: 'OPEN',
+      dueDate: '২০২৬-১১-১৯',
+      createdAt: '২০২৬-১১-১৮ ১০:১৫',
+      internalNotes: [
+        {
+          id: 'n-1',
+          authorName: 'মেইনটেন্যান্স অফিসার',
+          note: 'ইলেকট্রিশিয়ানকে জানানো হয়েছে। আজ বিকালের মধ্যে লাইট পরিবর্তন ও রেলিং ওয়েল্ডিং করা হবে।',
+          createdAt: '২০২৬-১১-১৮ ১১:৩০',
+        },
+      ],
+    },
+    {
+      id: 'cmp-02',
+      trackingCode: 'CMP-9A3F18BC204D5E7A',
+      type: 'COMPLAINT',
+      category: 'CANTEEN',
+      priority: 'HIGH',
+      title: 'ক্যান্টিনের খাবার ঢাকনা ছাড়া রাখা হচ্ছে',
+      description: 'দুপুরের খাবার পরিবেশনের সময় মাছি পড়ছে এবং হাইজিন রক্ষা করা হচ্ছে না।',
+      isAnonymous: true,
+      status: 'IN_PROGRESS',
+      dueDate: '২০২৬-১১-২১',
+      createdAt: '২০২৬-১১-১৭ ১৪:০০',
+      internalNotes: [
+        {
+          id: 'n-2',
+          authorName: 'কমিটি সদস্য',
+          note: 'ক্যান্টিন সুপারভাইজারকে কড়া ভাষায় সতর্ক করা হয়েছে এবং শো-কেস ঢাকনা স্থাপন নিশ্চিত করতে বলা হয়েছে।',
+          createdAt: '২০২৬-১১-১৮ ০৯:০০',
+        },
+      ],
+    },
+    {
+      id: 'cmp-03',
+      trackingCode: 'CMP-1B2C3D4E5F6A7B8C',
+      type: 'SUGGESTION',
+      category: 'ACADEMIC',
+      priority: 'MEDIUM',
+      title: 'লাইব্রেরিতে আরও অতিরিক্ত বিজ্ঞান সাময়িকী সংযোজন',
+      description:
+        'বিজ্ঞান বিভাগের শিক্ষার্থীদের জন্য বিজ্ঞানচিন্তা ও আন্তর্জাতিক সায়েন্স জার্নাল সংযুক্ত করার অনুরোধ।',
+      isAnonymous: false,
+      submitterName: 'নাজমুল হক (শিক্ষার্থী, শ্রেণি ১০)',
+      submitterRole: 'STUDENT',
+      status: 'RESOLVED',
+      dueDate: '২০২৬-১১-২৪',
+      createdAt: '২০২৬-১১-১৫ ০৯:৩০',
+      internalNotes: [],
+      resolutionSummary:
+        'লাইব্রেরি কমিটিতে প্রস্তাব অনুমোদিত হয়েছে এবং ৫টি নতুন সাময়িকী সাবস্ক্রাইব করা হয়েছে।',
+    },
+  ]);
+
+  const [selectedComplaint, setSelectedComplaint] = useState<StaffComplaintItem | null>(null);
+  const [newInternalNote, setNewInternalNote] = useState('');
+  const [updateStatus, setUpdateStatus] = useState<StaffComplaintItem['status']>('IN_PROGRESS');
+  const [resolutionSummary, setResolutionSummary] = useState('');
+
+  const filtered = complaints.filter((c) => {
+    if (filterCategory !== 'ALL' && c.category !== filterCategory) return false;
+    if (filterStatus !== 'ALL' && c.status !== filterStatus) return false;
+    return true;
+  });
+
+  const handleAddInternalNote = () => {
+    if (!newInternalNote.trim() || !selectedComplaint) return;
+
+    const noteObj = {
+      id: `n-${Date.now()}`,
+      authorName: 'দায়িত্বপ্রাপ্ত তদন্ত কর্মকর্তা',
+      note: newInternalNote.trim(),
+      createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    };
+
+    const updated = {
+      ...selectedComplaint,
+      internalNotes: [...selectedComplaint.internalNotes, noteObj],
+    };
+
+    setComplaints(complaints.map((c) => (c.id === selectedComplaint.id ? updated : c)));
+    setSelectedComplaint(updated);
+    setNewInternalNote('');
+  };
+
+  const handleUpdateStatusAndResolution = () => {
+    if (!selectedComplaint) return;
+
+    const updated = {
+      ...selectedComplaint,
+      status: updateStatus,
+      resolutionSummary: resolutionSummary.trim() || selectedComplaint.resolutionSummary,
+    };
+
+    setComplaints(complaints.map((c) => (c.id === selectedComplaint.id ? updated : c)));
+    setSelectedComplaint(updated);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          অভিযোগ ও পরামর্শ ইনবক্স (Complaints & Suggestions Inbox)
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          এসএলএ (SLA) ভিত্তিক সময়সীমা ট্র্যাকিং, অভ্যন্তরীণ তদন্ত নোট ও জবাবদিহিতা নিশ্চিতকরণ
+        </p>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <Select
+            label="ক্যাটেগরি"
+            value={filterCategory}
+            onChange={(e) => setFilterCategory(e.target.value)}
+            options={[
+              { value: 'ALL', label: 'সকল ক্যাটেগরি' },
+              { value: 'INFRASTRUCTURE', label: 'অবকাঠামো ও সুবিধা' },
+              { value: 'ACADEMIC', label: 'একাডেমিক' },
+              { value: 'SAFETY', label: 'নিরাপত্তা ও শৃঙ্খলা' },
+              { value: 'CANTEEN', label: 'ক্যান্টিন ও খাদ্য' },
+              { value: 'HARASSMENT', label: 'হয়রানি ও অসদাচরণ' },
+            ]}
+          />
+          <Select
+            label="স্ট্যাটাস"
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            options={[
+              { value: 'ALL', label: 'সকল স্ট্যাটাস' },
+              { value: 'OPEN', label: 'উন্মুক্ত (Open)' },
+              { value: 'IN_PROGRESS', label: 'তদন্তাধীন (In Progress)' },
+              { value: 'RESOLVED', label: 'নিষ্পত্তিকৃত (Resolved)' },
+              { value: 'CLOSED', label: 'বন্ধ (Closed)' },
+            ]}
+          />
+        </div>
+
+        <div className="text-xs text-slate-500">
+          মোট অভিযোগ/পরামর্শ: <strong>{filtered.length}</strong> টি
+        </div>
+      </div>
+
+      {/* Complaints List */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+        <div className="divide-y divide-slate-100">
+          {filtered.map((item) => (
+            <div
+              key={item.id}
+              className="p-5 hover:bg-slate-50/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
+            >
+              <div className="space-y-1.5 max-w-2xl">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* SLA Priority Badge */}
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                      item.priority === 'URGENT'
+                        ? 'bg-rose-100 text-rose-800'
+                        : item.priority === 'HIGH'
+                          ? 'bg-amber-100 text-amber-800'
+                          : item.priority === 'MEDIUM'
+                            ? 'bg-blue-100 text-blue-800'
+                            : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    SLA:{' '}
+                    {item.priority === 'URGENT'
+                      ? 'জরুরি (২৪ ঘণ্টা)'
+                      : item.priority === 'HIGH'
+                        ? 'উচ্চ (৩ দিন)'
+                        : item.priority === 'MEDIUM'
+                          ? 'মাঝারি (৭ দিন)'
+                          : 'সাধারণ (১৪ দিন)'}
+                  </span>
+
+                  {/* Status Badge */}
+                  <span
+                    className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${
+                      item.status === 'OPEN'
+                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                        : item.status === 'IN_PROGRESS'
+                          ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    }`}
+                  >
+                    {item.status === 'OPEN'
+                      ? 'নতুন প্রাপ্ত'
+                      : item.status === 'IN_PROGRESS'
+                        ? 'তদন্তাধীন'
+                        : 'নিষ্পত্তিকৃত'}
+                  </span>
+
+                  <span className="text-slate-400 font-mono text-[11px]">
+                    ট্র্যাকিং: {item.trackingCode}
+                  </span>
+                  <span className="text-slate-400">• তারিখ: {item.createdAt}</span>
+                </div>
+
+                <h3 className="text-base font-bold text-slate-900">{item.title}</h3>
+                <p className="text-slate-600 line-clamp-2 leading-relaxed">{item.description}</p>
+
+                <div className="flex items-center gap-4 text-[11px] text-slate-500 pt-1">
+                  <span>
+                    প্রেরক:{' '}
+                    {item.isAnonymous ? (
+                      <strong className="text-indigo-600">গোপন/বেনামি (Anonymous)</strong>
+                    ) : (
+                      <strong>
+                        {item.submitterName} ({item.submitterRole})
+                      </strong>
+                    )}
+                  </span>
+                  <span>
+                    এসএলএ শেষ সময়: <strong className="text-rose-600">{item.dueDate}</strong>
+                  </span>
+                  {item.internalNotes.length > 0 && (
+                    <span className="text-slate-700 font-medium">
+                      🔒 {item.internalNotes.length} টি অভ্যন্তরীণ নোট
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="shrink-0">
+                <Can permission="complaint.manage">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setSelectedComplaint(item);
+                      setUpdateStatus(item.status);
+                      setResolutionSummary(item.resolutionSummary || '');
+                    }}
+                  >
+                    তদন্ত ও সমাধান →
+                  </Button>
+                </Can>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Investigation & Details Modal */}
+      {selectedComplaint && (
+        <Modal
+          isOpen={Boolean(selectedComplaint)}
+          onClose={() => setSelectedComplaint(null)}
+          title={`অভিযোগ পর্যালোচনা: ${selectedComplaint.trackingCode}`}
+        >
+          <div className="space-y-5 text-xs max-h-[75vh] overflow-y-auto pr-1">
+            {/* Main Info */}
+            <div className="p-4 bg-slate-50 rounded-xl space-y-2 border border-slate-200">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-slate-900 text-sm">{selectedComplaint.title}</span>
+                <span className="font-mono text-slate-500 font-medium">
+                  {selectedComplaint.trackingCode}
+                </span>
+              </div>
+              <p className="text-slate-700 leading-relaxed">{selectedComplaint.description}</p>
+              <div className="flex items-center gap-4 pt-1 text-[11px] text-slate-500 border-t border-slate-200/60">
+                <span>
+                  প্রেরক:{' '}
+                  {selectedComplaint.isAnonymous
+                    ? 'বেনামি শিক্ষার্থী/অভিভাবক'
+                    : selectedComplaint.submitterName}
+                </span>
+                <span>ক্যাটেগরি: {selectedComplaint.category}</span>
+                <span>অগ্রাধিকার: {selectedComplaint.priority}</span>
+              </div>
+            </div>
+
+            {/* Internal Staff Investigation Notes (HIDDEN FROM SUBMITTER) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <span>🔒 অভ্যন্তরীণ তদন্ত নোটসমূহ</span>
+                  <span className="text-[10px] bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded font-semibold">
+                    শুধুমাত্র স্টাফদের জন্য দৃশ্যমান
+                  </span>
+                </h4>
+              </div>
+
+              <div className="space-y-2">
+                {selectedComplaint.internalNotes.length === 0 ? (
+                  <div className="text-slate-400 italic text-[11px] p-2 bg-slate-50 rounded-lg">
+                    এখনও কোনো অভ্যন্তরীণ তদন্ত নোট যোগ করা হয়নি।
+                  </div>
+                ) : (
+                  selectedComplaint.internalNotes.map((note) => (
+                    <div
+                      key={note.id}
+                      className="p-3 bg-amber-50/50 rounded-xl border border-amber-200 text-slate-800 space-y-1"
+                    >
+                      <div className="flex items-center justify-between text-[11px] text-amber-900 font-semibold">
+                        <span>{note.authorName}</span>
+                        <span>{note.createdAt}</span>
+                      </div>
+                      <p className="text-xs">{note.note}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Add Note Input */}
+              <div className="flex gap-2 pt-1">
+                <input
+                  type="text"
+                  value={newInternalNote}
+                  onChange={(e) => setNewInternalNote(e.target.value)}
+                  placeholder="তদন্তের অগ্রগতি বা ফলাফল সংক্রান্ত অভ্যন্তরীণ নোট লিখুন..."
+                  className="flex-1 text-xs p-2.5 border border-slate-200 rounded-xl focus:ring-1 focus:ring-brand-primary"
+                />
+                <Button type="button" size="sm" onClick={handleAddInternalNote}>
+                  নোট যোগ
+                </Button>
+              </div>
+            </div>
+
+            {/* Status & Resolution Summary */}
+            <div className="space-y-3 pt-3 border-t border-slate-200">
+              <h4 className="text-xs font-bold text-slate-800">
+                অভিযোগের স্থিতি ও সমাধান বিবরণ (Resolution)
+              </h4>
+              <div className="grid grid-cols-2 gap-4">
+                <Select
+                  label="বর্তমান স্থিতি"
+                  value={updateStatus}
+                  onChange={(e) =>
+                    setUpdateStatus(
+                      e.target.value as 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED',
+                    )
+                  }
+                  options={[
+                    { value: 'OPEN', label: 'উন্মুক্ত (Open)' },
+                    { value: 'IN_PROGRESS', label: 'তদন্তাধীন (In Progress)' },
+                    { value: 'RESOLVED', label: 'নিষ্পত্তিকৃত (Resolved)' },
+                    { value: 'CLOSED', label: 'বন্ধ (Closed)' },
+                  ]}
+                />
+              </div>
+
+              <Textarea
+                label="সমাধান বা সিদ্ধান্তের সারসংক্ষেপ (Submitter Will See This)"
+                value={resolutionSummary}
+                onChange={(e) => setResolutionSummary(e.target.value)}
+                placeholder="অভিযোগকারীর জন্য চূড়ান্ত পদক্ষেপের বিবরণ লিখুন..."
+                rows={3}
+              />
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setSelectedComplaint(null)}>
+                  বন্ধ করুন
+                </Button>
+                <Button type="button" onClick={handleUpdateStatusAndResolution}>
+                  স্থিতি ও সমাধান সংরক্ষণ
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

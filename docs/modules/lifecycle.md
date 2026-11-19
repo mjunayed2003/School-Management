@@ -33,15 +33,15 @@ The Student Lifecycle management suite handles year-end transitions, official in
 
 ## 2. Permissions Matrix
 
-| Permission | Description | Allowed Roles |
-|---|---|---|
-| `promotion.run` | Configure rules, run previews, apply overrides, and commit promotion batches | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN` |
-| `promotion.rollback` | Rollback a committed promotion batch within the rollback window | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN` |
+| Permission            | Description                                                                          | Allowed Roles                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `promotion.run`       | Configure rules, run previews, apply overrides, and commit promotion batches         | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`                                                          |
+| `promotion.rollback`  | Rollback a committed promotion batch within the rollback window                      | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`                                                          |
 | `certificate.request` | Submit a certificate request for a student (guardians restricted to linked children) | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER`, `TEACHER`, `STAFF`, `GUARDIAN`, `STUDENT` |
-| `certificate.approve` | Review and approve certificate requests (Maker-checker enforced) | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER` |
-| `certificate.issue` | Issue approved certificates and allocate sequential gap-free numbers | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER`, `ACCOUNTANT`, `STAFF` |
-| `certificate.revoke` | Revoke an issued certificate with audited justification | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER` |
-| `idcard.generate` | Generate batch/single ID cards, deactivate lost cards, reissue cards | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER`, `STAFF` |
+| `certificate.approve` | Review and approve certificate requests (Maker-checker enforced)                     | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER`                                            |
+| `certificate.issue`   | Issue approved certificates and allocate sequential gap-free numbers                 | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER`, `ACCOUNTANT`, `STAFF`                     |
+| `certificate.revoke`  | Revoke an issued certificate with audited justification                              | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER`                                            |
+| `idcard.generate`     | Generate batch/single ID cards, deactivate lost cards, reissue cards                 | `SUPER_ADMIN`, `OWNER`, `PRINCIPAL`, `ADMIN`, `HEADMASTER`, `STAFF`                                   |
 
 ---
 
@@ -50,7 +50,9 @@ The Student Lifecycle management suite handles year-end transitions, official in
 All tables are tenant-owned, have `tenant_id NOT NULL`, RLS enabled and forced, composite foreign keys `(tenant_id, ...)`, and are granted to `app_runtime`:
 
 ### 3.1 `promotion_rules`
+
 Defines academic and financial thresholds for moving students from one level to the next.
+
 - `id` (UUID PK)
 - `tenant_id` (UUID, RLS forced)
 - `from_level_id`, `to_level_id` (Composite FKs to `levels`)
@@ -62,7 +64,9 @@ Defines academic and financial thresholds for moving students from one level to 
 - `is_active` (BOOLEAN, default true)
 
 ### 3.2 `promotion_batches`
+
 Tracks execution state and cohort counters of year-end promotions.
+
 - `id` (UUID PK)
 - `tenant_id` (UUID, RLS forced)
 - `batch_number` (VARCHAR(50), e.g. `PROM-2026-0001`)
@@ -73,7 +77,9 @@ Tracks execution state and cohort counters of year-end promotions.
 - `committed_at`, `committed_by_id`, `rolled_back_at`, `rolled_back_by_id`, `rollback_reason`
 
 ### 3.3 `promotion_student_actions`
+
 Individual student proposals and manual overrides within a promotion batch.
+
 - `id` (UUID PK)
 - `tenant_id`, `batch_id` (Composite FK to `promotion_batches`)
 - `student_id` (Composite FK to `students`)
@@ -85,7 +91,9 @@ Individual student proposals and manual overrides within a promotion batch.
 - `created_enrollment_id` (UUID, points to new enrollment for atomic rollback)
 
 ### 3.4 `certificate_counters`
+
 Maintains gap-free sequential numbers per tenant and certificate type under row-level lock.
+
 - `id` (UUID PK)
 - `tenant_id` (UUID, RLS forced)
 - `type_code` (`TRANSFER_CERTIFICATE`, `TESTIMONIAL`, `CHARACTER_CERTIFICATE`, `BONAFIDE`, `STUDY_CERTIFICATE`)
@@ -93,7 +101,9 @@ Maintains gap-free sequential numbers per tenant and certificate type under row-
 - `last_number` (BIGINT, default 0)
 
 ### 3.5 `certificate_templates`
+
 Tenant-customizable bilingual wording and requirements for certificates.
+
 - `id` (UUID PK)
 - `tenant_id` (UUID, RLS forced)
 - `type_code` (Enum)
@@ -103,7 +113,9 @@ Tenant-customizable bilingual wording and requirements for certificates.
 - `is_default` (BOOLEAN)
 
 ### 3.6 `certificate_records`
+
 Audit record of every issued, approved, or revoked certificate.
+
 - `id` (UUID PK)
 - `tenant_id` (UUID, RLS forced)
 - `certificate_number` (VARCHAR(50), Unique per tenant)
@@ -117,7 +129,9 @@ Audit record of every issued, approved, or revoked certificate.
 - `requested_by_id`, `reviewed_by_id`, `approved_by_id`, `issued_by_id`, `revoked_by_id`
 
 ### 3.7 `id_card_records`
+
 Physical card lifecycle tracking for students and staff.
+
 - `id` (UUID PK)
 - `tenant_id` (UUID, RLS forced)
 - `card_number` (VARCHAR(50), Unique per tenant)
@@ -134,6 +148,7 @@ Physical card lifecycle tracking for students and staff.
 ## 4. API Endpoints
 
 ### 4.1 Promotion Endpoints (`/api/v1/promotion`)
+
 - `POST /rules`: Save/update level promotion rule (`promotion.run`)
 - `GET /rules/:levelId`: Retrieve level rule
 - `POST /preview`: Generate batch preview proposals (`promotion.run`)
@@ -143,6 +158,7 @@ Physical card lifecycle tracking for students and staff.
 - `GET /batches/:batchId`: Retrieve batch summary and student action log
 
 ### 4.2 Certificates Endpoints (`/api/v1/certificates`)
+
 - `GET /public/verify/:code`: **Public rate-limited endpoint** returning minimal non-PII verification status
 - `POST /templates`: Save/update tenant certificate template (`certificate.approve`)
 - `GET /templates/:typeCode`: Get certificate template
@@ -155,6 +171,7 @@ Physical card lifecycle tracking for students and staff.
 - `GET /:id/pdf`: Stream landscape A4 print-ready PDF with QR code and duplicate watermark
 
 ### 4.3 ID Cards Endpoints (`/api/v1/id-cards`)
+
 - `GET /public/verify?token=...`: **Public rate-limited endpoint** verifying opaque signed QR token
 - `POST /generate/section`: Generate batch ID cards for enrolled students in a section (`idcard.generate`)
 - `POST /generate/single`: Generate single student or staff ID card (`idcard.generate`)
@@ -169,6 +186,7 @@ Physical card lifecycle tracking for students and staff.
 ## 5. Security & Verification Tests
 
 The test suite in `backend/src/modules/promotion/tests/lifecycle-security.spec.ts` verifies:
+
 1. **Promotion preview matches commit**: Evaluated proposals match generated enrollments.
 2. **Double commit creates no duplicates**: Batch execution is idempotent; repeat commits return `isAlreadyCommitted: true`.
 3. **Enrollment history preserved**: New enrollment rows are created in target academic year; source year rows remain unchanged.

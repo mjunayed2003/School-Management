@@ -5,6 +5,7 @@
 The Student Welfare system manages **Restricted-class** sensitive records for minors across multi-tenant educational institutions (KG, school, madrasa, college, polytechnic). Because this subsystem handles disciplinary history, chronic health conditions, psychiatric support notes, and crisis interventions, security and strict need-to-know access control are the absolute highest priorities.
 
 ### Core Principles
+
 1. **Restricted-Class Data Tier**: Field-level encryption at rest (`FieldEncryptionService`) using AES-256-GCM authenticated ciphertext (`version:iv:tag:ciphertext`). Plaintext is never stored in raw database columns.
 2. **Strict Need-to-Know Scoping**: Possession of a staff role is insufficient for blanket access. Permissions are evaluated on student-level relationships (class teacher assignment, reporting author, assigned counselor).
 3. **Dedicated Access Auditing**: Every read operation generates an immutable `welfare_access_logs` entry documenting who accessed the record, when, which student was affected, and the clinical/administrative `reasonCode` (`CARE`, `EMERGENCY`, `ADMINISTRATIVE`, `AUDIT`).
@@ -17,9 +18,11 @@ The Student Welfare system manages **Restricted-class** sensitive records for mi
 ## 2. Architecture & Database Design
 
 ### Tenant Isolation & RLS
+
 All welfare tables are tenant-owned, enforce `tenant_id NOT NULL`, composite foreign keys `(tenant_id, id)`, and PostgreSQL Row-Level Security (RLS) forced via `tenant_isolation_policy` on `tenant_id = current_setting('app.tenant_id', true)::uuid`. The application accesses the database exclusively through `TenantDbService` as the unprivileged `app_runtime` database role.
 
 ### Schema Entities (`prisma/schema.prisma`)
+
 - **`DisciplineIncident`**: Disciplinary infractions, severity levels (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), encrypted description, encrypted internal notes, action taken, follow-up status, and guardian notification flags.
 - **`StudentHealthRecord`**: Clinical profile per student. Encrypted allergies, encrypted chronic conditions, encrypted medications, encrypted vaccination records, encrypted doctor details, blood group, and emergency contact details.
 - **`HealthUpdateRequest`**: Guardian-initiated health profile updates requiring review and approval by school health officers (`NURSE`, `HEALTH_OFFICER`, `PRINCIPAL`).
@@ -33,6 +36,7 @@ All welfare tables are tenant-owned, enforce `tenant_id NOT NULL`, composite for
 ## 3. Discipline Subsystem
 
 ### Access Scoping Matrix
+
 - **Principal / Vice Principal / Super Admin**: Full visibility across the tenant. Internal notes decrypted.
 - **Class Teacher**: Can only view incidents for students currently enrolled in their assigned section or incidents they personally reported. Internal notes decrypted.
 - **Subject / Regular Teacher**: Can **ONLY** view incidents that they personally reported (`reportedById === principal.userId`). They cannot see incidents reported by other colleagues.
@@ -40,6 +44,7 @@ All welfare tables are tenant-owned, enforce `tenant_id NOT NULL`, composite for
 - **Student**: Can view incidents where they are the subject. **Internal notes are strictly stripped**.
 
 ### Endpoints
+
 - `POST /api/v1/discipline`: Records new incident (`discipline.write`). Description and internal notes encrypted at rest.
 - `GET /api/v1/discipline`: Paginated query respecting need-to-know filters (`discipline.read`).
 - `GET /api/v1/discipline/:id`: Incident details with access-log recording (`discipline.read`).
@@ -51,12 +56,14 @@ All welfare tables are tenant-owned, enforce `tenant_id NOT NULL`, composite for
 ## 4. Health Records Subsystem
 
 ### Access Scoping Matrix
+
 - **Designated Health Personnel (`NURSE`, `HEALTH_OFFICER`) & Principal**: Full access to complete health records and guardian update queue.
 - **Class Teacher (`health.emergency`)**: Allowed access **ONLY** to the optimized `EmergencyHealthSummary` (`GET /api/v1/health-records/emergency/:studentId`), which exposes **allergies and emergency contacts only**. Chronic conditions, medications, psychiatric history, and doctor details are stripped.
 - **Other Teachers**: Completely blocked (`ForbiddenException`).
 - **Guardians**: Can view their linked child's health record and submit `HealthUpdateRequest` proposals for staff approval. Direct writes to active health records by guardians are forbidden.
 
 ### Endpoints
+
 - `GET /api/v1/health-records/emergency/:studentId`: Emergency health summary (`health.emergency`).
 - `GET /api/v1/health-records/:studentId`: Full health record (`health.read`).
 - `PUT /api/v1/health-records/:studentId`: Upsert health record (`health.write`).
@@ -68,10 +75,13 @@ All welfare tables are tenant-owned, enforce `tenant_id NOT NULL`, composite for
 ## 5. Counseling Subsystem & Break-Glass Protocol
 
 ### Confidentiality Guarantee
+
 Counseling notes and therapeutic records are accessible **ONLY** to the `COUNSELOR` role and author. Even school principals are denied access by default.
 
 ### Break-Glass Emergency Access
+
 In life-threatening situations, active self-harm risks, or severe child protection investigations:
+
 1. School leadership (`PRINCIPAL`, `VICE_PRINCIPAL`, `OWNER`, `SUPER_ADMIN`) must invoke `POST /api/v1/counseling/break-glass`.
 2. A detailed written justification (`reason`, minimum 10 characters) and time window (15–180 minutes, default 60 minutes) are mandatory.
 3. An active `counseling_break_glass_accesses` authorization is created.
@@ -81,9 +91,11 @@ In life-threatening situations, active self-harm risks, or severe child protecti
 7. Once `expiresAt` passes, access is automatically revoked. Early revocation can be triggered via `POST /api/v1/counseling/break-glass/:id/revoke`.
 
 ### Guardian and Student Boundary
+
 Guardians and students cannot view counseling notes or action plans. A counselor may optionally draft a `sharedSummary` and explicitly flag `isSharedWithGuardian` or `isSharedWithStudent` to communicate high-level advice.
 
 ### Endpoints
+
 - `POST /api/v1/counseling/sessions`: Record session (`counseling.write`).
 - `GET /api/v1/counseling/sessions`: List sessions (`counseling.read`).
 - `GET /api/v1/counseling/sessions/:id`: Get session details (`counseling.read`).

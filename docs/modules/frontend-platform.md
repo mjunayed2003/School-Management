@@ -1,6 +1,7 @@
 # Frontend Platform Module (Super Admin Console)
 
 ## 1. Overview
+
 The `(platform)` route group in `frontend/src/app/(platform)` provides the isolated, high-security console for platform Super Administrators to manage multi-tenant institutions, subscription plan tiers, server-side feature flags, usage statistics, cross-tenant audit trails, and audited impersonation sessions.
 
 In compliance with `AGENTS.md`, the platform console maintains strict architectural isolation with zero imports from `(dashboard)` or `(portal)`.
@@ -9,20 +10,21 @@ In compliance with `AGENTS.md`, the platform console maintains strict architectu
 
 ## 2. Route Hierarchy & Pages
 
-| Route | Page | Purpose & Security Controls |
-| :--- | :--- | :--- |
-| `/platform/login` | Super Admin Login | Dedicated login path with mandatory 2FA TOTP code, generic errors (no user enumeration), and rate limit messaging. |
-| `/platform` | Overview | Platform metrics: institutions by status and type (School, Madrasa, College, Polytechnic, KG), student counts, and total transaction volume in integer poisha / BDT. |
-| `/platform/tenants` | Tenants Management | Server-paginated listing, search/filters, tenant creation validated with `createTenantSchema`, tenant suspension and reactivation with mandatory written audit reasons, and impersonation launcher. |
-| `/platform/plans` | Plans & Feature Flags | Subscription tiers (`BASIC`, `STANDARD`, `PREMIUM`) configuration and per-tenant server-side feature flag toggles (`online_payments`, `sms_gateway`, `advanced_grading`, `biometric_attendance`, `mobile_app`, `audit_export`, `admissions_portal`). |
-| `/platform/usage` | Usage Statistics | Platform-wide and per-tenant resource consumption: active students, SMS segments used vs quota, transaction volume in BDT, and storage consumption. |
-| `/platform/audit` | Platform Audit Viewer | Cross-tenant immutable audit trail viewer with action/tenant filters, actor tracking, IP addresses, diff inspector for `oldValues` vs `newValues`, and cryptographic SHA-256 hash chain verification. |
+| Route               | Page                  | Purpose & Security Controls                                                                                                                                                                                                                          |
+| :------------------ | :-------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/platform/login`   | Super Admin Login     | Dedicated login path with mandatory 2FA TOTP code, generic errors (no user enumeration), and rate limit messaging.                                                                                                                                   |
+| `/platform`         | Overview              | Platform metrics: institutions by status and type (School, Madrasa, College, Polytechnic, KG), student counts, and total transaction volume in integer poisha / BDT.                                                                                 |
+| `/platform/tenants` | Tenants Management    | Server-paginated listing, search/filters, tenant creation validated with `createTenantSchema`, tenant suspension and reactivation with mandatory written audit reasons, and impersonation launcher.                                                  |
+| `/platform/plans`   | Plans & Feature Flags | Subscription tiers (`BASIC`, `STANDARD`, `PREMIUM`) configuration and per-tenant server-side feature flag toggles (`online_payments`, `sms_gateway`, `advanced_grading`, `biometric_attendance`, `mobile_app`, `audit_export`, `admissions_portal`). |
+| `/platform/usage`   | Usage Statistics      | Platform-wide and per-tenant resource consumption: active students, SMS segments used vs quota, transaction volume in BDT, and storage consumption.                                                                                                  |
+| `/platform/audit`   | Platform Audit Viewer | Cross-tenant immutable audit trail viewer with action/tenant filters, actor tracking, IP addresses, diff inspector for `oldValues` vs `newValues`, and cryptographic SHA-256 hash chain verification.                                                |
 
 ---
 
 ## 3. Impersonation Architecture & Controls
 
 Impersonation is a high-risk capability and is strictly audited and constrained:
+
 1. **Mandatory Written Justification**: The super admin must supply an audit reason (minimum 5-10 characters) detailing the support ticket or incident before starting a session.
 2. **Persistent Visible Banner (`ImpersonationBanner`)**:
    - Fixed at the top across every screen when an impersonation session is active.

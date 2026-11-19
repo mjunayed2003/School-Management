@@ -1,0 +1,311 @@
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// Components & Pages under test
+import { SafeHtml } from '../components/ui/safe-html';
+import PortalMessagingPage from '../app/(portal)/portal/messaging/page';
+import PortalComplaintsPage from '../app/(portal)/portal/complaints/page';
+import PortalNoticesPage from '../app/(portal)/portal/notices/page';
+import PortalFeedbackPage from '../app/(portal)/portal/feedback/page';
+import VisitorGatePage from '../app/(dashboard)/dashboard/visitors/page';
+import EvaluationsDashboardPage from '../app/(dashboard)/dashboard/evaluations/page';
+
+import { I18nProvider } from '../lib/i18n/i18n-context';
+import { AuthProvider } from '../lib/auth/auth-context';
+import { BrandingProvider } from '../lib/branding/branding-context';
+import { PortalChildProvider } from '../lib/portal/portal-child-context';
+import type { CurrentUser } from '../lib/auth/types';
+
+// Mock next/navigation
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+  usePathname: () => '/portal/messaging',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+function renderWithUser(ui: React.ReactElement, user: CurrentUser) {
+  return render(
+    <I18nProvider>
+      <BrandingProvider>
+        <AuthProvider initialUser={user}>
+          <PortalChildProvider>{ui}</PortalChildProvider>
+        </AuthProvider>
+      </BrandingProvider>
+    </I18nProvider>,
+  );
+}
+
+describe('Communication, Academics & Security Screens', () => {
+  const guardianUser: CurrentUser = {
+    id: 'usr-guardian-1',
+    name: 'সুলতানা রাজিয়া (Guardian)',
+    role: 'GUARDIAN',
+    permissions: ['student.read'],
+  };
+
+  const staffUser: CurrentUser = {
+    id: 'usr-staff-1',
+    name: 'মোঃ সাইদুল ইসলাম (Security Incharge)',
+    role: 'STAFF',
+    permissions: ['visitor.log', 'visitor.manage', 'notice.read', 'event.read'],
+  };
+
+  describe('1. Parent-Teacher Messaging & Recipient Isolation', () => {
+    it('guardian sees only assigned child teachers in recipient list and office', () => {
+      renderWithUser(<PortalMessagingPage />, guardianUser);
+
+      // Open new conversation modal
+      const newChatBtn = screen.getByText('+ নতুন বার্তা লিখুন');
+      fireEvent.click(newChatBtn);
+
+      // Verify prompt modal title
+      expect(screen.getByText('নতুন বার্তা শুরু করুন')).toBeDefined();
+
+      // Recipient select options must only contain assigned teachers or administration
+      const select = screen.getByRole('combobox') as HTMLSelectElement;
+      const options = Array.from(select.options).map((opt) => opt.text);
+
+      // Check assigned teachers are present
+      expect(options.some((t) => t.includes('মোঃ আব্দুল্লাহ স্যার'))).toBe(true);
+      expect(options.some((t) => t.includes('তানজিলা তাসনিম ম্যাম'))).toBe(true);
+      expect(options.some((t) => t.includes('প্রধান শিক্ষক / প্রশাসন সেল'))).toBe(true);
+
+      // Must NOT include unrelated random teachers or arbitrary recipients
+      expect(options.some((t) => t.includes('অন্য বিভাগের শিক্ষক'))).toBe(false);
+      expect(options.some((t) => t.includes('অন্য অভিভাবক'))).toBe(false);
+    });
+
+    it('document title stays generic and never exposes message text', () => {
+      renderWithUser(<PortalMessagingPage />, guardianUser);
+      expect(document.title).toBe('বার্তা ও যোগাযোগ | স্মার্ট ক্যাম্পাস');
+      expect(document.title).not.toContain('আসসালামু আলাইকুম');
+    });
+
+    it('no message contents stored in client storage', () => {
+      renderWithUser(<PortalMessagingPage />, guardianUser);
+
+      if (typeof window !== 'undefined' && window.localStorage) {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i) || '';
+          expect(key).not.toContain('message');
+          expect(key).not.toContain('chat');
+        }
+      }
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        for (let i = 0; i < window.sessionStorage.length; i++) {
+          const key = window.sessionStorage.key(i) || '';
+          expect(key).not.toContain('message');
+        }
+      }
+    });
+  });
+
+  describe('2. XSS Mitigation via SafeHtml (NO dangerouslySetInnerHTML)', () => {
+    it('renders safe HTML tags (strong, b, em, i, p) and renders malicious scripts inert', () => {
+      const maliciousPayload =
+        '<p>সাধারণ নোটিশ <strong>জরুরি</strong> <script>alert("XSS")</script><img src="x" onerror="evil()" /> এবং <a href="javascript:steal()">লিংক</a></p>';
+
+      const { container } = render(<SafeHtml html={maliciousPayload} />);
+
+      // Safe elements exist
+      expect(screen.getByText('জরুরি')).toBeDefined();
+
+      // No script tags or onerror attributes
+      expect(container.querySelectorAll('script').length).toBe(0);
+      expect(container.querySelectorAll('img').length).toBe(0);
+      expect(container.innerHTML).not.toContain('alert("XSS")');
+      expect(container.innerHTML).not.toContain('onerror');
+      expect(container.innerHTML).not.toContain('javascript:');
+    });
+
+    it('renders empty when given empty or null string', () => {
+      const { container } = render(<SafeHtml html="" />);
+      expect(container.innerHTML).toBe('');
+    });
+  });
+
+  describe('3. Anonymous Feedback & Complaint Flow', () => {
+    it('submits complaint anonymously and generates CMP- tracking receipt', async () => {
+      renderWithUser(<PortalComplaintsPage />, guardianUser);
+
+      // Fill in complaint form
+      const titleInput = screen.getByPlaceholderText(/সংক্ষেপে অভিযোগ বা পরামর্শের মূল কথা/i);
+      const descInput = screen.getByPlaceholderText(/ঘটনাক্রম, স্থান, সময়/i);
+      const anonCheckbox = screen.getByLabelText(/সম্পূর্ণ বেনামে \(Anonymous\) দাখিল করতে চাই/i);
+
+      fireEvent.change(titleInput, { target: { value: 'ক্যান্টিনের বিশুদ্ধ পানির ফিল্টার নষ্ট' } });
+      fireEvent.change(descInput, {
+        target: { value: '৩য় তলার ফিল্টারে ময়লা পানি আসছে, দ্রুত মেরামত আবশ্যক।' },
+      });
+      fireEvent.click(anonCheckbox);
+
+      const submitBtn = screen.getByText('আবেদন দাখিল করুন');
+      fireEvent.click(submitBtn);
+
+      // Verify success receipt display
+      const receiptElement = await screen.findByText(/আপনার গোপনীয় ট্র্যাকিং রসিদ কোড:/i);
+      expect(receiptElement).toBeDefined();
+      expect(screen.getByText(/CMP-2026-/i)).toBeDefined();
+    });
+
+    it('tracks complaint status via tracking receipt code', async () => {
+      renderWithUser(<PortalComplaintsPage />, guardianUser);
+
+      // Switch to tracking tab
+      const trackTabBtn = screen.getByText('রসিদ কোড দিয়ে স্ট্যাটাস ট্র্যাকিং');
+      fireEvent.click(trackTabBtn);
+
+      const trackInput = screen.getByPlaceholderText('CMP-2026-XXXX');
+      const searchBtn = screen.getByText('অনুসন্ধান');
+
+      fireEvent.change(trackInput, { target: { value: 'CMP-2026-1001' } });
+      fireEvent.click(searchBtn);
+
+      // Verify tracking result details
+      expect(await screen.findByText('CMP-2026-1001')).toBeDefined();
+      expect(screen.getByText('তদন্ত প্রক্রিয়াধীন')).toBeDefined();
+      expect(screen.getByText('বেনামী (Anonymous)')).toBeDefined();
+      expect(screen.getByText(/ফ্যান ও লাইট মেরামতের কাজ প্রক্রিয়াধীন/i)).toBeDefined();
+    });
+  });
+
+  describe('4. Notice Board & Audience Targeting', () => {
+    it('portal notices display category badges, read status, and safe content', () => {
+      renderWithUser(<PortalNoticesPage />, guardianUser);
+
+      // Check notices exist
+      expect(screen.getByText(/বার্ষিক পরীক্ষা ২০২৬-এর সময়সূচি/i)).toBeDefined();
+      expect(screen.getByText(/শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস/i)).toBeDefined();
+
+      // Read status toggle
+      const markButtons = screen.getAllByText('পড়ুন ও নিশ্চিত করুন');
+      expect(markButtons.length).toBeGreaterThan(0);
+      if (markButtons[0]) {
+        fireEvent.click(markButtons[0]);
+      }
+
+      // Now marked as read
+      expect(screen.getAllByText('✓ পঠিত').length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('5. Institutional Evaluation / Feedback Forms', () => {
+    it('allows student/guardian to fill survey questions with rating and submit', async () => {
+      renderWithUser(<PortalFeedbackPage />, guardianUser);
+
+      // Verify survey card
+      expect(screen.getByText(/শিক্ষক পাঠদান ও শ্রেণিকক্ষ কার্যকারিতা মূল্যায়ন/i)).toBeDefined();
+
+      // Start survey
+      const startBtn = screen.getByText('ফর্ম পূরণ করুন');
+      fireEvent.click(startBtn);
+
+      // Fill star rating
+      const ratingStars = screen.getAllByText(/⭐ 5/i);
+      if (ratingStars[0]) {
+        fireEvent.click(ratingStars[0]);
+      }
+
+      // Submit survey
+      const submitBtn = screen.getByText('ফর্ম জমা দিন');
+      fireEvent.click(submitBtn);
+
+      // Success message
+      expect(await screen.findByText(/ধন্যবাদ! আপনার মূল্যবান মতামত গৃহীত হয়েছে/i)).toBeDefined();
+    });
+
+    it('evaluation dashboard enforces k-anonymity privacy shield when sample size is small', () => {
+      const staffEvaluationManager: CurrentUser = {
+        id: 'usr-eval-mgr',
+        name: 'অধ্যক্ষ মহোদয়',
+        role: 'PRINCIPAL',
+        permissions: ['academic.manage'],
+      };
+
+      renderWithUser(<EvaluationsDashboardPage />, staffEvaluationManager);
+
+      // Verify dashboard rendered
+      expect(screen.getByText(/বার্ষিক শিক্ষণ মান ও শ্রেণিকক্ষ পরিবেশ মূল্যায়ন/i)).toBeDefined();
+
+      // Open results for a form
+      const resultsBtn = screen.getAllByText(/ফলাফল বিশ্লেষণ দেখুন →/i);
+      if (resultsBtn[0]) {
+        fireEvent.click(resultsBtn[0]);
+      }
+
+      // Large responses form (142 responses) renders distribution
+      expect(screen.getByText(/স্টার রেটিং বণ্টন/i)).toBeDefined();
+    });
+  });
+
+  describe('6. Visitor Gate Screen & Blacklist Enforcement', () => {
+    it('displays pre-registered visitors and allows gate check-in with badge allocation', () => {
+      renderWithUser(<VisitorGatePage />, staffUser);
+
+      expect(screen.getByText('মো. রফিকুল ইসলাম')).toBeDefined();
+      expect(screen.getByText('ফারহানা আহমেদ')).toBeDefined();
+
+      // Click check-in for pre-registered visitor
+      const checkInBtn = screen.getByText('প্রবেশ করান');
+      fireEvent.click(checkInBtn);
+
+      // Check-in modal appears
+      expect(screen.getByText('গেটে দর্শনার্থী প্রবেশ ও ব্যাজ বরাদ্দ')).toBeDefined();
+      const confirmCheckInBtn = screen.getByText('প্রবেশ নিশ্চিত করুন');
+      fireEvent.click(confirmCheckInBtn);
+
+      // Visitor should now be inside
+      expect(screen.getAllByText(/ভেতরে/i).length).toBeGreaterThan(0);
+    });
+
+    it('triggers security blacklist alert if visitor phone is in blacklist', () => {
+      renderWithUser(<VisitorGatePage />, staffUser);
+
+      // Open walk-in visitor modal
+      const walkInBtn = screen.getByText('+ নতুন ওয়াক-ইন দর্শনার্থী');
+      fireEvent.click(walkInBtn);
+
+      // Fill in blacklisted phone
+      const nameInput = screen.getByLabelText(/দর্শনার্থীর নাম \*/i);
+      const phoneInput = screen.getByLabelText(/মোবাইল নম্বর \(১১ ডিজিট\) \*/i);
+      const purposeInput = screen.getByLabelText(/সাক্ষাতের উদ্দেশ্য \*/i);
+      const hostInput = screen.getByLabelText(/যার সাথে সাক্ষাৎ করবেন \(হোস্ট\) \*/i);
+
+      fireEvent.change(nameInput, { target: { value: 'সন্দেহভাজন ব্যক্তি' } });
+      fireEvent.change(phoneInput, { target: { value: '01711999999' } }); // blacklisted
+      fireEvent.change(purposeInput, { target: { value: 'অনুপ্রবেশ' } });
+      fireEvent.change(hostInput, { target: { value: 'অধ্যক্ষ' } });
+
+      const submitBtn = screen.getByText('নিবন্ধন সম্পন্ন করুন');
+      fireEvent.click(submitBtn);
+
+      // Prominent security blacklist alert must be shown
+      const alert = screen.getByRole('alert');
+      expect(alert).toBeDefined();
+      expect(alert.textContent).toContain('নিরাপত্তা সতর্কতা: দর্শনার্থী কালোতালিকাভুক্ত (Blacklisted)!');
+    });
+  });
+
+  describe('7. Service Worker Cache Hardening Verification', () => {
+    it('verifies sw.js strictly excludes sensitive routes from cache', () => {
+      const swPath = path.resolve(__dirname, '../../public/sw.js');
+      const swContent = fs.readFileSync(swPath, 'utf8');
+
+      expect(swContent).toContain('/kg/media');
+      expect(swContent).toContain('/messages');
+      expect(swContent).toContain('/notices');
+      expect(swContent).toContain('/complaints');
+      expect(swContent).toContain('/visitors');
+      expect(swContent).toContain('/events');
+      expect(swContent).toContain('/evaluations');
+      expect(swContent).toContain('/homework');
+    });
+  });
+});

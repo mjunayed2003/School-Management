@@ -54,6 +54,20 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/stream') ||
     url.pathname.startsWith('/sanad') ||
     url.pathname.startsWith('/photos') ||
+    url.pathname.startsWith('/messages') ||
+    url.pathname.startsWith('/notices') ||
+    url.pathname.startsWith('/complaints') ||
+    url.pathname.startsWith('/visitors') ||
+    url.pathname.startsWith('/events') ||
+    url.pathname.startsWith('/evaluations') ||
+    url.pathname.startsWith('/homework') ||
+    url.pathname.startsWith('/semester') ||
+    url.pathname.startsWith('/course-registration') ||
+    url.pathname.startsWith('/transcripts') ||
+    url.pathname.startsWith('/form-fillup') ||
+    url.pathname.startsWith('/admit-cards') ||
+    url.pathname.startsWith('/timetable') ||
+    url.pathname.startsWith('/substitutes') ||
     url.pathname.includes('/auth') ||
     event.request.method !== 'GET'
   ) {

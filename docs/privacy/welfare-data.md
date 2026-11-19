@@ -10,12 +10,12 @@ Under our privacy charter, safeguarding the dignity, medical privacy, and mental
 
 ## 2. Categories of Welfare Data Stored
 
-| Category | Data Fields | Classification | Storage Protection |
-| :--- | :--- | :--- | :--- |
-| **Discipline Records** | Incident date, category, severity, action taken, follow-up, detailed incident description, staff internal notes | Restricted | AES-256-GCM application-level encryption for description and internal notes |
-| **Health Records** | Allergies, chronic illnesses, regular medications, vaccination history, blood group, disabilities/special needs, emergency contacts, primary doctor details | Restricted (Medical) | AES-256-GCM application-level encryption for all diagnostic, medication, allergy, and doctor text |
-| **Counseling & Mental Health** | Session type, date, counselor identity, session clinical notes, action plan, guardian shared summary | Highly Confidential | AES-256-GCM application-level encryption for session notes and action plans |
-| **Access Logs** | Timestamp, actor ID, actor role, student ID, module, action, reason code, IP address, user agent | Audit | Append-only immutable log |
+| Category                       | Data Fields                                                                                                                                                 | Classification       | Storage Protection                                                                                |
+| :----------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------- | :------------------------------------------------------------------------------------------------ |
+| **Discipline Records**         | Incident date, category, severity, action taken, follow-up, detailed incident description, staff internal notes                                             | Restricted           | AES-256-GCM application-level encryption for description and internal notes                       |
+| **Health Records**             | Allergies, chronic illnesses, regular medications, vaccination history, blood group, disabilities/special needs, emergency contacts, primary doctor details | Restricted (Medical) | AES-256-GCM application-level encryption for all diagnostic, medication, allergy, and doctor text |
+| **Counseling & Mental Health** | Session type, date, counselor identity, session clinical notes, action plan, guardian shared summary                                                        | Highly Confidential  | AES-256-GCM application-level encryption for session notes and action plans                       |
+| **Access Logs**                | Timestamp, actor ID, actor role, student ID, module, action, reason code, IP address, user agent                                                            | Audit                | Append-only immutable log                                                                         |
 
 ---
 
@@ -30,35 +30,39 @@ Under our privacy charter, safeguarding the dignity, medical privacy, and mental
 
 ## 4. Who Sees What (Access Scoping Matrix)
 
-| Role | Discipline Incidents | Full Health Record | Emergency Health Summary | Counseling Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **Principal / Vice Principal** | Full access (internal notes decrypted) | Full access | Full access | **DENIED by default** (requires written Break-Glass authorization) |
-| **Health Staff (`NURSE`, `HEALTH_OFFICER`)** | Denied unless reported by them | Full access | Full access | Denied |
-| **Class Teacher** | Own section students only | **DENIED** | **Access Granted** (Allergies & emergency contacts only) | Denied |
-| **Subject Teacher** | Incidents they reported only | **DENIED** | **DENIED** | Denied |
-| **Counselor** | Incidents they reported only | Denied | Denied | **Full access** to counseling sessions |
-| **Guardian** | Linked child only (if `notifyGuardian` enabled; **internal notes stripped**) | Linked child only | Linked child only | **DENIED** (only view explicit `sharedSummary` if published) |
-| **Student** | Own records only (**internal notes stripped**) | Denied | Denied | **DENIED** (only view explicit `sharedSummary` if published) |
+| Role                                         | Discipline Incidents                                                         | Full Health Record | Emergency Health Summary                                 | Counseling Notes                                                   |
+| :------------------------------------------- | :--------------------------------------------------------------------------- | :----------------- | :------------------------------------------------------- | :----------------------------------------------------------------- |
+| **Principal / Vice Principal**               | Full access (internal notes decrypted)                                       | Full access        | Full access                                              | **DENIED by default** (requires written Break-Glass authorization) |
+| **Health Staff (`NURSE`, `HEALTH_OFFICER`)** | Denied unless reported by them                                               | Full access        | Full access                                              | Denied                                                             |
+| **Class Teacher**                            | Own section students only                                                    | **DENIED**         | **Access Granted** (Allergies & emergency contacts only) | Denied                                                             |
+| **Subject Teacher**                          | Incidents they reported only                                                 | **DENIED**         | **DENIED**                                               | Denied                                                             |
+| **Counselor**                                | Incidents they reported only                                                 | Denied             | Denied                                                   | **Full access** to counseling sessions                             |
+| **Guardian**                                 | Linked child only (if `notifyGuardian` enabled; **internal notes stripped**) | Linked child only  | Linked child only                                        | **DENIED** (only view explicit `sharedSummary` if published)       |
+| **Student**                                  | Own records only (**internal notes stripped**)                               | Denied             | Denied                                                   | **DENIED** (only view explicit `sharedSummary` if published)       |
 
 ---
 
 ## 5. Security Safeguards
 
 ### Application-Level Field Encryption
+
 - Database administrators, backup operators, and compromised database replicas cannot read welfare records in plaintext.
 - Sensitive fields are encrypted using `FieldEncryptionService` prior to executing SQL INSERT or UPDATE statements.
 - The ciphertext format conforms to `version:iv:tag:ciphertext` using AES-256-GCM with unique 96-bit initialization vectors (IVs) per field.
 
 ### Anti-Exfiltration & Bulk Export Prohibition
+
 - Welfare records cannot be exported in bulk CSV, Excel, or JSON formats.
 - Lists are strictly paginated with hard maximum page sizes (`max: 100`).
 - Every read operation triggers a synchronous record in `welfare_access_logs`.
 
 ### Privacy in Communications & Logs
+
 - **System Logs**: Application loggers (`PinoLogger`) are configured with deep redaction rules that strip health, counseling, and discipline fields.
-- **SMS & Email Notifications**: Automated parent notifications regarding discipline or health incidents use privacy-safe boilerplate (e.g. *"Smart Campus: An important update has been posted regarding your child. Please contact the school office."*). Details are never transmitted over unencrypted telecom channels.
+- **SMS & Email Notifications**: Automated parent notifications regarding discipline or health incidents use privacy-safe boilerplate (e.g. _"Smart Campus: An important update has been posted regarding your child. Please contact the school office."_). Details are never transmitted over unencrypted telecom channels.
 
 ### Break-Glass Emergency Override Protocol
+
 - When an emergency requires executive leadership to review counseling notes:
   - The Principal must submit a formal written justification (`reason`).
   - Access is time-bounded (15 to 180 minutes).

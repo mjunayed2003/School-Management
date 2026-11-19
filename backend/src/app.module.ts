@@ -30,6 +30,15 @@ import { HealthRecordsModule } from './modules/health-records/health-records.mod
 import { CounselingModule } from './modules/counseling/counseling.module.js';
 import { KgModule } from './modules/kg/kg.module.js';
 import { MadrasaModule } from './modules/madrasa/madrasa.module.js';
+import { NoticesModule } from './modules/notices/notices.module.js';
+import { EventsCalendarModule } from './modules/events-calendar/events-calendar.module.js';
+import { MessagingModule } from './modules/messaging/messaging.module.js';
+import { ComplaintsModule } from './modules/complaints/complaints.module.js';
+import { VisitorsModule } from './modules/visitors/visitors.module.js';
+import { SemesterSystemModule } from './modules/semester-system/semester-system.module.js';
+import { CourseRegistrationModule } from './modules/course-registration/course-registration.module.js';
+import { FormFillupModule } from './modules/form-fillup/form-fillup.module.js';
+import { TimetableModule } from './modules/timetable/timetable.module.js';
 
 @Module({
   imports: [
@@ -60,6 +69,15 @@ import { MadrasaModule } from './modules/madrasa/madrasa.module.js';
     CounselingModule,
     KgModule,
     MadrasaModule,
+    NoticesModule,
+    EventsCalendarModule,
+    MessagingModule,
+    ComplaintsModule,
+    VisitorsModule,
+    SemesterSystemModule,
+    CourseRegistrationModule,
+    FormFillupModule,
+    TimetableModule,
   ],
   controllers: [AppController],
   providers: [
