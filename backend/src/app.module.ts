@@ -46,6 +46,13 @@ import { TransportModule } from './modules/transport/transport.module.js';
 import { CanteenModule } from './modules/canteen/canteen.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
+import { HrModule } from './modules/hr/hr.module.js';
+import { RecruitmentModule } from './modules/recruitment/recruitment.module.js';
+import { AccountingModule } from './modules/accounting/accounting.module.js';
+import { ScholarshipsModule } from './modules/scholarships/scholarships.module.js';
+import { DonationsModule } from './modules/donations/donations.module.js';
+import { AssetsModule } from './modules/assets/assets.module.js';
+import { LmsModule } from './modules/lms/lms.module.js';
 
 @Module({
   imports: [
@@ -92,6 +99,13 @@ import { CmsModule } from './modules/cms/cms.module.js';
     CanteenModule,
     InventoryModule,
     CmsModule,
+    HrModule,
+    RecruitmentModule,
+    AccountingModule,
+    ScholarshipsModule,
+    DonationsModule,
+    AssetsModule,
+    LmsModule,
   ],
   controllers: [AppController],
   providers: [

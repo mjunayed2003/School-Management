@@ -68,6 +68,22 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/admit-cards') ||
     url.pathname.startsWith('/timetable') ||
     url.pathname.startsWith('/substitutes') ||
+    url.pathname.startsWith('/hr') ||
+    url.pathname.startsWith('/payroll') ||
+    url.pathname.startsWith('/accounting') ||
+    url.pathname.startsWith('/assets') ||
+    url.pathname.startsWith('/vouchers') ||
+    url.pathname.startsWith('/budgets') ||
+    url.pathname.startsWith('/scholarships') ||
+    url.pathname.startsWith('/donations') ||
+    url.pathname.startsWith('/payslips') ||
+    url.pathname.startsWith('/reviews') ||
+    url.pathname.startsWith('/leave') ||
+    url.pathname.startsWith('/recruitment') ||
+    url.pathname.startsWith('/portal/employee') ||
+    url.pathname.startsWith('/dashboard/hr') ||
+    url.pathname.startsWith('/dashboard/accounting') ||
+    url.pathname.startsWith('/dashboard/assets') ||
     url.pathname.includes('/auth') ||
     event.request.method !== 'GET'
   ) {

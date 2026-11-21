@@ -1,0 +1,152 @@
+import React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import HrManagementPage from '../app/(dashboard)/dashboard/hr/page';
+import AccountingDashboardPage from '../app/(dashboard)/dashboard/accounting/page';
+import AssetsManagementPage from '../app/(dashboard)/dashboard/assets/page';
+import EmployeeSelfServicePortalPage from '../app/(portal)/portal/employee/page';
+import PublicCareersPage from '../app/(public)/careers/page';
+import { I18nProvider } from '../lib/i18n/i18n-context';
+import { AuthProvider } from '../lib/auth/auth-context';
+import type { CurrentUser } from '../lib/auth/types';
+
+// Mock next/navigation
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    prefetch: vi.fn(),
+  }),
+  usePathname: () => '/dashboard',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+function renderWithUser(ui: React.ReactElement, user: CurrentUser) {
+  return render(
+    <I18nProvider>
+      <AuthProvider initialUser={user}>{ui}</AuthProvider>
+    </I18nProvider>,
+  );
+}
+
+describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)', () => {
+  const adminUser: CurrentUser = {
+    id: 'usr-admin-1',
+    name: 'এডমিন ইউজার',
+    role: 'ADMIN',
+    permissions: [
+      'hr.staff.read',
+      'hr.staff.manage',
+      'hr.leave.approve',
+      'hr.review.manage',
+      'recruitment.manage',
+      'accounting.coa.read',
+      'accounting.voucher.create',
+      'accounting.voucher.approve',
+      'accounting.budget.manage',
+      'accounting.bank.reconcile',
+      'accounting.period.manage',
+      'accounting.report.read',
+      'accounting.fund.manage',
+      'donation.manage',
+      'scholarship.manage',
+      'asset.read',
+      'asset.manage',
+      'maintenance.request',
+      'maintenance.manage',
+      'booking.request',
+      'booking.approve',
+    ],
+  };
+
+  const teacherUser: CurrentUser = {
+    id: 'tch-01',
+    name: 'সহকারী শিক্ষক',
+    role: 'TEACHER',
+    permissions: ['attendance.mark', 'student.read'],
+  };
+
+  describe('1. HR Management Screen Access & Interactions', () => {
+    it('renders staff directory and documents for authorized admin', () => {
+      renderWithUser(<HrManagementPage />, adminUser);
+
+      expect(screen.getByText(/মানবসম্পদ ও নিয়োগ ব্যবস্থাপনা/i)).toBeDefined();
+      expect(screen.getByText(/মুহাম্মদ রফিকুল ইসলাম/i)).toBeDefined();
+      expect(screen.getByText(/EMP-1001/i)).toBeDefined();
+    });
+
+    it('blocks unauthorized teacher from seeing staff directory', () => {
+      renderWithUser(<HrManagementPage />, teacherUser);
+
+      // Fallback message is shown and employee records are NOT rendered
+      expect(screen.getByText(/আপনার স্টাফ ডিরেক্টরি দেখার অনুমতি নেই/i)).toBeDefined();
+      expect(screen.queryByText(/EMP-1001/i)).toBeNull();
+    });
+  });
+
+  describe('2. Accounting Voucher Balance & Period Controls', () => {
+    it('blocks posting an unbalanced voucher and enables it once balanced', () => {
+      renderWithUser(<AccountingDashboardPage />, adminUser);
+
+      // Verify live balance indicator
+      const balanceBar = screen.getByTestId('voucher-balance-bar');
+      expect(balanceBar.textContent).toContain('ভাউচার সম্পূর্ণ ভারসাম্যপূর্ণ');
+
+      // Make it unbalanced by changing debit
+      const numberInputs = screen.getAllByRole('spinbutton');
+      // Change line 1 debit to 8000
+      fireEvent.change(numberInputs[0]!, { target: { value: '8000' } });
+
+      expect(balanceBar.textContent).toContain('ভারসাম্যহীন! অমিল');
+
+      // Post button must be disabled
+      const postButton = screen.getByRole('button', { name: /ভাউচার পোস্ট করুন/i }) as HTMLButtonElement;
+      expect(postButton.disabled).toBe(true);
+    });
+
+    it('prevents self-approval in approval queue (maker-checker separation)', () => {
+      renderWithUser(<AccountingDashboardPage />, adminUser);
+
+      // Switch to approval queue tab
+      const approvalTab = screen.getByRole('button', { name: /অনুমোদন কিউ/i });
+      fireEvent.click(approvalTab);
+
+      // Voucher created by usr-admin-1 has disabled approval button
+      const selfApproveBtn = screen.getByRole('button', { name: /স্ব-অনুমোদন নিষিদ্ধ/i }) as HTMLButtonElement;
+      expect(selfApproveBtn.disabled).toBe(true);
+
+      // Other voucher has enabled approval button
+      const approveBtn = screen.getByRole('button', { name: /অনুমোদন করুন/i }) as HTMLButtonElement;
+      expect(approveBtn.disabled).toBe(false);
+    });
+  });
+
+  describe('3. Assets Management & Stock-Take Verification', () => {
+    it('renders asset register with tags and current book values', () => {
+      renderWithUser(<AssetsManagementPage />, adminUser);
+
+      expect(screen.getByText(/LAB-COMP-001/i)).toBeDefined();
+      expect(screen.getByText(/কম্পিউটার ওয়ার্কস্টেশন/i)).toBeDefined();
+      expect(screen.getAllByRole('button', { name: /QR দেখুন/i })[0]).toBeDefined();
+    });
+  });
+
+  describe('4. Employee Self-Service Portal Scoped Privacy', () => {
+    it('renders personal leave balances and payslips for teacher', () => {
+      renderWithUser(<EmployeeSelfServicePortalPage />, teacherUser);
+
+      expect(screen.getByText(/এমপ্লয়ি সেলফ-সার্ভিস পোর্টাল/i)).toBeDefined();
+      expect(screen.getAllByText(/নৈমিত্তিক ছুটি/i)[0]).toBeDefined();
+      expect(screen.getByText(/সহকারী শিক্ষক/i)).toBeDefined();
+    });
+  });
+
+  describe('5. Public Careers Page', () => {
+    it('renders open job postings and application modal', () => {
+      render(<PublicCareersPage />);
+
+      expect(screen.getByText(/আমাদের সাথে আপনার শিক্ষকতা ও কর্মজীবন গড়ে তুলুন/i)).toBeDefined();
+      expect(screen.getByText(/সহকারী শিক্ষক \(পদার্থবিজ্ঞান\)/i)).toBeDefined();
+    });
+  });
+});

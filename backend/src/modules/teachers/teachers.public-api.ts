@@ -1,3 +1,7 @@
+import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
+import type { CreateTeacherDto } from './dto/teacher.dto.js';
+import type { TeacherProfile } from './teachers.types.js';
+
 export interface TeacherSummary {
   id: string;
   tenantId: string;
@@ -15,4 +19,10 @@ export interface TeachersPublicService {
   getTeacherById(tenantId: string, teacherId: string): Promise<TeacherSummary | null>;
   getTeacherAssignedSectionIds(tenantId: string, userId: string): Promise<string[]>;
   getClassTeacherSectionId(tenantId: string, userId: string): Promise<string | null>;
+  createTeacher(
+    tenantId: string,
+    dto: CreateTeacherDto,
+    principal?: AuthenticatedPrincipal,
+  ): Promise<TeacherProfile>;
 }
+

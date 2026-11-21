@@ -142,6 +142,12 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
       active: pathname.startsWith('/portal/timetable'),
     },
     {
+      href: '/portal/employee',
+      label: 'এমপ্লয়ি পোর্টাল',
+      icon: '💼',
+      active: pathname.startsWith('/portal/employee'),
+    },
+    {
       href: '/portal/profile',
       label: 'প্রোফাইল',
       icon: '👤',
