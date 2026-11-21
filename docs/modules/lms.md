@@ -45,7 +45,7 @@ In accordance with `AGENTS.md`:
 
 - **`lms_lesson_attachments`**: Stores file metadata (`fileName`, `storageKey`, `fileSizeBytes`, `mimeType`, `checksumSha256`).
 - Physical files stored under `uploads/lms/<tenantId>/materials/<uuid>.<ext>`.
-- Magic byte validation: PDF, PNG, JPEG, WEBP, and Office documents (DOCX, XLSX, PPTX). Executable polyglots containing `<script`, `<?php`, `<svg`, `<!doctype html`, or `eval(` are rejected.
+- Magic byte validation and malware-scan hook: PDF, PNG, JPEG, WEBP, and Office documents (DOCX, XLSX, PPTX). Executable binaries (Windows PE/MZ, Linux ELF), shell scripts, and script polyglots containing `<script`, `<?php`, `<svg`, `<!doctype html`, or `eval(` are rejected.
 - Signed URLs: HMAC-SHA256 token encoding `${tenantId}:${actorUserId}:${expiresAt}:${signature}` with a 15-minute expiration. Downloads verify checksum and tenant isolation before streaming.
 
 ### 3.3 Assignments, Rubrics & Grade Release

@@ -100,6 +100,38 @@ export class LmsMaterialService {
   }
 
   /**
+   * Malware-scan hook to inspect binary headers and payload patterns.
+   */
+  private async runMalwareScanHook(buffer: Buffer, _fileName: string): Promise<void> {
+    // 1. Executable headers: Windows PE (MZ), Linux ELF
+    if (buffer.length >= 2 && buffer[0] === 0x4d && buffer[1] === 0x5a) {
+      throw new BadRequestException('Malware scan failure: Windows executable format detected');
+    }
+    if (
+      buffer.length >= 4 &&
+      buffer[0] === 0x7f &&
+      buffer[1] === 0x45 &&
+      buffer[2] === 0x4c &&
+      buffer[3] === 0x46
+    ) {
+      throw new BadRequestException('Malware scan failure: ELF binary format detected');
+    }
+
+    // 2. Script polyglots
+    const sample = buffer.subarray(0, 2048).toString('utf8').toLowerCase();
+    if (
+      sample.includes('<script') ||
+      sample.includes('<!doctype html') ||
+      sample.includes('<svg') ||
+      sample.includes('<?php') ||
+      sample.includes('eval(') ||
+      sample.startsWith('#!/')
+    ) {
+      throw new BadRequestException('Disallowed file payload: potential script or executable detected');
+    }
+  }
+
+  /**
    * Uploads an educational material attachment to a lesson.
    */
   async uploadAttachment(
@@ -156,17 +188,8 @@ export class LmsMaterialService {
         );
       }
 
-      // Polyglot & script payload check
-      const sample = buffer.subarray(0, 1024).toString('utf8').toLowerCase();
-      if (
-        sample.includes('<script') ||
-        sample.includes('<!doctype html') ||
-        sample.includes('<svg') ||
-        sample.includes('<?php') ||
-        sample.includes('eval(')
-      ) {
-        throw new BadRequestException('Disallowed file payload: potential script content detected');
-      }
+      // Malware scan hook: Inspects signatures and script polyglots
+      await this.runMalwareScanHook(buffer, safeBase);
 
       // Compute checksum
       const checksumSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
