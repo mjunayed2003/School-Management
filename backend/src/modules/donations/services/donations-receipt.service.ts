@@ -1,23 +1,12 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { PdfService } from '../../../core/pdf/pdf.service.js';
 import { AccountingPublicService } from '../../accounting/accounting.public-api.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  AccountingSourceModule,
-  DonationPaymentMethod,
-} from '@prisma/client';
-import type {
-  CreateDonationReceiptDto,
-  ReceiptQueryDto,
-} from '../dto/receipt.dto.js';
+import { AccountingSourceModule, DonationPaymentMethod } from '@prisma/client';
+import type { CreateDonationReceiptDto, ReceiptQueryDto } from '../dto/receipt.dto.js';
 import type { DonationReceiptDetail } from '../donations.types.js';
 
 @Injectable()
@@ -59,7 +48,10 @@ export class DonationsReceiptService {
       const donationDate = new Date(dto.donationDate);
       const year = donationDate.getFullYear();
       const count = await tx.donationReceipt.count({
-        where: { tenantId, donationDate: { gte: new Date(`${year}-01-01`), lte: new Date(`${year}-12-31`) } },
+        where: {
+          tenantId,
+          donationDate: { gte: new Date(`${year}-01-01`), lte: new Date(`${year}-12-31`) },
+        },
       });
 
       const typePrefix = fund.fundType.slice(0, 3);

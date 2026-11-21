@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -170,9 +165,7 @@ export class AccountingReconciliationService {
       });
 
       if (!journalLine) {
-        throw new NotFoundException(
-          'Matching journal entry line not found for this account',
-        );
+        throw new NotFoundException('Matching journal entry line not found for this account');
       }
 
       // Check if journal line was already reconciled

@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -17,10 +12,7 @@ import type {
   CreateVerificationSessionDto,
   ScanAssetVerificationDto,
 } from '../dto/verification.dto.js';
-import type {
-  VerificationSessionDetail,
-  VerificationRecordItem,
-} from '../assets.types.js';
+import type { VerificationSessionDetail, VerificationRecordItem } from '../assets.types.js';
 
 @Injectable()
 export class AssetVerificationService {
@@ -41,7 +33,9 @@ export class AssetVerificationService {
         where: { tenantId, sessionCode: dto.sessionCode },
       });
       if (existing) {
-        throw new BadRequestException(`Verification session code '${dto.sessionCode}' already exists`);
+        throw new BadRequestException(
+          `Verification session code '${dto.sessionCode}' already exists`,
+        );
       }
 
       const totalExpected = await tx.asset.count({
@@ -205,8 +199,12 @@ export class AssetVerificationService {
         include: { records: true },
       });
 
-      const matchedCount = updated.records.filter((r) => r.discrepancyStatus === AssetDiscrepancy.MATCHED).length;
-      const discrepanciesCount = updated.records.filter((r) => r.discrepancyStatus !== AssetDiscrepancy.MATCHED).length;
+      const matchedCount = updated.records.filter(
+        (r) => r.discrepancyStatus === AssetDiscrepancy.MATCHED,
+      ).length;
+      const discrepanciesCount = updated.records.filter(
+        (r) => r.discrepancyStatus !== AssetDiscrepancy.MATCHED,
+      ).length;
 
       await this.auditService.record(tx, {
         tenantId,
@@ -300,8 +298,12 @@ export class AssetVerificationService {
           conductedById: session.conductedById,
           notes: session.notes,
           totalExpected: session.records.length,
-          totalScanned: session.records.filter((r) => r.discrepancyStatus !== AssetDiscrepancy.MISSING).length,
-          matchedCount: session.records.filter((r) => r.discrepancyStatus === AssetDiscrepancy.MATCHED).length,
+          totalScanned: session.records.filter(
+            (r) => r.discrepancyStatus !== AssetDiscrepancy.MISSING,
+          ).length,
+          matchedCount: session.records.filter(
+            (r) => r.discrepancyStatus === AssetDiscrepancy.MATCHED,
+          ).length,
           discrepanciesCount: missing.length + misplaced.length,
           createdAt: session.createdAt.toISOString(),
         },

@@ -65,8 +65,7 @@ export class AccountingPeriodService {
       for (let i = 0; i < 12; i++) {
         const periodNumber = i + 1;
         const currentMonthZeroIndexed = (startMonth - 1 + i) % 12;
-        const calendarYear =
-          startMonth - 1 + i >= 12 ? dto.fiscalYear + 1 : dto.fiscalYear;
+        const calendarYear = startMonth - 1 + i >= 12 ? dto.fiscalYear + 1 : dto.fiscalYear;
 
         const monthName = MONTH_NAMES[currentMonthZeroIndexed];
         const periodName = `${monthName} ${calendarYear} (FY${dto.fiscalYear}-P${periodNumber})`;
@@ -290,7 +289,9 @@ export class AccountingPeriodService {
         retainedEarningsAcc = allAccounts.find((a) => a.type === AccountType.EQUITY);
       }
       if (!retainedEarningsAcc) {
-        throw new BadRequestException('No Retained Earnings or Equity account found to close net income');
+        throw new BadRequestException(
+          'No Retained Earnings or Equity account found to close net income',
+        );
       }
 
       // Compute Net Income = Total Revenue - Total Expense
@@ -299,9 +300,9 @@ export class AccountingPeriodService {
 
       for (const [_, b] of accountBalances) {
         if (b.account.type === AccountType.INCOME) {
-          totalRevenue += (b.credit - b.debit);
+          totalRevenue += b.credit - b.debit;
         } else if (b.account.type === AccountType.EXPENSE) {
-          totalExpense += (b.debit - b.credit);
+          totalExpense += b.debit - b.credit;
         }
       }
 
@@ -336,7 +337,7 @@ export class AccountingPeriodService {
               creditMinorUnits: -netDebit,
               description: `Opening balance from FY${dto.fromFiscalYear}`,
             });
-            totalOpeningCredit += (-netDebit);
+            totalOpeningCredit += -netDebit;
           }
         } else if (
           b.account.type === AccountType.LIABILITY ||
@@ -362,7 +363,7 @@ export class AccountingPeriodService {
               creditMinorUnits: 0n,
               description: `Opening balance from FY${dto.fromFiscalYear}`,
             });
-            totalOpeningDebit += (-netCredit);
+            totalOpeningDebit += -netCredit;
           }
         }
       }
@@ -384,7 +385,7 @@ export class AccountingPeriodService {
             creditMinorUnits: 0n,
             description: `FY${dto.fromFiscalYear} Net Loss Rollover`,
           });
-          totalOpeningDebit += (-netIncome);
+          totalOpeningDebit += -netIncome;
         }
       }
 
@@ -480,10 +481,7 @@ export class AccountingPeriodService {
     });
   }
 
-  async listPeriods(
-    tenantId: string,
-    fiscalYear?: number,
-  ): Promise<AccountingPeriodSummary[]> {
+  async listPeriods(tenantId: string, fiscalYear?: number): Promise<AccountingPeriodSummary[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
       const items = await tx.accountingPeriod.findMany({
         where: {

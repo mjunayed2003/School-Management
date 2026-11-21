@@ -1,19 +1,9 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { AccountingVoucherService } from './accounting-voucher.service.js';
-import {
-  AccountingSourceModule,
-  PostingReviewStatus,
-  VoucherType,
-} from '@prisma/client';
+import { AccountingSourceModule, PostingReviewStatus, VoucherType } from '@prisma/client';
 import type { JournalEntryDetail } from '../accounting.types.js';
 
 export interface DomainPostingPayload {
@@ -39,7 +29,11 @@ const DEFAULT_POSTING_RULES: Record<
   CANTEEN_SALES_CLOSED: { debitCode: '1010', creditCode: '4030', voucherType: VoucherType.RECEIPT },
   INVENTORY_PURCHASED: { debitCode: '1040', creditCode: '2010', voucherType: VoucherType.PAYMENT },
   DONATION_RECEIVED: { debitCode: '1020', creditCode: '4040', voucherType: VoucherType.RECEIPT },
-  SCHOLARSHIP_DISBURSED: { debitCode: '5050', creditCode: '1030', voucherType: VoucherType.JOURNAL },
+  SCHOLARSHIP_DISBURSED: {
+    debitCode: '5050',
+    creditCode: '1030',
+    voucherType: VoucherType.JOURNAL,
+  },
 };
 
 @Injectable()
@@ -62,7 +56,9 @@ export class AccountingPostingService {
     tenantId: string,
     payload: DomainPostingPayload,
     principal: AuthenticatedPrincipal,
-  ): Promise<JournalEntryDetail | { reviewQueueId: string; status: 'QUEUED_FOR_REVIEW'; reason: string }> {
+  ): Promise<
+    JournalEntryDetail | { reviewQueueId: string; status: 'QUEUED_FOR_REVIEW'; reason: string }
+  > {
     try {
       return await this.tenantDb.run(tenantId, async (tx) => {
         // 1. Check idempotency
@@ -263,10 +259,7 @@ export class AccountingPostingService {
     });
   }
 
-  async listFailedPostings(
-    tenantId: string,
-    status?: PostingReviewStatus,
-  ): Promise<any[]> {
+  async listFailedPostings(tenantId: string, status?: PostingReviewStatus): Promise<any[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
       return tx.postingFailureReview.findMany({
         where: {

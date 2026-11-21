@@ -1,18 +1,9 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { AccountingPublicService } from '../../accounting/accounting.public-api.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  AssetStatus,
-  DepreciationMethod,
-  AccountingSourceModule,
-} from '@prisma/client';
+import { AssetStatus, DepreciationMethod, AccountingSourceModule } from '@prisma/client';
 import type { RunDepreciationJobDto } from '../dto/depreciation.dto.js';
 import type { DepreciationCalculationResult } from '../assets.types.js';
 
@@ -207,10 +198,7 @@ export class AssetDepreciationService {
     });
   }
 
-  async getAssetDepreciationHistory(
-    tenantId: string,
-    assetId: string,
-  ): Promise<any[]> {
+  async getAssetDepreciationHistory(tenantId: string, assetId: string): Promise<any[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
       const items = await tx.assetDepreciationEntry.findMany({
         where: { tenantId, assetId },

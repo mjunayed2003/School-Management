@@ -5,7 +5,9 @@ export const createAssetCategorySchema = z.object({
   name: z.string().min(2).max(150),
   nameBn: z.string().max(150).optional(),
   description: z.string().max(1000).optional(),
-  depreciationMethod: z.enum(['STRAIGHT_LINE', 'REDUCING_BALANCE', 'NONE']).default('STRAIGHT_LINE'),
+  depreciationMethod: z
+    .enum(['STRAIGHT_LINE', 'REDUCING_BALANCE', 'NONE'])
+    .default('STRAIGHT_LINE'),
   defaultUsefulLifeMonths: z.number().int().min(1).max(600).default(60),
   depreciationRateBasisPoints: z.number().int().min(0).max(10000).default(2000), // e.g. 2000 = 20%
   depreciationExpenseAccountId: z.string().uuid().optional(),

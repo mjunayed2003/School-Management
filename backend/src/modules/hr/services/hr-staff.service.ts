@@ -89,7 +89,11 @@ export class HrStaffService {
         action: 'HR_STAFF_PROFILE_CREATED',
         entityType: 'HrStaffProfile',
         entityId: created.id,
-        newValues: { employeeId: created.employeeId, department: created.department, designation: created.designation },
+        newValues: {
+          employeeId: created.employeeId,
+          department: created.department,
+          designation: created.designation,
+        },
       });
 
       return this.mapProfile(created);
@@ -116,11 +120,14 @@ export class HrStaffService {
           employmentType: dto.employmentType ?? existing.employmentType,
           department: dto.department ?? existing.department,
           designation: dto.designation ?? existing.designation,
-          confirmationDate: dto.confirmationDate ? new Date(dto.confirmationDate) : existing.confirmationDate,
+          confirmationDate: dto.confirmationDate
+            ? new Date(dto.confirmationDate)
+            : existing.confirmationDate,
           status: dto.status ?? existing.status,
           workEmail: dto.workEmail !== undefined ? dto.workEmail : existing.workEmail,
           workPhone: dto.workPhone !== undefined ? dto.workPhone : existing.workPhone,
-          emergencyContact: dto.emergencyContact !== undefined ? dto.emergencyContact : existing.emergencyContact,
+          emergencyContact:
+            dto.emergencyContact !== undefined ? dto.emergencyContact : existing.emergencyContact,
           metadata: dto.metadata !== undefined ? (dto.metadata as any) : existing.metadata,
         },
       });
@@ -132,8 +139,16 @@ export class HrStaffService {
         action: 'HR_STAFF_PROFILE_UPDATED',
         entityType: 'HrStaffProfile',
         entityId: updated.id,
-        oldValues: { department: existing.department, designation: existing.designation, status: existing.status },
-        newValues: { department: updated.department, designation: updated.designation, status: updated.status },
+        oldValues: {
+          department: existing.department,
+          designation: existing.designation,
+          status: existing.status,
+        },
+        newValues: {
+          department: updated.department,
+          designation: updated.designation,
+          status: updated.status,
+        },
       });
 
       return this.mapProfile(updated);
@@ -239,7 +254,9 @@ export class HrStaffService {
           newDesignation: dto.newDesignation ?? null,
           previousDepartment: dto.previousDepartment ?? profile.department,
           newDepartment: dto.newDepartment ?? null,
-          previousSalaryMinorUnits: dto.previousSalaryMinorUnits ? BigInt(dto.previousSalaryMinorUnits) : null,
+          previousSalaryMinorUnits: dto.previousSalaryMinorUnits
+            ? BigInt(dto.previousSalaryMinorUnits)
+            : null,
           newSalaryMinorUnits: dto.newSalaryMinorUnits ? BigInt(dto.newSalaryMinorUnits) : null,
           reason: dto.reason ?? null,
           referenceNumber: dto.referenceNumber ?? null,
@@ -251,7 +268,8 @@ export class HrStaffService {
       const updateData: any = {};
       if (dto.newDesignation) updateData.designation = dto.newDesignation;
       if (dto.newDepartment) updateData.department = dto.newDepartment;
-      if (dto.recordType === 'CONFIRMATION') updateData.confirmationDate = new Date(dto.effectiveDate);
+      if (dto.recordType === 'CONFIRMATION')
+        updateData.confirmationDate = new Date(dto.effectiveDate);
       if (dto.recordType === 'RESIGNATION') updateData.status = 'RESIGNED';
       if (dto.recordType === 'RETIREMENT') updateData.status = 'RETIRED';
 
@@ -316,7 +334,9 @@ export class HrStaffService {
       department: profile.department,
       designation: profile.designation,
       joiningDate: profile.joiningDate.toISOString().split('T')[0],
-      confirmationDate: profile.confirmationDate ? profile.confirmationDate.toISOString().split('T')[0] : null,
+      confirmationDate: profile.confirmationDate
+        ? profile.confirmationDate.toISOString().split('T')[0]
+        : null,
       status: profile.status,
       workEmail: profile.workEmail,
       workPhone: profile.workPhone,
@@ -336,7 +356,9 @@ export class HrStaffService {
       newDesignation: r.newDesignation,
       previousDepartment: r.previousDepartment,
       newDepartment: r.newDepartment,
-      previousSalaryMinorUnits: r.previousSalaryMinorUnits ? r.previousSalaryMinorUnits.toString() : null,
+      previousSalaryMinorUnits: r.previousSalaryMinorUnits
+        ? r.previousSalaryMinorUnits.toString()
+        : null,
       newSalaryMinorUnits: r.newSalaryMinorUnits ? r.newSalaryMinorUnits.toString() : null,
       reason: r.reason,
       referenceNumber: r.referenceNumber,

@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  Put,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import {
   AccountingPermissionGuard,
@@ -90,10 +80,7 @@ export class AccountingController {
 
   @Post('coa')
   @RequireAccountingPermission('accounting.post')
-  async createAccount(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createAccount(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createAccountChartSchema.parse(body);
     return this.coaService.createAccount(principal.tenantId, dto, principal);
@@ -101,10 +88,7 @@ export class AccountingController {
 
   @Get('coa')
   @RequireAccountingPermission('accounting.read')
-  async listAccounts(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async listAccounts(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = coaQuerySchema.parse(query);
     return this.coaService.listAccounts(principal.tenantId, q);
@@ -112,10 +96,7 @@ export class AccountingController {
 
   @Get('coa/:id')
   @RequireAccountingPermission('accounting.read')
-  async getAccount(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getAccount(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.coaService.getAccountById(principal.tenantId, id);
   }
@@ -135,10 +116,7 @@ export class AccountingController {
   // 2. Journal Vouchers
   @Post('vouchers')
   @RequireAccountingPermission('accounting.post')
-  async createVoucher(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createVoucher(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createJournalVoucherSchema.parse(body);
     return this.voucherService.createVoucher(principal.tenantId, dto, principal);
@@ -146,10 +124,7 @@ export class AccountingController {
 
   @Get('vouchers')
   @RequireAccountingPermission('accounting.read')
-  async listVouchers(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async listVouchers(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = journalVoucherQuerySchema.parse(query);
     return this.voucherService.listVouchers(principal.tenantId, q);
@@ -157,20 +132,14 @@ export class AccountingController {
 
   @Get('vouchers/:id')
   @RequireAccountingPermission('accounting.read')
-  async getVoucher(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getVoucher(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.voucherService.getVoucherById(principal.tenantId, id);
   }
 
   @Post('vouchers/:id/approve')
   @RequireAccountingPermission('accounting.approve')
-  async approveVoucher(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async approveVoucher(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.voucherService.approveVoucher(principal.tenantId, id, principal);
   }
@@ -190,10 +159,7 @@ export class AccountingController {
   // 3. Accounting Periods
   @Post('periods/fiscal-year')
   @RequireAccountingPermission('accounting.close')
-  async createPeriods(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createPeriods(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createFiscalYearPeriodsSchema.parse(body);
     return this.periodService.createFiscalYearPeriods(principal.tenantId, dto, principal);
@@ -201,10 +167,7 @@ export class AccountingController {
 
   @Get('periods')
   @RequireAccountingPermission('accounting.read')
-  async listPeriods(
-    @Req() req: RequestWithPrincipal,
-    @Query('fiscalYear') fiscalYear?: string,
-  ) {
+  async listPeriods(@Req() req: RequestWithPrincipal, @Query('fiscalYear') fiscalYear?: string) {
     const principal = req.user!;
     const year = fiscalYear ? parseInt(fiscalYear, 10) : undefined;
     return this.periodService.listPeriods(principal.tenantId, year);
@@ -212,10 +175,7 @@ export class AccountingController {
 
   @Post('periods/close')
   @RequireAccountingPermission('accounting.close')
-  async closePeriod(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async closePeriod(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = closeAccountingPeriodSchema.parse(body);
     return this.periodService.closePeriod(principal.tenantId, dto, principal);
@@ -223,10 +183,7 @@ export class AccountingController {
 
   @Post('periods/reopen')
   @RequireAccountingPermission('accounting.reopen')
-  async reopenPeriod(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async reopenPeriod(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = reopenAccountingPeriodSchema.parse(body);
     return this.periodService.reopenPeriod(principal.tenantId, dto, principal);
@@ -234,10 +191,7 @@ export class AccountingController {
 
   @Post('periods/rollover')
   @RequireAccountingPermission('accounting.close')
-  async rolloverFiscalYear(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async rolloverFiscalYear(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = rolloverFiscalYearSchema.parse(body);
     return this.periodService.rolloverFiscalYear(principal.tenantId, dto, principal);
@@ -246,10 +200,7 @@ export class AccountingController {
   // 4. Budgets
   @Post('budgets')
   @RequireAccountingPermission('budget.manage')
-  async createBudget(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createBudget(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createDepartmentBudgetSchema.parse(body);
     return this.budgetService.createBudget(principal.tenantId, dto, principal);
@@ -257,10 +208,7 @@ export class AccountingController {
 
   @Get('budgets')
   @RequireAccountingPermission('budget.manage')
-  async listBudgets(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async listBudgets(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = budgetQuerySchema.parse(query);
     return this.budgetService.listBudgets(principal.tenantId, q);
@@ -281,10 +229,7 @@ export class AccountingController {
   // 5. Bank Reconciliation
   @Post('bank-statements/import')
   @RequireAccountingPermission('bank.reconcile')
-  async importBankStatement(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async importBankStatement(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = importBankStatementSchema.parse(body);
     return this.reconciliationService.importStatement(principal.tenantId, dto, principal);
@@ -292,20 +237,14 @@ export class AccountingController {
 
   @Get('bank-statements/:id')
   @RequireAccountingPermission('bank.reconcile')
-  async getBankStatement(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getBankStatement(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.reconciliationService.getStatementDetails(principal.tenantId, id);
   }
 
   @Post('bank-statements/reconcile')
   @RequireAccountingPermission('bank.reconcile')
-  async reconcileBankLine(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async reconcileBankLine(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = reconcileBankLineSchema.parse(body);
     return this.reconciliationService.reconcileLine(principal.tenantId, dto, principal);
@@ -314,10 +253,7 @@ export class AccountingController {
   // 6. Reports
   @Get('reports/trial-balance')
   @RequireAccountingPermission('accounting.read')
-  async getTrialBalance(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async getTrialBalance(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = trialBalanceQuerySchema.parse(query);
     return this.reportsService.getTrialBalance(principal.tenantId, q);
@@ -325,10 +261,7 @@ export class AccountingController {
 
   @Get('reports/income-statement')
   @RequireAccountingPermission('accounting.read')
-  async getIncomeStatement(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async getIncomeStatement(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = incomeStatementQuerySchema.parse(query);
     return this.reportsService.getIncomeStatement(principal.tenantId, q);
@@ -336,10 +269,7 @@ export class AccountingController {
 
   @Get('reports/balance-sheet')
   @RequireAccountingPermission('accounting.read')
-  async getBalanceSheet(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async getBalanceSheet(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = balanceSheetQuerySchema.parse(query);
     return this.reportsService.getBalanceSheet(principal.tenantId, q);
@@ -347,10 +277,7 @@ export class AccountingController {
 
   @Get('reports/account-ledger')
   @RequireAccountingPermission('accounting.read')
-  async getAccountLedger(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async getAccountLedger(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = accountLedgerQuerySchema.parse(query);
     return this.reportsService.getAccountLedger(principal.tenantId, q);
@@ -358,10 +285,7 @@ export class AccountingController {
 
   @Get('reports/cash-book')
   @RequireAccountingPermission('accounting.read')
-  async getCashBook(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async getCashBook(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = cashBookQuerySchema.parse(query);
     return this.reportsService.getCashBook(principal.tenantId, q);
@@ -386,11 +310,6 @@ export class AccountingController {
     @Body('action') action: 'RETRY' | 'DISMISS',
   ) {
     const principal = req.user!;
-    return this.postingService.resolvePostingFailure(
-      principal.tenantId,
-      id,
-      action,
-      principal,
-    );
+    return this.postingService.resolvePostingFailure(principal.tenantId, id, action, principal);
   }
 }

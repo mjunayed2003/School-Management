@@ -1,19 +1,6 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  Put,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
-import {
-  AssetsPermissionGuard,
-  RequireAssetPermission,
-} from './guards/assets-permission.guard.js';
+import { AssetsPermissionGuard, RequireAssetPermission } from './guards/assets-permission.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { AssetCategoryService } from './services/asset-category.service.js';
 import { AssetRegistryService } from './services/asset-registry.service.js';
@@ -23,10 +10,7 @@ import { AssetDepreciationService } from './services/asset-depreciation.service.
 import { AssetDisposalService } from './services/asset-disposal.service.js';
 import { AssetMaintenanceService } from './services/asset-maintenance.service.js';
 import { FacilityBookingService } from './services/facility-booking.service.js';
-import {
-  createAssetCategorySchema,
-  updateAssetCategorySchema,
-} from './dto/category.dto.js';
+import { createAssetCategorySchema, updateAssetCategorySchema } from './dto/category.dto.js';
 import {
   createAssetSchema,
   updateAssetSchema,
@@ -39,10 +23,7 @@ import {
   scanAssetVerificationSchema,
 } from './dto/verification.dto.js';
 import { runDepreciationJobSchema } from './dto/depreciation.dto.js';
-import {
-  requestAssetDisposalSchema,
-  reviewAssetDisposalSchema,
-} from './dto/disposal.dto.js';
+import { requestAssetDisposalSchema, reviewAssetDisposalSchema } from './dto/disposal.dto.js';
 import {
   createMaintenanceRequestSchema,
   updateMaintenanceWorkOrderSchema,
@@ -76,10 +57,7 @@ export class AssetsController {
   // 1. Categories
   @Post('categories')
   @RequireAssetPermission('asset.manage')
-  async createCategory(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createCategory(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createAssetCategorySchema.parse(body);
     return this.categoryService.createCategory(principal.tenantId, dto, principal);
@@ -87,10 +65,7 @@ export class AssetsController {
 
   @Get('categories')
   @RequireAssetPermission('asset.read')
-  async listCategories(
-    @Req() req: RequestWithPrincipal,
-    @Query('isActive') isActive?: string,
-  ) {
+  async listCategories(@Req() req: RequestWithPrincipal, @Query('isActive') isActive?: string) {
     const principal = req.user!;
     const active = isActive !== undefined ? isActive === 'true' : undefined;
     return this.categoryService.listCategories(principal.tenantId, active);
@@ -98,10 +73,7 @@ export class AssetsController {
 
   @Get('categories/:id')
   @RequireAssetPermission('asset.read')
-  async getCategory(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getCategory(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.categoryService.getCategory(principal.tenantId, id);
   }
@@ -121,10 +93,7 @@ export class AssetsController {
   // 2. Asset Master Register
   @Post()
   @RequireAssetPermission('asset.manage')
-  async createAsset(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createAsset(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createAssetSchema.parse(body);
     return this.registryService.createAsset(principal.tenantId, dto, principal);
@@ -132,10 +101,7 @@ export class AssetsController {
 
   @Get()
   @RequireAssetPermission('asset.read')
-  async listAssets(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async listAssets(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = assetQuerySchema.parse(query);
     return this.registryService.listAssets(principal.tenantId, q, principal);
@@ -143,10 +109,7 @@ export class AssetsController {
 
   @Get('alerts/expiring')
   @RequireAssetPermission('asset.read')
-  async getExpiringAssets(
-    @Req() req: RequestWithPrincipal,
-    @Query('days') days?: string,
-  ) {
+  async getExpiringAssets(@Req() req: RequestWithPrincipal, @Query('days') days?: string) {
     const principal = req.user!;
     const daysAhead = days ? parseInt(days, 10) : 30;
     return this.registryService.getExpiringAssets(principal.tenantId, daysAhead);
@@ -154,10 +117,7 @@ export class AssetsController {
 
   @Get(':id')
   @RequireAssetPermission('asset.read')
-  async getAsset(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getAsset(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.registryService.getAsset(principal.tenantId, id, principal);
   }
@@ -201,10 +161,7 @@ export class AssetsController {
 
   @Get(':id/transfers')
   @RequireAssetPermission('asset.read')
-  async getTransferHistory(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getTransferHistory(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.assignmentService.getAssetTransferHistory(principal.tenantId, id);
   }
@@ -212,10 +169,7 @@ export class AssetsController {
   // 4. Physical Verification (Stock-Take)
   @Post('verifications/sessions')
   @RequireAssetPermission('asset.manage')
-  async createVerificationSession(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createVerificationSession(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createVerificationSessionSchema.parse(body);
     return this.verificationService.createSession(principal.tenantId, dto, principal);
@@ -235,20 +189,14 @@ export class AssetsController {
 
   @Post('verifications/sessions/:id/complete')
   @RequireAssetPermission('asset.manage')
-  async completeVerificationSession(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async completeVerificationSession(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.verificationService.completeSession(principal.tenantId, id, principal);
   }
 
   @Get('verifications/sessions/:id/discrepancies')
   @RequireAssetPermission('asset.read')
-  async getDiscrepancyReport(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getDiscrepancyReport(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.verificationService.getDiscrepancyReport(principal.tenantId, id);
   }
@@ -256,10 +204,7 @@ export class AssetsController {
   // 5. Depreciation
   @Post('depreciation/run')
   @RequireAssetPermission('asset.manage')
-  async runDepreciationJob(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async runDepreciationJob(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = runDepreciationJobSchema.parse(body);
     return this.depreciationService.runDepreciationJob(principal.tenantId, dto, principal);
@@ -267,10 +212,7 @@ export class AssetsController {
 
   @Get(':id/depreciation-history')
   @RequireAssetPermission('asset.read')
-  async getDepreciationHistory(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getDepreciationHistory(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.depreciationService.getAssetDepreciationHistory(principal.tenantId, id);
   }
@@ -313,10 +255,7 @@ export class AssetsController {
   // 7. Maintenance
   @Post('maintenance/requests')
   @RequireAssetPermission('maintenance.request')
-  async createMaintenanceRequest(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createMaintenanceRequest(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createMaintenanceRequestSchema.parse(body);
     return this.maintenanceService.createMaintenanceRequest(principal.tenantId, dto, principal);
@@ -336,10 +275,7 @@ export class AssetsController {
 
   @Post('maintenance/preventive-schedules')
   @RequireAssetPermission('maintenance.manage')
-  async createPreventiveSchedule(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createPreventiveSchedule(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createPreventiveScheduleSchema.parse(body);
     return this.maintenanceService.createPreventiveSchedule(principal.tenantId, dto, principal);
@@ -347,10 +283,7 @@ export class AssetsController {
 
   @Get('maintenance/preventive-reminders')
   @RequireAssetPermission('maintenance.manage')
-  async getPreventiveReminders(
-    @Req() req: RequestWithPrincipal,
-    @Query('days') days?: string,
-  ) {
+  async getPreventiveReminders(@Req() req: RequestWithPrincipal, @Query('days') days?: string) {
     const principal = req.user!;
     const daysAhead = days ? parseInt(days, 10) : 14;
     return this.maintenanceService.getUpcomingPreventiveReminders(principal.tenantId, daysAhead);
@@ -359,10 +292,7 @@ export class AssetsController {
   // 8. Facility / Room Booking
   @Post('bookings')
   @RequireAssetPermission('booking.request')
-  async createBooking(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createBooking(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createRoomBookingSchema.parse(body);
     return this.bookingService.createBooking(principal.tenantId, dto, principal);
@@ -370,10 +300,7 @@ export class AssetsController {
 
   @Get('bookings/calendar')
   @RequireAssetPermission('asset.read')
-  async getCalendarView(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async getCalendarView(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = bookingCalendarQuerySchema.parse(query);
     return this.bookingService.getCalendarView(principal.tenantId, q);

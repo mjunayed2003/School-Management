@@ -92,7 +92,10 @@ export class HrLeaveService {
           daysPerYear: dto.daysPerYear ?? existing.daysPerYear,
           isPaid: dto.isPaid !== undefined ? dto.isPaid : existing.isPaid,
           carryForwardMaxDays: dto.carryForwardMaxDays ?? existing.carryForwardMaxDays,
-          requiresAttachment: dto.requiresAttachment !== undefined ? dto.requiresAttachment : existing.requiresAttachment,
+          requiresAttachment:
+            dto.requiresAttachment !== undefined
+              ? dto.requiresAttachment
+              : existing.requiresAttachment,
           isActive: dto.isActive !== undefined ? dto.isActive : existing.isActive,
         },
       });
@@ -342,7 +345,9 @@ export class HrLeaveService {
       });
 
       if (updatedBalance.count === 0) {
-        throw new BadRequestException('Concurrent leave application detected: Insufficient remaining days available');
+        throw new BadRequestException(
+          'Concurrent leave application detected: Insufficient remaining days available',
+        );
       }
 
       await this.auditService.record(tx, {
@@ -382,7 +387,9 @@ export class HrLeaveService {
 
       // Maker-checker rule: Applicant cannot approve their own leave application
       if (app.staffProfile?.userId === principal.userId) {
-        throw new ForbiddenException('Maker-checker violation: You cannot approve your own leave application');
+        throw new ForbiddenException(
+          'Maker-checker violation: You cannot approve your own leave application',
+        );
       }
 
       if (app.status !== 'PENDING_APPROVAL') {

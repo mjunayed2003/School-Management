@@ -12,8 +12,14 @@ export type CreateMaintenanceRequestDto = z.infer<typeof createMaintenanceReques
 export const updateMaintenanceWorkOrderSchema = z.object({
   status: z.enum(['REQUESTED', 'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
   assignedTechnician: z.string().max(150).optional(),
-  scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  completedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  scheduledDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  completedDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   costPartsMinorUnits: z.string().regex(/^\d+$/).optional(),
   costLaborMinorUnits: z.string().regex(/^\d+$/).optional(),
   resolutionNotes: z.string().max(2000).optional(),

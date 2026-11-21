@@ -42,7 +42,9 @@ export class HrCredentialService {
       }
 
       if (!profile.userId) {
-        throw new BadRequestException('Staff profile must be linked to a user account to issue an ID card');
+        throw new BadRequestException(
+          'Staff profile must be linked to a user account to issue an ID card',
+        );
       }
 
       if (this.idCardsService) {

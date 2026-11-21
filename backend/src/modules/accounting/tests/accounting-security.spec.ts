@@ -508,7 +508,12 @@ describe('Accounting Module Security, Double-Entry & Immutability Tests', () => 
                 { id: 'acc-bank', code: '1020', name: 'Bank', type: AccountType.ASSET },
                 { id: 'acc-cash', code: '1010', name: 'Cash', type: AccountType.ASSET },
                 { id: 'acc-fee-income', code: '4010', name: 'Tuition', type: AccountType.INCOME },
-                { id: 'acc-canteen-income', code: '4030', name: 'Canteen', type: AccountType.INCOME },
+                {
+                  id: 'acc-canteen-income',
+                  code: '4030',
+                  name: 'Canteen',
+                  type: AccountType.INCOME,
+                },
               ]),
             },
             journalEntryLine: {
@@ -546,7 +551,7 @@ describe('Accounting Module Security, Double-Entry & Immutability Tests', () => 
             fiscalYear: 2026,
             accountId: 'acc-lab',
             allocatedMinorUnits: 100000n, // 1,000 BDT allocated
-            utilizedMinorUnits: 80000n,   // 800 BDT utilized
+            utilizedMinorUnits: 80000n, // 800 BDT utilized
             overspendAction: BudgetOverspendPolicy.BLOCK,
           }),
         },
@@ -559,14 +564,7 @@ describe('Accounting Module Security, Double-Entry & Immutability Tests', () => 
 
       // Attempting to spend 300 BDT (30,000 Poisha) which would exceed allocation (80k + 30k = 110k > 100k)
       await expect(
-        budgetService.checkAndTrackBudget(
-          mockTx,
-          tenantA,
-          'SCIENCE_LAB',
-          2026,
-          'acc-lab',
-          30000n,
-        ),
+        budgetService.checkAndTrackBudget(mockTx, tenantA, 'SCIENCE_LAB', 2026, 'acc-lab', 30000n),
       ).rejects.toThrow(BadRequestException);
     });
 

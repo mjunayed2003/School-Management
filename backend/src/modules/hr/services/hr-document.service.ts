@@ -118,7 +118,12 @@ export class HrDocumentService {
 
       // 2. Validate client file name (path traversal check)
       const safeBase = path.basename(dto.fileName);
-      if (safeBase !== dto.fileName || dto.fileName.includes('..') || dto.fileName.includes('/') || dto.fileName.includes('\\')) {
+      if (
+        safeBase !== dto.fileName ||
+        dto.fileName.includes('..') ||
+        dto.fileName.includes('/') ||
+        dto.fileName.includes('\\')
+      ) {
         throw new BadRequestException('Invalid filename path traversal attempt');
       }
 
@@ -135,13 +140,17 @@ export class HrDocumentService {
       }
 
       if (buffer.length > MAX_DOCUMENT_SIZE) {
-        throw new BadRequestException(`Uploaded file exceeds 10 MB limit (${(buffer.length / (1024 * 1024)).toFixed(2)} MB)`);
+        throw new BadRequestException(
+          `Uploaded file exceeds 10 MB limit (${(buffer.length / (1024 * 1024)).toFixed(2)} MB)`,
+        );
       }
 
       // 4. Inspect magic bytes
       const magic = this.detectMagicBytes(buffer);
       if (!magic) {
-        throw new BadRequestException('Invalid file format. Only PDF, PNG, JPG, and WEBP documents are allowed.');
+        throw new BadRequestException(
+          'Invalid file format. Only PDF, PNG, JPG, and WEBP documents are allowed.',
+        );
       }
 
       // 5. Check executable polyglot patterns
@@ -165,7 +174,11 @@ export class HrDocumentService {
 
       // 7. Encrypt sensitive payload metadata (title + filename) using CipherService
       const encryptedPayload = this.cipherService.encrypt(
-        JSON.stringify({ originalName: dto.fileName, uploadedBy: principal.userId, title: dto.title }),
+        JSON.stringify({
+          originalName: dto.fileName,
+          uploadedBy: principal.userId,
+          title: dto.title,
+        }),
       );
 
       const created = await tx.hrDocument.create({
@@ -203,7 +216,11 @@ export class HrDocumentService {
         action: 'HR_DOCUMENT_UPLOADED',
         entityType: 'HrDocument',
         entityId: created.id,
-        newValues: { documentType: created.documentType, title: created.title, checksum: checksumSha256 },
+        newValues: {
+          documentType: created.documentType,
+          title: created.title,
+          checksum: checksumSha256,
+        },
       });
 
       return this.mapDocument(created);
@@ -257,7 +274,9 @@ export class HrDocumentService {
       // IDOR check
       if (['TEACHER', 'STAFF'].includes(principal.role)) {
         if (doc.staffProfile.userId !== principal.userId) {
-          throw new ForbiddenException('You are not authorized to access another employee document');
+          throw new ForbiddenException(
+            'You are not authorized to access another employee document',
+          );
         }
       }
 
@@ -307,7 +326,12 @@ export class HrDocumentService {
       throw new BadRequestException('Malformed document access token');
     }
 
-    const [tenantId, actorUserId, expiresAtStr, signature] = parts as [string, string, string, string];
+    const [tenantId, actorUserId, expiresAtStr, signature] = parts as [
+      string,
+      string,
+      string,
+      string,
+    ];
     if (!tenantId || !actorUserId || !expiresAtStr || !signature) {
       throw new BadRequestException('Malformed document access token components');
     }
@@ -376,7 +400,12 @@ export class HrDocumentService {
     });
   }
 
-  private computeHmac(tenantId: string, documentId: string, actorUserId: string, expiresAt: number): string {
+  private computeHmac(
+    tenantId: string,
+    documentId: string,
+    actorUserId: string,
+    expiresAt: number,
+  ): string {
     const secret = this.getAppSecret();
     const payload = `${tenantId}:${documentId}:${actorUserId}:${expiresAt}`;
     return crypto.createHmac('sha256', secret).update(payload).digest('hex');

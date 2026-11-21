@@ -1,18 +1,9 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { STANDARD_COA_TEMPLATES } from '../accounting-coa.template.js';
-import type {
-  CreateAccountChartDto,
-  UpdateAccountChartDto,
-  CoaQueryDto,
-} from '../dto/coa.dto.js';
+import type { CreateAccountChartDto, UpdateAccountChartDto, CoaQueryDto } from '../dto/coa.dto.js';
 import type { AccountChartSummary } from '../accounting.types.js';
 
 @Injectable()
@@ -36,7 +27,10 @@ export class AccountingCoaService {
       let createdCount = 0;
 
       for (const item of STANDARD_COA_TEMPLATES) {
-        if (!item.institutionTypes.includes(institutionType) && !item.institutionTypes.includes('SCHOOL')) {
+        if (
+          !item.institutionTypes.includes(institutionType) &&
+          !item.institutionTypes.includes('SCHOOL')
+        ) {
           continue;
         }
 
@@ -154,7 +148,8 @@ export class AccountingCoaService {
           name: dto.name ?? existing.name,
           nameBn: dto.nameBn !== undefined ? dto.nameBn : existing.nameBn,
           category: dto.category ?? existing.category,
-          isReconcilable: dto.isReconcilable !== undefined ? dto.isReconcilable : existing.isReconcilable,
+          isReconcilable:
+            dto.isReconcilable !== undefined ? dto.isReconcilable : existing.isReconcilable,
           isActive: dto.isActive !== undefined ? dto.isActive : existing.isActive,
           description: dto.description !== undefined ? dto.description : existing.description,
         },

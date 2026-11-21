@@ -15,7 +15,10 @@ export type CloseAccountingPeriodDto = z.infer<typeof closeAccountingPeriodSchem
 
 export const reopenAccountingPeriodSchema = z.object({
   periodId: z.string().uuid(),
-  reopenReason: z.string().min(10).max(1000, 'A valid business justification is mandatory to reopen a closed period'),
+  reopenReason: z
+    .string()
+    .min(10)
+    .max(1000, 'A valid business justification is mandatory to reopen a closed period'),
 });
 
 export type ReopenAccountingPeriodDto = z.infer<typeof reopenAccountingPeriodSchema>;

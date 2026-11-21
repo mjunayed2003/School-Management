@@ -1,12 +1,6 @@
-import type {
-  DonationFundType,
-  DonationPaymentMethod,
-} from '@prisma/client';
+import type { DonationFundType, DonationPaymentMethod } from '@prisma/client';
 
-export {
-  DonationFundType,
-  DonationPaymentMethod,
-};
+export { DonationFundType, DonationPaymentMethod };
 
 export interface DonationFundSummary {
   id: string;

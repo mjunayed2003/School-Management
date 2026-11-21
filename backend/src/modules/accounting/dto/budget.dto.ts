@@ -5,7 +5,9 @@ export const createDepartmentBudgetSchema = z.object({
   fiscalYear: z.number().int().min(2020).max(2100),
   periodId: z.string().uuid().optional(),
   accountId: z.string().uuid(),
-  allocatedMinorUnits: z.string().regex(/^\d+$/, 'allocatedMinorUnits must be positive integer string'),
+  allocatedMinorUnits: z
+    .string()
+    .regex(/^\d+$/, 'allocatedMinorUnits must be positive integer string'),
   overspendAction: z.enum(['WARN', 'BLOCK']).default('WARN'),
 });
 

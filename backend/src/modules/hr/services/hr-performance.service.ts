@@ -41,7 +41,9 @@ export class HrPerformanceService {
           startDate: new Date(dto.startDate),
           endDate: new Date(dto.endDate),
           selfReviewDeadline: dto.selfReviewDeadline ? new Date(dto.selfReviewDeadline) : null,
-          managerReviewDeadline: dto.managerReviewDeadline ? new Date(dto.managerReviewDeadline) : null,
+          managerReviewDeadline: dto.managerReviewDeadline
+            ? new Date(dto.managerReviewDeadline)
+            : null,
           templateForm: (dto.templateForm as any) ?? null,
           status: 'DRAFT',
         },
@@ -80,9 +82,14 @@ export class HrPerformanceService {
         data: {
           title: dto.title ?? existing.title,
           status: dto.status ?? existing.status,
-          selfReviewDeadline: dto.selfReviewDeadline ? new Date(dto.selfReviewDeadline) : existing.selfReviewDeadline,
-          managerReviewDeadline: dto.managerReviewDeadline ? new Date(dto.managerReviewDeadline) : existing.managerReviewDeadline,
-          templateForm: dto.templateForm !== undefined ? (dto.templateForm as any) : existing.templateForm,
+          selfReviewDeadline: dto.selfReviewDeadline
+            ? new Date(dto.selfReviewDeadline)
+            : existing.selfReviewDeadline,
+          managerReviewDeadline: dto.managerReviewDeadline
+            ? new Date(dto.managerReviewDeadline)
+            : existing.managerReviewDeadline,
+          templateForm:
+            dto.templateForm !== undefined ? (dto.templateForm as any) : existing.templateForm,
         },
       });
 
@@ -234,10 +241,14 @@ export class HrPerformanceService {
 
       // Reviewer authorization: must be designated reviewer OR principal/HR
       const isReviewer = review.reviewerProfile.userId === principal.userId;
-      const isHrAdmin = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER'].includes(principal.role);
+      const isHrAdmin = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER'].includes(
+        principal.role,
+      );
 
       if (!isReviewer && !isHrAdmin) {
-        throw new ForbiddenException('You are not authorized to submit a manager review for this staff member');
+        throw new ForbiddenException(
+          'You are not authorized to submit a manager review for this staff member',
+        );
       }
 
       const updated = await tx.hrPerformanceReview.update({
@@ -330,7 +341,9 @@ export class HrPerformanceService {
       // Allowed: The employee, the reviewer, or HR/Principal/Admin
       const isEmployee = review.staffProfile.userId === principal.userId;
       const isReviewer = review.reviewerProfile.userId === principal.userId;
-      const isHrAdmin = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER'].includes(principal.role);
+      const isHrAdmin = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER'].includes(
+        principal.role,
+      );
 
       if (!isEmployee && !isReviewer && !isHrAdmin) {
         throw new ForbiddenException('You are not authorized to view this performance review');
@@ -380,8 +393,12 @@ export class HrPerformanceService {
       cycleType: c.cycleType,
       startDate: c.startDate.toISOString().split('T')[0],
       endDate: c.endDate.toISOString().split('T')[0],
-      selfReviewDeadline: c.selfReviewDeadline ? c.selfReviewDeadline.toISOString().split('T')[0] : null,
-      managerReviewDeadline: c.managerReviewDeadline ? c.managerReviewDeadline.toISOString().split('T')[0] : null,
+      selfReviewDeadline: c.selfReviewDeadline
+        ? c.selfReviewDeadline.toISOString().split('T')[0]
+        : null,
+      managerReviewDeadline: c.managerReviewDeadline
+        ? c.managerReviewDeadline.toISOString().split('T')[0]
+        : null,
       status: c.status,
       createdAt: c.createdAt.toISOString(),
     };
@@ -401,7 +418,9 @@ export class HrPerformanceService {
       selfReview: r.selfReview,
       selfReviewSubmittedAt: r.selfReviewSubmittedAt ? r.selfReviewSubmittedAt.toISOString() : null,
       managerReview: r.managerReview,
-      managerReviewSubmittedAt: r.managerReviewSubmittedAt ? r.managerReviewSubmittedAt.toISOString() : null,
+      managerReviewSubmittedAt: r.managerReviewSubmittedAt
+        ? r.managerReviewSubmittedAt.toISOString()
+        : null,
       overallScore: r.overallScore ? Number(r.overallScore) : null,
       overallRating: r.overallRating,
       recommendations: r.recommendations,

@@ -6,7 +6,9 @@ export const createAssetSchema = z.object({
   nameBn: z.string().max(150).optional(),
   categoryId: z.string().uuid(),
   purchaseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'purchaseDate must be YYYY-MM-DD'),
-  purchaseCostMinorUnits: z.string().regex(/^\d+$/, 'purchaseCostMinorUnits must be positive integer string'),
+  purchaseCostMinorUnits: z
+    .string()
+    .regex(/^\d+$/, 'purchaseCostMinorUnits must be positive integer string'),
   salvageValueMinorUnits: z.string().regex(/^\d+$/).default('0'),
   usefulLifeMonths: z.number().int().min(1).max(600).optional(),
   depreciationMethod: z.enum(['STRAIGHT_LINE', 'REDUCING_BALANCE', 'NONE']).optional(),
@@ -16,8 +18,14 @@ export const createAssetSchema = z.object({
   department: z.string().max(100).optional(),
   serialNumber: z.string().max(100).optional(),
   supplier: z.string().max(150).optional(),
-  warrantyExpiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  insuranceExpiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  warrantyExpiryDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  insuranceExpiryDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   invoiceNumber: z.string().max(100).optional(),
   notes: z.string().max(2000).optional(),
 });
@@ -32,11 +40,21 @@ export const updateAssetSchema = z.object({
   locationDescription: z.string().max(255).nullable().optional(),
   custodianUserId: z.string().uuid().nullable().optional(),
   department: z.string().max(100).nullable().optional(),
-  status: z.enum(['IN_USE', 'IN_STORE', 'UNDER_MAINTENANCE', 'DISPOSED', 'WRITTEN_OFF', 'LOST']).optional(),
+  status: z
+    .enum(['IN_USE', 'IN_STORE', 'UNDER_MAINTENANCE', 'DISPOSED', 'WRITTEN_OFF', 'LOST'])
+    .optional(),
   serialNumber: z.string().max(100).nullable().optional(),
   supplier: z.string().max(150).nullable().optional(),
-  warrantyExpiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  insuranceExpiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  warrantyExpiryDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  insuranceExpiryDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
   invoiceNumber: z.string().max(100).nullable().optional(),
   notes: z.string().max(2000).nullable().optional(),
 });
@@ -45,7 +63,9 @@ export type UpdateAssetDto = z.infer<typeof updateAssetSchema>;
 
 export const assetQuerySchema = z.object({
   categoryId: z.string().uuid().optional(),
-  status: z.enum(['IN_USE', 'IN_STORE', 'UNDER_MAINTENANCE', 'DISPOSED', 'WRITTEN_OFF', 'LOST']).optional(),
+  status: z
+    .enum(['IN_USE', 'IN_STORE', 'UNDER_MAINTENANCE', 'DISPOSED', 'WRITTEN_OFF', 'LOST'])
+    .optional(),
   custodianUserId: z.string().uuid().optional(),
   locationRoomId: z.string().uuid().optional(),
   department: z.string().optional(),

@@ -1,12 +1,6 @@
-import {
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
-import type {
-  FundBalanceReportItem,
-  AnnualDonorAuditReport,
-} from '../donations.types.js';
+import type { FundBalanceReportItem, AnnualDonorAuditReport } from '../donations.types.js';
 
 @Injectable()
 export class DonationsReportService {
@@ -27,16 +21,10 @@ export class DonationsReportService {
       });
 
       return funds.map((f) => {
-        const totalReceipts = f.receipts.reduce(
-          (sum, r) => sum + r.amountMinorUnits,
-          0n,
-        );
+        const totalReceipts = f.receipts.reduce((sum, r) => sum + r.amountMinorUnits, 0n);
 
         // Expenditures linked to this fund in journal entry lines (debits)
-        const totalExpenditures = f.journalLines.reduce(
-          (sum, l) => sum + l.debitMinorUnits,
-          0n,
-        );
+        const totalExpenditures = f.journalLines.reduce((sum, l) => sum + l.debitMinorUnits, 0n);
 
         return {
           fundId: f.id,

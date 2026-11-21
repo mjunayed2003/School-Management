@@ -1,5 +1,8 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { AccountingPostingService, type DomainPostingPayload } from './services/accounting-posting.service.js';
+import {
+  AccountingPostingService,
+  type DomainPostingPayload,
+} from './services/accounting-posting.service.js';
 import { AccountingVoucherService } from './services/accounting-voucher.service.js';
 import { AccountingReportsService } from './services/accounting-reports.service.js';
 import { AccountingCoaService } from './services/accounting-coa.service.js';
@@ -30,7 +33,9 @@ export class AccountingPublicService {
     tenantId: string,
     payload: DomainPostingPayload,
     principal: AuthenticatedPrincipal,
-  ): Promise<JournalEntryDetail | { reviewQueueId: string; status: 'QUEUED_FOR_REVIEW'; reason: string }> {
+  ): Promise<
+    JournalEntryDetail | { reviewQueueId: string; status: 'QUEUED_FOR_REVIEW'; reason: string }
+  > {
     return this.postingService.postDomainEvent(tenantId, payload, principal);
   }
 

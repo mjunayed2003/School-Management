@@ -9,11 +9,7 @@ import { createHash } from 'node:crypto';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  JournalStatus,
-  VoucherType,
-  AccountingSourceModule,
-} from '@prisma/client';
+import { JournalStatus, VoucherType, AccountingSourceModule } from '@prisma/client';
 import type {
   CreateJournalVoucherDto,
   ReverseJournalVoucherDto,
@@ -158,14 +154,30 @@ export class AccountingVoucherService {
           const acc = accounts.find((a) => a.id === line.accountId);
           if (fund.isRestricted && acc && acc.type === 'EXPENSE') {
             // Validate allowed purpose keyword match or classification
-            const STOP_WORDS = new Set(['and', 'for', 'the', 'with', 'only', 'all', 'any', 'per', 'from', 'into']);
+            const STOP_WORDS = new Set([
+              'and',
+              'for',
+              'the',
+              'with',
+              'only',
+              'all',
+              'any',
+              'per',
+              'from',
+              'into',
+            ]);
             const purposeKeywords = fund.allowedPurpose
               .toLowerCase()
               .split(/[\s,.;:()]+/)
               .filter((w) => w.length > 3 && !STOP_WORDS.has(w));
             const accountDesc = `${acc.code} ${acc.name} ${acc.category}`.toLowerCase();
             const matchesPurpose = purposeKeywords.some((kw) => accountDesc.includes(kw));
-            if (!matchesPurpose && !accountDesc.includes('welfare') && !accountDesc.includes('donation') && !accountDesc.includes('zakat')) {
+            if (
+              !matchesPurpose &&
+              !accountDesc.includes('welfare') &&
+              !accountDesc.includes('donation') &&
+              !accountDesc.includes('zakat')
+            ) {
               throw new BadRequestException(
                 `Restricted fund '${fund.name}' cannot be used for expense account '${acc.name}'. Allowed purpose: ${fund.allowedPurpose}`,
               );

@@ -67,7 +67,9 @@ export class HrPermissionGuard implements CanActivate {
         return ['PRINCIPAL', 'HR_MANAGER'].includes(user.role);
 
       default:
-        throw new ForbiddenException(`Access denied for required permission: ${requiredPermission}`);
+        throw new ForbiddenException(
+          `Access denied for required permission: ${requiredPermission}`,
+        );
     }
   }
 }

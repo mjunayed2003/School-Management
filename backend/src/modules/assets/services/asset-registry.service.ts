@@ -35,7 +35,9 @@ export class AssetRegistryService {
     const cost = BigInt(dto.purchaseCostMinorUnits);
     const salvage = BigInt(dto.salvageValueMinorUnits || '0');
     if (cost < 0n || salvage < 0n) {
-      throw new BadRequestException('Cost and salvage values must be non-negative integer minor units');
+      throw new BadRequestException(
+        'Cost and salvage values must be non-negative integer minor units',
+      );
     }
     if (salvage > cost) {
       throw new BadRequestException('Salvage value cannot exceed purchase cost');
@@ -180,17 +182,27 @@ export class AssetRegistryService {
           ...(dto.nameBn !== undefined ? { nameBn: dto.nameBn } : {}),
           ...(dto.categoryId ? { categoryId: dto.categoryId } : {}),
           ...(dto.locationRoomId !== undefined ? { locationRoomId: dto.locationRoomId } : {}),
-          ...(dto.locationDescription !== undefined ? { locationDescription: dto.locationDescription } : {}),
+          ...(dto.locationDescription !== undefined
+            ? { locationDescription: dto.locationDescription }
+            : {}),
           ...(dto.custodianUserId !== undefined ? { custodianUserId: dto.custodianUserId } : {}),
           ...(dto.department !== undefined ? { department: dto.department } : {}),
           ...(dto.status ? { status: dto.status as AssetStatus } : {}),
           ...(dto.serialNumber !== undefined ? { serialNumber: dto.serialNumber } : {}),
           ...(dto.supplier !== undefined ? { supplier: dto.supplier } : {}),
           ...(dto.warrantyExpiryDate !== undefined
-            ? { warrantyExpiryDate: dto.warrantyExpiryDate ? new Date(dto.warrantyExpiryDate) : null }
+            ? {
+                warrantyExpiryDate: dto.warrantyExpiryDate
+                  ? new Date(dto.warrantyExpiryDate)
+                  : null,
+              }
             : {}),
           ...(dto.insuranceExpiryDate !== undefined
-            ? { insuranceExpiryDate: dto.insuranceExpiryDate ? new Date(dto.insuranceExpiryDate) : null }
+            ? {
+                insuranceExpiryDate: dto.insuranceExpiryDate
+                  ? new Date(dto.insuranceExpiryDate)
+                  : null,
+              }
             : {}),
           ...(dto.invoiceNumber !== undefined ? { invoiceNumber: dto.invoiceNumber } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
@@ -226,10 +238,7 @@ export class AssetRegistryService {
       if (!asset) throw new NotFoundException('Asset not found');
 
       // Staff access check: if staff and not custodian, verify permissions
-      if (
-        principal.role === 'STAFF' ||
-        principal.role === 'TEACHER'
-      ) {
+      if (principal.role === 'STAFF' || principal.role === 'TEACHER') {
         const isCustodian = asset.custodianUserId === principal.userId;
         const hasManagePerm = (principal.permissions || []).includes('asset.manage');
         if (!isCustodian && !hasManagePerm && asset.status === AssetStatus.DISPOSED) {

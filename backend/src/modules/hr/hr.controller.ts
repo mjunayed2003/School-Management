@@ -31,10 +31,7 @@ import {
   type UpdateStaffProfileDto,
   type CreateServiceRecordDto,
 } from './dto/staff-profile.dto.js';
-import {
-  uploadStaffDocumentSchema,
-  type UploadStaffDocumentDto,
-} from './dto/document.dto.js';
+import { uploadStaffDocumentSchema, type UploadStaffDocumentDto } from './dto/document.dto.js';
 import {
   createLeaveTypeSchema,
   updateLeaveTypeSchema,
@@ -168,7 +165,12 @@ export class HrController {
   ) {
     const principal = req.user!;
     const validated = uploadStaffDocumentSchema.parse(body) as UploadStaffDocumentDto;
-    return this.documentService.uploadDocument(principal.tenantId, staffProfileId, validated, principal);
+    return this.documentService.uploadDocument(
+      principal.tenantId,
+      staffProfileId,
+      validated,
+      principal,
+    );
   }
 
   @Get('staff/:id/documents')
@@ -188,7 +190,12 @@ export class HrController {
     @Body('accessReason') accessReason?: string,
   ) {
     const principal = req.user!;
-    return this.documentService.generateSignedUrl(principal.tenantId, docId, principal, accessReason);
+    return this.documentService.generateSignedUrl(
+      principal.tenantId,
+      docId,
+      principal,
+      accessReason,
+    );
   }
 
   @Get('documents/:docId/download')
@@ -352,7 +359,12 @@ export class HrController {
   ) {
     const principal = req.user!;
     const validated = assignReviewPairSchema.parse(body) as AssignReviewPairDto;
-    return this.performanceService.assignReviewPair(principal.tenantId, cycleId, validated, principal);
+    return this.performanceService.assignReviewPair(
+      principal.tenantId,
+      cycleId,
+      validated,
+      principal,
+    );
   }
 
   @Get('performance/reviews/me')
@@ -394,7 +406,12 @@ export class HrController {
   ) {
     const principal = req.user!;
     const validated = submitManagerReviewSchema.parse(body) as SubmitManagerReviewDto;
-    return this.performanceService.submitManagerReview(principal.tenantId, id, validated, principal);
+    return this.performanceService.submitManagerReview(
+      principal.tenantId,
+      id,
+      validated,
+      principal,
+    );
   }
 
   @Post('performance/reviews/:id/finalize')

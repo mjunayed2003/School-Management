@@ -27,7 +27,10 @@ export type UpdateDonationFundDto = z.infer<typeof updateDonationFundSchema>;
 
 export const fundQuerySchema = z.object({
   fundType: z.enum(['GENERAL', 'ZAKAT', 'SADAQAH', 'BUILDING', 'SCHOLARSHIP', 'OTHER']).optional(),
-  isActive: z.preprocess((val) => (val === 'true' ? true : val === 'false' ? false : val), z.boolean().optional()),
+  isActive: z.preprocess(
+    (val) => (val === 'true' ? true : val === 'false' ? false : val),
+    z.boolean().optional(),
+  ),
 });
 
 export type FundQueryDto = z.infer<typeof fundQuerySchema>;

@@ -51,7 +51,8 @@ describe('HR Module Security & Privacy Tests', () => {
 
     mockConfigService = {
       get: vi.fn((key: string) => {
-        if (key === 'jwtAccessSecret') return { unwrap: () => 'test-hr-secret-key-min-32-chars-long' } as any;
+        if (key === 'jwtAccessSecret')
+          return { unwrap: () => 'test-hr-secret-key-min-32-chars-long' } as any;
         return undefined;
       }),
     };
@@ -393,7 +394,9 @@ describe('HR Module Security & Privacy Tests', () => {
           { action: 'APPROVE', remarks: 'Final approval' },
           hrManagerPrincipal,
         ),
-      ).rejects.toThrow(/Atomic leave balance deduction failed: Insufficient remaining leave balance/i);
+      ).rejects.toThrow(
+        /Atomic leave balance deduction failed: Insufficient remaining leave balance/i,
+      );
     });
 
     it('blocks employee from approving their own leave application (maker-checker separation)', async () => {
@@ -411,9 +414,7 @@ describe('HR Module Security & Privacy Tests', () => {
                 status: 'PENDING_APPROVAL',
                 currentApprovalLevel: 1,
                 totalApprovalLevels: 2,
-                approvals: [
-                  { id: 'step-1', level: 1, status: 'PENDING' },
-                ],
+                approvals: [{ id: 'step-1', level: 1, status: 'PENDING' }],
               }),
             },
           };

@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 export const trialBalanceQuerySchema = z.object({
   fiscalYear: z.coerce.number().int().min(2020).max(2100),
-  asOfDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  asOfDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
 });
 
 export type TrialBalanceQueryDto = z.infer<typeof trialBalanceQuerySchema>;

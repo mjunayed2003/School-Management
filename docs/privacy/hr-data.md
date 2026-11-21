@@ -11,12 +11,15 @@ Because school staff members are entrusted with minors, maintaining strict priva
 ## 2. Technical Privacy Controls
 
 ### 2.1 Encryption at Rest
+
 - Sensitive candidate phone numbers are encrypted via AES-256-GCM (`FieldEncryptionService.encryptField`).
 - Exact-match lookups are facilitated using HMAC-SHA256 blind indices (`phoneBidx`) derived with a tenant-scoped cryptographic salt.
 - Encrypted document payloads (`encrypted_payload` in `hr_documents`) ensure document titles and metadata are protected even in direct database dumps.
 
 ### 2.2 Access Logging on Every View
+
 Every retrieval of an HR document, generation of a signed download link, and file streaming generates an immutable access log entry in `hr_document_access_logs`:
+
 - `tenant_id`: Tenant boundary identifier.
 - `document_id`: Target document UUID.
 - `staff_profile_id`: Target employee profile.
@@ -28,12 +31,14 @@ Every retrieval of an HR document, generation of a signed download link, and fil
 - `accessed_at`: UTC timestamp.
 
 ### 2.3 Short-Lived Signed URLs
+
 - Document files are never placed under a public static assets folder.
 - Access to raw bytes requires an HMAC-SHA256 signature calculated over `tenantId:documentId:actorUserId:expiresAt`.
 - Signed tokens have a hard expiration limit of 15 minutes.
 - If an attacker intercepts a signed URL after expiration or tampers with the document or actor parameter, the server rejects the request with HTTP 403 Forbidden.
 
 ### 2.4 Colleague Privacy in Performance Appraisals
+
 - Performance appraisals contain sensitive subjective manager evaluations and employee self-ratings.
 - The system enforces query-level scoping:
   ```ts

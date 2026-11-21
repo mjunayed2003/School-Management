@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -179,7 +174,18 @@ export class DonationsFundService {
     }
 
     // Specific purpose verification: checks allowedPurpose keywords against target purpose
-    const STOP_WORDS = new Set(['and', 'for', 'the', 'with', 'only', 'all', 'any', 'per', 'from', 'into']);
+    const STOP_WORDS = new Set([
+      'and',
+      'for',
+      'the',
+      'with',
+      'only',
+      'all',
+      'any',
+      'per',
+      'from',
+      'into',
+    ]);
     const allowedKeywords = fund.allowedPurpose
       .toLowerCase()
       .split(/[\s,.;:()]+/)
@@ -188,7 +194,12 @@ export class DonationsFundService {
 
     const matches = allowedKeywords.some((kw: string) => targetDesc.includes(kw));
 
-    if (!matches && !targetDesc.includes('welfare') && !targetDesc.includes('zakat') && !targetDesc.includes('scholarship')) {
+    if (
+      !matches &&
+      !targetDesc.includes('welfare') &&
+      !targetDesc.includes('zakat') &&
+      !targetDesc.includes('scholarship')
+    ) {
       throw new BadRequestException(
         `Fund Restriction Violation: Fund '${fund.name}' is restricted to: '${fund.allowedPurpose}'. Attempted expenditure purpose '${targetPurposeDescription}' does not qualify.`,
       );

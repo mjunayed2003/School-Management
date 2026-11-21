@@ -9,15 +9,8 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { AccountingPublicService } from '../../accounting/accounting.public-api.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  AssetStatus,
-  AssetDisposalStatus,
-  AccountingSourceModule,
-} from '@prisma/client';
-import type {
-  RequestAssetDisposalDto,
-  ReviewAssetDisposalDto,
-} from '../dto/disposal.dto.js';
+import { AssetStatus, AssetDisposalStatus, AccountingSourceModule } from '@prisma/client';
+import type { RequestAssetDisposalDto, ReviewAssetDisposalDto } from '../dto/disposal.dto.js';
 import type { AssetDisposalDetail } from '../assets.types.js';
 
 @Injectable()
@@ -143,7 +136,8 @@ export class AssetDisposalService {
         await tx.asset.update({
           where: { tenantId_id: { tenantId, id: req.assetId } },
           data: {
-            status: req.disposalMethod === 'WRITE_OFF' ? AssetStatus.WRITTEN_OFF : AssetStatus.DISPOSED,
+            status:
+              req.disposalMethod === 'WRITE_OFF' ? AssetStatus.WRITTEN_OFF : AssetStatus.DISPOSED,
             disposedAt: new Date(),
             disposalProceedsMinorUnits: proceeds,
             disposalReason: req.reason,

@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -67,7 +62,9 @@ export class AssetAssignmentService {
       await tx.asset.update({
         where: { id: asset.id },
         data: {
-          ...(dto.toCustodianUserId !== undefined ? { custodianUserId: dto.toCustodianUserId } : {}),
+          ...(dto.toCustodianUserId !== undefined
+            ? { custodianUserId: dto.toCustodianUserId }
+            : {}),
           ...(dto.toRoomId !== undefined ? { locationRoomId: dto.toRoomId } : {}),
           ...(dto.toLocationDescription !== undefined
             ? { locationDescription: dto.toLocationDescription }
@@ -105,10 +102,7 @@ export class AssetAssignmentService {
     });
   }
 
-  async getAssetTransferHistory(
-    tenantId: string,
-    assetId: string,
-  ): Promise<AssetTransferRecord[]> {
+  async getAssetTransferHistory(tenantId: string, assetId: string): Promise<AssetTransferRecord[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
       const records = await tx.assetAssignmentHistory.findMany({
         where: { tenantId, assetId },

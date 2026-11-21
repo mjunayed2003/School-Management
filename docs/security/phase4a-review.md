@@ -14,6 +14,7 @@ This adversarial review targeted the platform's core human resources, talent acq
 An adversarial security posture was assumed to identify and exploit race conditions, privilege escalations, financial rounding errors, audit omissions, and data leakages.
 
 ### Key Focus Areas:
+
 1. **HR & Personnel Security (Restricted Data Class):**
    - Employee file and document IDOR; cryptographic download token verification without trusting client-supplied headers.
    - Access logging compliance (`hr_document_access_logs` and audit trail) for every document view.
@@ -49,23 +50,24 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
 
 ## 2. Vulnerability Matrix & Findings
 
-| # | Severity | Module | Vulnerability Description | File & Line | Status |
-|---|---|---|---|---|---|
-| 1 | **HIGH** | `hr` | Leave Balance Over-subscription Race Condition | `hr-leave.service.ts:287-345` | **FIXED** |
-| 2 | **HIGH** | `hr` | Leave Self-Approval / Maker-Checker Bypass | `hr-leave.service.ts:375-392` | **FIXED** |
-| 3 | **HIGH** | `scholarships` | Concurrent Overdraft Race on Restricted Scholarship Funds | `scholarships.service.ts:436-455` | **FIXED** |
-| 4 | **MEDIUM** | `hr` | Trusting Client Input for Tenant Context in Signed Document Download | `hr-document.service.ts:267, 305-325` | **FIXED** |
-| 5 | **MEDIUM** | Multi | Prisma Single-Key `where: { id }` Query Usage without `tenantId` | Multiple services | **FIXED** |
-| 6 | **MEDIUM** | `donations` | Anonymous Donor Number Correlation Leakage | `donations-receipt.service.ts:170-235` | **FIXED** |
-| 7 | **MEDIUM** | `accounting` | Replayed Idempotent Event Handled as Failure Review Item | `accounting-posting.service.ts:147-175` | **FIXED** |
-| 8 | **LOW** | `assets` | Unhandled GiST Exclusion Error on Concurrent Facility Booking | `facility-booking.service.ts:83-110` | **FIXED** |
-| 9 | **LOW** | `accounting` | Bank Statement CSV Parser Quoted String Field Shifting | `accounting-reconciliation.service.ts:23-42` | **FIXED** |
+| #   | Severity   | Module         | Vulnerability Description                                            | File & Line                                  | Status    |
+| --- | ---------- | -------------- | -------------------------------------------------------------------- | -------------------------------------------- | --------- |
+| 1   | **HIGH**   | `hr`           | Leave Balance Over-subscription Race Condition                       | `hr-leave.service.ts:287-345`                | **FIXED** |
+| 2   | **HIGH**   | `hr`           | Leave Self-Approval / Maker-Checker Bypass                           | `hr-leave.service.ts:375-392`                | **FIXED** |
+| 3   | **HIGH**   | `scholarships` | Concurrent Overdraft Race on Restricted Scholarship Funds            | `scholarships.service.ts:436-455`            | **FIXED** |
+| 4   | **MEDIUM** | `hr`           | Trusting Client Input for Tenant Context in Signed Document Download | `hr-document.service.ts:267, 305-325`        | **FIXED** |
+| 5   | **MEDIUM** | Multi          | Prisma Single-Key `where: { id }` Query Usage without `tenantId`     | Multiple services                            | **FIXED** |
+| 6   | **MEDIUM** | `donations`    | Anonymous Donor Number Correlation Leakage                           | `donations-receipt.service.ts:170-235`       | **FIXED** |
+| 7   | **MEDIUM** | `accounting`   | Replayed Idempotent Event Handled as Failure Review Item             | `accounting-posting.service.ts:147-175`      | **FIXED** |
+| 8   | **LOW**    | `assets`       | Unhandled GiST Exclusion Error on Concurrent Facility Booking        | `facility-booking.service.ts:83-110`         | **FIXED** |
+| 9   | **LOW**    | `accounting`   | Bank Statement CSV Parser Quoted String Field Shifting               | `accounting-reconciliation.service.ts:23-42` | **FIXED** |
 
 ---
 
 ## 3. In-Depth Vulnerability Analysis & Exploit Scenarios
 
 ### Finding 1: Leave Balance Over-subscription Race Condition
+
 - **Severity:** HIGH
 - **File & Line:** `backend/src/modules/hr/services/hr-leave.service.ts:287-345`
 - **Exploit Steps:**
@@ -88,11 +90,14 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
       },
     });
     if (updated.count === 0) {
-      throw new BadRequestException('Insufficient leave balance available (concurrent request detected)');
+      throw new BadRequestException(
+        'Insufficient leave balance available (concurrent request detected)',
+      );
     }
     ```
 
 ### Finding 2: Leave Self-Approval / Maker-Checker Bypass
+
 - **Severity:** HIGH
 - **File & Line:** `backend/src/modules/hr/services/hr-leave.service.ts:375-392`
 - **Exploit Steps:**
@@ -104,11 +109,14 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
   - In `reviewLeaveStep`, resolved applicant staff profile and asserted separation of duties:
     ```typescript
     if (app.staffProfile?.userId === principal.userId) {
-      throw new ForbiddenException('Maker-checker violation: You cannot approve your own leave application');
+      throw new ForbiddenException(
+        'Maker-checker violation: You cannot approve your own leave application',
+      );
     }
     ```
 
 ### Finding 3: Concurrent Overdraft Race on Restricted Scholarship Funds
+
 - **Severity:** HIGH
 - **File & Line:** `backend/src/modules/scholarships/services/scholarships.service.ts:436-455`
 - **Exploit Steps:**
@@ -131,11 +139,14 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
       },
     });
     if (updated.count === 0) {
-      throw new BadRequestException('Insufficient fund balance for disbursement (concurrency lock)');
+      throw new BadRequestException(
+        'Insufficient fund balance for disbursement (concurrency lock)',
+      );
     }
     ```
 
 ### Finding 4: Trusting Client Input for Tenant Context in Signed Document Download
+
 - **Severity:** MEDIUM
 - **File & Line:** `backend/src/modules/hr/services/hr-document.service.ts:267, 305-325`
 - **Exploit Steps:**
@@ -148,6 +159,7 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
   - In `verifyAndRetrieveDocument`, `tenantId` is extracted directly from the verified cryptographic payload and used for the `tenantDb.run(tenantId, ...)` session, ignoring client-provided headers.
 
 ### Finding 5: Prisma Single-Key `where: { id }` Query Usage without `tenantId`
+
 - **Severity:** MEDIUM
 - **File & Line:**
   - `backend/src/modules/scholarships/services/scholarships.service.ts:116, 304`
@@ -160,6 +172,7 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
   - Replaced all standalone `where: { id }` clauses on multi-tenant tables with composite unique index predicates: `where: { tenantId_id: { tenantId, id } }`.
 
 ### Finding 6: Anonymous Donor Number Correlation Leakage
+
 - **Severity:** MEDIUM
 - **File & Line:** `backend/src/modules/donations/services/donations-receipt.service.ts:170-235`
 - **Exploit Steps:**
@@ -174,6 +187,7 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
     ```
 
 ### Finding 7: Replayed Idempotent Event Handled as Failure Review Item
+
 - **Severity:** MEDIUM
 - **File & Line:** `backend/src/modules/accounting/services/accounting-posting.service.ts:147-175`
 - **Exploit Steps:**
@@ -185,6 +199,7 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
   - In the catch block of `postDomainEvent`, the service attempts to recover the previously posted journal entry by `idempotencyKey`. If found, it returns the existing journal voucher details cleanly, maintaining strict idempotency without cluttering the failure review queue.
 
 ### Finding 8: Unhandled GiST Exclusion Error on Concurrent Facility Booking
+
 - **Severity:** LOW
 - **File & Line:** `backend/src/modules/assets/services/facility-booking.service.ts:83-110`
 - **Exploit Steps:**
@@ -193,6 +208,7 @@ Across the 6 modules, **9 security findings** (3 High, 4 Medium, 2 Low) were ide
   - Added explicit handling in `facility-booking.service.ts` for PostgreSQL error code `23P01` (`exclusion_violation`) or error message matching `exclude_facility_room_booking_overlap`, translating it to a 400 `BadRequestException('Room is already booked during this time range (concurrency overlap detected)')`.
 
 ### Finding 9: Bank Statement CSV Parser Quoted String Field Shifting
+
 - **Severity:** LOW
 - **File & Line:** `backend/src/modules/accounting/services/accounting-reconciliation.service.ts:23-42`
 - **Exploit Steps:**
@@ -217,6 +233,7 @@ pnpm --filter backend test \
 ```
 
 ### Test Suite Execution Summary:
+
 - **`accounting-security.spec.ts` (11 tests passed):**
   - Unbalanced double-entry vouchers rejected ($\sum \text{Debit} \neq \sum \text{Credit}$).
   - Single-line vouchers rejected.

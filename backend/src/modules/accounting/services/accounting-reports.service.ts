@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AccountType, JournalStatus } from '@prisma/client';
 import type {
@@ -178,7 +173,10 @@ export class AccountingReportsService {
           const netIncomeAmount = t.credit - t.debit;
           if (netIncomeAmount === 0n) continue;
 
-          if (acc.category.toLowerCase().includes('operating') || acc.category.toLowerCase().includes('tuition')) {
+          if (
+            acc.category.toLowerCase().includes('operating') ||
+            acc.category.toLowerCase().includes('tuition')
+          ) {
             operatingRevenue += netIncomeAmount;
           } else {
             otherIncome += netIncomeAmount;
@@ -195,7 +193,11 @@ export class AccountingReportsService {
           const netExpenseAmount = t.debit - t.credit;
           if (netExpenseAmount === 0n) continue;
 
-          if (acc.category.toLowerCase().includes('academic') || acc.code.startsWith('501') || acc.code.startsWith('502')) {
+          if (
+            acc.category.toLowerCase().includes('academic') ||
+            acc.code.startsWith('501') ||
+            acc.code.startsWith('502')
+          ) {
             academicExpenses += netExpenseAmount;
           } else if (acc.category.toLowerCase().includes('admin') || acc.code.startsWith('503')) {
             administrativeExpenses += netExpenseAmount;
@@ -295,7 +297,11 @@ export class AccountingReportsService {
         } else if (acc.type === AccountType.LIABILITY) {
           const net = t.credit - t.debit;
           if (net !== 0n) {
-            liabilityList.push({ code: acc.code, name: acc.name, amountMinorUnits: net.toString() });
+            liabilityList.push({
+              code: acc.code,
+              name: acc.name,
+              amountMinorUnits: net.toString(),
+            });
             totalLiabilities += net;
           }
         } else if (acc.type === AccountType.EQUITY) {
@@ -305,9 +311,9 @@ export class AccountingReportsService {
             totalEquity += net;
           }
         } else if (acc.type === AccountType.INCOME) {
-          totalIncome += (t.credit - t.debit);
+          totalIncome += t.credit - t.debit;
         } else if (acc.type === AccountType.EXPENSE) {
-          totalExpenses += (t.debit - t.credit);
+          totalExpenses += t.debit - t.credit;
         }
       }
 
@@ -402,10 +408,7 @@ export class AccountingReportsService {
           include: {
             journalEntry: true,
           },
-          orderBy: [
-            { journalEntry: { entryDate: 'asc' } },
-            { journalEntry: { createdAt: 'asc' } },
-          ],
+          orderBy: [{ journalEntry: { entryDate: 'asc' } }, { journalEntry: { createdAt: 'asc' } }],
           skip: (query.page - 1) * query.limit,
           take: query.limit,
         }),
@@ -423,9 +426,9 @@ export class AccountingReportsService {
 
       for (const line of periodLines) {
         if (isDebitNormal) {
-          runningBalance += (line.debitMinorUnits - line.creditMinorUnits);
+          runningBalance += line.debitMinorUnits - line.creditMinorUnits;
         } else {
-          runningBalance += (line.creditMinorUnits - line.debitMinorUnits);
+          runningBalance += line.creditMinorUnits - line.debitMinorUnits;
         }
 
         entries.push({
@@ -506,10 +509,7 @@ export class AccountingReportsService {
             account: true,
             journalEntry: true,
           },
-          orderBy: [
-            { journalEntry: { entryDate: 'asc' } },
-            { journalEntry: { createdAt: 'asc' } },
-          ],
+          orderBy: [{ journalEntry: { entryDate: 'asc' } }, { journalEntry: { createdAt: 'asc' } }],
           skip: (query.page - 1) * query.limit,
           take: query.limit,
         }),
@@ -517,7 +517,7 @@ export class AccountingReportsService {
 
       let running = 0n;
       const data: CashBookEntry[] = lines.map((l) => {
-        running += (l.debitMinorUnits - l.creditMinorUnits);
+        running += l.debitMinorUnits - l.creditMinorUnits;
         return {
           voucherNumber: l.journalEntry.voucherNumber,
           voucherType: l.journalEntry.voucherType,

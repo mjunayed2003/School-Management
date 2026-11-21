@@ -5,8 +5,14 @@ export const createReviewCycleSchema = z.object({
   cycleType: z.enum(['ANNUAL', 'MID_YEAR', 'PROBATION', 'SPECIAL']).default('ANNUAL'),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'startDate must be YYYY-MM-DD'),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'endDate must be YYYY-MM-DD'),
-  selfReviewDeadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  managerReviewDeadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  selfReviewDeadline: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  managerReviewDeadline: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   templateForm: z.record(z.string(), z.unknown()).optional(),
 });
 
@@ -15,8 +21,14 @@ export type CreateReviewCycleDto = z.infer<typeof createReviewCycleSchema>;
 export const updateReviewCycleSchema = z.object({
   title: z.string().min(1).max(150).optional(),
   status: z.enum(['DRAFT', 'ACTIVE', 'COMPLETED', 'ARCHIVED']).optional(),
-  selfReviewDeadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  managerReviewDeadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  selfReviewDeadline: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  managerReviewDeadline: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   templateForm: z.record(z.string(), z.unknown()).optional(),
 });
 

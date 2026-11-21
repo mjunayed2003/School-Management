@@ -79,10 +79,7 @@ describe('Donations & Restricted Funds Module Security Tests', () => {
         },
       };
 
-      const fundService = new DonationsFundService(
-        {} as any,
-        mockAuditService as AuditService,
-      );
+      const fundService = new DonationsFundService({} as any, mockAuditService as AuditService);
 
       // Attempting to spend Zakat money on building repair / infrastructure
       await expect(
@@ -110,10 +107,7 @@ describe('Donations & Restricted Funds Module Security Tests', () => {
         },
       };
 
-      const fundService = new DonationsFundService(
-        {} as any,
-        mockAuditService as AuditService,
-      );
+      const fundService = new DonationsFundService({} as any, mockAuditService as AuditService);
 
       // Expenditure for orphan winter clothing and welfare qualifies
       await expect(
@@ -184,12 +178,8 @@ describe('Donations & Restricted Funds Module Security Tests', () => {
       expect(savedDonorData.addressCipher).not.toBe(rawAddress);
 
       // Verify blind indexes are computed
-      expect(savedDonorData.phoneBidx).toBe(
-        realEncryptionService.blindIndex(rawPhone, 'phone'),
-      );
-      expect(savedDonorData.emailBidx).toBe(
-        realEncryptionService.blindIndex(rawEmail, 'email'),
-      );
+      expect(savedDonorData.phoneBidx).toBe(realEncryptionService.blindIndex(rawPhone, 'phone'));
+      expect(savedDonorData.emailBidx).toBe(realEncryptionService.blindIndex(rawEmail, 'email'));
     });
 
     it('masks identity for anonymous donors when viewed by non-privileged staff', async () => {

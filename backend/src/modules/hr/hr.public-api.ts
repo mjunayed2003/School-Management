@@ -89,7 +89,9 @@ export class HrPublicServiceImpl implements HrPublicService {
         department: profile.department,
         designation: profile.designation,
         joiningDate: profile.joiningDate.toISOString().split('T')[0]!,
-        confirmationDate: profile.confirmationDate ? profile.confirmationDate.toISOString().split('T')[0] : null,
+        confirmationDate: profile.confirmationDate
+          ? profile.confirmationDate.toISOString().split('T')[0]
+          : null,
         status: profile.status,
         workEmail: profile.workEmail,
         workPhone: profile.workPhone,

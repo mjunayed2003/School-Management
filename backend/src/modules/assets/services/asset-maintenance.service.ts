@@ -1,18 +1,9 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { InventoryPublicServiceImpl } from '../../inventory/inventory.public-api.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  MaintenanceStatus,
-  MaintenancePriority,
-  AssetStatus,
-} from '@prisma/client';
+import { MaintenanceStatus, MaintenancePriority, AssetStatus } from '@prisma/client';
 import type {
   CreateMaintenanceRequestDto,
   UpdateMaintenanceWorkOrderDto,
@@ -113,12 +104,14 @@ export class AssetMaintenanceService {
       });
       if (!existing) throw new NotFoundException('Maintenance request not found');
 
-      const partsCost = dto.costPartsMinorUnits !== undefined
-        ? BigInt(dto.costPartsMinorUnits)
-        : existing.costPartsMinorUnits;
-      const laborCost = dto.costLaborMinorUnits !== undefined
-        ? BigInt(dto.costLaborMinorUnits)
-        : existing.costLaborMinorUnits;
+      const partsCost =
+        dto.costPartsMinorUnits !== undefined
+          ? BigInt(dto.costPartsMinorUnits)
+          : existing.costPartsMinorUnits;
+      const laborCost =
+        dto.costLaborMinorUnits !== undefined
+          ? BigInt(dto.costLaborMinorUnits)
+          : existing.costLaborMinorUnits;
       const totalCost = partsCost + laborCost;
 
       const newStatus = dto.status ? (dto.status as MaintenanceStatus) : existing.status;
@@ -127,7 +120,9 @@ export class AssetMaintenanceService {
         where: { id: existing.id },
         data: {
           status: newStatus,
-          ...(dto.assignedTechnician !== undefined ? { assignedTechnician: dto.assignedTechnician } : {}),
+          ...(dto.assignedTechnician !== undefined
+            ? { assignedTechnician: dto.assignedTechnician }
+            : {}),
           ...(dto.scheduledDate ? { scheduledDate: new Date(dto.scheduledDate) } : {}),
           ...(dto.completedDate ? { completedDate: new Date(dto.completedDate) } : {}),
           costPartsMinorUnits: partsCost,
