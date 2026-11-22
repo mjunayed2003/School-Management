@@ -9914,3 +9914,82 @@ model WebhookDelivery {
   @@index([status, nextRetryAt])
   @@map("webhook_deliveries")
 }
+
+// ==============================================================================
+// 315. Platform Master Table: Tenant Applications (Self-Serve Institution Onboarding)
+// ==============================================================================
+
+enum TenantApplicationStatus {
+  PENDING
+  CONTACTED
+  APPROVED
+  REJECTED
+  SPAM
+}
+
+enum ApplicationBlocklistType {
+  EMAIL_HASH
+  PHONE_HASH
+  IP_HASH
+}
+
+model TenantApplication {
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  status                TenantApplicationStatus @default(PENDING)
+  nameBn                String                  @map("name_bn") @db.VarChar(255)
+  nameEn                String                  @map("name_en") @db.VarChar(255)
+  institutionType       InstitutionType         @map("institution_type")
+  district              String                  @db.VarChar(100)
+  address               String?                 @db.Text
+  studentCountEstimate  Int                     @map("student_count_estimate")
+  contactName           String                  @map("contact_name") @db.VarChar(100)
+  contactRole           String                  @map("contact_role") @db.VarChar(100)
+  contactPhoneEncrypted String                  @map("contact_phone_encrypted") @db.Text
+  contactPhoneBidx      String                  @map("contact_phone_bidx") @db.VarChar(64)
+  contactEmailEncrypted String                  @map("contact_email_encrypted") @db.Text
+  contactEmailBidx      String                  @map("contact_email_bidx") @db.VarChar(64)
+  preferredPlan         String                  @map("preferred_plan") @db.VarChar(50)
+  message               String?                 @db.Text
+  consentVersion        String                  @map("consent_version") @db.VarChar(50)
+  sourceIpHash          String                  @map("source_ip_hash") @db.VarChar(64)
+  rejectionReason       String?                 @map("rejection_reason") @db.Text
+  reviewedBy            String?                 @map("reviewed_by") @db.Uuid
+  reviewedAt            DateTime?               @map("reviewed_at") @db.Timestamptz(6)
+  tenantId              String?                 @map("tenant_id") @db.Uuid
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  notes TenantApplicationNote[]
+
+  @@index([status, createdAt])
+  @@index([contactEmailBidx])
+  @@index([contactPhoneBidx])
+  @@index([sourceIpHash])
+  @@map("tenant_applications")
+}
+
+model TenantApplicationNote {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  applicationId String   @map("application_id") @db.Uuid
+  authorId      String   @map("author_id") @db.Uuid
+  authorName    String   @map("author_name") @db.VarChar(100)
+  content       String   @db.Text
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  application TenantApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, createdAt])
+  @@map("tenant_application_notes")
+}
+
+model TenantApplicationBlocklist {
+  id        String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  type      ApplicationBlocklistType
+  valueHash String                   @unique @map("value_hash") @db.VarChar(64)
+  reason    String                   @db.Text
+  createdAt DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([type, valueHash])
+  @@map("tenant_application_blocklists")
+}
+

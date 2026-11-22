@@ -13,6 +13,6 @@ import { PlatformService } from './services/platform.service.js';
   imports: [DatabaseModule, ConfigModule, AuditModule, SecurityModule, AuthModule],
   controllers: [PlatformController],
   providers: [PlatformService, SuperAdminGuard, PlatformCorsGuard],
-  exports: [PlatformService, SuperAdminGuard],
+  exports: [PlatformService, SuperAdminGuard, PlatformCorsGuard],
 })
 export class PlatformModule {}

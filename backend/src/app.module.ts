@@ -62,6 +62,7 @@ import { SubscriptionsModule } from './modules/subscriptions/subscriptions.modul
 import { SupportTicketsModule } from './modules/support-tickets/support-tickets.module.js';
 import { OnboardingModule } from './modules/onboarding/onboarding.module.js';
 import { IntegrationsApiModule } from './modules/integrations-api/integrations-api.module.js';
+import { TenantApplicationsModule } from './modules/tenant-applications/tenant-applications.module.js';
 
 @Module({
   imports: [
@@ -124,6 +125,7 @@ import { IntegrationsApiModule } from './modules/integrations-api/integrations-a
     SupportTicketsModule,
     OnboardingModule,
     IntegrationsApiModule,
+    TenantApplicationsModule,
   ],
   controllers: [AppController],
   providers: [

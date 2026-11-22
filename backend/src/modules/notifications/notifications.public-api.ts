@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import type {
   NotificationResult,
@@ -7,9 +7,17 @@ import type {
   SendTemplatedSmsRequest,
   WalletSummary,
 } from './notifications.types.js';
+import type { EmailProvider } from './providers/email-provider.interface.js';
 import { NotificationsService } from './services/notifications.service.js';
 import { SmsWalletService } from './services/sms-wallet.service.js';
 import { estimateSmsCost, type SmsCostEstimate } from './utils/sms-segment.util.js';
+
+export interface PlatformAlertRequest {
+  recipient?: string;
+  subject: string;
+  message: string;
+  channel?: 'EMAIL' | 'SMS';
+}
 
 export interface NotificationsPublicService {
   sendSms(
@@ -33,6 +41,8 @@ export interface NotificationsPublicService {
   getWalletSummary(tenantId: string): Promise<WalletSummary>;
 
   estimateSmsCost(text: string, isMasking?: boolean): SmsCostEstimate;
+
+  sendPlatformAlert(request: PlatformAlertRequest): Promise<void>;
 }
 
 @Injectable()
@@ -42,6 +52,9 @@ export class NotificationsPublicServiceImpl implements NotificationsPublicServic
     private readonly notificationsService: NotificationsService,
     @Inject(SmsWalletService)
     private readonly walletService: SmsWalletService,
+    @Optional()
+    @Inject('EmailProvider')
+    private readonly emailProvider?: EmailProvider,
   ) {}
 
   async sendSms(
@@ -74,5 +87,16 @@ export class NotificationsPublicServiceImpl implements NotificationsPublicServic
 
   estimateSmsCost(text: string, isMasking = true): SmsCostEstimate {
     return estimateSmsCost(text, isMasking);
+  }
+
+  async sendPlatformAlert(request: PlatformAlertRequest): Promise<void> {
+    if (this.emailProvider) {
+      await this.emailProvider.sendEmail({
+        recipient: request.recipient || 'support@smartcampus.internal',
+        subject: request.subject,
+        body: request.message,
+        idempotencyKey: `platform_alert_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+      });
+    }
   }
 }
