@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { validateEnvironment } from '../src/core/config/env.schema.js';
 
 // Dummy hash for local development testing (Password: "DemoPassword123!")
@@ -10,12 +11,9 @@ async function main(): Promise<void> {
   const config = validateEnvironment(process.env);
   console.log(`[Seed] Environment verified for [${config.nodeEnv}]. Starting database seed...`);
 
+  const adapter = new PrismaPg(config.databaseUrl.unwrap());
   const prisma = new PrismaClient({
-    datasources: {
-      db: {
-        url: config.databaseUrl.unwrap(),
-      },
-    },
+    adapter,
   });
 
   try {

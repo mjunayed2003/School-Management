@@ -1,5 +1,6 @@
 import { type OnModuleDestroy, type OnModuleInit, Inject, Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { ConfigService } from '../config/config.service.js';
 import { appLogger } from '../logging/pino.logger.js';
 
@@ -30,12 +31,9 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
 
   constructor(@Inject(ConfigService) private readonly config: ConfigService) {
     const runtimeUrl = this.config.get('databaseUrl').unwrap();
+    const adapter = new PrismaPg(runtimeUrl);
     this.prisma = new PrismaClient({
-      datasources: {
-        db: {
-          url: runtimeUrl,
-        },
-      },
+      adapter,
       log: this.config.get('nodeEnv') === 'development' ? ['error', 'warn'] : ['error'],
     });
   }
