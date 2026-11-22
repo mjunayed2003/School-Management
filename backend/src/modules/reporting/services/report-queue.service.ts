@@ -44,7 +44,7 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
 
     try {
       this.queue = new Queue<ReportExportJobData>(this.queueName, {
-        connection: { url: rawRedisUrl },
+        connection: { url: rawRedisUrl, maxRetriesPerRequest: null },
         defaultJobOptions: {
           attempts: 2,
           backoff: { type: 'exponential', delay: 3000 },
@@ -67,7 +67,7 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
           await this.processExportJob(job.data);
         },
         {
-          connection: { url: rawRedisUrl },
+          connection: { url: rawRedisUrl, maxRetriesPerRequest: null },
           concurrency: 3,
         },
       );
