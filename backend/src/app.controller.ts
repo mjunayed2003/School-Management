@@ -12,6 +12,15 @@ export class EchoTestDto {
 export class AppController {
   constructor(@Inject(AppService) private readonly appService: AppService) {}
 
+  @Get()
+  getRoot(): { name: string; status: string; version: string } {
+    return {
+      name: 'Smart Campus Management Platform API',
+      status: 'online',
+      version: 'v1',
+    };
+  }
+
   @Get('info')
   getInfo(): { status: string; timestamp: string } {
     return this.appService.getHealthStatus();

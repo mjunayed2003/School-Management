@@ -15,6 +15,12 @@ describe('AppController Unit Test', () => {
     appController = app.get<AppController>(AppController);
   });
 
+  it('returns root api status', () => {
+    const result = appController.getRoot();
+    expect(result.status).toBe('online');
+    expect(result.version).toBe('v1');
+  });
+
   it('returns application info status "ok"', () => {
     const result = appController.getInfo();
     expect(result.status).toBe('ok');
