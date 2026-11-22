@@ -313,7 +313,9 @@ export class LmsMaterialService {
     }
 
     const expectedSignature = this.computeHmac(tenantId, attachmentId, actorUserId, expiresAt);
-    if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature))) {
+    const sigBuf = Buffer.from(signature);
+    const expectedBuf = Buffer.from(expectedSignature);
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
       throw new ForbiddenException('Invalid download token signature');
     }
 

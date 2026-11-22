@@ -30,11 +30,54 @@ const DANGEROUS_PATTERNS = [
   /<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi,
   /<form\b[^<]*(?:(?!<\/form>)<[^<]*)*<\/form>/gi,
   /<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi,
+  /<math\b[^<]*(?:(?!<\/math>)<[^<]*)*<\/math>/gi,
+  /<base\b[^>]*>/gi,
+  /<meta\b[^>]*>/gi,
+  /<link\b[^>]*>/gi,
+  /<!--[\s\S]*?-->/g,
   /on\w+\s*=\s*(["'][^"']*["']|[^\s>]+)/gi,
   /javascript\s*:/gi,
   /vbscript\s*:/gi,
   /data\s*:\s*text\/html/gi,
 ];
+
+/**
+ * Normalizes and inspects a URL to detect malicious protocols even when obfuscated
+ * with HTML entities, control chars, tabs, or newlines.
+ */
+function isDisallowedUrl(rawUrl: string): boolean {
+  if (!rawUrl) return true;
+
+  // 1. Decode entities
+  let normalized = rawUrl
+    .replace(/&#(\d+);?/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+    .replace(/&#x([0-9a-fA-F]+);?/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&colon;?/gi, ':')
+    .replace(/&tab;?/gi, '')
+    .replace(/&newline;?/gi, '');
+
+  // 2. Strip whitespace and non-printable control characters
+  normalized = normalized.replace(/[\u0000-\u0020\s]+/g, '').toLowerCase();
+
+  if (
+    normalized.startsWith('javascript:') ||
+    normalized.startsWith('vbscript:') ||
+    normalized.startsWith('data:') ||
+    normalized.startsWith('//')
+  ) {
+    return true;
+  }
+
+  // Only allow relative URLs or http/https
+  if (normalized.startsWith('/') && !normalized.startsWith('//')) {
+    return false;
+  }
+  if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+    return false;
+  }
+
+  return true;
+}
 
 /**
  * Escapes HTML characters for plain text.
@@ -84,12 +127,7 @@ export function sanitizeLmsRichText(input: string): string {
       if (hrefMatch && hrefMatch[2]) {
         const href = hrefMatch[2].trim();
         // Disallow dangerous URI protocols
-        if (
-          href.toLowerCase().startsWith('javascript:') ||
-          href.toLowerCase().startsWith('data:') ||
-          href.toLowerCase().startsWith('vbscript:') ||
-          href.startsWith('//')
-        ) {
+        if (isDisallowedUrl(href)) {
           return '';
         }
         return `<a href="${encodeURI(href)}" target="_blank" rel="noopener noreferrer">`;

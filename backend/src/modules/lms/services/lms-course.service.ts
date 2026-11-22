@@ -438,10 +438,10 @@ export class LmsCourseService {
   private filterCourseForLearner(course: any) {
     const now = new Date();
 
-    const filteredModules = course.modules
+    const filteredModules = (course.modules || [])
       .filter((m: any) => m.isPublished)
       .map((m: any) => {
-        const filteredLessons = m.lessons.filter((l: any) => {
+        const filteredLessons = (m.lessons || []).filter((l: any) => {
           if (l.status !== LmsPublishStatus.PUBLISHED) return false;
           if (l.releaseDate && new Date(l.releaseDate) > now) return false;
           return true;
@@ -452,14 +452,31 @@ export class LmsCourseService {
         };
       });
 
-    const filteredAssignments = course.assignments.filter(
+    const filteredAssignments = (course.assignments || []).filter(
       (a: any) => a.status === LmsPublishStatus.PUBLISHED,
     );
+
+    const nowMs = now.getTime();
+    const WINDOW_MS = 30 * 60 * 1000; // 30 minutes before scheduled start time
+
+    const filteredLiveSessions = (course.liveSessions || []).map((session: any) => {
+      const startMs = new Date(session.scheduledStartTime).getTime();
+      const endMs = new Date(session.scheduledEndTime).getTime();
+      const isWithinWindow = nowMs >= startMs - WINDOW_MS && nowMs <= endMs;
+
+      return {
+        ...session,
+        meetingUrl: isWithinWindow ? session.meetingUrl : null,
+        meetingPassword: isWithinWindow ? session.meetingPassword : null,
+        isLinkAvailable: isWithinWindow,
+      };
+    });
 
     return {
       ...course,
       modules: filteredModules,
       assignments: filteredAssignments,
+      liveSessions: filteredLiveSessions,
     };
   }
 }

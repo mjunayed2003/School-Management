@@ -14,12 +14,19 @@ export interface AuthenticatedPrincipal {
   impersonationSessionId?: string | undefined;
   isReadOnly?: boolean | undefined;
   permissions?: string[] | undefined;
+  // Multi-branch context
+  activeBranchId?: string | undefined;
+  allowedBranchIds?: string[] | undefined;
+  isOrgWide?: boolean | undefined;
 }
 
 export interface TenantContextState {
   tenantId: string;
   userId?: string | undefined;
   requestId?: string | undefined;
+  branchIds?: string[] | undefined;
+  activeBranchId?: string | undefined;
+  isOrgWide?: boolean | undefined;
   isPlatform?: boolean | undefined;
 }
 

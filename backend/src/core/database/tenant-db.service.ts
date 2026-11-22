@@ -10,6 +10,9 @@ export interface TenantContext {
   tenantId: string;
   userId?: string | undefined;
   requestId?: string | undefined;
+  branchIds?: string[] | undefined;
+  activeBranchId?: string | undefined;
+  isOrgWide?: boolean | undefined;
 }
 
 export interface PlatformContext {
@@ -76,14 +79,32 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
     const userIdParam = ctx.userId ?? '';
     const requestIdParam = ctx.requestId ?? '';
 
+    // Multi-branch resolution:
+    // If isOrgWide is explicitly specified, use it.
+    // If not specified, default to true if branchIds/activeBranchId are omitted (for single-tenant backwards compatibility).
+    const isOrgWide =
+      ctx.isOrgWide !== undefined
+        ? ctx.isOrgWide
+        : ctx.branchIds === undefined && ctx.activeBranchId === undefined;
+    const isOrgWideParam = isOrgWide ? 'true' : 'false';
+
+    let branchIdsParam = '';
+    if (ctx.branchIds && ctx.branchIds.length > 0) {
+      branchIdsParam = ctx.branchIds.join(',');
+    } else if (ctx.activeBranchId) {
+      branchIdsParam = ctx.activeBranchId;
+    }
+
     return this.prisma.$transaction(
       async (tx) => {
-        // Enforce transaction-local tenant context using parameterized query
+        // Enforce transaction-local tenant and branch context using parameterized query
         await tx.$executeRaw`
           SELECT
             set_config('app.tenant_id', ${tenantIdParam}, true),
             set_config('app.user_id', ${userIdParam}, true),
-            set_config('app.request_id', ${requestIdParam}, true);
+            set_config('app.request_id', ${requestIdParam}, true),
+            set_config('app.branch_ids', ${branchIdsParam}, true),
+            set_config('app.is_org_wide', ${isOrgWideParam}, true);
         `;
         return operation(tx);
       },
@@ -138,7 +159,9 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
           SELECT
             set_config('app.tenant_id', ${emptyTenant}, true),
             set_config('app.user_id', ${actorIdParam}, true),
-            set_config('app.request_id', ${requestIdParam}, true);
+            set_config('app.request_id', ${requestIdParam}, true),
+            set_config('app.branch_ids', ${emptyTenant}, true),
+            set_config('app.is_org_wide', 'false', true);
         `;
         return operation(tx);
       },

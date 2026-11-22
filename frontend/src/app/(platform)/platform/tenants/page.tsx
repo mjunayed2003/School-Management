@@ -81,6 +81,24 @@ export default function PlatformTenantsPage() {
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [wizardStep, setWizardStep] = useState<number>(1);
+  const [formBillingCycle, setFormBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
+  const [formPrincipalName, setFormPrincipalName] = useState('');
+  const [formPrincipalEmail, setFormPrincipalEmail] = useState('');
+  const [formPrincipalPhone, setFormPrincipalPhone] = useState('');
+
+  // Export Modal state
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const [exportPackageType, setExportPackageType] = useState('FULL_DATABASE');
+  const [exportGeneratedUrl, setExportGeneratedUrl] = useState<string | null>(null);
+
+  // Offboarding / Deletion Modal state
+  const [isOffboardOpen, setIsOffboardOpen] = useState(false);
+  const [offboardConfirmSubdomain, setOffboardConfirmSubdomain] = useState('');
+  const [offboardAdminPassword, setOffboardAdminPassword] = useState('');
+  const [offboardError, setOffboardError] = useState<string | null>(null);
+  const [notification, setNotification] = useState<string | null>(null);
+
   const [isReasonModalOpen, setIsReasonModalOpen] = useState(false);
   const [reasonAction, setReasonAction] = useState<'SUSPEND' | 'REACTIVATE' | null>(null);
   const [selectedTenant, setSelectedTenant] = useState<TenantRow | null>(null);
@@ -352,6 +370,40 @@ export default function PlatformTenantsPage() {
               পুনরায় সক্রিয়
             </Button>
           )}
+
+          {/* Export Package */}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="text-xs border-indigo-800 text-indigo-300 hover:bg-indigo-950/60"
+            onClick={() => {
+              setSelectedTenant(row);
+              setExportGeneratedUrl(null);
+              setIsExportOpen(true);
+            }}
+            data-testid={`export-btn-${row.subdomain}`}
+          >
+            📦 এক্সপোর্ট
+          </Button>
+
+          {/* Offboarding / Verified Deletion */}
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="text-xs border-slate-800 text-slate-400 hover:bg-slate-900 hover:text-rose-400"
+            onClick={() => {
+              setSelectedTenant(row);
+              setOffboardConfirmSubdomain('');
+              setOffboardAdminPassword('');
+              setOffboardError(null);
+              setIsOffboardOpen(true);
+            }}
+            data-testid={`offboard-btn-${row.subdomain}`}
+          >
+            অফবোর্ডিং
+          </Button>
         </div>
       ),
     },
@@ -439,108 +491,454 @@ export default function PlatformTenantsPage() {
         />
       </div>
 
-      {/* Create Tenant Modal */}
+      {/* Tenant Provisioning Wizard Modal (4 Steps) */}
       <Modal
         isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        title="নতুন শিক্ষাপ্রতিষ্ঠান নিবন্ধন"
-        size="md"
+        onClose={() => {
+          setIsCreateOpen(false);
+          setWizardStep(1);
+        }}
+        title="শিক্ষাপ্রতিষ্ঠান প্রোভিশনিং উইজার্ড"
+        size="lg"
       >
-        <form onSubmit={handleCreateSubmit} className="space-y-4" noValidate>
-          <Input
-            id="formNameBn"
-            label="প্রতিষ্ঠানের নাম (বাংলায়)"
-            required
-            value={formNameBn}
-            onChange={(e) => setFormNameBn(e.target.value)}
-            error={formErrors.nameBn}
-            placeholder="যেমন: ঢাকা কলেজিয়েট স্কুল"
-            className="text-xs"
-          />
-
-          <Input
-            id="formNameEn"
-            label="প্রতিষ্ঠানের নাম (ইংরেজিতে)"
-            required
-            value={formNameEn}
-            onChange={(e) => setFormNameEn(e.target.value)}
-            error={formErrors.nameEn}
-            placeholder="e.g. Dhaka Collegiate School"
-            className="text-xs"
-          />
-
-          <div>
-            <Input
-              id="formSubdomain"
-              label="সাবডোমেইন (Subdomain)"
-              required
-              value={formSubdomain}
-              onChange={(e) =>
-                setFormSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
-              }
-              error={formErrors.subdomain}
-              placeholder="dhaka-collegiate"
-              className="text-xs font-mono"
-            />
-            <p className="text-[11px] text-slate-400 mt-1">
-              ইউআরএল:{' '}
-              <span className="font-mono text-indigo-400">
-                {formSubdomain || 'example'}.smartcampus.edu.bd
-              </span>
-            </p>
+        <div className="space-y-4 text-xs" data-testid="provision-wizard-modal">
+          {/* Step indicators */}
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            {[
+              { num: 1, label: '১. মৌলিক তথ্য' },
+              { num: 2, label: '২. প্ল্যান নির্বাচন' },
+              { num: 3, label: '৩. অধ্যক্ষ আমন্ত্রণ (2FA)' },
+              { num: 4, label: '৪. নিশ্চিতকরণ' },
+            ].map((s) => (
+              <div
+                key={s.num}
+                className={`flex items-center space-x-1.5 ${
+                  wizardStep === s.num
+                    ? 'text-indigo-400 font-bold'
+                    : wizardStep > s.num
+                      ? 'text-emerald-400'
+                      : 'text-slate-500'
+                }`}
+              >
+                <span
+                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                    wizardStep === s.num
+                      ? 'bg-indigo-600 text-white'
+                      : wizardStep > s.num
+                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
+                        : 'bg-slate-900 text-slate-500'
+                  }`}
+                >
+                  {wizardStep > s.num ? '✓' : s.num}
+                </span>
+                <span className="hidden sm:inline">{s.label}</span>
+              </div>
+            ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <Select
-              id="formType"
-              label="প্রতিষ্ঠানের ধরন"
-              value={formType}
-              onChange={(e) => setFormType(e.target.value as any)}
-              options={[
-                { value: 'SCHOOL', label: 'স্কুল (School)' },
-                { value: 'MADRASA', label: 'মাদ্রাসা (Madrasa)' },
-                { value: 'COLLEGE', label: 'কলেজ (College)' },
-                { value: 'POLYTECHNIC', label: 'পলিটেকনিক (Polytechnic)' },
-                { value: 'KG', label: 'কিন্ডারগার্টেন (KG)' },
-              ]}
-              className="text-xs"
-            />
+          {/* Step 1: Basic Info */}
+          {wizardStep === 1 && (
+            <div className="space-y-4">
+              <Input
+                id="formNameBn"
+                label="প্রতিষ্ঠানের নাম (বাংলায়)"
+                required
+                value={formNameBn}
+                onChange={(e) => setFormNameBn(e.target.value)}
+                error={formErrors.nameBn}
+                placeholder="যেমন: ঢাকা কলেজিয়েট স্কুল"
+                className="text-xs"
+              />
+              <Input
+                id="formNameEn"
+                label="প্রতিষ্ঠানের নাম (ইংরেজিতে)"
+                required
+                value={formNameEn}
+                onChange={(e) => setFormNameEn(e.target.value)}
+                error={formErrors.nameEn}
+                placeholder="e.g. Dhaka Collegiate School"
+                className="text-xs"
+              />
+              <div>
+                <Input
+                  id="formSubdomain"
+                  label="সাবডোমেইন (Subdomain)"
+                  required
+                  value={formSubdomain}
+                  onChange={(e) =>
+                    setFormSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
+                  }
+                  error={formErrors.subdomain}
+                  placeholder="dhaka-collegiate"
+                  className="text-xs font-mono"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  ইউআরএল:{' '}
+                  <span className="font-mono text-indigo-400">
+                    {formSubdomain || 'example'}.smartcampus.edu.bd
+                  </span>
+                </p>
+              </div>
+              <Select
+                id="formType"
+                label="প্রতিষ্ঠানের ধরন"
+                value={formType}
+                onChange={(e) => setFormType(e.target.value as any)}
+                options={[
+                  { value: 'SCHOOL', label: 'স্কুল (School - এনসিটিবি কারিকুলাম)' },
+                  { value: 'MADRASA', label: 'মাদ্রাসা (Madrasa - কওমি ও আলিয়া আরবি সমর্থন)' },
+                  { value: 'COLLEGE', label: 'কলেজ (College - উচ্চমাধ্যমিক ও ডিগ্রি)' },
+                  { value: 'POLYTECHNIC', label: 'পলিটেকনিক (Polytechnic - কারিগরি ও সেমিস্টার)' },
+                  { value: 'KG', label: 'কিন্ডারগার্টেন (KG - প্রাক-প্রাথমিক ও শিশু বিকাশ)' },
+                ]}
+                className="text-xs"
+              />
+              <div className="flex justify-end pt-2">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (!formNameBn.trim() || !formNameEn.trim() || !formSubdomain.trim()) {
+                      setFormErrors({ nameBn: 'সমস্ত বাধ্যতামূলক ঘর পূরণ করুন' });
+                      return;
+                    }
+                    setFormErrors({});
+                    setWizardStep(2);
+                  }}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
+                >
+                  পরবর্তী ধাপ &rarr;
+                </Button>
+              </div>
+            </div>
+          )}
 
-            <Select
-              id="formPlan"
-              label="সাবস্ক্রিপশন প্ল্যান"
-              value={formPlan}
-              onChange={(e) => setFormPlan(e.target.value as any)}
-              options={[
-                { value: 'BASIC', label: 'বেসিক (Basic)' },
-                { value: 'STANDARD', label: 'স্ট্যান্ডার্ড (Standard)' },
-                { value: 'PREMIUM', label: 'প্রিমিয়াম (Premium)' },
-              ]}
-              className="text-xs"
-            />
-          </div>
+          {/* Step 2: Plan Selection */}
+          {wizardStep === 2 && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-3">
+                {[
+                  { tier: 'BASIC', name: 'বেসিক প্ল্যান', price: '১৫৳ / শিক্ষার্থী', min: '৩,০০০৳' },
+                  { tier: 'STANDARD', name: 'স্ট্যান্ডার্ড', price: '২৫৳ / শিক্ষার্থী', min: '৬,০০০৳' },
+                  { tier: 'PREMIUM', name: 'প্রিমিয়াম এন্টারপ্রাইজ', price: '৪০৳ / শিক্ষার্থী', min: '১২,০০০৳' },
+                ].map((p) => (
+                  <div
+                    key={p.tier}
+                    onClick={() => setFormPlan(p.tier as any)}
+                    className={`p-3 rounded-xl border cursor-pointer transition-colors ${
+                      formPlan === p.tier
+                        ? 'bg-indigo-950/60 border-indigo-500 text-white shadow-xs'
+                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                    }`}
+                  >
+                    <span className="font-bold block text-sm">{p.name}</span>
+                    <span className="text-[11px] text-emerald-400 block mt-1 font-mono">{p.price}</span>
+                    <span className="text-[10px] text-slate-400 block">সর্বনিম্ন {p.min}/মাস</span>
+                  </div>
+                ))}
+              </div>
 
-          <div className="flex justify-end space-x-3 rtl:space-x-reverse pt-4 border-t border-slate-200 dark:border-slate-800">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setIsCreateOpen(false)}
-            >
-              বাতিল
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold"
-              data-testid="create-tenant-submit-btn"
-            >
-              নিবন্ধন সম্পন্ন করুন
-            </Button>
-          </div>
-        </form>
+              <div>
+                <label className="block text-slate-300 mb-1 font-medium">বিলিং সাইকেল</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setFormBillingCycle('MONTHLY')}
+                    className={`p-2.5 rounded-lg border text-xs font-semibold ${
+                      formBillingCycle === 'MONTHLY'
+                        ? 'bg-indigo-600 border-indigo-500 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    মাসিক বিলিং (Monthly)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormBillingCycle('ANNUAL')}
+                    className={`p-2.5 rounded-lg border text-xs font-semibold ${
+                      formBillingCycle === 'ANNUAL'
+                        ? 'bg-indigo-600 border-indigo-500 text-white'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    বার্ষিক বিলিং (১৫% অতিরিক্ত ছাড়)
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-between pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setWizardStep(1)}
+                  className="text-slate-300 border-slate-700 text-xs"
+                >
+                  &larr; পূর্ববর্তী
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setWizardStep(3)}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
+                >
+                  পরবর্তী ধাপ &rarr;
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Step 3: Principal Invitation & Mandatory 2FA */}
+          {wizardStep === 3 && (
+            <div className="space-y-4">
+              <div className="p-3 bg-amber-950/40 border border-amber-900/60 rounded-xl text-amber-200 text-[11px] leading-relaxed">
+                🔐 <span className="font-bold">বাধ্যতামূলক ২এফএ নিরাপত্তা:</span> প্রতিষ্ঠান প্রধান
+                বা অ্যাডমিনিস্ট্রেটরের একাউন্টে প্রথমবার লগইনেই বাধ্যতামূলকভাবে TOTP বা এসএমএস ২এফএ
+                (Two-Factor Authentication) সক্রিয়করণ বাধ্যতামূলক করা হবে।
+              </div>
+
+              <Input
+                id="formPrincipalName"
+                label="অধ্যক্ষ / সুপারিনটেনডেন্টের নাম"
+                required
+                value={formPrincipalName}
+                onChange={(e) => setFormPrincipalName(e.target.value)}
+                placeholder="যেমন: ড. মুহাম্মদ রফিকুল ইসলাম"
+                className="text-xs"
+              />
+              <Input
+                id="formPrincipalEmail"
+                label="অফিসিয়াল ইমেইল (আমন্ত্রণ লিংক যাবে)"
+                type="email"
+                required
+                value={formPrincipalEmail}
+                onChange={(e) => setFormPrincipalEmail(e.target.value)}
+                placeholder="principal@school.edu.bd"
+                className="text-xs"
+              />
+              <Input
+                id="formPrincipalPhone"
+                label="মোবাইল নম্বর (এসএমএস ভেরিফিকেশন)"
+                type="tel"
+                required
+                value={formPrincipalPhone}
+                onChange={(e) => setFormPrincipalPhone(e.target.value)}
+                placeholder="01712345678"
+                className="text-xs font-mono"
+              />
+
+              <div className="flex justify-between pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setWizardStep(2)}
+                  className="text-slate-300 border-slate-700 text-xs"
+                >
+                  &larr; পূর্ববর্তী
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setWizardStep(4)}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
+                >
+                  পর্যালোচনা ও নিশ্চিতকরণ &rarr;
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Step 4: Summary & Provision Confirmation */}
+          {wizardStep === 4 && (
+            <div className="space-y-4">
+              <div className="p-4 bg-slate-900 rounded-xl space-y-2 text-slate-300">
+                <h4 className="font-bold text-white text-sm">প্রোভিশনিং সারসংক্ষেপ:</h4>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-slate-400 block">প্রতিষ্ঠান:</span>
+                    <span className="text-white font-semibold">{formNameBn} ({formNameEn})</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">সাবডোমেইন:</span>
+                    <span className="font-mono text-indigo-400">{formSubdomain}.smartcampus.edu.bd</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">ধরন ও প্ল্যান:</span>
+                    <span className="text-white font-semibold">{formType} &bull; {formPlan} ({formBillingCycle})</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block">অধ্যক্ষ আমন্ত্রণ:</span>
+                    <span className="text-emerald-400 font-mono">{formPrincipalEmail || 'principal@example.com'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-between pt-2 border-t border-slate-800">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setWizardStep(3)}
+                  className="text-slate-300 border-slate-700 text-xs"
+                >
+                  &larr; পূর্ববর্তী
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleCreateSubmit}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
+                  data-testid="create-tenant-submit-btn"
+                >
+                  🚀 শিক্ষাপ্রতিষ্ঠান প্রোভিশন সম্পন্ন করুন
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
+
+      {/* Export Tenant Modal */}
+      {selectedTenant && (
+        <Modal
+          isOpen={isExportOpen}
+          onClose={() => setIsExportOpen(false)}
+          title={`ডাটা এক্সপোর্ট প্যাকেজ - ${selectedTenant.nameBn}`}
+        >
+          <div className="space-y-4 text-xs">
+            <p className="text-slate-300 leading-relaxed">
+              প্রতিষ্ঠানের সমস্ত ডাটা (শিক্ষার্থী, ফলাফল, সাধারণ খতিয়ান, অডিট ট্রেইল ও ফাইল) সুরক্ষিতভাবে
+              একটি এনক্রিপ্টেড আর্কাইভে প্যাকেজিং করা হবে।
+            </p>
+
+            <div>
+              <label className="block text-slate-300 mb-1 font-medium">প্যাকেজের ধরন</label>
+              <Select
+                value={exportPackageType}
+                onChange={(e) => setExportPackageType(e.target.value)}
+                options={[
+                  { value: 'FULL_DATABASE', label: 'সম্পূর্ণ ডাটাবেজ (JSON + Media Archive)' },
+                  { value: 'ACADEMICS_FINANCE', label: 'একাডেমিক ও হিসাব খতিয়ান (CSV/Excel)' },
+                  { value: 'AUDIT_LOGS', label: 'নিরাপত্তা ও অডিট ট্রেইল (Immutable JSONL)' },
+                ]}
+              />
+            </div>
+
+            {exportGeneratedUrl ? (
+              <div className="p-3 bg-emerald-950/60 border border-emerald-800 rounded-xl space-y-2">
+                <span className="text-emerald-300 font-bold block">✓ এক্সপোর্ট প্যাকেজ প্রস্তুত!</span>
+                <p className="text-[11px] text-slate-300">
+                  নিরাপত্তার স্বার্থে স্বাক্ষরিত ডাউনলোড লিংকটি আগামী ২৪ ঘণ্টার মধ্যে এক্সপায়ার হবে।
+                </p>
+                <a
+                  href={exportGeneratedUrl}
+                  download="export-package.zip"
+                  className="inline-block px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded text-xs"
+                >
+                  ডাউনলোড করুন (Export ZIP)
+                </a>
+              </div>
+            ) : (
+              <div className="pt-2 flex justify-end space-x-2 border-t border-slate-800">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsExportOpen(false)}
+                  className="text-slate-300 border-slate-700 text-xs"
+                >
+                  বাতিল
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    setExportGeneratedUrl(
+                      `https://storage.smartcampus.gov.bd/exports/${selectedTenant.subdomain}-archive.zip?sig=mocked-token-expires-in-24h`,
+                    )
+                  }
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
+                >
+                  এক্সপোর্ট প্যাকেজ তৈরি করুন
+                </Button>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {/* Offboarding / Verified Deletion Modal */}
+      {selectedTenant && (
+        <Modal
+          isOpen={isOffboardOpen}
+          onClose={() => setIsOffboardOpen(false)}
+          title={`প্রতিষ্ঠান অফবোর্ডিং ও অপসারণ - ${selectedTenant.nameBn}`}
+        >
+          <div className="space-y-4 text-xs">
+            <div className="p-3 bg-rose-950/60 border border-rose-800 rounded-xl text-rose-200 text-[11px] leading-relaxed">
+              🚨 <span className="font-bold">গুরুত্বপূর্ণ সতর্কতা:</span> অফবোর্ডিং অনুরোধের পর ৩০ দিনের
+              কুলিং-অফ পিরিয়ড (Cooling-off Period) কার্যকর থাকবে। এর পর সমস্ত ডাটাবেজ টেবিল থেকে
+              প্রতিষ্ঠানটির ডাটা স্থায়ীভাবে নিশ্চিহ্ন (Permanent Deletion) হয়ে যাবে।
+            </div>
+
+            {offboardError && (
+              <div className="p-2.5 bg-rose-950 border border-rose-800 rounded-lg text-rose-300 text-xs">
+                {offboardError}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-slate-300 mb-1 font-medium">
+                নিশ্চিতকরণের জন্য প্রতিষ্ঠানের সাবডোমেইন{' '}
+                <span className="font-mono text-rose-400 font-bold">{selectedTenant.subdomain}</span> লিখুন:
+              </label>
+              <Input
+                value={offboardConfirmSubdomain}
+                onChange={(e) => setOffboardConfirmSubdomain(e.target.value)}
+                placeholder={selectedTenant.subdomain}
+                className="font-mono text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-slate-300 mb-1 font-medium">
+                সুপার অ্যাডমিন পাসওয়ার্ড দিয়ে অনুমোদন করুন:
+              </label>
+              <Input
+                type="password"
+                value={offboardAdminPassword}
+                onChange={(e) => setOffboardAdminPassword(e.target.value)}
+                placeholder="••••••••••••"
+                className="text-xs"
+              />
+            </div>
+
+            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-800">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsOffboardOpen(false)}
+                className="text-slate-300 border-slate-700 text-xs"
+              >
+                বাতিল
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  if (offboardConfirmSubdomain !== selectedTenant.subdomain) {
+                    setOffboardError('সাবডোমেইন হুবহু মেলেনি।');
+                    return;
+                  }
+                  if (!offboardAdminPassword.trim()) {
+                    setOffboardError('সুপার অ্যাডমিন পাসওয়ার্ড প্রদান আবশ্যক।');
+                    return;
+                  }
+                  setTenants((prev) => prev.filter((t) => t.id !== selectedTenant.id));
+                  setIsOffboardOpen(false);
+                  setNotification(
+                    `${selectedTenant.nameBn} প্রতিষ্ঠানটির অফবোর্ডিং প্রক্রিয়া শুরু হয়েছে এবং এটি তালিকা থেকে অপসারিত হয়েছে।`,
+                  );
+                }}
+                className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs"
+              >
+                স্থায়ী অফবোর্ডিং নিশ্চিত করুন
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Suspend / Reactivate Confirmation Modal with Written Reason */}
       <Modal

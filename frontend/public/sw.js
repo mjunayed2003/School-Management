@@ -81,9 +81,41 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/leave') ||
     url.pathname.startsWith('/recruitment') ||
     url.pathname.startsWith('/portal/employee') ||
+    url.pathname.startsWith('/portal/guardian') ||
     url.pathname.startsWith('/dashboard/hr') ||
     url.pathname.startsWith('/dashboard/accounting') ||
     url.pathname.startsWith('/dashboard/assets') ||
+    url.pathname.startsWith('/courses') ||
+    url.pathname.startsWith('/online-exams') ||
+    url.pathname.startsWith('/portal/online-exams') ||
+    url.pathname.startsWith('/portal/courses') ||
+    url.pathname.startsWith('/dashboard/courses') ||
+    url.pathname.startsWith('/dashboard/online-exams') ||
+    url.pathname.startsWith('/dashboard/ai') ||
+    url.pathname.startsWith('/dashboard/insights') ||
+    url.pathname.startsWith('/reports') ||
+    url.pathname.startsWith('/gov-reports') ||
+    url.pathname.startsWith('/branches') ||
+    url.pathname.startsWith('/dashboard/reports') ||
+    url.pathname.startsWith('/dashboard/gov-reports') ||
+    url.pathname.startsWith('/dashboard/branches') ||
+    url.pathname.startsWith('/dashboard/billing') ||
+    url.pathname.startsWith('/dashboard/support') ||
+    url.pathname.startsWith('/dashboard/onboarding') ||
+    url.pathname.startsWith('/dashboard/settings/api-keys') ||
+    url.pathname.startsWith('/dashboard/settings/webhooks') ||
+    url.pathname.startsWith('/platform') ||
+    url.pathname.startsWith('/billing') ||
+    url.pathname.startsWith('/subscriptions') ||
+    url.pathname.startsWith('/invoices') ||
+    url.pathname.startsWith('/support') ||
+    url.pathname.startsWith('/onboarding') ||
+    url.pathname.startsWith('/integrations') ||
+    url.pathname.startsWith('/api-keys') ||
+    url.pathname.startsWith('/webhooks') ||
+    url.pathname.startsWith('/lms') ||
+    url.pathname.startsWith('/ai') ||
+    url.pathname.startsWith('/insights') ||
     url.pathname.includes('/auth') ||
     event.request.method !== 'GET'
   ) {

@@ -52,7 +52,11 @@ export function PlatformLayoutInner({ children }: { children: React.ReactNode })
   const navItems = [
     { href: '/platform', label: 'সার্বিক পরিস্থিতি (Overview)', icon: '📊' },
     { href: '/platform/tenants', label: 'শিক্ষাপ্রতিষ্ঠান (Tenants)', icon: '🏫' },
-    { href: '/platform/plans', label: 'প্ল্যান ও ফিচার ফ্ল্যাগ', icon: '⚙️' },
+    { href: '/platform/subscriptions', label: 'সাবস্ক্রিপশন তালিকা', icon: '💳' },
+    { href: '/platform/invoices', label: 'ইনভয়েস ও পেমেন্ট অনুমোদন', icon: '📑' },
+    { href: '/platform/onboarding', label: 'অনবোর্ডিং ও ডেমো ম্যানেজার', icon: '🚀' },
+    { href: '/platform/support', label: 'সাপোর্ট কিউ ও এসএলএ', icon: '🎧' },
+    { href: '/platform/plans', label: 'প্ল্যান ও ভার্সন হিস্ট্রি', icon: '⚙️' },
     { href: '/platform/usage', label: 'ব্যবহার ও পরিসংখ্যান', icon: '📈' },
     { href: '/platform/audit', label: 'প্ল্যাটফর্ম অডিট লগ', icon: '🛡️' },
   ];

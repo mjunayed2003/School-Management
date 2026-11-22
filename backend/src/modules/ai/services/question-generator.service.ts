@@ -1,0 +1,346 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { AiDraftStatus, AiDraftType, QuestionDifficulty, QuestionLanguage, QuestionType } from '@prisma/client';
+import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { AuditService } from '../../../core/audit/audit.service.js';
+import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
+import { AiGatewayService } from './ai-gateway.service.js';
+import { PromptBuilderService } from './prompt-builder.service.js';
+import {
+  type GenerateQuestionsRequestDto,
+  aiGeneratedQuestionsResponseSchema,
+  type AiGeneratedQuestionsResponseDto,
+} from '../dto/generate-questions.dto.js';
+import { sanitizeOnlineExamHtml } from '../../online-exams/utils/html-sanitizer.util.js';
+
+@Injectable()
+export class QuestionGeneratorService {
+  constructor(
+    @Inject(TenantDbService)
+    private readonly tenantDb: TenantDbService,
+    @Inject(AuditService)
+    private readonly auditService: AuditService,
+    @Inject(AiGatewayService)
+    private readonly aiGateway: AiGatewayService,
+    @Inject(PromptBuilderService)
+    private readonly promptBuilder: PromptBuilderService,
+  ) {}
+
+  /**
+   * Generates curriculum question drafts using AI.
+   * STRICT SAFETY GUARANTEE: The generated items are strictly DRAFTS stored in ai_drafts.
+   * They NEVER enter the Question Bank until human teacher review and explicit approval.
+   */
+  async generateQuestions(
+    tenantId: string,
+    dto: GenerateQuestionsRequestDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // 1. Verify subject & level exist in tenant
+      const subject = await tx.subject.findFirst({
+        where: { tenantId, id: dto.subjectId },
+      });
+      if (!subject) {
+        throw new NotFoundException('Subject not found');
+      }
+
+      const level = await tx.level.findFirst({
+        where: { tenantId, id: dto.levelId },
+      });
+      if (!level) {
+        throw new NotFoundException('Academic level not found');
+      }
+
+      // 2. Build injection-defended prompt
+      const { systemPrompt, userPrompt } = this.promptBuilder.buildQuestionGenerationPrompt(
+        dto,
+        subject.name,
+        level.name,
+      );
+
+      // 3. Request LLM generation via AI Gateway (PII scanning, rate-limits, and cost cap enforced)
+      let generated: { data: AiGeneratedQuestionsResponseDto; usage: any };
+      try {
+        generated = await this.aiGateway.executeJsonGeneration(
+          tenantId,
+          'GENERATE_QUESTIONS',
+          {
+            systemPrompt,
+            userPrompt,
+            metadata: {
+              topic: dto.topic,
+              draftType: 'QUESTION',
+              language: dto.language,
+            },
+          },
+          aiGeneratedQuestionsResponseSchema,
+          principal,
+        );
+      } catch (firstAttemptError: any) {
+        // Retry once on schema/json errors
+        try {
+          generated = await this.aiGateway.executeJsonGeneration(
+            tenantId,
+            'GENERATE_QUESTIONS_RETRY',
+            {
+              systemPrompt,
+              userPrompt: `${userPrompt}\n\nNote: Ensure strict adherence to JSON schema.`,
+              metadata: {
+                topic: dto.topic,
+                draftType: 'QUESTION',
+                language: dto.language,
+              },
+            },
+            aiGeneratedQuestionsResponseSchema,
+            principal,
+          );
+        } catch {
+          throw new BadRequestException(
+            `Question generation failed validation: ${firstAttemptError.message}`,
+          );
+        }
+      }
+
+      // 4. Sanitize rich text in questions and options
+      const cleanQuestions = generated.data.questions.map((q) => ({
+        ...q,
+        questionText: sanitizeOnlineExamHtml(q.questionText),
+        options: q.options?.map((opt) => ({
+          ...opt,
+          text: sanitizeOnlineExamHtml(opt.text),
+        })),
+        tags: Array.from(new Set([...(q.tags || []), 'ai-generated'])),
+      }));
+
+      // 5. Store as DRAFT in ai_drafts (Human-in-the-loop review required)
+      const draft = await tx.aiDraft.create({
+        data: {
+          tenantId,
+          authorId: principal.userId,
+          type: AiDraftType.QUESTION,
+          status: AiDraftStatus.PENDING_REVIEW,
+          subjectId: dto.subjectId,
+          levelId: dto.levelId,
+          title: `AI Generated Questions: ${dto.topic}`,
+          content: { questions: cleanQuestions },
+          metadata: {
+            topic: dto.topic,
+            difficulty: dto.difficulty,
+            language: dto.language,
+            questionType: dto.type,
+            requestedCount: dto.count,
+            generatedCount: cleanQuestions.length,
+            label: 'AI-generated',
+            tokenUsage: generated.usage,
+          } as any,
+        },
+      });
+
+      // 6. Record audit log
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'AI_QUESTIONS_DRAFT_CREATED',
+        entityType: 'AiDraft',
+        entityId: draft.id,
+      });
+
+      return draft;
+    });
+  }
+
+  /**
+   * Approves a question draft after teacher review and persists it to the Question Bank.
+   */
+  async approveQuestionDraft(
+    tenantId: string,
+    draftId: string,
+    principal: AuthenticatedPrincipal,
+    editedContent?: { questions: any[] },
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const draft = await tx.aiDraft.findFirst({
+        where: { tenantId, id: draftId },
+      });
+
+      if (!draft) {
+        throw new NotFoundException('AI Draft not found');
+      }
+
+      if (draft.type !== AiDraftType.QUESTION) {
+        throw new BadRequestException('Draft is not a question draft');
+      }
+
+      if (draft.status !== AiDraftStatus.PENDING_REVIEW) {
+        throw new BadRequestException(`Draft cannot be approved from status ${draft.status}`);
+      }
+
+      const questionsToPersist =
+        editedContent?.questions || (draft.content as any)?.questions || [];
+
+      if (!Array.isArray(questionsToPersist) || questionsToPersist.length === 0) {
+        throw new BadRequestException('No questions found in draft to approve');
+      }
+
+      const persistedQuestionIds: string[] = [];
+
+      for (const q of questionsToPersist) {
+        const cleanQuestionText = sanitizeOnlineExamHtml(q.questionText);
+        const cleanOptions = q.options?.map((opt: any) => ({
+          id: opt.id,
+          text: sanitizeOnlineExamHtml(opt.text),
+        }));
+
+        // Insert into question_bank_items
+        const questionItem = await tx.questionBankItem.create({
+          data: {
+            tenantId,
+            subjectId: draft.subjectId!,
+            levelId: draft.levelId!,
+            type: q.type as QuestionType,
+            difficulty: q.difficulty as QuestionDifficulty,
+            language: (draft.metadata as any)?.language === 'BANGLA' ? QuestionLanguage.BN : QuestionLanguage.EN,
+            tags: Array.from(new Set([...(q.tags || []), 'ai-generated'])),
+            questionText: cleanQuestionText,
+            optionsJson: cleanOptions ? (cleanOptions as any) : undefined,
+            defaultPoints: q.points || 1.0,
+            version: 1,
+            isActive: true,
+            authorId: principal.userId,
+          },
+        });
+
+        // Insert restricted answer key into question_answer_keys
+        if (q.answerKey) {
+          await tx.questionAnswerKey.create({
+            data: {
+              tenantId,
+              questionId: questionItem.id,
+              correctOptionIds: q.answerKey.correctOptionIds || [],
+              explanation: q.answerKey.explanation || null,
+              sampleAnswer: q.answerKey.sampleAnswer || null,
+            },
+          });
+        }
+
+        persistedQuestionIds.push(questionItem.id);
+      }
+
+      // Update draft status to APPROVED
+      const updatedDraft = await tx.aiDraft.update({
+        where: { tenantId_id: { tenantId, id: draftId } },
+        data: {
+          status: AiDraftStatus.APPROVED,
+          reviewedById: principal.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      // Record audit log
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'AI_QUESTIONS_DRAFT_APPROVED',
+        entityType: 'AiDraft',
+        entityId: draftId,
+      });
+
+      return {
+        draft: updatedDraft,
+        persistedQuestionsCount: persistedQuestionIds.length,
+        questionIds: persistedQuestionIds,
+      };
+    });
+  }
+
+  /**
+   * Rejects an AI draft with an optional teacher reason.
+   */
+  async rejectDraft(
+    tenantId: string,
+    draftId: string,
+    rejectionReason: string | undefined,
+    principal: AuthenticatedPrincipal,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const draft = await tx.aiDraft.findFirst({
+        where: { tenantId, id: draftId },
+      });
+
+      if (!draft) {
+        throw new NotFoundException('AI Draft not found');
+      }
+
+      if (draft.status !== AiDraftStatus.PENDING_REVIEW) {
+        throw new BadRequestException(`Draft cannot be rejected from status ${draft.status}`);
+      }
+
+      const updated = await tx.aiDraft.update({
+        where: { tenantId_id: { tenantId, id: draftId } },
+        data: {
+          status: AiDraftStatus.REJECTED,
+          rejectionReason: rejectionReason?.trim() ?? null,
+          reviewedById: principal.userId,
+          reviewedAt: new Date(),
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'AI_DRAFT_REJECTED',
+        entityType: 'AiDraft',
+        entityId: draftId,
+      });
+
+      return updated;
+    });
+  }
+
+  /**
+   * Lists AI drafts with pagination and status filter.
+   */
+  async listDrafts(
+    tenantId: string,
+    query: { type?: AiDraftType; status?: AiDraftStatus; page?: number; limit?: number },
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const page = query.page || 1;
+      const limit = query.limit || 20;
+      const skip = (page - 1) * limit;
+
+      const where: Record<string, unknown> = { tenantId };
+      if (query.type) where.type = query.type;
+      if (query.status) where.status = query.status;
+
+      const [items, total] = await Promise.all([
+        tx.aiDraft.findMany({
+          where,
+          skip,
+          take: limit,
+          orderBy: { createdAt: 'desc' },
+        }),
+        tx.aiDraft.count({ where }),
+      ]);
+
+      return {
+        items,
+        meta: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
+    });
+  }
+}

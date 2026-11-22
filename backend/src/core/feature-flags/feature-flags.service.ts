@@ -60,11 +60,42 @@ export class FeatureFlagsService {
           select: {
             plan: true,
             status: true,
+            subscription: {
+              select: {
+                status: true,
+                dunningStage: true,
+                superAdminOverride: true,
+                overrideExpiresAt: true,
+                planVersion: {
+                  select: {
+                    includedModules: true,
+                  },
+                },
+              },
+            },
           },
         });
 
         if (!tenant || tenant.status !== 'ACTIVE') {
           return false;
+        }
+
+        // Check subscription status & plan version entitlements
+        if (tenant.subscription) {
+          const sub = tenant.subscription;
+          const isOverride =
+            sub.superAdminOverride && sub.overrideExpiresAt && sub.overrideExpiresAt > new Date();
+
+          if (!isOverride && (sub.status === 'SUSPENDED' || sub.dunningStage === 'SUSPENDED')) {
+            return false;
+          }
+
+          if (sub.planVersion?.includedModules && Array.isArray(sub.planVersion.includedModules)) {
+            const included = sub.planVersion.includedModules as string[];
+            if (included.includes(featureKey)) {
+              return true;
+            }
+          }
         }
 
         const planFeatures = PLAN_FEATURE_ENTITLEMENTS[tenant.plan] ?? [];

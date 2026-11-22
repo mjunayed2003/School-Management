@@ -18,21 +18,27 @@ export default function PlatformOverviewPage() {
         <div>
           <h2 className="text-xl font-bold text-white">সুপার অ্যাডমিন প্ল্যাটফর্ম ওভারভিউ</h2>
           <p className="text-xs text-slate-400 mt-1">
-            সারাদেশের সকল নিবন্ধিত শিক্ষাপ্রতিষ্ঠান, রিসোর্স ব্যবহার ও সিস্টেম নিরাপত্তা স্থিতি
+            সারাদেশের সকল নিবন্ধিত শিক্ষাপ্রতিষ্ঠান, সাবস্ক্রিপশন মেট্রিক্স ও সিস্টেম নিরাপত্তা স্থিতি
           </p>
         </div>
-        <div className="flex items-center space-x-2.5 rtl:space-x-reverse">
+        <div className="flex flex-wrap items-center gap-2 rtl:space-x-reverse">
           <Link
             href="/platform/tenants"
             className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow transition-colors"
           >
-            + নতুন শিক্ষাপ্রতিষ্ঠান
+            + নতুন শিক্ষাপ্রতিষ্ঠান উইজার্ড
           </Link>
           <Link
-            href="/platform/audit"
+            href="/platform/invoices"
             className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors"
           >
-            অডিট লগ দেখুন
+            ইনভয়েস ও পেমেন্ট
+          </Link>
+          <Link
+            href="/platform/support"
+            className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition-colors"
+          >
+            সাপোর্ট কিউ (SLA)
           </Link>
         </div>
       </div>
@@ -80,6 +86,114 @@ export default function PlatformOverviewPage() {
         </div>
       </div>
 
+      {/* Platform Financial & Support Metrics Section */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Card A: Billing & Revenue Metrics */}
+        <div className="p-6 bg-slate-950 rounded-2xl border border-slate-800 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+              <span>বিলিং ও রাজস্ব মেট্রিক্স (Billing Metrics)</span>
+            </h3>
+            <Link
+              href="/platform/subscriptions"
+              className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold"
+            >
+              বিস্তারিত &rarr;
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="p-3 bg-slate-900 rounded-xl">
+              <span className="text-[10px] text-slate-400 block">মাসিক পৌনঃপুনিক রাজস্ব (MRR)</span>
+              <span className="text-base font-bold text-emerald-400 font-mono">৳ ৪,৮৫,০০০</span>
+            </div>
+            <div className="p-3 bg-slate-900 rounded-xl">
+              <span className="text-[10px] text-slate-400 block">বার্ষিক পূর্বাভাসিত রাজস্ব (ARR)</span>
+              <span className="text-base font-bold text-sky-400 font-mono">৳ ৫৮,২০,০০০</span>
+            </div>
+            <div className="p-3 bg-slate-900 rounded-xl">
+              <span className="text-[10px] text-slate-400 block">বিল আদায়ের হার</span>
+              <span className="text-base font-bold text-indigo-400 font-mono">৯৬.৪%</span>
+            </div>
+          </div>
+
+          {/* Dues Aging Breakdown */}
+          <div className="space-y-2 pt-2 border-t border-slate-800">
+            <span className="text-xs font-semibold text-slate-300 block">বকেয়া বিলের বয়স ভিত্তিক বিভাজন (Dues Aging)</span>
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between items-center text-slate-300">
+                <span className="text-slate-400">&lt; ৩০ দিন (চলতি বকেয়া):</span>
+                <span className="font-mono text-emerald-400 font-semibold">৳ ১,২০,০০০ (৪টি প্রতিষ্ঠান)</span>
+              </div>
+              <div className="flex justify-between items-center text-slate-300">
+                <span className="text-slate-400">৩০ - ৬০ দিন (ডানিং প্রক্রিয়াধীন):</span>
+                <span className="font-mono text-amber-400 font-semibold">৳ ৩৫,০০০ (১টি প্রতিষ্ঠান)</span>
+              </div>
+              <div className="flex justify-between items-center text-slate-300">
+                <span className="text-slate-400">&gt; ৬০ দিন (স্থগিতকৃত):</span>
+                <span className="font-mono text-rose-400 font-semibold">৳ ২৫,০০০ (১টি প্রতিষ্ঠান)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Card B: Support & SLA Metrics */}
+        <div className="p-6 bg-slate-950 rounded-2xl border border-slate-800 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-white flex items-center space-x-2">
+              <span>সাপোর্ট ও এসএলএ মেট্রিক্স (Support Metrics)</span>
+            </h3>
+            <Link
+              href="/platform/support"
+              className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold"
+            >
+              সাপোর্ট কিউ &rarr;
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-3 bg-slate-900 rounded-xl">
+              <span className="text-[10px] text-slate-400 block">প্রথম প্রতিক্রিয়া সময়</span>
+              <span className="text-sm font-bold text-white font-mono">১৪ মিনিট</span>
+            </div>
+            <div className="p-3 bg-slate-900 rounded-xl">
+              <span className="text-[10px] text-slate-400 block">গড় সমাধান সময়</span>
+              <span className="text-sm font-bold text-white font-mono">২.৪ ঘণ্টা</span>
+            </div>
+            <div className="p-3 bg-slate-900 rounded-xl">
+              <span className="text-[10px] text-slate-400 block">এসএলএ সম্মতি</span>
+              <span className="text-sm font-bold text-emerald-400 font-mono">৯৮.২%</span>
+            </div>
+            <div className="p-3 bg-slate-900 rounded-xl">
+              <span className="text-[10px] text-slate-400 block">গ্রাহক সন্তুষ্টি (CSAT)</span>
+              <span className="text-sm font-bold text-amber-400 font-mono">৪.৮ / ৫.০</span>
+            </div>
+          </div>
+
+          <div className="space-y-2 pt-2 border-t border-slate-800 text-xs">
+            <span className="font-semibold text-slate-300 block">উন্মুক্ত টিকিটের ক্যাটাগরি বণ্টন</span>
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="p-2 bg-slate-900/60 rounded flex justify-between">
+                <span className="text-slate-400">একাডেমিক ও গ্রেডিং:</span>
+                <span className="text-indigo-400 font-bold font-mono">৩টি</span>
+              </div>
+              <div className="p-2 bg-slate-900/60 rounded flex justify-between">
+                <span className="text-slate-400">বিলিং ও ইনভয়েস:</span>
+                <span className="text-amber-400 font-bold font-mono">২টি</span>
+              </div>
+              <div className="p-2 bg-slate-900/60 rounded flex justify-between">
+                <span className="text-slate-400">প্রযুক্তিগত ও এসএমএস:</span>
+                <span className="text-sky-400 font-bold font-mono">২টি</span>
+              </div>
+              <div className="p-2 bg-slate-900/60 rounded flex justify-between">
+                <span className="text-slate-400">নিরাপত্তা ও ২এফএ:</span>
+                <span className="text-emerald-400 font-bold font-mono">১টি</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Institution Type Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="p-6 bg-slate-950 rounded-2xl border border-slate-800 space-y-4">
@@ -98,60 +212,70 @@ export default function PlatformOverviewPage() {
               },
               { type: 'কলেজ (College)', count: 5, pct: 12, color: 'bg-sky-500' },
               { type: 'পলিটেকনিক (Polytechnic)', count: 3, pct: 7, color: 'bg-amber-500' },
-              { type: 'কিন্ডারগার্টেন (KG)', count: 2, pct: 5, color: 'bg-purple-500' },
-            ].map((row) => (
-              <div key={row.type} className="space-y-1">
+              { type: 'কিন্ডারগার্টেন (KG)', count: 2, pct: 5, color: 'bg-rose-500' },
+            ].map((item) => (
+              <div key={item.type} className="space-y-1">
                 <div className="flex justify-between text-xs text-slate-300">
-                  <span>{row.type}</span>
-                  <span className="font-mono">
-                    {row.count} টি ({row.pct}%)
+                  <span>{item.type}</span>
+                  <span className="font-mono text-slate-400">
+                    {item.count} টি ({item.pct}%)
                   </span>
                 </div>
-                <div className="h-2 w-full bg-slate-800 rounded-full overflow-hidden">
-                  <div className={`h-full ${row.color}`} style={{ width: `${row.pct}%` }} />
+                <div className="h-1.5 w-full bg-slate-900 rounded-full overflow-hidden">
+                  <div className={`h-full ${item.color}`} style={{ width: `${item.pct}%` }} />
                 </div>
               </div>
             ))}
           </div>
         </div>
 
-        {/* System Security & Integrity */}
+        {/* Quick Links Panel */}
         <div className="p-6 bg-slate-950 rounded-2xl border border-slate-800 space-y-4">
-          <h3 className="text-sm font-bold text-white">প্ল্যাটফর্ম নিরাপত্তা ও কমপ্লায়েন্স</h3>
-          <div className="space-y-3 text-xs">
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-white">প্ল্যাটফর্ম অ্যাডমিন কুইক অ্যাকশন</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <Link
+              href="/platform/tenants"
+              className="p-3 bg-slate-900 hover:bg-slate-850 rounded-xl border border-slate-800 transition-colors flex items-center space-x-2"
+            >
+              <span className="text-base">🚀</span>
               <div>
-                <p className="font-semibold text-white">রো লেভেল সিকিউরিটি (RLS)</p>
-                <p className="text-[11px] text-slate-400">
-                  প্রতিটি কোয়েরিতে tenant_id কঠোরভাবে নিয়ন্ত্রিত
-                </p>
+                <span className="text-white font-semibold block">টেন্যান্ট প্রোভিশনিং উইজার্ড</span>
+                <span className="text-[10px] text-slate-400">৪-ধাপ স্বয়ংক্রিয় সেটআপ</span>
               </div>
-              <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono text-[10px]">
-                FORCED RLS ACTIVE
-              </span>
-            </div>
+            </Link>
 
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between">
+            <Link
+              href="/platform/plans"
+              className="p-3 bg-slate-900 hover:bg-slate-850 rounded-xl border border-slate-800 transition-colors flex items-center space-x-2"
+            >
+              <span className="text-base">⚙️</span>
               <div>
-                <p className="font-semibold text-white">অপরিবর্তনীয় অডিট ট্রেইল (Audit Hash Chain)</p>
-                <p className="text-[11px] text-slate-400">SHA-256 চেইনিং দ্বারা রেকর্ড সংরক্ষিত</p>
+                <span className="text-white font-semibold block">প্ল্যান ও ভার্সন এডিটর</span>
+                <span className="text-[10px] text-slate-400">মূল্য ও মডিউল নিয়ন্ত্রণ</span>
               </div>
-              <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono text-[10px]">
-                HASH VERIFIED
-              </span>
-            </div>
+            </Link>
 
-            <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between">
+            <Link
+              href="/platform/onboarding"
+              className="p-3 bg-slate-900 hover:bg-slate-850 rounded-xl border border-slate-800 transition-colors flex items-center space-x-2"
+            >
+              <span className="text-base">📋</span>
               <div>
-                <p className="font-semibold text-white">ইম্পারসনেশন নিয়ন্ত্রণ</p>
-                <p className="text-[11px] text-slate-400">
-                  সকল ইম্পারসনেশন সেশনে লিখিত কারণ ও টাইমআউট বাধ্যবাধকতা
-                </p>
+                <span className="text-white font-semibold block">অনবোর্ডিং প্রোগ্রেস ও ডেমো</span>
+                <span className="text-[10px] text-slate-400">গো-লাইভ অনুমোদন গেট</span>
               </div>
-              <span className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 font-mono text-[10px]">
-                AUDITED
-              </span>
-            </div>
+            </Link>
+
+            <Link
+              href="/platform/audit"
+              className="p-3 bg-slate-900 hover:bg-slate-850 rounded-xl border border-slate-800 transition-colors flex items-center space-x-2"
+            >
+              <span className="text-base">🛡️</span>
+              <div>
+                <span className="text-white font-semibold block">সিস্টেম অডিট লগ</span>
+                <span className="text-[10px] text-slate-400">ইমিউটেবল রেকর্ড ট্র্যাকার</span>
+              </div>
+            </Link>
           </div>
         </div>
       </div>

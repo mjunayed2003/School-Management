@@ -9,14 +9,15 @@ export interface SelectOption {
 
 export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   label?: string | undefined;
-  options: SelectOption[];
+  options?: SelectOption[] | undefined;
   error?: string | undefined;
   helperText?: string | undefined;
   placeholder?: string | undefined;
+  children?: React.ReactNode;
 }
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, label, options, error, helperText, id, required, placeholder, ...props }, ref) => {
+  ({ className, label, options, error, helperText, id, required, placeholder, children, ...props }, ref) => {
     const generatedId = useId();
     const selectId = id || generatedId;
     const errorId = `${selectId}-error`;
@@ -53,11 +54,12 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
               {placeholder}
             </option>
           )}
-          {options.map((opt) => (
+          {options?.map((opt) => (
             <option key={opt.value} value={opt.value} disabled={opt.disabled}>
               {opt.label}
             </option>
           ))}
+          {children}
         </select>
         {error && (
           <p id={errorId} role="alert" className="mt-1 text-xs text-rose-600 font-medium">

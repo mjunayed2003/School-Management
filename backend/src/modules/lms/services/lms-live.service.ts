@@ -100,13 +100,21 @@ export class LmsLiveService {
       });
       if (!session) throw new NotFoundException('Live session not found');
 
-      const isTeacherOrAdmin =
+      let isInstructorOrAdmin =
         principal.role === 'ADMIN' ||
         principal.role === 'SUPER_ADMIN' ||
-        principal.role === 'TEACHER' ||
         Boolean(principal.permissions?.includes('lms.manage'));
 
-      if (!isTeacherOrAdmin) {
+      if (principal.role === 'TEACHER' && !isInstructorOrAdmin) {
+        const teacher = await tx.teacher.findFirst({
+          where: { tenantId, userId: principal.userId },
+        });
+        if (teacher && teacher.id === session.course.teacherId) {
+          isInstructorOrAdmin = true;
+        }
+      }
+
+      if (!isInstructorOrAdmin) {
         // Must verify enrollment
         await this.assertEnrolledLearner(tx, tenantId, session.course.sectionId, principal);
 

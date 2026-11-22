@@ -1,0 +1,267 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Can } from '@/components/auth/can';
+import { Button, Input, Select, Modal } from '@/components/ui';
+
+interface ExamRule {
+  id: string;
+  tag: string;
+  difficulty: string;
+  count: number;
+  points: number;
+}
+
+export default function ExamBuilderPage() {
+  const [exams, setExams] = useState([
+    {
+      id: 'exam-101',
+      title: 'Class 10 Midterm Online Mathematics Examination',
+      subject: 'Mathematics',
+      durationMinutes: 45,
+      totalMarks: 50.0,
+      passMarks: 20.0,
+      negativeMarkingRate: 0.25,
+      status: 'PUBLISHED',
+      concurrencySetting: 'BLOCK_NEW',
+      showResultsPolicy: 'AFTER_EXAM_END',
+      questionsCount: 25,
+      rulesCount: 2,
+    },
+  ]);
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [title, setTitle] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [negativeMarkingRate, setNegativeMarkingRate] = useState(0.25);
+  const [concurrencySetting, setConcurrencySetting] = useState<'BLOCK_NEW' | 'INVALIDATE_EXISTING'>('BLOCK_NEW');
+  const [showResultsPolicy, setShowResultsPolicy] = useState<'IMMEDIATELY' | 'AFTER_EXAM_END' | 'MANUAL_RELEASE'>('AFTER_EXAM_END');
+
+  // Dynamic Rule state
+  const [rules, setRules] = useState<ExamRule[]>([
+    { id: 'rule-1', tag: 'algebra', difficulty: 'MEDIUM', count: 10, points: 1.0 },
+    { id: 'rule-2', tag: 'geometry', difficulty: 'EASY', count: 5, points: 2.0 },
+  ]);
+  const [newRuleTag, setNewRuleTag] = useState('trigonometry');
+  const [newRuleDifficulty, setNewRuleDifficulty] = useState('MEDIUM');
+  const [newRuleCount, setNewRuleCount] = useState(5);
+
+  const handleAddRule = () => {
+    if (!newRuleTag.trim()) return;
+    const rule: ExamRule = {
+      id: `rule-${Date.now()}`,
+      tag: newRuleTag.trim(),
+      difficulty: newRuleDifficulty,
+      count: newRuleCount,
+      points: 1.0,
+    };
+    setRules([...rules, rule]);
+  };
+
+  const handleCreateExam = () => {
+    if (!title.trim()) return;
+    const newExam = {
+      id: `exam-${Date.now()}`,
+      title: title.trim(),
+      subject: 'General Mathematics',
+      durationMinutes,
+      totalMarks: 50.0,
+      passMarks: 20.0,
+      negativeMarkingRate,
+      status: 'DRAFT',
+      concurrencySetting,
+      showResultsPolicy,
+      questionsCount: 0,
+      rulesCount: rules.length,
+    };
+    setExams([newExam, ...exams]);
+    setShowCreateModal(false);
+    setTitle('');
+  };
+
+  return (
+    <Can permission="onlineexam.manage" fallback={<div className="p-6 text-rose-600">অননুমোদিত অ্যাক্সেস। অনলাইন পরীক্ষা পরিচালনা করতে পারমিশন প্রয়োজন।</div>}>
+      <div className="space-y-6 p-6 max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">অনলাইন পরীক্ষা কনফিগারেশন ও বিল্ডার</h1>
+            <p className="text-sm text-slate-500">ম্যানুয়াল এবং রুল-ভিত্তিক প্রশ্ন নির্বাচন, সার্ভার টাইমার, নেগেটিভ মার্কিং এবং সেশন কন্ট্রোল</p>
+          </div>
+          <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+            + নতুন পরীক্ষা তৈরি করুন
+          </Button>
+        </div>
+
+        {/* Existing Exams */}
+        <div className="grid grid-cols-1 gap-4">
+          {exams.map((exam) => (
+            <div key={exam.id} className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+              <div className="flex flex-wrap justify-between items-start gap-4">
+                <div>
+                  <div className="flex items-center gap-3">
+                    <h3 className="text-lg font-bold text-slate-900">{exam.title}</h3>
+                    <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
+                      exam.status === 'PUBLISHED' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                    }`}>
+                      {exam.status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">বিষয়: {exam.subject} | সময়: {exam.durationMinutes} মিনিট | পূর্ণমান: {exam.totalMarks}</p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {exam.status === 'DRAFT' ? (
+                    <Button
+                      variant="primary"
+                      onClick={() => {
+                        setExams(exams.map((e) => e.id === exam.id ? { ...e, status: 'PUBLISHED' } : e));
+                      }}
+                    >
+                      পরীক্ষা প্রকাশ করুন (Publish)
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setExams(exams.map((e) => e.id === exam.id ? { ...e, status: 'CLOSED' } : e));
+                      }}
+                    >
+                      পরীক্ষা সমাপ্ত করুন (Close)
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Policy Settings Matrix */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-slate-50 rounded-xl text-xs">
+                <div>
+                  <span className="text-slate-500 block">নেগেটিভ মার্কিং:</span>
+                  <span className="font-bold text-slate-800">{exam.negativeMarkingRate * 100}% হারে কর্তন</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">সেশন কন্ট্রোল নীতি:</span>
+                  <span className="font-bold text-indigo-700">{exam.concurrencySetting}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">ফলাফল প্রদর্শন নীতি:</span>
+                  <span className="font-bold text-slate-800">{exam.showResultsPolicy}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">সার্ভার-টাইমার নীতি:</span>
+                  <span className="font-bold text-emerald-700">Strict Server-Side Only</span>
+                </div>
+              </div>
+
+              {/* Dynamic Question Rules Section */}
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <div className="flex justify-between items-center">
+                  <h4 className="text-sm font-semibold text-slate-800">ডায়নামিক প্রশ্ন নির্বাচন রুলস (Randomized Rule-Based Picking):</h4>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {rules.map((r) => (
+                    <span key={r.id} className="text-xs bg-indigo-50 border border-indigo-200 text-indigo-800 px-3 py-1 rounded-lg">
+                      ট্যাগ: <strong>#{r.tag}</strong> ({r.difficulty}) — <strong>{r.count} টি প্রশ্ন</strong> ({r.points} মার্কস)
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Create Exam Modal */}
+        {showCreateModal && (
+          <Modal isOpen={showCreateModal} title="নতুন অনলাইন পরীক্ষা কনফিগার করুন" onClose={() => setShowCreateModal(false)}>
+            <div className="space-y-4">
+              <div>
+                <label className="text-sm font-semibold text-slate-700 block mb-1">পরীক্ষার শিরোনাম</label>
+                <Input
+                  placeholder="যেমন: Class 10 Midterm Online Mathematics Exam"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">সময়সীমা (মিনিট)</label>
+                  <Input
+                    type="number"
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(parseInt(e.target.value, 10))}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">নেগেটিভ মার্কিং রেট</label>
+                  <Select
+                    value={negativeMarkingRate.toString()}
+                    onChange={(e) => setNegativeMarkingRate(parseFloat(e.target.value))}
+                  >
+                    <option value="0.0">0.0 (নেগেটিভ মার্কিং নেই)</option>
+                    <option value="0.25">0.25 (প্রতি ভুলে ২৫% কর্তন)</option>
+                    <option value="0.50">0.50 (প্রতি ভুলে ৫০% কর্তন)</option>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">সেশন কন্ট্রোল (Concurrency)</label>
+                  <Select
+                    value={concurrencySetting}
+                    onChange={(e) => setConcurrencySetting(e.target.value as any)}
+                  >
+                    <option value="BLOCK_NEW">BLOCK_NEW (দ্বিতীয় ডিভাইস ব্লক)</option>
+                    <option value="INVALIDATE_EXISTING">INVALIDATE_EXISTING (পূর্বের সেশন বাতিল)</option>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">ফলাফল প্রকাশ নীতি</label>
+                  <Select
+                    value={showResultsPolicy}
+                    onChange={(e) => setShowResultsPolicy(e.target.value as any)}
+                  >
+                    <option value="IMMEDIATELY">IMMEDIATELY (জমার সাথে সাথে)</option>
+                    <option value="AFTER_EXAM_END">AFTER_EXAM_END (পরীক্ষার মেয়াদ শেষে)</option>
+                    <option value="MANUAL_RELEASE">MANUAL_RELEASE (শিক্ষক রিলিজ দিলে)</option>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Dynamic Rule Picker Subform */}
+              <div className="border border-indigo-100 bg-indigo-50/50 p-3 rounded-lg space-y-2">
+                <span className="text-xs font-bold text-indigo-900 block">+ প্রশ্ন রুল যোগ করুন (অটোমেটিক রেন্ডমাইজড নির্বাচন)</span>
+                <div className="grid grid-cols-3 gap-2">
+                  <Input
+                    placeholder="ট্যাগ (যেমন algebra)"
+                    value={newRuleTag}
+                    onChange={(e) => setNewRuleTag(e.target.value)}
+                  />
+                  <Select value={newRuleDifficulty} onChange={(e) => setNewRuleDifficulty(e.target.value)}>
+                    <option value="EASY">Easy</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HARD">Hard</option>
+                  </Select>
+                  <Input
+                    type="number"
+                    value={newRuleCount}
+                    onChange={(e) => setNewRuleCount(parseInt(e.target.value, 10))}
+                  />
+                </div>
+                <Button variant="outline" onClick={handleAddRule}>রুল যোগ করুন</Button>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4">
+                <Button variant="outline" onClick={() => setShowCreateModal(false)}>বাতিল</Button>
+                <Button variant="primary" onClick={handleCreateExam} disabled={!title.trim()}>
+                  পরীক্ষা তৈরি করুন
+                </Button>
+              </div>
+            </div>
+          </Modal>
+        )}
+      </div>
+    </Can>
+  );
+}

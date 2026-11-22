@@ -1,0 +1,528 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Modal } from '@/components/ui/modal';
+
+export interface TicketItem {
+  id: string;
+  ticketNumber: string;
+  subject: string;
+  category: 'BILLING' | 'ACADEMIC' | 'TECHNICAL' | 'ATTENDANCE' | 'SECURITY';
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  status: 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_CUSTOMER' | 'RESOLVED' | 'CLOSED';
+  createdAt: string;
+  lastReplyAt: string;
+  rating?: number;
+  messages: Array<{
+    id: string;
+    sender: string;
+    role: 'TENANT' | 'SUPPORT_AGENT';
+    body: string;
+    sentAt: string;
+  }>;
+}
+
+const INITIAL_TENANT_TICKETS: TicketItem[] = [
+  {
+    id: 'tkt-1',
+    ticketNumber: 'TKT-2026-04521',
+    subject: 'গ্রেডিং পলিসি সেকশন সি এর ফলাফল গণনায় অমিল',
+    category: 'ACADEMIC',
+    priority: 'HIGH',
+    status: 'IN_PROGRESS',
+    createdAt: '2026-11-22T08:15:00Z',
+    lastReplyAt: '2026-11-22T08:30:00Z',
+    messages: [
+      {
+        id: 'm-1',
+        sender: 'আবু বকর (অধ্যক্ষ)',
+        role: 'TENANT',
+        body: 'আমাদের নবম শ্রেণির মানবিক শাখার হিসাববিজ্ঞান বিষয়ের মোট জিপিএ গণনায় ২ জন শিক্ষার্থীর জন্য অমিল দেখাচ্ছে। অনুগ্রহ করে যাচাই করুন।',
+        sentAt: '2026-11-22T08:15:00Z',
+      },
+      {
+        id: 'm-2',
+        sender: 'শরীফুল হাসান (সাপোর্ট স্পেশালিস্ট)',
+        role: 'SUPPORT_AGENT',
+        body: 'আপনার টিকিটটি গ্রহণ করা হয়েছে। আমরা আপনার কনফিগারেশন নিরীক্ষা করছি। শীঘ্রই আপডেট জানানো হবে।',
+        sentAt: '2026-11-22T08:30:00Z',
+      },
+    ],
+  },
+  {
+    id: 'tkt-2',
+    ticketNumber: 'TKT-2026-04102',
+    subject: 'নতুন শিক্ষক আমন্ত্রণ লিংক রিসেট',
+    category: 'TECHNICAL',
+    priority: 'LOW',
+    status: 'RESOLVED',
+    createdAt: '2026-11-18T10:00:00Z',
+    lastReplyAt: '2026-11-18T11:20:00Z',
+    rating: 5,
+    messages: [
+      {
+        id: 'm-3',
+        sender: 'আবু বকর (অধ্যক্ষ)',
+        role: 'TENANT',
+        body: 'আমাদের ইংরেজি প্রভাষক মহোদয়ের আমন্ত্রণ লিংকটির মেয়াদ শেষ হয়ে গেছে।',
+        sentAt: '2026-11-18T10:00:00Z',
+      },
+      {
+        id: 'm-4',
+        sender: 'তানিয়া সুলতানা (সাপোর্ট)',
+        role: 'SUPPORT_AGENT',
+        body: 'নতুন অ্যাক্টিভেশন লিংক ইমেইলে পুনঃপ্রেরণ করা হয়েছে।',
+        sentAt: '2026-11-18T11:20:00Z',
+      },
+    ],
+  },
+];
+
+export default function TenantSupportPage() {
+  const [tickets, setTickets] = useState<TicketItem[]>(INITIAL_TENANT_TICKETS);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [notification, setNotification] = useState<string | null>(null);
+
+  // New ticket form state
+  const [formSubject, setFormSubject] = useState('');
+  const [formCategory, setFormCategory] = useState<'BILLING' | 'ACADEMIC' | 'TECHNICAL' | 'ATTENDANCE' | 'SECURITY'>('TECHNICAL');
+  const [formPriority, setFormPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>('MEDIUM');
+  const [formModule, setFormModule] = useState('grading');
+  const [formDescription, setFormDescription] = useState('');
+
+  // Rating modal state
+  const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingFeedback, setRatingFeedback] = useState('');
+
+  const handleCreateTicket = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formSubject.trim() || !formDescription.trim()) return;
+
+    const newTicket: TicketItem = {
+      id: `tkt-${Date.now()}`,
+      ticketNumber: `TKT-2026-${Math.floor(10000 + Math.random() * 90000)}`,
+      subject: formSubject.trim(),
+      category: formCategory,
+      priority: formPriority,
+      status: 'OPEN',
+      createdAt: new Date().toISOString(),
+      lastReplyAt: new Date().toISOString(),
+      messages: [
+        {
+          id: `m-${Date.now()}`,
+          sender: 'আপনি (অধ্যক্ষ / অ্যাডমিন)',
+          role: 'TENANT',
+          body: formDescription.trim(),
+          sentAt: new Date().toISOString(),
+        },
+      ],
+    };
+
+    setTickets((prev) => [newTicket, ...prev]);
+    setIsCreateModalOpen(false);
+    // Reset form
+    setFormSubject('');
+    setFormDescription('');
+    setNotification(
+      `টিকিট #${newTicket.ticketNumber} সফলভাবে খোলা হয়েছে। আমাদের সাপোর্ট টিম দ্রুত যোগাযোগ করবে।`,
+    );
+  };
+
+  const handleSendReply = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTicket || !replyText.trim()) return;
+
+    const newMsg = {
+      id: `m-${Date.now()}`,
+      sender: 'আপনি (অধ্যক্ষ / অ্যাডমিন)',
+      role: 'TENANT' as const,
+      body: replyText.trim(),
+      sentAt: new Date().toISOString(),
+    };
+
+    const updated = {
+      ...selectedTicket,
+      lastReplyAt: new Date().toISOString(),
+      status: 'IN_PROGRESS' as const,
+      messages: [...selectedTicket.messages, newMsg],
+    };
+
+    setTickets((prev) => prev.map((t) => (t.id === selectedTicket.id ? updated : t)));
+    setSelectedTicket(updated);
+    setReplyText('');
+    setNotification('সাপোর্ট টিমের উদ্দেশ্যে আপনার বার্তা সফলভাবে পাঠানো হয়েছে।');
+  };
+
+  const handleOpenRating = (ticket: TicketItem) => {
+    setSelectedTicket(ticket);
+    setRatingStars(5);
+    setRatingFeedback('');
+    setIsRatingModalOpen(true);
+  };
+
+  const handleSubmitRating = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTicket) return;
+
+    setTickets((prev) =>
+      prev.map((t) => (t.id === selectedTicket.id ? { ...t, rating: ratingStars } : t)),
+    );
+    setIsRatingModalOpen(false);
+    setNotification('আপনার মূল্যবান মূল্যায়নের জন্য ধন্যবাদ!');
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">সাপোর্ট টিকিট ও প্রযুক্তিগত সহায়তা</h2>
+          <p className="text-xs text-slate-500 mt-1">
+            সফটওয়্যার ব্যবহার, বিলিং বা একাডেমিক কনফিগারেশনে যেকোনো সহায়তার জন্য টিকিট তৈরি করুন
+          </p>
+        </div>
+        <div>
+          <Button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            className="bg-brand-primary text-white font-semibold text-xs"
+          >
+            + নতুন সাপোর্ট টিকিট
+          </Button>
+        </div>
+      </div>
+
+      {/* Strict PII Warning Banner */}
+      <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-start space-x-3 rtl:space-x-reverse">
+        <span className="text-lg leading-none">⚠️</span>
+        <div>
+          <span className="font-bold block text-amber-950">
+            গোপনীয়তা ও ব্যক্তিগত ডাটা সুরক্ষা সতর্কতা (Strict Privacy Notice):
+          </span>
+          <p className="mt-0.5 leading-relaxed text-amber-800">
+            শিক্ষার্থী বা অভিভাবকের কোনো সংবেদনশীল ব্যক্তিগত তথ্য (যেমন: জাতীয় পরিচয়পত্র নম্বর,
+            জন্ম নিবন্ধন নম্বর, ব্যক্তিগত মোবাইল নম্বর বা স্বাস্থ্য তথ্য) টিকিটের বর্ণনায় উল্লেখ করবেন না।
+            সমস্যা প্রদর্শনের জন্য শুধুমাত্র ক্লাস, রোল ও সেকশন উল্লেখ করুন।
+          </p>
+        </div>
+      </div>
+
+      {notification && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center justify-between">
+          <span>{notification}</span>
+          <button
+            type="button"
+            onClick={() => setNotification(null)}
+            className="text-emerald-600 hover:text-emerald-900 ml-3"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Tickets List */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900">আপনার খোলা টিকিটসমূহ</h3>
+          <span className="text-xs text-slate-500 font-mono">মোট {tickets.length}টি</span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs text-slate-600">
+            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
+              <tr>
+                <th className="px-4 py-3">টিকিট নম্বর</th>
+                <th className="px-4 py-3">বিষয়</th>
+                <th className="px-4 py-3">ক্যাটাগরি</th>
+                <th className="px-4 py-3">অগ্রাধিকার</th>
+                <th className="px-4 py-3">অবস্থা</th>
+                <th className="px-4 py-3">সর্বশেষ উত্তর</th>
+                <th className="px-4 py-3 text-right">অ্যাকশন</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {tickets.map((tkt) => (
+                <tr key={tkt.id} className="hover:bg-slate-50/80">
+                  <td className="px-4 py-3 font-mono font-bold text-brand-primary">
+                    {tkt.ticketNumber}
+                  </td>
+                  <td className="px-4 py-3 max-w-xs truncate font-semibold text-slate-800">
+                    {tkt.subject}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-slate-100 border border-slate-200 text-slate-700">
+                      {tkt.category}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        tkt.priority === 'HIGH' || tkt.priority === 'URGENT'
+                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                          : 'bg-slate-100 text-slate-700 border border-slate-200'
+                      }`}
+                    >
+                      {tkt.priority}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    {tkt.status === 'RESOLVED' && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        মীমাংসিত (Resolved)
+                      </span>
+                    )}
+                    {tkt.status === 'IN_PROGRESS' && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        চলমান (In Progress)
+                      </span>
+                    )}
+                    {tkt.status === 'OPEN' && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                        নতুন (Open)
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 font-mono text-slate-500">
+                    {new Date(tkt.lastReplyAt).toLocaleString('bn-BD', {
+                      timeZone: 'Asia/Dhaka',
+                    })}
+                  </td>
+                  <td className="px-4 py-3 text-right space-x-1.5 rtl:space-x-reverse">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedTicket(tkt)}
+                      className="text-[11px] h-7 border-slate-300"
+                    >
+                      কথোপকথন
+                    </Button>
+
+                    {tkt.status === 'RESOLVED' && !tkt.rating && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleOpenRating(tkt)}
+                        className="bg-amber-500 hover:bg-amber-600 text-slate-900 text-[11px] h-7 font-bold"
+                      >
+                        রেটিং দিন ⭐
+                      </Button>
+                    )}
+
+                    {tkt.rating && (
+                      <span className="text-amber-500 font-bold text-xs">
+                        {'★'.repeat(tkt.rating)}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal: Create Ticket */}
+      <Modal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        title="নতুন সাপোর্ট টিকিট তৈরি করুন"
+        size="md"
+      >
+        <form onSubmit={handleCreateTicket} className="space-y-4 text-xs">
+          <Input
+            id="ticketSubject"
+            label="সমস্যার বিষয় / শিরোনাম"
+            required
+            value={formSubject}
+            onChange={(e) => setFormSubject(e.target.value)}
+            placeholder="যেমন: হিসাববিজ্ঞান বিষয়ের গ্রেডিং স্কেলে অমিল"
+            className="text-xs"
+          />
+
+          <div className="grid grid-cols-2 gap-4">
+            <Select
+              id="ticketCat"
+              label="ক্যাটাগরি"
+              value={formCategory}
+              onChange={(e) => setFormCategory(e.target.value as any)}
+              options={[
+                { value: 'ACADEMIC', label: 'একাডেমিক ও গ্রেডিং' },
+                { value: 'BILLING', label: 'সাবস্ক্রিপশন ও বিলিং' },
+                { value: 'TECHNICAL', label: 'কারিগরি ও সিস্টেম বাগ' },
+                { value: 'ATTENDANCE', label: 'উপস্থিতি ও ডিভাইস' },
+                { value: 'SECURITY', label: 'নিরাপত্তা ও ২এফএ' },
+              ]}
+              className="text-xs"
+            />
+
+            <Select
+              id="ticketPriority"
+              label="অগ্রাধিকার"
+              value={formPriority}
+              onChange={(e) => setFormPriority(e.target.value as any)}
+              options={[
+                { value: 'LOW', label: 'সাধারণ (Low)' },
+                { value: 'MEDIUM', label: 'মধ্যম (Medium)' },
+                { value: 'HIGH', label: 'উচ্চ (High)' },
+                { value: 'URGENT', label: 'জরুরি (Urgent)' },
+              ]}
+              className="text-xs"
+            />
+          </div>
+
+          <div>
+            <label className="block text-slate-700 mb-1 font-medium">
+              সমস্যার বিস্তারিত বিবরণ <span className="text-rose-500">*</span>
+            </label>
+            <Textarea
+              placeholder="সমস্যার নির্ভুল বিবরণ লিখুন (অনুগ্রহ করে কোনো ব্যক্তিগত তথ্য লিখবেন না)..."
+              value={formDescription}
+              onChange={(e) => setFormDescription(e.target.value)}
+              rows={4}
+              required
+            />
+          </div>
+
+          <div>
+            <label className="block text-slate-700 mb-1 font-medium">স্ক্রিনশট বা সংযুক্তি (ঐচ্ছিক)</label>
+            <Input type="file" accept="image/*,application/pdf" className="text-xs" />
+          </div>
+
+          <div className="flex justify-end space-x-2 pt-2 border-t border-slate-200">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsCreateModalOpen(false)}
+              className="text-slate-600 border-slate-300 text-xs"
+            >
+              বাতিল
+            </Button>
+            <Button type="submit" className="bg-brand-primary text-white font-semibold text-xs">
+              টিকিট দাখিল করুন
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Ticket Conversation & Thread */}
+      {selectedTicket && !isRatingModalOpen && (
+        <Modal
+          isOpen={Boolean(selectedTicket)}
+          onClose={() => setSelectedTicket(null)}
+          title={`টিকিট #${selectedTicket.ticketNumber} - ${selectedTicket.subject}`}
+          size="lg"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="space-y-3 max-h-64 overflow-y-auto p-3 bg-slate-50 rounded-xl border border-slate-200">
+              {selectedTicket.messages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`p-3 rounded-xl space-y-1 ${
+                    msg.role === 'TENANT'
+                      ? 'bg-white border border-slate-200 text-slate-800 mr-8'
+                      : 'bg-indigo-50 border border-indigo-200 text-indigo-900 ml-8'
+                  }`}
+                >
+                  <div className="flex justify-between items-center text-[10px]">
+                    <span className="font-bold">{msg.sender}</span>
+                    <span className="font-mono text-slate-400">
+                      {new Date(msg.sentAt).toLocaleTimeString('bn-BD')}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed">{msg.body}</p>
+                </div>
+              ))}
+            </div>
+
+            {selectedTicket.status !== 'RESOLVED' && selectedTicket.status !== 'CLOSED' && (
+              <form onSubmit={handleSendReply} className="space-y-3 pt-2 border-t border-slate-200">
+                <Textarea
+                  placeholder="সাপোর্ট এজেন্টের বার্তার উত্তর লিখুন..."
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  rows={3}
+                  required
+                />
+                <div className="flex justify-end space-x-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setSelectedTicket(null)}
+                    className="text-slate-600 border-slate-300 text-xs"
+                  >
+                    বন্ধ করুন
+                  </Button>
+                  <Button type="submit" className="bg-brand-primary text-white font-semibold text-xs">
+                    উত্তর পাঠান
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+        </Modal>
+      )}
+
+      {/* Modal: CSAT Satisfaction Rating */}
+      {selectedTicket && isRatingModalOpen && (
+        <Modal
+          isOpen={isRatingModalOpen}
+          onClose={() => setIsRatingModalOpen(false)}
+          title={`সাপোর্ট সন্তুষ্টি মূল্যায়ন - ${selectedTicket.ticketNumber}`}
+        >
+          <form onSubmit={handleSubmitRating} className="space-y-4 text-xs">
+            <p className="text-slate-700 leading-relaxed text-center">
+              আমাদের সাপোর্ট টিমের প্রদত্ত সেবায় আপনি কতটা সন্তুষ্ট?
+            </p>
+
+            <div className="flex justify-center space-x-2 text-2xl py-2">
+              {[1, 2, 3, 4, 5].map((star) => (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setRatingStars(star)}
+                  className={`hover:scale-110 transition-transform ${
+                    star <= ratingStars ? 'text-amber-400' : 'text-slate-300'
+                  }`}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+
+            <Textarea
+              placeholder="আপনার মূল্যবান মতামত বা পরামর্শ লিখুন (ঐচ্ছিক)..."
+              value={ratingFeedback}
+              onChange={(e) => setRatingFeedback(e.target.value)}
+              rows={3}
+            />
+
+            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-200">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsRatingModalOpen(false)}
+                className="text-slate-600 border-slate-300 text-xs"
+              >
+                বাতিল
+              </Button>
+              <Button
+                type="submit"
+                className="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs"
+              >
+                রেটিং দাখিল করুন
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}

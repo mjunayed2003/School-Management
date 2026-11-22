@@ -70,6 +70,28 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
       active: pathname.startsWith('/portal/results'),
     },
     {
+      href: '/portal/courses',
+      label: 'অনলাইন কোর্স (LMS)',
+      icon: '💻',
+      active: pathname.startsWith('/portal/courses'),
+    },
+    {
+      href: '/portal/online-exams',
+      label: 'অনলাইন পরীক্ষা',
+      icon: '📝',
+      active: pathname.startsWith('/portal/online-exams'),
+    },
+    ...(isGuardian
+      ? [
+          {
+            href: '/portal/guardian/progress',
+            label: 'সন্তানের অগ্রগতি',
+            icon: '📊',
+            active: pathname.startsWith('/portal/guardian/progress'),
+          },
+        ]
+      : []),
+    {
       href: '/portal/homework',
       label: 'হোমওয়ার্ক',
       icon: '📚',

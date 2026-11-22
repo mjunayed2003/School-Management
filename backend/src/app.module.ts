@@ -53,6 +53,15 @@ import { ScholarshipsModule } from './modules/scholarships/scholarships.module.j
 import { DonationsModule } from './modules/donations/donations.module.js';
 import { AssetsModule } from './modules/assets/assets.module.js';
 import { LmsModule } from './modules/lms/lms.module.js';
+import { OnlineExamsModule } from './modules/online-exams/online-exams.module.js';
+import { AiModule } from './modules/ai/ai.module.js';
+import { BranchesModule } from './modules/branches/branches.module.js';
+import { ReportingModule } from './modules/reporting/reporting.module.js';
+import { GovReportsModule } from './modules/gov-reports/gov-reports.module.js';
+import { SubscriptionsModule } from './modules/subscriptions/subscriptions.module.js';
+import { SupportTicketsModule } from './modules/support-tickets/support-tickets.module.js';
+import { OnboardingModule } from './modules/onboarding/onboarding.module.js';
+import { IntegrationsApiModule } from './modules/integrations-api/integrations-api.module.js';
 
 @Module({
   imports: [
@@ -106,6 +115,15 @@ import { LmsModule } from './modules/lms/lms.module.js';
     DonationsModule,
     AssetsModule,
     LmsModule,
+    OnlineExamsModule,
+    AiModule,
+    BranchesModule,
+    ReportingModule,
+    GovReportsModule,
+    SubscriptionsModule,
+    SupportTicketsModule,
+    OnboardingModule,
+    IntegrationsApiModule,
   ],
   controllers: [AppController],
   providers: [

@@ -8,6 +8,7 @@ import { useBranding } from '@/lib/branding/branding-context';
 import { filterNavItems } from '@/lib/auth/navigation';
 import type { NavItem } from '@/lib/auth/types';
 import { apiClient } from '@/lib/api-client';
+import { BranchSwitcher } from '@/components/branches/branch-switcher';
 
 const STAFF_NAV_ITEMS: NavItem[] = [
   { id: 'dash', titleKey: 'ড্যাশবোর্ড', href: '/dashboard' },
@@ -152,6 +153,30 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     permission: 'academic.manage',
   },
   {
+    id: 'courses',
+    titleKey: 'এলএমএস ও কোর্স বিল্ডার',
+    href: '/dashboard/courses',
+    anyPermissions: ['lms.read', 'lms.manage', 'lms.teach'],
+  },
+  {
+    id: 'onlineexams',
+    titleKey: 'অনলাইন পরীক্ষা ও প্রশ্নব্যাংক',
+    href: '/dashboard/online-exams/builder',
+    anyPermissions: ['onlineexam.manage', 'question.manage', 'onlineexam.grade'],
+  },
+  {
+    id: 'aigen',
+    titleKey: 'এআই পাঠ ও প্রশ্ন জেনারেটর',
+    href: '/dashboard/ai',
+    anyPermissions: ['ai.use', 'ai.review', 'ai.admin'],
+  },
+  {
+    id: 'riskinsights',
+    titleKey: 'শিক্ষার্থী অগ্রগতি ও ঝুঁকি সূচক',
+    href: '/dashboard/insights/risk',
+    permission: 'insights.read',
+  },
+  {
     id: 'evaluations',
     titleKey: 'শিক্ষক ও স্টাফ মূল্যায়ন',
     href: '/dashboard/evaluations',
@@ -210,6 +235,60 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleKey: 'ক্লাস রুটিন ও সময়সূচি',
     href: '/dashboard/timetable',
     anyPermissions: ['timetable.manage', 'timetable.publish', 'substitute.assign'],
+  },
+  {
+    id: 'branches',
+    titleKey: 'ক্যাম্পাস ও শাখা',
+    href: '/dashboard/branches',
+    anyPermissions: ['branch.manage', 'branch.view', 'branch.switch', 'org.dashboard.read'],
+  },
+  {
+    id: 'reports',
+    titleKey: 'রিপোর্ট সেন্টার ও পরিসংখ্যান',
+    href: '/dashboard/reports',
+    anyPermissions: [
+      'report.view',
+      'report.build',
+      'report.export',
+      'report.schedule',
+      'report.sensitive',
+    ],
+  },
+  {
+    id: 'govreports',
+    titleKey: 'সরকারি ও বোর্ড রিপোর্ট',
+    href: '/dashboard/gov-reports',
+    permission: 'gov.report.generate',
+  },
+  {
+    id: 'billing',
+    titleKey: 'সাবস্ক্রিপশন ও বিলিং',
+    href: '/dashboard/billing',
+    anyPermissions: ['billing.view', 'billing.pay', 'invoice.read'],
+  },
+  {
+    id: 'support',
+    titleKey: 'সাপোর্ট টিকিট ও সাহায্য',
+    href: '/dashboard/support',
+    anyPermissions: ['support.read', 'support.create'],
+  },
+  {
+    id: 'onboarding',
+    titleKey: 'অনবোর্ডিং উইজার্ড',
+    href: '/dashboard/onboarding',
+    anyPermissions: ['onboarding.manage', 'academic.manage'],
+  },
+  {
+    id: 'apikeys',
+    titleKey: 'ইন্টিগ্রেশন ও API Keys',
+    href: '/dashboard/settings/api-keys',
+    anyPermissions: ['apikey.manage', 'security.manage'],
+  },
+  {
+    id: 'webhooks',
+    titleKey: 'ওয়েবহুক নোটিফিকেশন',
+    href: '/dashboard/settings/webhooks',
+    anyPermissions: ['webhook.manage', 'security.manage'],
   },
   {
     id: 'notif',
@@ -355,6 +434,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center space-x-4 rtl:space-x-reverse text-xs text-slate-500">
+            <BranchSwitcher />
             <span className="hidden sm:inline">
               ঢাকা সময়: {new Date().toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })}
             </span>
@@ -363,6 +443,30 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
           </div>
         </header>
+
+        {/* Suspended Tenant Persistent Banner */}
+        {(user?.tenantStatus === 'SUSPENDED' || user?.subscriptionStatus === 'suspended') && (
+          <div
+            data-testid="suspended-tenant-banner"
+            className="bg-rose-500/10 border-b border-rose-500/30 text-rose-900 px-4 py-3 flex items-center justify-between text-xs sm:text-sm font-medium sticky top-16 z-20 shadow-xs backdrop-blur-xs"
+          >
+            <div className="flex items-center space-x-2.5 rtl:space-x-reverse">
+              <span className="text-xl">⚠️</span>
+              <div>
+                <span className="font-bold">সতর্কতা: আপনার শিক্ষাপ্রতিষ্ঠানের সাবস্ক্রিপশন স্থগিত (Suspended) রয়েছে।</span>
+                <span className="block sm:inline sm:ml-2 text-xs text-rose-800">
+                  অ্যাকাউন্টটি বর্তমানে শুধুমাত্র পঠনযোগ্য (Read-only) মোডে রয়েছে। সকল ডাটা সুরক্ষিত আছে। অবিলম্বে বকেয়া বিল পরিশোধ করুন।
+                </span>
+              </div>
+            </div>
+            <Link
+              href="/dashboard/billing"
+              className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shrink-0 transition-colors shadow-xs"
+            >
+              বিল পরিশোধ করুন
+            </Link>
+          </div>
+        )}
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
       </div>

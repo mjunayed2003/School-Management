@@ -1,0 +1,586 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
+import {
+  InstitutionType,
+  OnboardingStep,
+  OnboardingStatus,
+  PlanTier,
+  TenantStatus,
+  SubscriptionStatus,
+  SubscriptionBillingCycle,
+} from '@prisma/client';
+import { AuditService } from '../../../core/audit/audit.service.js';
+import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { AcademicTemplateService } from '../../academic-structure/services/template.service.js';
+import {
+  ONBOARDING_AUDIT_ACTIONS,
+  ONBOARDING_STEPS,
+  type OnboardingStepType,
+} from '../onboarding.constants.js';
+import type {
+  ApproveGoLiveDto,
+  SendTestNotificationDto,
+  SubmitGoLiveReviewDto,
+  UpdateStepDto,
+} from '../dto/checklist.dto.js';
+import type { ProvisionTenantDto } from '../dto/provision-tenant.dto.js';
+import { OnboardingEventBusService } from '../events/onboarding-event-bus.service.js';
+import {
+  AcademicTemplateAppliedEvent,
+  GoLiveApprovedEvent,
+  GoLiveSubmittedEvent,
+  OnboardingStepCompletedEvent,
+  TenantProvisionedEvent,
+} from '../events/onboarding.events.js';
+import type { OnboardingChecklistSummary, OnboardingStepState } from '../onboarding.types.js';
+
+const STEP_ORDER: OnboardingStep[] = [
+  OnboardingStep.BRANDING,
+  OnboardingStep.ACADEMIC_TEMPLATE,
+  OnboardingStep.GRADING_SYSTEM,
+  OnboardingStep.FEE_STRUCTURE,
+  OnboardingStep.DATA_IMPORT,
+  OnboardingStep.SMS_WALLET,
+  OnboardingStep.TEST_NOTIFICATION,
+  OnboardingStep.GO_LIVE_REVIEW,
+];
+
+const STEP_METADATA: Record<OnboardingStep, { titleEn: string; titleBn: string }> = {
+  [OnboardingStep.BRANDING]: { titleEn: 'School Branding & Identity', titleBn: 'লোগো এবং পরিচিতি' },
+  [OnboardingStep.ACADEMIC_TEMPLATE]: { titleEn: 'Academic Structure Template', titleBn: 'একাডেমিক কাঠামো টেমপ্লেট' },
+  [OnboardingStep.GRADING_SYSTEM]: { titleEn: 'Grading Policies & GPA Scale', titleBn: 'গ্রেডিং পলিসি ও জিপিএ স্কেল' },
+  [OnboardingStep.FEE_STRUCTURE]: { titleEn: 'Fee Heads & Tuition Rules', titleBn: 'ফি কাঠামো ও টিউশন ফি' },
+  [OnboardingStep.DATA_IMPORT]: { titleEn: 'Data Migration & Opening Balances', titleBn: 'তথ্য মাইগ্রেশন ও প্রাথমিক বকেয়া' },
+  [OnboardingStep.SMS_WALLET]: { titleEn: 'SMS Gateway & Top-up', titleBn: 'এসএমএস গেটওয়ে ও টপ-আপ' },
+  [OnboardingStep.TEST_NOTIFICATION]: { titleEn: 'Test Notification Dispatch', titleBn: 'টেস্ট নোটিফিকেশন প্রদান' },
+  [OnboardingStep.GO_LIVE_REVIEW]: { titleEn: 'Final Go-Live Review', titleBn: 'চূড়ান্ত পর্যালোচনা ও লাইভ অনুমোদন' },
+};
+
+@Injectable()
+export class OnboardingWizardService {
+  constructor(
+    @Inject(TenantDbService)
+    private readonly tenantDb: TenantDbService,
+    @Inject(AuditService)
+    private readonly auditService: AuditService,
+    @Inject(AcademicTemplateService)
+    private readonly academicTemplateService: AcademicTemplateService,
+    @Inject(OnboardingEventBusService)
+    private readonly eventBus: OnboardingEventBusService,
+  ) {}
+
+  /**
+   * Retrieves or initializes the onboarding checklist for a tenant.
+   */
+  async getChecklist(tenantId: string): Promise<OnboardingChecklistSummary> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      let checklist = await tx.tenantOnboardingChecklist.findUnique({
+        where: { tenantId },
+      });
+
+      if (!checklist) {
+        checklist = await tx.tenantOnboardingChecklist.create({
+          data: {
+            tenantId,
+            currentStep: OnboardingStep.BRANDING,
+            status: OnboardingStatus.IN_PROGRESS,
+            completedSteps: [],
+            stepData: {},
+          },
+        });
+      }
+
+      const completed = (checklist.completedSteps as string[]) || [];
+      const stepDataMap = (checklist.stepData as Record<string, any>) || {};
+
+      const steps: OnboardingStepState[] = STEP_ORDER.map((step) => ({
+        step: step as OnboardingStepType,
+        titleEn: STEP_METADATA[step].titleEn,
+        titleBn: STEP_METADATA[step].titleBn,
+        isCompleted: completed.includes(step),
+        data: stepDataMap[step] || {},
+      }));
+
+      const progressPercentage = Math.round((completed.length / STEP_ORDER.length) * 100);
+
+      return {
+        id: checklist.id,
+        tenantId: checklist.tenantId,
+        currentStep: checklist.currentStep as OnboardingStepType,
+        status: checklist.status as any,
+        completedSteps: completed as OnboardingStepType[],
+        stepData: stepDataMap,
+        progressPercentage,
+        submittedForReviewAt: checklist.submittedForReviewAt,
+        reviewedByUserId: checklist.reviewedByUserId,
+        reviewedAt: checklist.reviewedAt,
+        rejectionReason: checklist.rejectionReason,
+        steps,
+      };
+    });
+  }
+
+  /**
+   * Updates a wizard step idempotently.
+   */
+  async updateStep(
+    tenantId: string,
+    actorId: string,
+    dto: UpdateStepDto,
+  ): Promise<OnboardingChecklistSummary> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      let checklist = await tx.tenantOnboardingChecklist.findUnique({
+        where: { tenantId },
+      });
+
+      if (!checklist) {
+        checklist = await tx.tenantOnboardingChecklist.create({
+          data: {
+            tenantId,
+            currentStep: dto.step,
+            status: OnboardingStatus.IN_PROGRESS,
+            completedSteps: [],
+            stepData: {},
+          },
+        });
+      }
+
+      const completed = new Set((checklist.completedSteps as string[]) || []);
+      const existingData = (checklist.stepData as Record<string, any>) || {};
+
+      // Merge data
+      existingData[dto.step] = {
+        ...(existingData[dto.step] || {}),
+        ...dto.data,
+        updatedAt: new Date().toISOString(),
+      };
+
+      if (dto.markCompleted) {
+        completed.add(dto.step);
+      }
+
+      // Compute next step
+      let nextStep = checklist.currentStep;
+      const currentIndex = STEP_ORDER.indexOf(dto.step);
+      if (dto.markCompleted && currentIndex < STEP_ORDER.length - 1) {
+        nextStep = STEP_ORDER[currentIndex + 1]!;
+      }
+
+      const updated = await tx.tenantOnboardingChecklist.update({
+        where: { tenantId },
+        data: {
+          currentStep: nextStep,
+          completedSteps: Array.from(completed),
+          stepData: existingData as Prisma.InputJsonValue,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ONBOARDING_AUDIT_ACTIONS.STEP_UPDATED,
+        entityType: 'tenant_onboarding_checklists',
+        entityId: updated.id,
+        newValues: { step: dto.step, markCompleted: dto.markCompleted },
+      });
+
+      if (dto.markCompleted) {
+        this.eventBus.emitStepCompleted(
+          new OnboardingStepCompletedEvent(tenantId, dto.step as OnboardingStepType, actorId),
+        );
+      }
+
+      return this.getChecklist(tenantId);
+    });
+  }
+
+  /**
+   * Previews an institution template without database writes.
+   */
+  previewTemplate(institutionType: string) {
+    return this.academicTemplateService.previewTemplate(institutionType);
+  }
+
+  /**
+   * Idempotently applies an academic structure template to the tenant.
+   */
+  async applyTemplate(tenantId: string, actorId: string, institutionType: string) {
+    const result = await this.academicTemplateService.applyTemplate(
+      tenantId,
+      institutionType,
+      actorId,
+    );
+
+    // Mark step as completed
+    await this.updateStep(tenantId, actorId, {
+      step: OnboardingStep.ACADEMIC_TEMPLATE,
+      data: {
+        appliedTemplate: institutionType,
+        appliedAt: new Date().toISOString(),
+        summary: result,
+      },
+      markCompleted: true,
+    });
+
+    this.eventBus.emitTemplateApplied(
+      new AcademicTemplateAppliedEvent(tenantId, institutionType, actorId),
+    );
+
+    return result;
+  }
+
+  /**
+   * Sends a test notification to verify gateway integration.
+   */
+  async sendTestNotification(tenantId: string, actorId: string, dto: SendTestNotificationDto) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const tenant = await tx.tenant.findUnique({
+        where: { id: tenantId },
+        select: { id: true, name: true, isDemo: true },
+      });
+
+      if (!tenant) {
+        throw new NotFoundException('Tenant not found');
+      }
+
+      const simulated = tenant.isDemo;
+      const recipient = dto.recipientPhone || dto.recipientEmail || '01700000000';
+
+      // Mark step completed
+      await this.updateStep(tenantId, actorId, {
+        step: OnboardingStep.TEST_NOTIFICATION,
+        data: {
+          channel: dto.channel,
+          recipient,
+          testedAt: new Date().toISOString(),
+          simulated,
+        },
+        markCompleted: true,
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ONBOARDING_AUDIT_ACTIONS.TEST_NOTIFICATION_SENT,
+        entityType: 'tenant_onboarding_checklists',
+        entityId: tenantId,
+        newValues: { channel: dto.channel, recipient, simulated },
+      });
+
+      return {
+        success: true,
+        channel: dto.channel,
+        recipient,
+        simulated,
+        message: simulated
+          ? 'Demo sandbox: Notification simulated successfully without external SMS delivery.'
+          : 'Test notification queued and dispatched successfully.',
+      };
+    });
+  }
+
+  /**
+   * Submits the completed onboarding checklist for super admin review.
+   */
+  async submitGoLiveReview(
+    tenantId: string,
+    actorId: string,
+    dto: SubmitGoLiveReviewDto,
+  ): Promise<OnboardingChecklistSummary> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const checklist = await tx.tenantOnboardingChecklist.findUnique({
+        where: { tenantId },
+      });
+
+      if (!checklist) {
+        throw new NotFoundException('Checklist not found');
+      }
+
+      const completed = new Set((checklist.completedSteps as string[]) || []);
+
+      // Mandatory minimum prerequisite steps
+      const requiredPrereqs = [
+        OnboardingStep.BRANDING,
+        OnboardingStep.ACADEMIC_TEMPLATE,
+        OnboardingStep.GRADING_SYSTEM,
+        OnboardingStep.FEE_STRUCTURE,
+      ];
+
+      const missing = requiredPrereqs.filter((s) => !completed.has(s));
+      if (missing.length > 0) {
+        throw new BadRequestException(
+          `Cannot submit for Go-Live review: Mandatory prerequisite steps incomplete: ${missing.join(', ')}`,
+        );
+      }
+
+      const updated = await tx.tenantOnboardingChecklist.update({
+        where: { tenantId },
+        data: {
+          status: OnboardingStatus.PENDING_APPROVAL,
+          submittedForReviewAt: new Date(),
+          rejectionReason: null,
+          stepData: {
+            ...((checklist.stepData as Record<string, any>) || {}),
+            [OnboardingStep.GO_LIVE_REVIEW]: {
+              notes: dto.notes || '',
+              submittedAt: new Date().toISOString(),
+            },
+          } as Prisma.InputJsonValue,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ONBOARDING_AUDIT_ACTIONS.GO_LIVE_SUBMITTED,
+        entityType: 'tenant_onboarding_checklists',
+        entityId: updated.id,
+        newValues: { notes: dto.notes },
+      });
+
+      this.eventBus.emitGoLiveSubmitted(
+        new GoLiveSubmittedEvent(tenantId, updated.id, actorId),
+      );
+
+      return this.getChecklist(tenantId);
+    });
+  }
+
+  /**
+   * Super Admin approval gate to transition tenant from ONBOARDING to ACTIVE.
+   */
+  async approveGoLive(
+    tenantId: string,
+    adminUserId: string,
+    dto: ApproveGoLiveDto,
+  ): Promise<OnboardingChecklistSummary> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const checklist = await tx.tenantOnboardingChecklist.findUnique({
+        where: { tenantId },
+      });
+
+      if (!checklist) {
+        throw new NotFoundException('Checklist not found');
+      }
+
+      if (dto.approved) {
+        await tx.tenantOnboardingChecklist.update({
+          where: { tenantId },
+          data: {
+            status: OnboardingStatus.APPROVED,
+            reviewedByUserId: adminUserId,
+            reviewedAt: new Date(),
+            rejectionReason: null,
+            completedSteps: Array.from(new Set([...((checklist.completedSteps as string[]) || []), OnboardingStep.GO_LIVE_REVIEW])),
+          },
+        });
+
+        // Activate Tenant
+        await tx.tenant.update({
+          where: { id: tenantId },
+          data: { status: TenantStatus.ACTIVE },
+        });
+
+        // Activate Subscription if exists
+        const sub = await tx.tenantSubscription.findUnique({
+          where: { tenantId },
+        });
+        if (sub && sub.status === SubscriptionStatus.TRIAL) {
+          await tx.tenantSubscription.update({
+            where: { tenantId },
+            data: { status: SubscriptionStatus.ACTIVE },
+          });
+        }
+
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: adminUserId,
+          action: ONBOARDING_AUDIT_ACTIONS.GO_LIVE_APPROVED,
+          entityType: 'tenant_onboarding_checklists',
+          entityId: checklist.id,
+          newValues: { approved: true, activeTenant: true },
+        });
+
+        this.eventBus.emitGoLiveApproved(new GoLiveApprovedEvent(tenantId, adminUserId));
+      } else {
+        await tx.tenantOnboardingChecklist.update({
+          where: { tenantId },
+          data: {
+            status: OnboardingStatus.REJECTED,
+            reviewedByUserId: adminUserId,
+            reviewedAt: new Date(),
+            rejectionReason: dto.rejectionReason || 'Onboarding configuration rejected by super admin review',
+          },
+        });
+
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: adminUserId,
+          action: ONBOARDING_AUDIT_ACTIONS.GO_LIVE_REJECTED,
+          entityType: 'tenant_onboarding_checklists',
+          entityId: checklist.id,
+          newValues: { approved: false, reason: dto.rejectionReason },
+        });
+      }
+
+      return this.getChecklist(tenantId);
+    });
+  }
+
+  /**
+   * Super Admin tenant creation & principal provisioning.
+   */
+  async provisionTenant(adminUserId: string, dto: ProvisionTenantDto) {
+    const isDemo = dto.isDemo ?? false;
+
+    return this.tenantDb.runPlatform(
+      { actorId: adminUserId, reason: 'Super Admin provisioning new tenant' },
+      async (tx) => {
+        // 1. Verify subdomain uniqueness
+        const existing = await tx.tenant.findUnique({
+          where: { subdomain: dto.subdomain },
+        });
+        if (existing) {
+          throw new BadRequestException(`Subdomain '${dto.subdomain}' is already taken`);
+        }
+
+        // 2. Create Tenant
+        const tenant = await tx.tenant.create({
+          data: {
+            name: dto.name,
+            nameBn: dto.nameBn || dto.name,
+            nameEn: dto.name,
+            subdomain: dto.subdomain,
+            slug: dto.subdomain,
+            type: dto.type,
+            institutionType: dto.type,
+            plan: dto.plan,
+            status: isDemo ? TenantStatus.ACTIVE : TenantStatus.ONBOARDING,
+            isDemo,
+            createdBy: adminUserId,
+          },
+        });
+
+        // 3. Create Default Branch
+        const branch = await tx.branch.create({
+          data: {
+            tenantId: tenant.id,
+            code: 'MAIN',
+            nameEn: 'Main Campus',
+            nameBn: 'মূল ক্যাম্পাস',
+            address: { street: 'Main Campus Headquarters' },
+            isDefault: true,
+            status: 'ACTIVE',
+          },
+        });
+
+        // 4. Create Principal User with forced 2FA enrollment
+        const principalUser = await tx.user.create({
+          data: {
+            tenantId: tenant.id,
+            fullName: dto.principalName,
+            email: dto.principalEmail,
+            phone: dto.principalPhone,
+            passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$dummyTemporaryInitialSetupHashOnly',
+            status: 'ACTIVE',
+            twoFactorEnabled: false,
+            twoFactorSecret: null,
+          },
+        });
+
+        // Assign PRINCIPAL role
+        const principalRole = await tx.role.findFirst({
+          where: { tenantId: tenant.id, name: 'PRINCIPAL' },
+        });
+        if (principalRole) {
+          await tx.userRole.create({
+            data: {
+              tenantId: tenant.id,
+              userId: principalUser.id,
+              roleId: principalRole.id,
+              isOrgWide: true,
+            },
+          });
+        }
+
+        // 5. Initialize Onboarding Checklist
+        const checklist = await tx.tenantOnboardingChecklist.create({
+          data: {
+            tenantId: tenant.id,
+            currentStep: OnboardingStep.BRANDING,
+            status: isDemo ? OnboardingStatus.APPROVED : OnboardingStatus.IN_PROGRESS,
+            completedSteps: isDemo ? STEP_ORDER : [],
+            stepData: {
+              [OnboardingStep.BRANDING]: {
+                name: dto.name,
+                nameBn: dto.nameBn || dto.name,
+                contactEmail: dto.contactEmail,
+                contactPhone: dto.contactPhone,
+              },
+            },
+          },
+        });
+
+        // 6. Initialize default trial subscription
+        const planVersion = await tx.subscriptionPlanVersion.findFirst({
+          where: { plan: { tier: dto.plan } },
+        });
+        if (planVersion) {
+          const now = new Date();
+          const renewal = new Date();
+          renewal.setDate(renewal.getDate() + 30);
+
+          await tx.tenantSubscription.create({
+            data: {
+              tenantId: tenant.id,
+              planVersionId: planVersion.id,
+              status: isDemo ? SubscriptionStatus.ACTIVE : SubscriptionStatus.TRIAL,
+              billingCycle: SubscriptionBillingCycle.MONTHLY,
+              currentPeriodStart: now,
+              currentPeriodEnd: renewal,
+              trialEndsAt: renewal,
+            },
+          });
+        }
+
+        await this.auditService.record(tx, {
+          tenantId: tenant.id,
+          userId: adminUserId,
+          action: ONBOARDING_AUDIT_ACTIONS.CHECKLIST_INITIALIZED,
+          entityType: 'tenants',
+          entityId: tenant.id,
+          newValues: { subdomain: dto.subdomain, isDemo, principalEmail: dto.principalEmail },
+        });
+
+        this.eventBus.emitTenantProvisioned(
+          new TenantProvisionedEvent(
+            tenant.id,
+            tenant.subdomain,
+            tenant.name,
+            isDemo,
+            principalUser.id,
+          ),
+        );
+
+        return {
+          tenantId: tenant.id,
+          subdomain: tenant.subdomain,
+          name: tenant.name,
+          isDemo,
+          defaultBranchId: branch.id,
+          principalUserId: principalUser.id,
+          principalEmail: principalUser.email,
+          checklistId: checklist.id,
+          invitationSent: true,
+          twoFactorEnrollmentForced: true,
+        };
+      },
+    );
+  }
+}

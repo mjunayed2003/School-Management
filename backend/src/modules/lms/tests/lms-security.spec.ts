@@ -952,4 +952,103 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
       ).rejects.toThrow(NotFoundException);
     });
   });
+
+  // ==========================================================================
+  // 12. Adversarial Hardening & Exploit Regression
+  // ==========================================================================
+  describe('Adversarial Hardening & Exploit Regression', () => {
+    it('redacts live meeting credentials in getCourse when accessed outside 30-min window', async () => {
+      const futureStart = new Date(Date.now() + 2 * 60 * 60 * 1000); // 2 hours in the future
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (tId, fn: any) => {
+          const tx = {
+            student: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: student1UserId,
+                tenantId: tenantA,
+                userId: student1UserId,
+              }),
+            },
+            studentEnrollment: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'enr-1',
+                tenantId: tenantA,
+                studentId: student1UserId,
+              }),
+            },
+            lmsCourse: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'course-1',
+                tenantId: tenantA,
+                title: 'Live Course',
+                status: LmsPublishStatus.PUBLISHED,
+                assignedTeacherId: teacher1UserId,
+                enrollments: [{ studentId: student1UserId }],
+                sections: [],
+                modules: [],
+                assignments: [],
+                liveSessions: [
+                  {
+                    id: 'live-1',
+                    title: 'Future Session',
+                    scheduledStartTime: futureStart,
+                    durationMinutes: 60,
+                    meetingUrl: 'https://meet.google.com/abc-defg-hij',
+                    meetingPassword: 'SecretPassword123',
+                  },
+                ],
+              }),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const courseService = new LmsCourseService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+        mockAcademicApi as any,
+      );
+
+      const result = await courseService.getCourse(tenantA, 'course-1', student1Principal);
+      expect(result.liveSessions[0].meetingUrl).toBeNull();
+      expect(result.liveSessions[0].meetingPassword).toBeNull();
+    });
+
+    it('download token signature length mismatch returns 403 Forbidden without throwing RangeError', async () => {
+      const mockConfig: any = {
+        get: vi.fn(() => ({
+          unwrap: () => 'test-hmac-secret-32-bytes-long-for-testing-only',
+        })),
+      };
+      const materialService = new LmsMaterialService(
+        {} as any,
+        {} as any,
+        mockConfig,
+        {} as any,
+      );
+      const badToken = `${tenantA}:${student1UserId}:${Date.now() + 60000}:short`;
+
+      await expect(
+        materialService.verifyAndRetrieveAttachment('att-1', badToken),
+      ).rejects.toThrow('Invalid download token signature');
+    });
+
+    it('sanitizes obfuscated HTML entities and active vectors in rich text', () => {
+      const malicious = `
+        <p>Study Guide</p>
+        <a href="jav&#x61;script&colon;stealToken()">Malicious Link</a>
+        <svg onload="alert('svg-xss')"></svg>
+        <math><mtext>Exploit</mtext></math>
+        <form action="https://evil.com/leak"><button>Vote</button></form>
+      `;
+      const sanitized = sanitizeLmsRichText(malicious);
+      expect(sanitized).not.toContain('stealToken');
+      expect(sanitized).not.toContain('javascript');
+      expect(sanitized).not.toContain('<svg');
+      expect(sanitized).not.toContain('<math');
+      expect(sanitized).not.toContain('<form');
+      expect(sanitized).toContain('<p>Study Guide</p>');
+    });
+  });
 });
