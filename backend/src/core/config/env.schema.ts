@@ -27,8 +27,8 @@ const rawEnvSchema = z
     PORT: z.coerce.number().int().min(1000).max(65535).default(4000),
     DATABASE_URL: z
       .string()
-      .min(1, 'DATABASE_URL is required')
-      .refine((url) => url.startsWith('postgresql://') || url.startsWith('postgres://'), {
+      .optional()
+      .refine((url) => !url || url.startsWith('postgresql://') || url.startsWith('postgres://'), {
         message: 'DATABASE_URL must be a valid PostgreSQL connection string',
       }),
     DIRECT_URL: z
@@ -90,6 +90,13 @@ const rawEnvSchema = z
       .default('dev_attendance_qr_token_hmac_secret_32bytes_min!'),
   })
   .superRefine((data, ctx) => {
+    if (!data.DATABASE_URL && !data.DIRECT_URL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Either DATABASE_URL or DIRECT_URL is required',
+        path: ['DATABASE_URL'],
+      });
+    }
     if (!data.ENCRYPTION_KEY && !data.ENCRYPTION_KEYS) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -203,7 +210,8 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
       }
     };
 
-    const dbHost = parseHost(raw.DATABASE_URL);
+    const effectiveDbUrl = raw.DATABASE_URL || raw.DIRECT_URL!;
+    const dbHost = parseHost(effectiveDbUrl);
     const isAllowed = allowedDevDbHosts.some(
       (allowed) => dbHost === allowed || dbHost.endsWith(`.${allowed}`),
     );
@@ -282,7 +290,7 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
     isDevelopment: raw.NODE_ENV === 'development',
     isTest: raw.NODE_ENV === 'test',
     port: raw.PORT,
-    databaseUrl: wrapSecret(raw.DATABASE_URL),
+    databaseUrl: wrapSecret(raw.DATABASE_URL || raw.DIRECT_URL!),
     ...(raw.DIRECT_URL ? { directUrl: wrapSecret(raw.DIRECT_URL) } : {}),
     allowedDevDbHosts,
     redisUrl: wrapSecret(raw.REDIS_URL),

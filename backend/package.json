@@ -15,7 +15,10 @@
     "test:watch": "vitest",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "verify:rls": "tsx --env-file=.env scripts/verify-rls.ts",
-    "platform:create-super-admin": "tsx --env-file=.env src/modules/platform/cli/create-super-admin.ts"
+    "platform:create-super-admin": "tsx --env-file=.env src/modules/platform/cli/create-super-admin.ts",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev --create-only",
+    "db:seed": "prisma db seed"
   },
   "prisma": {
     "seed": "tsx --env-file=.env prisma/seed.ts"

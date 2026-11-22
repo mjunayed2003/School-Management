@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { Pool } from 'pg';
 import { validateEnvironment } from '../src/core/config/env.schema.js';
 
 // Dummy hash for local development testing (Password: "DemoPassword123!")
@@ -11,7 +12,14 @@ async function main(): Promise<void> {
   const config = validateEnvironment(process.env);
   console.log(`[Seed] Environment verified for [${config.nodeEnv}]. Starting database seed...`);
 
-  const adapter = new PrismaPg(config.databaseUrl.unwrap());
+  const dbUrl = config.databaseUrl.unwrap();
+  const hasSsl = dbUrl.includes('sslmode=') || dbUrl.includes('ssl=true');
+  const cleanUrl = dbUrl.replace(/[?&]sslmode=[^&]+/, '');
+  const pool = new Pool({
+    connectionString: cleanUrl,
+    ssl: hasSsl ? { rejectUnauthorized: false } : undefined,
+  });
+  const adapter = new PrismaPg(pool);
   const prisma = new PrismaClient({
     adapter,
   });
@@ -550,6 +558,7 @@ async function main(): Promise<void> {
     );
   } finally {
     await prisma.$disconnect();
+    await pool.end();
   }
 }
 

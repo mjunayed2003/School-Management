@@ -1,6 +1,7 @@
 import { type OnModuleDestroy, type OnModuleInit, Inject, Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { Pool } from 'pg';
 import { ConfigService } from '../config/config.service.js';
 import { appLogger } from '../logging/pino.logger.js';
 
@@ -28,10 +29,17 @@ export type TenantTx = Prisma.TransactionClient;
 export class TenantDbService implements OnModuleInit, OnModuleDestroy {
   // PrismaClient is kept strictly private inside core/database and never exposed
   private readonly prisma: PrismaClient;
+  private readonly pool: Pool;
 
   constructor(@Inject(ConfigService) private readonly config: ConfigService) {
     const runtimeUrl = this.config.get('databaseUrl').unwrap();
-    const adapter = new PrismaPg(runtimeUrl);
+    const hasSsl = runtimeUrl.includes('sslmode=') || runtimeUrl.includes('ssl=true');
+    const cleanUrl = runtimeUrl.replace(/[?&]sslmode=[^&]+/, '');
+    this.pool = new Pool({
+      connectionString: cleanUrl,
+      ssl: hasSsl ? { rejectUnauthorized: false } : undefined,
+    });
+    const adapter = new PrismaPg(this.pool);
     this.prisma = new PrismaClient({
       adapter,
       log: this.config.get('nodeEnv') === 'development' ? ['error', 'warn'] : ['error'],
@@ -50,6 +58,7 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     await this.prisma.$disconnect();
+    await this.pool.end();
   }
 
   /**

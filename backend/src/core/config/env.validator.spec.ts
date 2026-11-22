@@ -65,4 +65,16 @@ describe('Environment & Startup Safety Validation', () => {
     expect(config.nodeEnv).toBe('development');
     expect(config.databaseUrl).toBe(mockEnv.DATABASE_URL);
   });
+
+  it('allows startup when DATABASE_URL is omitted but DIRECT_URL is provided as fallback', () => {
+    const mockEnv: NodeJS.ProcessEnv = {
+      ...baseValidEnv,
+      DATABASE_URL: undefined,
+      DIRECT_URL: 'postgresql://postgres:pass@127.0.0.1:5432/postgres',
+    };
+
+    const config = validateStartupConfig(mockEnv);
+    expect(config.nodeEnv).toBe('development');
+    expect(config.databaseUrl).toBe(mockEnv.DIRECT_URL);
+  });
 });
