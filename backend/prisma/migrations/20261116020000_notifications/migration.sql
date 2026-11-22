@@ -166,7 +166,8 @@ CREATE POLICY "notification_opt_outs_tenant_isolation_policy" ON "notification_o
 
 -- Security: Grants to app_runtime (non-superuser DML role)
 GRANT SELECT, INSERT, UPDATE, DELETE ON "sms_wallets" TO app_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "sms_wallet_ledger" TO app_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON "sms_wallet_ledger" FROM app_runtime, app_jobs, PUBLIC;
+GRANT SELECT, INSERT ON "sms_wallet_ledger" TO app_runtime, app_jobs;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "notification_templates" TO app_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "notification_logs" TO app_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "notification_opt_outs" TO app_runtime;

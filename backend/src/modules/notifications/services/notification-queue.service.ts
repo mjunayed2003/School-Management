@@ -44,6 +44,9 @@ export class NotificationQueueService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
+    if (this.config.get('isTest')) {
+      return;
+    }
     const rawRedisUrl = this.config.get('redisUrl').unwrap();
 
     try {

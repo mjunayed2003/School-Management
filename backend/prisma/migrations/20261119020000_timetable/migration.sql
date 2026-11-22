@@ -305,4 +305,5 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON "teaching_loads" TO app_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "timetables" TO app_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "timetable_slots" TO app_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "substitute_teacher_assignments" TO app_runtime;
-GRANT SELECT, INSERT, UPDATE, DELETE ON "timetable_audit_logs" TO app_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON "timetable_audit_logs" FROM app_runtime, app_jobs, PUBLIC;
+GRANT SELECT, INSERT ON "timetable_audit_logs" TO app_runtime, app_jobs;

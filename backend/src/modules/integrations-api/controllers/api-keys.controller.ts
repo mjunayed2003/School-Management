@@ -8,13 +8,12 @@ import {
   ParseUUIDPipe,
   Post,
   Req,
+  UseGuards,
 } from '@nestjs/common';
+import { TenantAuthGuard } from '../../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  createApiKeySchema,
-  revokeApiKeySchema,
-  rotateApiKeySchema,
-} from '../dto/api-key.dto.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
+import { createApiKeySchema, revokeApiKeySchema, rotateApiKeySchema } from '../dto/api-key.dto.js';
 import { INTEGRATION_PERMISSIONS } from '../integrations-api.constants.js';
 import { ApiKeyAuthService } from '../services/api-key-auth.service.js';
 
@@ -39,6 +38,7 @@ function assertCanManageApiKeys(user?: AuthenticatedPrincipal) {
 }
 
 @Controller('api/v1/integrations/api-keys')
+@UseGuards(JwtAuthGuard, TenantAuthGuard)
 export class ApiKeysController {
   constructor(private readonly apiKeyAuthService: ApiKeyAuthService) {}
 
@@ -46,11 +46,7 @@ export class ApiKeysController {
   async createApiKey(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     assertCanManageApiKeys(req.user);
     const validated = createApiKeySchema.parse(body);
-    return this.apiKeyAuthService.createApiKey(
-      req.user!.tenantId,
-      req.user!.userId,
-      validated,
-    );
+    return this.apiKeyAuthService.createApiKey(req.user!.tenantId, req.user!.userId, validated);
   }
 
   @Get()

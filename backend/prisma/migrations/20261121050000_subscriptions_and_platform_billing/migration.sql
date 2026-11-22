@@ -563,6 +563,7 @@ BEGIN
     TO app_runtime;
 
     -- Strict append-only grant on billing ledger: NO UPDATE, NO DELETE!
+    REVOKE UPDATE, DELETE, TRUNCATE ON "platform_billing_ledger" FROM app_runtime, app_jobs, PUBLIC;
     GRANT SELECT, INSERT ON "platform_billing_ledger" TO app_runtime;
   END IF;
 

@@ -8,14 +8,13 @@ import {
   Post,
   Put,
   Req,
+  UseGuards,
 } from '@nestjs/common';
+import { TenantAuthGuard } from '../../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  createWebhookSchema,
-  testWebhookSchema,
-  updateWebhookSchema,
-} from '../dto/webhook.dto.js';
-import { INTEGRATION_PERMISSIONS } from '../integrations-api.constants.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
+import { createWebhookSchema, testWebhookSchema, updateWebhookSchema } from '../dto/webhook.dto.js';
+import { INTEGRATION_PERMISSIONS, type WebhookEventType } from '../integrations-api.constants.js';
 import { WebhookDispatcherService } from '../services/webhook-dispatcher.service.js';
 
 interface RequestWithPrincipal {
@@ -39,6 +38,7 @@ function assertCanManageWebhooks(user?: AuthenticatedPrincipal) {
 }
 
 @Controller('api/v1/integrations/webhooks')
+@UseGuards(JwtAuthGuard, TenantAuthGuard)
 export class WebhooksController {
   constructor(private readonly webhookService: WebhookDispatcherService) {}
 
@@ -46,11 +46,7 @@ export class WebhooksController {
   async createEndpoint(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     assertCanManageWebhooks(req.user);
     const validated = createWebhookSchema.parse(body);
-    return this.webhookService.createEndpoint(
-      req.user!.tenantId,
-      req.user!.userId,
-      validated,
-    );
+    return this.webhookService.createEndpoint(req.user!.tenantId, req.user!.userId, validated);
   }
 
   @Get()
@@ -81,11 +77,7 @@ export class WebhooksController {
     @Req() req: RequestWithPrincipal,
   ) {
     assertCanManageWebhooks(req.user);
-    return this.webhookService.rotateSecret(
-      req.user!.tenantId,
-      req.user!.userId,
-      endpointId,
-    );
+    return this.webhookService.rotateSecret(req.user!.tenantId, req.user!.userId, endpointId);
   }
 
   @Post(':id/test')
@@ -98,7 +90,7 @@ export class WebhooksController {
     const validated = testWebhookSchema.parse(body || {});
     const count = await this.webhookService.dispatchEvent(
       req.user!.tenantId,
-      validated.eventType as any,
+      validated.eventType as WebhookEventType,
       {
         testPing: true,
         endpointId,

@@ -134,7 +134,7 @@ describe('Library Module Concurrency & Circulation Tests', () => {
     const dailyRate = 500n; // 500 poisha = 5.00 BDT per day
 
     it('assesses 0 fine for on-time return', async () => {
-      const dueDate = new Date('2026-11-20T10:00:00Z'); // Due in future
+      const dueDate = new Date(Date.now() + 5 * 24 * 3600 * 1000); // Due in future
 
       let fineCharged = 0n;
 

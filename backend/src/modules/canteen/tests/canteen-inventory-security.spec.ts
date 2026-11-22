@@ -579,4 +579,74 @@ describe('Canteen & Inventory Security & Governance Tests', () => {
       ).rejects.toThrow(/Store not found/);
     });
   });
+
+  // ==========================================================================
+  // 7. Concurrency & Row-Level Locking Defenses (Red Team Finding 3)
+  // ==========================================================================
+
+  describe('Concurrency & Row-Level Locking Defenses', () => {
+    it('executes exclusive row-level lock on wallet before balance aggregation', async () => {
+      const walletUpdateMock = vi.fn().mockResolvedValue({});
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (tenantId, fn: any) => {
+          const tx = {
+            canteenWallet: {
+              findUnique: vi.fn().mockResolvedValue({
+                id: wallet1Id,
+                status: 'ACTIVE',
+                studentId: student1Id,
+                dailySpendingLimitMinorUnits: null,
+              }),
+              update: walletUpdateMock,
+            },
+            canteenMenuItem: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'item-1',
+                  name: 'Chicken Burger',
+                  category: 'MEAL',
+                  priceMinorUnits: 15000n, // 150 BDT
+                  isAvailable: true,
+                },
+              ]),
+            },
+            canteenSale: {
+              create: vi.fn().mockResolvedValue({
+                id: 'sale-1',
+                receiptNumber: 'REC-001',
+                items: [],
+              }),
+            },
+            canteenWalletLedger: {
+              aggregate: vi.fn().mockResolvedValue({
+                _sum: { amountMinorUnits: 50000n }, // 500 BDT
+              }),
+              create: vi.fn().mockResolvedValue({ id: 'ledger-entry-1' }),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const posService = new CanteenPosService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      await posService.processSale(
+        tenantA,
+        {
+          paymentMethod: 'WALLET_RFID',
+          walletId: wallet1Id,
+          items: [{ menuItemId: 'item-1', quantity: 1 }],
+        },
+        cashierPrincipal,
+      );
+
+      expect(walletUpdateMock).toHaveBeenCalledWith({
+        where: { tenantId_id: { tenantId: tenantA, id: wallet1Id } },
+        data: { updatedAt: expect.any(Date) },
+      });
+    });
+  });
 });

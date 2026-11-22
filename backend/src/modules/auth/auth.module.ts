@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { AuditModule } from '../../core/audit/audit.module.js';
 import { DatabaseModule } from '../../core/database/database.module.js';
 import { TenancyModule } from '../../core/tenancy/tenancy.module.js';
@@ -15,6 +15,7 @@ import { TokenService } from './token.service.js';
 import { TotpService } from './totp.service.js';
 import { TwoFactorService } from './two-factor.service.js';
 
+@Global()
 @Module({
   imports: [DatabaseModule, TenancyModule, AuditModule],
   controllers: [AuthController],

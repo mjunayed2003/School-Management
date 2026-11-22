@@ -192,6 +192,23 @@ CREATE POLICY "tenant_legacy_migration_batches_isolation" ON "legacy_migration_b
         OR (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     );
 
+ALTER TABLE "tenant_offboarding_records" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "tenant_offboarding_records" FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "tenant_offboarding_records_isolation" ON "tenant_offboarding_records";
+CREATE POLICY "tenant_offboarding_records_isolation" ON "tenant_offboarding_records"
+    AS PERMISSIVE
+    FOR ALL
+    TO app_runtime, app_jobs
+    USING (
+        (current_setting('app.is_platform', true) = 'true')
+        OR (target_tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+    )
+    WITH CHECK (
+        (current_setting('app.is_platform', true) = 'true')
+        OR (target_tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+    );
+
 -- 8. Grant Least-Privilege DML Permissions
 GRANT SELECT, INSERT, UPDATE, DELETE ON "tenant_onboarding_checklists" TO app_runtime, app_jobs;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "legacy_migration_batches" TO app_runtime, app_jobs;

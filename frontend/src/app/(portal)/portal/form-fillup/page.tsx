@@ -8,10 +8,10 @@ export interface PortalFormFillupPageProps {
   initialHasDues?: boolean;
 }
 
-export default function PortalFormFillupPage({
-  initialAttendance = 82.5,
-  initialHasDues = false,
-}: PortalFormFillupPageProps = {}) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export default function PortalFormFillupPage(props?: any) {
+  const initialAttendance: number = props?.initialAttendance ?? 82.5;
+  const initialHasDues: boolean = props?.initialHasDues ?? false;
   const { user } = useAuth();
 
   // Student eligibility state

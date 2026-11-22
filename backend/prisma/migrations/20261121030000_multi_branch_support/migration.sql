@@ -98,8 +98,22 @@ ALTER TABLE "student_transfers" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "student_transfers_tenant_isolation_policy" ON "student_transfers";
 CREATE POLICY "student_transfers_tenant_isolation_policy" ON "student_transfers"
   FOR ALL
-  USING ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
-  WITH CHECK ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+  USING (
+    "tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+    AND (
+      NULLIF(current_setting('app.is_org_wide', true), '')::boolean = true
+      OR "from_branch_id"::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+      OR "to_branch_id"::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+    )
+  )
+  WITH CHECK (
+    "tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+    AND (
+      NULLIF(current_setting('app.is_org_wide', true), '')::boolean = true
+      OR "from_branch_id"::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+      OR "to_branch_id"::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+    )
+  );
 
 -- 5. Create Table: teacher_branch_assignments (Shared teachers across multiple branches)
 CREATE TABLE IF NOT EXISTS "teacher_branch_assignments" (
@@ -126,8 +140,20 @@ ALTER TABLE "teacher_branch_assignments" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "teacher_branch_assignments_tenant_isolation_policy" ON "teacher_branch_assignments";
 CREATE POLICY "teacher_branch_assignments_tenant_isolation_policy" ON "teacher_branch_assignments"
   FOR ALL
-  USING ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
-  WITH CHECK ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+  USING (
+    "tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+    AND (
+      NULLIF(current_setting('app.is_org_wide', true), '')::boolean = true
+      OR "branch_id"::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+    )
+  )
+  WITH CHECK (
+    "tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+    AND (
+      NULLIF(current_setting('app.is_org_wide', true), '')::boolean = true
+      OR "branch_id"::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+    )
+  );
 
 -- 6. Add branch_id and is_org_wide to user_roles
 ALTER TABLE "user_roles" ADD COLUMN IF NOT EXISTS "branch_id" UUID;

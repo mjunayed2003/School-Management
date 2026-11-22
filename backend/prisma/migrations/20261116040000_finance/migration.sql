@@ -300,7 +300,8 @@ EXECUTE FUNCTION prevent_ledger_modification();
 
 -- Security: Grants to app_runtime (non-superuser DML role)
 -- NOTE: For student_ledger_entries, ONLY SELECT and INSERT are granted (NO UPDATE, NO DELETE!)
-GRANT SELECT, INSERT ON "student_ledger_entries" TO app_runtime;
+REVOKE UPDATE, DELETE, TRUNCATE ON "student_ledger_entries" FROM app_runtime, app_jobs, PUBLIC;
+GRANT SELECT, INSERT ON "student_ledger_entries" TO app_runtime, app_jobs;
 
 GRANT SELECT, INSERT, UPDATE ON "receipt_counters" TO app_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON "invoices" TO app_runtime;

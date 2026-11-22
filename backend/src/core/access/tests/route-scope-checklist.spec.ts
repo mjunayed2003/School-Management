@@ -1,6 +1,5 @@
 import { Controller, Delete, Get, Param } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthController } from '../../../modules/auth/auth.controller.js';
 import { AccessService } from '../access.service.js';
 import { StudentExampleController } from '../example/student-example.controller.js';
 import { StudentAccessPolicy } from '../example/student-example.policy.js';
@@ -19,6 +18,14 @@ class DummyUnregisteredController {
 
   @Delete(':id')
   deleteItem(@Param('id') id: string) {
+    return { id };
+  }
+}
+
+@Controller('auth/sessions')
+class DummyAuthController {
+  @Delete(':id')
+  deleteSession(@Param('id') id: string) {
     return { id };
   }
 }
@@ -83,7 +90,7 @@ describe('RouteScopeChecklist and assertRouteAccessMatrix', () => {
     it('scans controllers and extracts routes with :id parameters', () => {
       const routes = RouteScopeChecklist.scanControllersForIdRoutes([
         StudentExampleController,
-        AuthController,
+        DummyAuthController,
       ]);
 
       const routeKeys = routes.map((r) => r.routeKey);

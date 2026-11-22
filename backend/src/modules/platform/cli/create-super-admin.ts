@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import readline from 'node:readline';
-import { PrismaClient } from '@prisma/client';
 import argon2 from 'argon2';
-import { validateEnvironment } from '../../../core/config/env.schema.js';
+import { ConfigService } from '../../../core/config/config.service.js';
+import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import {
   ARGON2_CONFIG,
   COMMON_PASSWORDS_BLOCKLIST,
@@ -69,14 +69,9 @@ export async function createSuperAdminCli(options?: {
   password?: string;
   autoApprove?: boolean;
 }): Promise<{ id: string; email: string; otpauthUri: string; secret: string }> {
-  const config = validateEnvironment(process.env);
-  const prisma = new PrismaClient({
-    datasources: {
-      db: {
-        url: config.databaseUrl.unwrap(),
-      },
-    },
-  });
+  const configService = new ConfigService();
+  const tenantDb = new TenantDbService(configService);
+  await tenantDb.onModuleInit();
 
   const rl = readline.createInterface({
     input: process.stdin,
@@ -84,8 +79,6 @@ export async function createSuperAdminCli(options?: {
   });
 
   try {
-    await prisma.$connect();
-
     console.log('\n======================================================');
     console.log('   SMART CAMPUS PLATFORM - SUPER ADMIN BOOTSTRAP CLI  ');
     console.log('======================================================\n');
@@ -108,66 +101,71 @@ export async function createSuperAdminCli(options?: {
       throw new Error(`Password policy violation:\n  - ${errors.join('\n  - ')}`);
     }
 
-    // 1. Check existing super admin
-    const existing = await prisma.superAdmin.findUnique({
-      where: { email: email.toLowerCase() },
-    });
-    if (existing) {
-      throw new Error(`Super admin with email '${email}' already exists`);
-    }
+    return await tenantDb.runPlatform(
+      { reason: 'CLI Bootstrap Super Admin', actorId: 'cli:bootstrap' },
+      async (tx) => {
+        // 1. Check existing super admin
+        const existing = await tx.superAdmin.findUnique({
+          where: { email: email.toLowerCase() },
+        });
+        if (existing) {
+          throw new Error(`Super admin with email '${email}' already exists`);
+        }
 
-    // 2. Hash Password with Argon2id
-    console.log('\n[Argon2id] Hashing password...');
-    const passwordHash = await argon2.hash(password, {
-      type: argon2.argon2id,
-      memoryCost: ARGON2_CONFIG.memoryCost,
-      timeCost: ARGON2_CONFIG.timeCost,
-      parallelism: ARGON2_CONFIG.parallelism,
-    });
+        // 2. Hash Password with Argon2id
+        console.log('\n[Argon2id] Hashing password...');
+        const passwordHash = await argon2.hash(password, {
+          type: argon2.argon2id,
+          memoryCost: ARGON2_CONFIG.memoryCost,
+          timeCost: ARGON2_CONFIG.timeCost,
+          parallelism: ARGON2_CONFIG.parallelism,
+        });
 
-    // 3. Generate TOTP Secret (Base32)
-    const totpService = new TotpService();
-    const plainSecret = totpService.generateSecret();
-    const otpauthUri = totpService.getOtpauthUri(plainSecret, email, 'SmartCampus Platform');
+        // 3. Generate TOTP Secret (Base32)
+        const totpService = new TotpService();
+        const plainSecret = totpService.generateSecret();
+        const otpauthUri = totpService.getOtpauthUri(plainSecret, email, 'SmartCampus Platform');
 
-    // 4. Encrypt TOTP Secret at application layer
-    const encryptionKeyHex = config.encryptionKey.unwrap();
-    const encryptedSecret = encryptSecret(plainSecret, encryptionKeyHex);
+        // 4. Encrypt TOTP Secret at application layer
+        const encryptionKeyHex = configService.get('encryptionKey').unwrap();
+        const encryptedSecret = encryptSecret(plainSecret, encryptionKeyHex);
 
-    // 5. Persist SuperAdmin
-    const superAdmin = await prisma.superAdmin.create({
-      data: {
-        email: email.toLowerCase(),
-        passwordHash,
-        fullName,
-        twoFactorEnabled: true,
-        twoFactorSecret: encryptedSecret,
-        status: 'ACTIVE',
+        // 5. Persist SuperAdmin
+        const superAdmin = await tx.superAdmin.create({
+          data: {
+            email: email.toLowerCase(),
+            passwordHash,
+            fullName,
+            twoFactorEnabled: true,
+            twoFactorSecret: encryptedSecret,
+            status: 'ACTIVE',
+          },
+        });
+
+        console.log('\n✅ Super admin created successfully!');
+        console.log(`   ID:    ${superAdmin.id}`);
+        console.log(`   Email: ${superAdmin.email}`);
+        console.log('\n------------------------------------------------------');
+        console.log('   MANDATORY TWO-FACTOR AUTHENTICATION SETUP');
+        console.log('------------------------------------------------------');
+        console.log(`TOTP Secret (Base32): ${plainSecret}`);
+        console.log(`OTPAuth URI:          ${otpauthUri}`);
+        console.log(
+          '\nImport this secret into your Authenticator app (Google Authenticator, Bitwarden, etc.)',
+        );
+        console.log('Save it securely now. It will never be shown again.\n');
+
+        return {
+          id: superAdmin.id,
+          email: superAdmin.email,
+          otpauthUri,
+          secret: plainSecret,
+        };
       },
-    });
-
-    console.log('\n✅ Super admin created successfully!');
-    console.log(`   ID:    ${superAdmin.id}`);
-    console.log(`   Email: ${superAdmin.email}`);
-    console.log('\n------------------------------------------------------');
-    console.log('   MANDATORY TWO-FACTOR AUTHENTICATION SETUP');
-    console.log('------------------------------------------------------');
-    console.log(`TOTP Secret (Base32): ${plainSecret}`);
-    console.log(`OTPAuth URI:          ${otpauthUri}`);
-    console.log(
-      '\nImport this secret into your Authenticator app (Google Authenticator, Bitwarden, etc.)',
     );
-    console.log('Save it securely now. It will never be shown again.\n');
-
-    return {
-      id: superAdmin.id,
-      email: superAdmin.email,
-      otpauthUri,
-      secret: plainSecret,
-    };
   } finally {
     rl.close();
-    await prisma.$disconnect();
+    await tenantDb.onModuleDestroy();
   }
 }
 

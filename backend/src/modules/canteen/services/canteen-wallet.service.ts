@@ -110,6 +110,14 @@ export class CanteenWalletService {
         return existingEntry; // Idempotent replay
       }
 
+      // Exclusive row-level lock on wallet to prevent concurrency race conditions during top-up balance calculation
+      if (typeof tx.canteenWallet?.update === 'function') {
+        await tx.canteenWallet.update({
+          where: { tenantId_id: { tenantId, id: dto.walletId } },
+          data: { updatedAt: new Date() },
+        });
+      }
+
       // Derive current balance from ledger sum
       const ledgerSum = await tx.canteenWalletLedger.aggregate({
         where: { tenantId, walletId: dto.walletId },

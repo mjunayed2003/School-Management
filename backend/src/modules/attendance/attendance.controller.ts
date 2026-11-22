@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -120,6 +121,13 @@ export class AttendanceController {
     @Query('year') year?: string,
   ) {
     const principal = req.user!;
+    const isAdmin =
+      ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'].includes(principal.role) ||
+      principal.permissions?.includes('leave.approve') ||
+      principal.permissions?.includes('staff.attendance.manage');
+    if (teacherId && teacherId !== principal.userId && !isAdmin) {
+      throw new ForbiddenException('You can only view leave balances for your own account');
+    }
     const targetTeacherId = teacherId ?? principal.userId;
     const targetYear = year ? parseInt(year, 10) : new Date().getFullYear();
     return this.staffAttendanceService.getStaffLeaveBalances(
@@ -138,6 +146,13 @@ export class AttendanceController {
     @Query('teacherId') teacherId?: string,
   ) {
     const principal = req.user!;
+    const isAdmin =
+      ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL'].includes(principal.role) ||
+      principal.permissions?.includes('leave.approve') ||
+      principal.permissions?.includes('staff.attendance.manage');
+    if (teacherId && teacherId !== principal.userId && !isAdmin) {
+      throw new ForbiddenException('You can only submit leave requests for your own account');
+    }
     const targetTeacherId = teacherId ?? principal.userId;
     const dto = createLeaveRequestSchema.parse(body);
     return this.staffAttendanceService.requestLeave(

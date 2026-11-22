@@ -203,6 +203,14 @@ export class CanteenPosService {
 
       // 6. Append Debit Entry to Wallet Ledger
       if (isWalletPayment && wallet) {
+        // Exclusive row-level lock on wallet to prevent concurrency race conditions / double spend
+        if (typeof tx.canteenWallet?.update === 'function') {
+          await tx.canteenWallet.update({
+            where: { tenantId_id: { tenantId, id: wallet.id } },
+            data: { updatedAt: new Date() },
+          });
+        }
+
         const balanceAgg = await tx.canteenWalletLedger.aggregate({
           where: { tenantId, walletId: wallet.id },
           _sum: { amountMinorUnits: true },

@@ -1,10 +1,13 @@
 import {
+  type CanActivate,
   Controller,
   Delete,
+  type ExecutionContext,
   Get,
   HttpCode,
   HttpStatus,
   Inject,
+  Injectable,
   Param,
   Query,
   Req,
@@ -13,16 +16,23 @@ import {
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../tenancy/tenant-context.interface.js';
-import { JwtAuthGuard } from '../../../modules/auth/guards/jwt-auth.guard.js';
 import { StudentExampleService } from './student-example.service.js';
 import type { StudentQueryFilter } from './student-example.types.js';
+
+@Injectable()
+export class ExampleJwtAuthGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest<{ user?: AuthenticatedPrincipal }>();
+    return Boolean(req.user);
+  }
+}
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
 @Controller('students')
-@UseGuards(JwtAuthGuard, TenantAuthGuard)
+@UseGuards(ExampleJwtAuthGuard, TenantAuthGuard)
 export class StudentExampleController {
   constructor(
     @Inject(StudentExampleService)

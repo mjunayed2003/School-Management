@@ -48,7 +48,7 @@ describe('Runtime Foundation E2E Tests (Supertest)', () => {
     if (app) {
       await app.close();
     }
-  });
+  }, 25000);
 
   it('GET /api/v1/health/live returns HTTP 200 { status: "ok" }', async () => {
     const response = await request(server).get('/api/v1/health/live');

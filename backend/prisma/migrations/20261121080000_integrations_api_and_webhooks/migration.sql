@@ -133,11 +133,25 @@ CREATE POLICY "tenant_api_keys_isolation" ON "api_keys"
     TO app_runtime, app_jobs
     USING (
         (current_setting('app.is_platform', true) = 'true')
-        OR (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+        OR (
+          tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+          AND (
+            branch_id IS NULL
+            OR NULLIF(current_setting('app.is_org_wide', true), '')::boolean = true
+            OR branch_id::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+          )
+        )
     )
     WITH CHECK (
         (current_setting('app.is_platform', true) = 'true')
-        OR (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+        OR (
+          tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+          AND (
+            branch_id IS NULL
+            OR NULLIF(current_setting('app.is_org_wide', true), '')::boolean = true
+            OR branch_id::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+          )
+        )
     );
 
 ALTER TABLE "api_key_usage_logs" ENABLE ROW LEVEL SECURITY;
@@ -165,11 +179,25 @@ CREATE POLICY "tenant_webhook_endpoints_isolation" ON "webhook_endpoints"
     TO app_runtime, app_jobs
     USING (
         (current_setting('app.is_platform', true) = 'true')
-        OR (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+        OR (
+          tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+          AND (
+            branch_id IS NULL
+            OR NULLIF(current_setting('app.is_org_wide', true), '')::boolean = true
+            OR branch_id::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+          )
+        )
     )
     WITH CHECK (
         (current_setting('app.is_platform', true) = 'true')
-        OR (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+        OR (
+          tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid
+          AND (
+            branch_id IS NULL
+            OR NULLIF(current_setting('app.is_org_wide', true), '')::boolean = true
+            OR branch_id::text = ANY(string_to_array(NULLIF(current_setting('app.branch_ids', true), ''), ','))
+          )
+        )
     );
 
 ALTER TABLE "webhook_deliveries" ENABLE ROW LEVEL SECURITY;

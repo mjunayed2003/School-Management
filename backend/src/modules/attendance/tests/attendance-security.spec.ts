@@ -12,6 +12,7 @@ import { StudentAttendanceService } from '../services/student-attendance.service
 import { AttendanceReportService } from '../services/attendance-report.service.js';
 import { AttendanceEventListener, StudentAbsentEvent } from '../events/attendance.events.js';
 import { generateAttendanceQrToken, verifyAttendanceQrToken } from '../utils/qr-token.util.js';
+import { AttendanceController } from '../attendance.controller.js';
 
 describe('Attendance Module Security & Adversarial Test Suite', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
@@ -661,6 +662,94 @@ describe('Attendance Module Security & Adversarial Test Suite', () => {
           TEACHER_PRINCIPAL,
         ),
       ).rejects.toThrow(/Section mismatch: Student is not actively enrolled in the section/);
+    });
+  });
+
+  describe('Leave Request & Balance IDOR Controls (Red Team Finding 1)', () => {
+    it('prevents regular teacher from viewing leave balances of another teacher', async () => {
+      const mockStaffAttendanceService = {
+        getStaffLeaveBalances: vi.fn().mockResolvedValue([]),
+        requestLeave: vi.fn().mockResolvedValue({ id: 'leave-1' }),
+      };
+      const controller = new AttendanceController(
+        {} as any,
+        mockStaffAttendanceService as any,
+        {} as any,
+        {} as any,
+      );
+
+      const req = {
+        user: {
+          userId: TEACHER_USER_ID,
+          tenantId: TENANT_A,
+          role: 'TEACHER',
+          permissions: ['leave.request'],
+        },
+      } as any;
+
+      // When teacher tries to access another teacher's balance
+      await expect(
+        controller.getStaffLeaveBalances(req, 'victim-teacher-uuid', '2026'),
+      ).rejects.toThrow(ForbiddenException);
+
+      // When teacher requests their own balance, it succeeds
+      await controller.getStaffLeaveBalances(req, TEACHER_USER_ID, '2026');
+      expect(mockStaffAttendanceService.getStaffLeaveBalances).toHaveBeenCalledWith(
+        TENANT_A,
+        TEACHER_USER_ID,
+        2026,
+      );
+    });
+
+    it('prevents regular teacher from forging leave request for another teacher', async () => {
+      const mockStaffAttendanceService = {
+        getStaffLeaveBalances: vi.fn().mockResolvedValue([]),
+        requestLeave: vi.fn().mockResolvedValue({ id: 'leave-1' }),
+      };
+      const controller = new AttendanceController(
+        {} as any,
+        mockStaffAttendanceService as any,
+        {} as any,
+        {} as any,
+      );
+
+      const req = {
+        user: {
+          userId: TEACHER_USER_ID,
+          tenantId: TENANT_A,
+          role: 'TEACHER',
+          permissions: ['leave.request'],
+        },
+      } as any;
+
+      const validBody = {
+        leaveTypeCode: 'CASUAL',
+        startDate: '2026-11-25',
+        endDate: '2026-11-26',
+        reason: 'Personal urgent work',
+      };
+
+      await expect(controller.requestLeave(req, validBody, 'victim-teacher-uuid')).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      // Admins/Principals CAN manage leave for another teacher
+      const adminReq = {
+        user: {
+          userId: ADMIN_USER_ID,
+          tenantId: TENANT_A,
+          role: 'PRINCIPAL',
+          permissions: ['leave.request', 'leave.approve'],
+        },
+      } as any;
+
+      await controller.requestLeave(adminReq, validBody, 'victim-teacher-uuid');
+      expect(mockStaffAttendanceService.requestLeave).toHaveBeenCalledWith(
+        TENANT_A,
+        'victim-teacher-uuid',
+        expect.any(Object),
+        adminReq.user,
+      );
     });
   });
 });

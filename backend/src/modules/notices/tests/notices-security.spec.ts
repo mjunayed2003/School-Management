@@ -6,6 +6,7 @@ import { wrapSecret } from '../../../core/config/secret.js';
 import { sanitizeNoticeBody } from '../utils/html-sanitizer.util.js';
 import { NoticesService } from '../services/notices.service.js';
 import { NoticeAttachmentsService } from '../services/notice-attachments.service.js';
+import { NoticesController } from '../notices.controller.js';
 
 describe('Notices Security Suite: XSS, Audience Targeting, Lifecycle, Attachments & Isolation', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
@@ -805,6 +806,45 @@ describe('Notices Security Suite: XSS, Audience Targeting, Lifecycle, Attachment
           userTenantB,
         ),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('9. Public Notices Controller Tenant Identification Enforcement (Red Team Finding 2)', () => {
+    it('rejects public notice listing when tenant identifier is missing', async () => {
+      const controller = new NoticesController(noticesService, attachmentsService);
+
+      await expect(
+        controller.listPublicNotices(undefined as any, undefined as any, {} as any),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(controller.listPublicNotices('', '', {} as any)).rejects.toThrow(
+        /Tenant identification/,
+      );
+    });
+
+    it('rejects public notice getById when tenant identifier is missing', async () => {
+      const controller = new NoticesController(noticesService, attachmentsService);
+
+      await expect(
+        controller.getPublicNoticeById('some-notice-id', undefined as any, undefined as any),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects public attachment download when tenant identifier is missing', async () => {
+      const controller = new NoticesController(noticesService, attachmentsService);
+
+      const res = { setHeader: vi.fn(), send: vi.fn() } as any;
+
+      await expect(
+        controller.downloadAttachment(
+          'some-attachment-id',
+          undefined as any,
+          undefined as any,
+          '1234567890',
+          'signature',
+          res,
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

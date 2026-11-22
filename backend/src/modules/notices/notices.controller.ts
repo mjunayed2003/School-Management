@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -55,7 +56,12 @@ export class NoticesController {
     @Headers('x-tenant-id') headerTenantId: string,
     @Query() query: QueryNoticesDto,
   ) {
-    const tenantId = queryTenantId || headerTenantId || '11111111-1111-4111-a111-111111111111';
+    const tenantId = queryTenantId || headerTenantId;
+    if (!tenantId) {
+      throw new BadRequestException(
+        'Tenant identification (query parameter tenantId or x-tenant-id header) is required',
+      );
+    }
     return this.noticesService.listPublicNotices(tenantId, query);
   }
 
@@ -65,7 +71,12 @@ export class NoticesController {
     @Query('tenantId') queryTenantId: string,
     @Headers('x-tenant-id') headerTenantId: string,
   ) {
-    const tenantId = queryTenantId || headerTenantId || '11111111-1111-4111-a111-111111111111';
+    const tenantId = queryTenantId || headerTenantId;
+    if (!tenantId) {
+      throw new BadRequestException(
+        'Tenant identification (query parameter tenantId or x-tenant-id header) is required',
+      );
+    }
     return this.noticesService.getPublicNoticeById(tenantId, id);
   }
 
@@ -82,7 +93,12 @@ export class NoticesController {
     @Query('sig') sig: string,
     @Res() res: Response,
   ) {
-    const tenantId = queryTenantId || headerTenantId || '11111111-1111-4111-a111-111111111111';
+    const tenantId = queryTenantId || headerTenantId;
+    if (!tenantId) {
+      throw new BadRequestException(
+        'Tenant identification (query parameter tenantId or x-tenant-id header) is required',
+      );
+    }
     const result = await this.attachmentsService.streamAttachment(tenantId, attachmentId, exp, sig);
 
     res.setHeader('Content-Type', result.mimeType);

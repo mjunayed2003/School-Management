@@ -61,6 +61,24 @@ CREATE TABLE IF NOT EXISTS "impersonation_sessions" (
 CREATE INDEX IF NOT EXISTS "impersonation_sessions_super_admin_id_idx" ON "impersonation_sessions"("super_admin_id");
 CREATE INDEX IF NOT EXISTS "impersonation_sessions_tenant_target_idx" ON "impersonation_sessions"("tenant_id", "target_user_id");
 
+-- RLS for impersonation_sessions
+ALTER TABLE "impersonation_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "impersonation_sessions" FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "impersonation_sessions_isolation" ON "impersonation_sessions";
+CREATE POLICY "impersonation_sessions_isolation" ON "impersonation_sessions"
+  AS PERMISSIVE
+  FOR ALL
+  TO app_runtime, app_jobs
+  USING (
+    (current_setting('app.is_platform', true) = 'true')
+    OR ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+  )
+  WITH CHECK (
+    (current_setting('app.is_platform', true) = 'true')
+    OR ("tenant_id" = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
+  );
+
 -- 4. Privileges and Grants for Platform Master Tables
 REVOKE ALL ON "super_admins" FROM PUBLIC;
 REVOKE ALL ON "super_admin_sessions" FROM PUBLIC;
