@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { parseHost } from '@/lib/host-config';
 
 export interface CspOptions {
   nonce: string;
@@ -11,13 +12,7 @@ export interface CspOptions {
  * Disallows unsafe-inline and unsafe-eval.
  */
 export function buildCspHeader({ nonce, isDev = false }: CspOptions): string {
-  // In development, Next.js may require eval for fast-refresh source-maps if configured,
-  // but in production we strictly enforce no unsafe-eval and nonce-based execution.
-  const scriptSrc = isDev
-    ? `'self' 'nonce-${nonce}' 'strict-dynamic'`
-    : `'self' 'nonce-${nonce}' 'strict-dynamic'`;
-
-  // For style-src, Next.js App Router injects styles with nonces.
+  const scriptSrc = `'self' 'nonce-${nonce}' 'strict-dynamic'`;
   const styleSrc = `'self' 'nonce-${nonce}'`;
 
   // Strictly constrain connect-src to self and dev localhost; never allow wildcard https://*
@@ -60,6 +55,63 @@ export function middleware(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const securityHeaders = buildSecurityHeaders(nonce, isDev);
 
+  // Ensure CSRF double-submit token exists for state-changing requests
+  const existingCsrfToken = request.cookies.get('csrf_token')?.value;
+  const newCsrfToken = existingCsrfToken ? null : crypto.randomUUID();
+
+  // Helper to attach security headers and CSRF cookie to any response
+  const isSensitiveRoute =
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/portal') ||
+    pathname.startsWith('/platform') ||
+    pathname.startsWith('/admissions/status') ||
+    pathname.startsWith('/2fa') ||
+    pathname.startsWith('/account');
+
+  const applyHeaders = (res: NextResponse) => {
+    for (const [key, value] of Object.entries(securityHeaders)) {
+      res.headers.set(key, value);
+    }
+    if (isSensitiveRoute) {
+      res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.headers.set('Pragma', 'no-cache');
+      res.headers.set('Expires', '0');
+    }
+    if (newCsrfToken) {
+      res.cookies.set('csrf_token', newCsrfToken, {
+        path: '/',
+        sameSite: 'strict',
+        secure: !isDev,
+        httpOnly: false, // Double-submit pattern: client reads and passes in X-CSRF-Token header
+      });
+    }
+    return res;
+  };
+
+  // 1. Host Verification & Routing
+  const rawHost = request.headers.get('host') || request.nextUrl.host || 'localhost:3000';
+  const hostInfo = parseHost(rawHost);
+
+  // Unknown / unverified hosts receive safe 404
+  if (!hostInfo.isKnown) {
+    return applyHeaders(new NextResponse('Host not recognized', { status: 404 }));
+  }
+
+  // Marketing-only routes redirected away from tenant subdomains to base domain
+  const isMarketingOnlyRoute =
+    pathname === '/pricing' ||
+    pathname === '/features' ||
+    pathname === '/institutions' ||
+    pathname === '/apply' ||
+    pathname === '/demo' ||
+    pathname === '/find-institution';
+
+  if (hostInfo.hostType === 'tenant' && isMarketingOnlyRoute) {
+    const isLocalhost = hostInfo.hostName.endsWith('.localhost');
+    const baseOrigin = isLocalhost ? 'http://localhost:3000' : 'https://smartcampus.com.bd';
+    return applyHeaders(NextResponse.redirect(new URL(pathname, baseOrigin)));
+  }
+
   // Read auth tokens from httpOnly cookies (never storage)
   const accessToken = request.cookies.get('accessToken')?.value;
   const refreshToken = request.cookies.get('refreshToken')?.value;
@@ -72,33 +124,22 @@ export function middleware(request: NextRequest) {
   );
   const isAuthenticated = Boolean(accessToken || refreshToken || sessionId || platformToken);
 
-  // 1. Route Access Checks
+  // 2. Route Access Checks
   const isPlatformLogin = pathname === '/platform/login';
   const isPlatformRoute = pathname.startsWith('/platform');
   const isDashboardRoute = pathname.startsWith('/dashboard');
   const isPortalRoute = pathname.startsWith('/portal');
   const isAuthRoute = pathname === '/login' || pathname === '/reset';
 
-  const isSensitiveRoute =
-    isDashboardRoute ||
-    isPortalRoute ||
-    isPlatformRoute ||
-    pathname.startsWith('/admissions/status') ||
-    pathname.startsWith('/2fa') ||
-    pathname.startsWith('/account');
-
-  // Helper to attach security headers to any response (including redirects)
-  const applyHeaders = (res: NextResponse) => {
-    for (const [key, value] of Object.entries(securityHeaders)) {
-      res.headers.set(key, value);
-    }
-    if (isSensitiveRoute) {
-      res.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-      res.headers.set('Pragma', 'no-cache');
-      res.headers.set('Expires', '0');
-    }
-    return res;
-  };
+  // Base domain direct navigation to /login (without returnUrl) redirects to find-institution
+  if (
+    hostInfo.hostType === 'marketing' &&
+    pathname === '/login' &&
+    !request.nextUrl.searchParams.get('returnUrl') &&
+    !isAuthenticated
+  ) {
+    return applyHeaders(NextResponse.redirect(new URL('/find-institution', request.url)));
+  }
 
   // Platform route checks (isolated console)
   if (isPlatformLogin) {
@@ -145,14 +186,15 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  // 2. Prepare Request Headers with Nonce
+  // 3. Prepare Request Headers with Nonce & Host Routing context
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', securityHeaders['Content-Security-Policy']);
-
-  // Extract host for tenant resolution
-  const host = request.headers.get('host') || 'localhost:3000';
-  requestHeaders.set('x-tenant-host', host);
+  requestHeaders.set('x-host-type', hostInfo.hostType);
+  requestHeaders.set('x-tenant-host', rawHost);
+  if (hostInfo.subdomain) {
+    requestHeaders.set('x-tenant-subdomain', hostInfo.subdomain);
+  }
 
   const response = NextResponse.next({
     request: {
@@ -160,31 +202,7 @@ export function middleware(request: NextRequest) {
     },
   });
 
-  // 3. Set Security Headers on Response
-  for (const [key, value] of Object.entries(securityHeaders)) {
-    response.headers.set(key, value);
-  }
-
-  // Prevent caching of sensitive PII/financial/admin routes in browser disk/bfcache
-  if (isSensitiveRoute) {
-    response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    response.headers.set('Pragma', 'no-cache');
-    response.headers.set('Expires', '0');
-  }
-
-  // 4. Ensure CSRF double-submit cookie exists for state-changing requests
-  const existingCsrfToken = request.cookies.get('csrf_token')?.value;
-  if (!existingCsrfToken) {
-    const newCsrfToken = crypto.randomUUID();
-    response.cookies.set('csrf_token', newCsrfToken, {
-      path: '/',
-      sameSite: 'strict',
-      secure: !isDev,
-      httpOnly: false, // Double-submit pattern: client reads and passes in X-CSRF-Token header
-    });
-  }
-
-  return response;
+  return applyHeaders(response);
 }
 
 export const config = {

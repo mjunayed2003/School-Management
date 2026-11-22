@@ -50,6 +50,46 @@ export const paginationQuerySchema = z.object({
 
 export const poishaAmountSchema = z.bigint().nonnegative();
 
+export const APPLICATION_INSTITUTION_TYPES = [
+  'kg',
+  'school',
+  'madrasa',
+  'college',
+  'polytechnic',
+] as const;
+
+export const BD_MOBILE_REGEX = /^(\+?880|0)1[3-9]\d{8}$/;
+
+export const tenantApplicationInputSchema = z
+  .object({
+    nameBn: z.string().trim().min(2, 'Bangla institution name is required').max(255),
+    nameEn: z.string().trim().min(2, 'English institution name is required').max(255),
+    institutionType: z.enum(APPLICATION_INSTITUTION_TYPES, {
+      message: 'Institution type must be one of: kg, school, madrasa, college, polytechnic',
+    }),
+    district: z.string().trim().min(2, 'District is required').max(100),
+    address: z.string().trim().max(500).optional(),
+    studentCountEstimate: z
+      .number()
+      .int('Student count must be an integer')
+      .min(1, 'Student count must be at least 1')
+      .max(100000, 'Student count cannot exceed 100,000'),
+    contactName: z.string().trim().min(2, 'Contact person name is required').max(100),
+    contactRole: z.string().trim().min(2, 'Contact person role is required').max(100),
+    phone: z.string().trim().regex(BD_MOBILE_REGEX, 'Valid Bangladeshi mobile number required'),
+    email: z.string().trim().toLowerCase().email('Valid email address is required').max(255),
+    preferredPlan: z.string().trim().toUpperCase().min(1, 'Preferred plan is required').max(50),
+    message: z.string().trim().max(2000).optional(),
+    consent: z.literal(true, {
+      message: 'You must consent to the privacy policy and terms of service',
+    }),
+    captchaToken: z.string().trim().min(1, 'Anti-bot verification token is required'),
+    websiteUrl: z.string().optional(),
+  })
+  .strict();
+
+export type TenantApplicationInput = z.infer<typeof tenantApplicationInputSchema>;
+
 export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 export type CreateTenantInput = z.infer<typeof createTenantSchema>;
 export type UpdateTenantInput = z.infer<typeof updateTenantSchema>;

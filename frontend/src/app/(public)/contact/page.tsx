@@ -13,6 +13,16 @@ interface ContactInfo {
   socialLinks: Record<string, string> | null;
 }
 
+const FALLBACK_PLATFORM_CONTACT: ContactInfo = {
+  phone: '+880 1700-000000',
+  email: 'support@smartcampus.com.bd',
+  address: 'Road #11, Banani, Dhaka-1213, Bangladesh',
+  addressBn: 'বাড়ি #৪৫, রোড #১১, বনানী, ঢাকা-১২১৩, বাংলাদেশ',
+  officeHours: 'রবিবার - বৃহস্পতিবার (সকাল ৯:০০ - সন্ধ্যা ৬:০০)',
+  mapEmbedUrl: null,
+  socialLinks: null,
+};
+
 export default function PublicContactPage() {
   const [contact, setContact] = useState<ContactInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -21,8 +31,8 @@ export default function PublicContactPage() {
     setLoading(true);
     apiClient
       .get<ContactInfo>('/api/cms/public/contact')
-      .then((res) => setContact(res))
-      .catch(() => setContact(null))
+      .then((res) => setContact(res || FALLBACK_PLATFORM_CONTACT))
+      .catch(() => setContact(FALLBACK_PLATFORM_CONTACT))
       .finally(() => setLoading(false));
   }, []);
 
@@ -34,6 +44,8 @@ export default function PublicContactPage() {
       </div>
     );
   }
+
+  const effectiveContact = contact || FALLBACK_PLATFORM_CONTACT;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
@@ -55,10 +67,12 @@ export default function PublicContactPage() {
             </div>
             <h3 className="font-bold text-slate-900 text-sm mb-1">ক্যাম্পাস ঠিকানা</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              {contact?.addressBn || contact?.address || 'ঠিকানা নির্ধারিত হয়নি'}
+              {effectiveContact.addressBn ||
+                effectiveContact.address ||
+                'বাড়ি #৪৫, রোড #১১, বনানী, ঢাকা-১২১৩'}
             </p>
-            {contact?.addressBn && contact?.address && (
-              <p className="text-[11px] text-slate-400 mt-1 italic">{contact.address}</p>
+            {effectiveContact.addressBn && effectiveContact.address && (
+              <p className="text-[11px] text-slate-400 mt-1 italic">{effectiveContact.address}</p>
             )}
           </div>
 
@@ -68,16 +82,21 @@ export default function PublicContactPage() {
             </div>
             <h3 className="font-bold text-slate-900 text-sm mb-1">ফোন ও হটলাইন</h3>
             <p className="text-xs text-slate-600">
-              {contact?.phone ? (
-                <a href={`tel:${contact.phone}`} className="hover:text-brand-primary font-medium">
-                  {contact.phone}
+              {effectiveContact.phone ? (
+                <a
+                  href={`tel:${effectiveContact.phone}`}
+                  className="hover:text-brand-primary font-medium"
+                >
+                  {effectiveContact.phone}
                 </a>
               ) : (
                 'উপলব্ধ নয়'
               )}
             </p>
-            {contact?.officeHours && (
-              <p className="text-[11px] text-slate-400 mt-2">সময়সূচী: {contact.officeHours}</p>
+            {effectiveContact.officeHours && (
+              <p className="text-[11px] text-slate-400 mt-2">
+                সময়সূচী: {effectiveContact.officeHours}
+              </p>
             )}
           </div>
 
@@ -87,12 +106,12 @@ export default function PublicContactPage() {
             </div>
             <h3 className="font-bold text-slate-900 text-sm mb-1">ইমেইল ঠিকানা</h3>
             <p className="text-xs text-slate-600">
-              {contact?.email ? (
+              {effectiveContact.email ? (
                 <a
-                  href={`mailto:${contact.email}`}
+                  href={`mailto:${effectiveContact.email}`}
                   className="hover:text-brand-primary font-medium"
                 >
-                  {contact.email}
+                  {effectiveContact.email}
                 </a>
               ) : (
                 'উপলব্ধ নয়'
@@ -109,9 +128,9 @@ export default function PublicContactPage() {
           </div>
 
           <div className="flex-1 w-full bg-slate-100 relative">
-            {contact?.mapEmbedUrl ? (
+            {effectiveContact.mapEmbedUrl ? (
               <iframe
-                src={contact.mapEmbedUrl}
+                src={effectiveContact.mapEmbedUrl}
                 title="Campus Location Map"
                 className="w-full h-full min-h-[400px] border-0"
                 allowFullScreen={false}

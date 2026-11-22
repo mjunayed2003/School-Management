@@ -171,5 +171,41 @@ export default [
       ],
     },
   },
+  {
+    // Frontend Architectural Boundary: (marketing) cannot import from (dashboard), (portal), (platform), or (public)
+    files: ['frontend/src/app/\\(marketing\\)/**/*.{ts,tsx}', '**/app/(marketing)/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...BASE_RESTRICTED_SYNTAX,
+        {
+          selector: 'ImportDeclaration[source.value=/.*\\((dashboard|portal|platform|public)\\).*/]',
+          message:
+            'Boundary violation: (marketing) cannot import from (dashboard), (portal), (platform), or (public).',
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/\\(dashboard\\)/**',
+                '**/\\(portal\\)/**',
+                '**/\\(platform\\)/**',
+                '**/\\(public\\)/**',
+                '*\\(dashboard\\)*',
+                '*\\(portal\\)*',
+                '*\\(platform\\)*',
+                '*\\(public\\)*',
+              ],
+              message:
+                'Boundary violation: (marketing) cannot import from (dashboard), (portal), (platform), or (public).',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettierRecommended,
 ];
