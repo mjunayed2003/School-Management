@@ -39,7 +39,12 @@ async function bootstrap(): Promise<void> {
   app.useGlobalPipes(createGlobalValidationPipe());
   app.useGlobalFilters(new GlobalExceptionsFilter());
 
-  // 5. Global API Prefix
+  // 5. Global API Prefix & Root Handlers
+  const httpAdapter = app.getHttpAdapter();
+  httpAdapter.get('/favicon.ico', (_req: express.Request, res: express.Response) =>
+    res.status(204).end(),
+  );
+  httpAdapter.get('/', (_req: express.Request, res: express.Response) => res.redirect('/api/v1'));
   app.setGlobalPrefix('api/v1');
 
   const port = config.get('port');

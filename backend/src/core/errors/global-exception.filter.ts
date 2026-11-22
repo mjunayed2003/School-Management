@@ -110,7 +110,7 @@ export class GlobalExceptionsFilter implements ExceptionFilter {
     // Strip query parameters from URL to avoid recording sensitive query data in log streams
     const sanitizedUrl = request.url ? request.url.split('?')[0] : '';
 
-    appLogger.error({
+    const errorPayload = {
       requestId,
       statusCode,
       errorCode,
@@ -122,10 +122,16 @@ export class GlobalExceptionsFilter implements ExceptionFilter {
           ? {
               name: exception.name,
               message: exception.message,
-              stack: exception.stack,
+              ...(statusCode >= 500 ? { stack: exception.stack } : {}),
             }
           : exception,
-    });
+    };
+
+    if (statusCode >= 500) {
+      appLogger.error(errorPayload);
+    } else {
+      appLogger.warn(errorPayload);
+    }
 
     const body: ErrorResponseBody = {
       statusCode,
