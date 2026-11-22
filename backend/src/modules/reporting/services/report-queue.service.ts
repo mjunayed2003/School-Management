@@ -53,6 +53,10 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
         },
       });
 
+      this.queue.on('error', (err) => {
+        appLogger.warn({ err: err.message }, '[ReportQueueService] Queue Redis connection error');
+      });
+
       this.worker = new Worker<ReportExportJobData>(
         this.queueName,
         async (job: Job<ReportExportJobData>) => {
@@ -63,6 +67,10 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
           concurrency: 3,
         },
       );
+
+      this.worker.on('error', (err) => {
+        appLogger.warn({ err: err.message }, '[ReportQueueService] Worker Redis connection error');
+      });
 
       this.worker.on('failed', (job, err) => {
         appLogger.error(
