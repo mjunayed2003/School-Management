@@ -3,11 +3,18 @@ import { appLogger } from './pino.logger.js';
 
 @Injectable()
 export class NestPinoLogger implements LoggerService {
+  private static readonly IGNORED_CONTEXTS = new Set([
+    'RouterExplorer',
+    'RoutesResolver',
+    'InstanceLoader',
+  ]);
+
   log(message: unknown, ...optionalParams: unknown[]): void {
-    appLogger.info(
-      { context: optionalParams[0] },
-      typeof message === 'string' ? message : JSON.stringify(message),
-    );
+    const context = optionalParams[0] as string | undefined;
+    if (context && NestPinoLogger.IGNORED_CONTEXTS.has(context)) {
+      return;
+    }
+    appLogger.info({ context }, typeof message === 'string' ? message : JSON.stringify(message));
   }
 
   error(message: unknown, ...optionalParams: unknown[]): void {
@@ -25,16 +32,18 @@ export class NestPinoLogger implements LoggerService {
   }
 
   debug?(message: unknown, ...optionalParams: unknown[]): void {
-    appLogger.debug(
-      { context: optionalParams[0] },
-      typeof message === 'string' ? message : JSON.stringify(message),
-    );
+    const context = optionalParams[0] as string | undefined;
+    if (context && NestPinoLogger.IGNORED_CONTEXTS.has(context)) {
+      return;
+    }
+    appLogger.debug({ context }, typeof message === 'string' ? message : JSON.stringify(message));
   }
 
   verbose?(message: unknown, ...optionalParams: unknown[]): void {
-    appLogger.trace(
-      { context: optionalParams[0] },
-      typeof message === 'string' ? message : JSON.stringify(message),
-    );
+    const context = optionalParams[0] as string | undefined;
+    if (context && NestPinoLogger.IGNORED_CONTEXTS.has(context)) {
+      return;
+    }
+    appLogger.trace({ context }, typeof message === 'string' ? message : JSON.stringify(message));
   }
 }

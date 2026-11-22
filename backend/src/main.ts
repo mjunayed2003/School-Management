@@ -44,7 +44,9 @@ async function bootstrap(): Promise<void> {
 
   const port = config.get('port');
   await app.listen(port);
-  logger.log(`Smart Campus Backend listening on port ${port} in [${config.get('nodeEnv')}] mode`);
+  logger.log(
+    `Smart Campus Backend listening on http://localhost:${port}/api/v1 in [${config.get('nodeEnv')}] mode`,
+  );
 }
 
 void bootstrap();

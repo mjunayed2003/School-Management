@@ -49,7 +49,7 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     try {
       await this.prisma.$connect();
-      appLogger.info('TenantDb connected to database via runtime session pooler');
+      appLogger.info('Connected to PostgreSQL Database');
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       appLogger.warn({ err: message }, 'TenantDb lazy connection pending');
