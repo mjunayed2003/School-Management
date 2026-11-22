@@ -36,7 +36,6 @@
       "tinypool": ">=2.1.2",
       "postcss": ">=8.5.18",
       "deepmerge-ts": ">=8.0.0",
-      "effect": ">=3.22.1",
       "vitest": ">=3.2.7",
       "vite": ">=6.4.4"
     }
