@@ -39,6 +39,7 @@ export function configureAppSecurity(app: INestApplication, config: ConfigServic
 
   // 3. Strict CORS Allowlist
   const corsOrigins = config.get('corsOrigins');
+  const isDev = config.get('isDevelopment');
   app.enableCors({
     origin: (
       origin: string | undefined,
@@ -51,11 +52,22 @@ export function configureAppSecurity(app: INestApplication, config: ConfigServic
       if (corsOrigins.includes(origin)) {
         return callback(null, true);
       }
+      // In development mode, permit any subdomain on localhost:3000
+      if (isDev && /^http:\/\/[a-z0-9-]+\.localhost:3000$/.test(origin)) {
+        return callback(null, true);
+      }
       return callback(new Error(`Origin '${origin}' not allowed by CORS`));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'Accept'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Request-Id',
+      'Accept',
+      'X-Requested-With',
+      'X-CSRF-Token',
+    ],
     exposedHeaders: [
       'X-Request-Id',
       'X-RateLimit-Limit',

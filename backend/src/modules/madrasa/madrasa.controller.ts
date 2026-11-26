@@ -48,7 +48,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/madrasa')
+@Controller(['madrasa', 'api/v1/madrasa'])
 @UseGuards(TenantAuthGuard, MadrasaPermissionGuard)
 export class MadrasaController {
   constructor(

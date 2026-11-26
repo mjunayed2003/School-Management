@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  Put,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import {
   ScholarshipPermissionGuard,
@@ -32,7 +22,7 @@ interface RequestWithPrincipal {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/scholarships')
+@Controller(['scholarships', 'api/scholarships', 'api/v1/scholarships'])
 @UseGuards(TenantAuthGuard, ScholarshipPermissionGuard)
 export class ScholarshipsController {
   constructor(private readonly scholarshipsService: ScholarshipsService) {}
@@ -40,10 +30,7 @@ export class ScholarshipsController {
   // 1. Schemes
   @Post('schemes')
   @RequireScholarshipPermission('scholarship.manage')
-  async createScheme(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async createScheme(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createScholarshipSchemeSchema.parse(body);
     return this.scholarshipsService.createScheme(principal.tenantId, dto, principal);
@@ -51,10 +38,7 @@ export class ScholarshipsController {
 
   @Get('schemes')
   @RequireScholarshipPermission('scholarship.read')
-  async listSchemes(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async listSchemes(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = schemeQuerySchema.parse(query);
     return this.scholarshipsService.listSchemes(principal.tenantId, q);
@@ -62,10 +46,7 @@ export class ScholarshipsController {
 
   @Get('schemes/:id')
   @RequireScholarshipPermission('scholarship.read')
-  async getScheme(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
-  ) {
+  async getScheme(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.scholarshipsService.getScheme(principal.tenantId, id);
   }
@@ -85,10 +66,7 @@ export class ScholarshipsController {
   // 2. Applications
   @Post('applications')
   @RequireScholarshipPermission('scholarship.apply')
-  async submitApplication(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async submitApplication(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = submitScholarshipApplicationSchema.parse(body);
     return this.scholarshipsService.submitApplication(principal.tenantId, dto, principal);
@@ -96,10 +74,7 @@ export class ScholarshipsController {
 
   @Get('applications')
   @RequireScholarshipPermission('scholarship.read')
-  async listApplications(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: unknown,
-  ) {
+  async listApplications(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const q = applicationQuerySchema.parse(query);
     return this.scholarshipsService.listApplications(principal.tenantId, q, principal);
@@ -120,10 +95,7 @@ export class ScholarshipsController {
   // 3. Disbursement
   @Post('disburse')
   @RequireScholarshipPermission('scholarship.manage')
-  async disburse(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async disburse(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = disburseScholarshipSchema.parse(body);
     return this.scholarshipsService.disburseScholarship(principal.tenantId, dto, principal);

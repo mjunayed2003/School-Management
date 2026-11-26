@@ -50,7 +50,7 @@ interface RequestWithPrincipal {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/accounting')
+@Controller(['accounting', 'api/accounting', 'api/v1/accounting'])
 @UseGuards(TenantAuthGuard, AccountingPermissionGuard)
 export class AccountingController {
   constructor(

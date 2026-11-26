@@ -64,7 +64,7 @@ interface RequestWithPrincipal {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/hr')
+@Controller(['hr', 'api/v1/hr'])
 export class HrController {
   constructor(
     @Inject(HrStaffService)
@@ -202,7 +202,7 @@ export class HrController {
   async downloadDocument(
     @Param('docId') docId: string,
     @Query('token') token: string,
-    @Req() req: any,
+    @Req() _req: RequestWithPrincipal,
     @Res() res: Response,
     @Ip() ipAddress: string,
     @Headers('user-agent') userAgent?: string,

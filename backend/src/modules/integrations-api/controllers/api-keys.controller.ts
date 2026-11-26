@@ -37,7 +37,7 @@ function assertCanManageApiKeys(user?: AuthenticatedPrincipal) {
   }
 }
 
-@Controller('api/v1/integrations/api-keys')
+@Controller(['integrations/api-keys', 'api/v1/integrations/api-keys'])
 @UseGuards(JwtAuthGuard, TenantAuthGuard)
 export class ApiKeysController {
   constructor(private readonly apiKeyAuthService: ApiKeyAuthService) {}

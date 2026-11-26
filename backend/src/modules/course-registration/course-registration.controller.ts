@@ -33,7 +33,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/course-registration')
+@Controller(['course-registration', 'api/v1/course-registration'])
 @UseGuards(TenantAuthGuard, RequiresFeatureGuard, CourseRegistrationPermissionGuard)
 @RequiresFeature('SEMESTER_SYSTEM')
 export class CourseRegistrationController {

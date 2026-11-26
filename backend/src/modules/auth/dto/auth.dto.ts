@@ -1,9 +1,22 @@
 import { z } from 'zod';
 
-export const loginSchema = z.object({
-  email: z.string().email('Invalid email address format').toLowerCase().trim(),
-  password: z.string().min(1, 'Password is required'),
-});
+export const loginSchema = z
+  .object({
+    email: z.string().email('Invalid email address format').toLowerCase().trim().optional(),
+    identifier: z.string().toLowerCase().trim().optional(),
+    password: z.string().min(1, 'Password is required'),
+  })
+  .transform((data) => {
+    const email = (data.email || data.identifier || '').toLowerCase().trim();
+    return {
+      email,
+      password: data.password,
+    };
+  })
+  .refine((data) => !!data.email && z.string().email().safeParse(data.email).success, {
+    message: 'Valid email address is required',
+    path: ['email'],
+  });
 
 export const createInvitationSchema = z.object({
   email: z.string().email('Invalid email address format').toLowerCase().trim(),

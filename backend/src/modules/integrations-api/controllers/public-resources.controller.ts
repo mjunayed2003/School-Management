@@ -9,7 +9,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, StudentAttendanceStatus } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import {
   createStudentResourceSchema,
@@ -18,10 +18,7 @@ import {
 } from '../dto/resource-query.dto.js';
 import { ApiKeyGuard, RequireApiKeyScope } from '../guards/api-key.guard.js';
 import { RestrictedDataInterceptor } from '../guards/restricted-data.interceptor.js';
-import {
-  API_KEY_SCOPES,
-  INTEGRATION_HEADERS,
-} from '../integrations-api.constants.js';
+import { API_KEY_SCOPES, INTEGRATION_HEADERS } from '../integrations-api.constants.js';
 import type { ApiKeyPrincipal, ApiResponse } from '../integrations-api.types.js';
 
 interface RequestWithApiKey {
@@ -30,7 +27,7 @@ interface RequestWithApiKey {
   method: string;
 }
 
-@Controller('api/v1/integrations')
+@Controller(['integrations', 'api/v1/integrations'])
 @UseGuards(ApiKeyGuard)
 @UseInterceptors(RestrictedDataInterceptor)
 export class PublicResourcesController {
@@ -44,7 +41,7 @@ export class PublicResourcesController {
   async listStudents(
     @Query() query: unknown,
     @Req() req: RequestWithApiKey,
-  ): Promise<ApiResponse<any[]>> {
+  ): Promise<ApiResponse<unknown[]>> {
     const validated = paginationQuerySchema.parse(query || {});
     const page = validated.page ?? 1;
     const limit = validated.limit ?? 20;
@@ -111,7 +108,7 @@ export class PublicResourcesController {
     @Body() body: unknown,
     @Headers(INTEGRATION_HEADERS.IDEMPOTENCY_KEY) idempotencyKey: string | undefined,
     @Req() req: RequestWithApiKey,
-  ): Promise<ApiResponse<any>> {
+  ): Promise<ApiResponse<unknown>> {
     const validated = createStudentResourceSchema.parse(body);
     const tenantId = req.user!.tenantId;
     const branchId = req.user!.branchId || validated.branchId || null;
@@ -167,7 +164,7 @@ export class PublicResourcesController {
   async listAttendance(
     @Query() query: unknown,
     @Req() req: RequestWithApiKey,
-  ): Promise<ApiResponse<any[]>> {
+  ): Promise<ApiResponse<unknown[]>> {
     const validated = paginationQuerySchema.parse(query || {});
     const page = validated.page ?? 1;
     const limit = validated.limit ?? 20;
@@ -219,7 +216,7 @@ export class PublicResourcesController {
   async markAttendance(
     @Body() body: unknown,
     @Req() req: RequestWithApiKey,
-  ): Promise<ApiResponse<any>> {
+  ): Promise<ApiResponse<unknown>> {
     const validated = markAttendanceResourceSchema.parse(body);
     const tenantId = req.user!.tenantId;
 
@@ -239,7 +236,7 @@ export class PublicResourcesController {
           studentId: validated.studentId,
           sectionId,
           date: new Date(validated.date),
-          status: validated.status as any,
+          status: validated.status as StudentAttendanceStatus,
           markMethod: 'MANUAL',
           remarks: validated.remarks ?? null,
         },
@@ -266,7 +263,7 @@ export class PublicResourcesController {
   async listInvoices(
     @Query() query: unknown,
     @Req() req: RequestWithApiKey,
-  ): Promise<ApiResponse<any[]>> {
+  ): Promise<ApiResponse<unknown[]>> {
     const validated = paginationQuerySchema.parse(query || {});
     const page = validated.page ?? 1;
     const limit = validated.limit ?? 20;
@@ -330,7 +327,7 @@ export class PublicResourcesController {
   async listExamResults(
     @Query() query: unknown,
     @Req() req: RequestWithApiKey,
-  ): Promise<ApiResponse<any[]>> {
+  ): Promise<ApiResponse<unknown[]>> {
     const validated = paginationQuerySchema.parse(query || {});
     const page = validated.page ?? 1;
     const limit = validated.limit ?? 20;

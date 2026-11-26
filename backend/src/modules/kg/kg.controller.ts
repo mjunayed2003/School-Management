@@ -43,7 +43,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/kg')
+@Controller(['kg', 'api/v1/kg'])
 @UseGuards(TenantAuthGuard, KgPermissionGuard)
 @RequiresFeature('kg')
 export class KgController {

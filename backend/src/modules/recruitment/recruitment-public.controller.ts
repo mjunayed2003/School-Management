@@ -10,14 +10,12 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { RecruitmentJobService } from './services/recruitment-job.service.js';
 import { RecruitmentApplicantService } from './services/recruitment-applicant.service.js';
-import {
-  submitJobApplicationSchema,
-  type SubmitJobApplicationDto,
-} from './dto/applicant.dto.js';
+import { submitJobApplicationSchema, type SubmitJobApplicationDto } from './dto/applicant.dto.js';
 
-@Controller('api/v1/public/recruitment')
+@Controller(['public/recruitment', 'api/v1/public/recruitment'])
 export class RecruitmentPublicController {
   constructor(
     @Inject(RecruitmentJobService)
@@ -27,8 +25,8 @@ export class RecruitmentPublicController {
   ) {}
 
   @Get('jobs')
-  async listPublicJobs(@Headers('x-tenant-id') tenantId?: string, @Req() req?: any) {
-    const resolvedTenantId = tenantId || req?.query?.tenantId;
+  async listPublicJobs(@Headers('x-tenant-id') tenantId?: string, @Req() req?: Request) {
+    const resolvedTenantId = tenantId || (req?.query?.['tenantId'] as string);
     if (!resolvedTenantId) {
       throw new BadRequestException('Tenant header x-tenant-id is required');
     }
@@ -39,9 +37,9 @@ export class RecruitmentPublicController {
   async getPublicJob(
     @Param('id') id: string,
     @Headers('x-tenant-id') tenantId?: string,
-    @Req() req?: any,
+    @Req() req?: Request,
   ) {
-    const resolvedTenantId = tenantId || req?.query?.tenantId;
+    const resolvedTenantId = tenantId || (req?.query?.['tenantId'] as string);
     if (!resolvedTenantId) {
       throw new BadRequestException('Tenant header x-tenant-id is required');
     }
@@ -57,9 +55,9 @@ export class RecruitmentPublicController {
     @Body() body: unknown,
     @Ip() clientIp: string,
     @Headers('x-tenant-id') tenantId?: string,
-    @Req() req?: any,
+    @Req() req?: Request,
   ) {
-    const resolvedTenantId = tenantId || req?.query?.tenantId;
+    const resolvedTenantId = tenantId || (req?.query?.['tenantId'] as string);
     if (!resolvedTenantId) {
       throw new BadRequestException('Tenant header x-tenant-id is required');
     }

@@ -21,7 +21,7 @@ interface RequestWithPrincipal {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/donations')
+@Controller(['donations', 'api/donations', 'api/v1/donations'])
 @UseGuards(TenantAuthGuard, DonationPermissionGuard)
 export class DonationsController {
   constructor(

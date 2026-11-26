@@ -1,14 +1,4 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Post,
-  Put,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
@@ -32,7 +22,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/branches')
+@Controller(['branches', 'api/v1/branches'])
 @UseGuards(BranchPermissionGuard)
 export class BranchesController {
   constructor(
@@ -68,10 +58,7 @@ export class BranchesController {
   }
 
   @Get(':id')
-  async getBranchById(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') branchId: string,
-  ) {
+  async getBranchById(@Req() req: RequestWithPrincipal, @Param('id') branchId: string) {
     const principal = req.user!;
     return this.branchesService.getBranchById(principal.tenantId, branchId, principal);
   }
@@ -90,10 +77,7 @@ export class BranchesController {
 
   @Delete(':id')
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
-  async deleteBranch(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') branchId: string,
-  ) {
+  async deleteBranch(@Req() req: RequestWithPrincipal, @Param('id') branchId: string) {
     const principal = req.user!;
     return this.branchesService.deleteBranch(principal.tenantId, branchId, principal);
   }
@@ -133,10 +117,7 @@ export class BranchesController {
 
   @Post('teachers/assign')
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
-  async assignTeacherToBranch(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: unknown,
-  ) {
+  async assignTeacherToBranch(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = assignTeacherBranchSchema.parse(body);
     return this.teacherService.assignTeacherToBranch(principal.tenantId, dto, principal);
@@ -148,7 +129,11 @@ export class BranchesController {
     @Param('teacherId') teacherId: string,
   ) {
     const principal = req.user!;
-    return this.teacherService.getTeacherBranchAssignments(principal.tenantId, teacherId, principal);
+    return this.teacherService.getTeacherBranchAssignments(
+      principal.tenantId,
+      teacherId,
+      principal,
+    );
   }
 
   @Delete('teachers/:teacherId/assignments/:branchId')
@@ -159,6 +144,11 @@ export class BranchesController {
     @Param('branchId') branchId: string,
   ) {
     const principal = req.user!;
-    return this.teacherService.removeTeacherFromBranch(principal.tenantId, teacherId, branchId, principal);
+    return this.teacherService.removeTeacherFromBranch(
+      principal.tenantId,
+      teacherId,
+      branchId,
+      principal,
+    );
   }
 }

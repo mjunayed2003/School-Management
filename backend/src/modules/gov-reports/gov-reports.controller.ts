@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   Inject,
   Param,
   Patch,
@@ -29,7 +28,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/gov-reports')
+@Controller(['gov-reports', 'api/v1/gov-reports'])
 @UseGuards(ReportingPermissionGuard)
 export class GovReportsController {
   constructor(
@@ -47,10 +46,7 @@ export class GovReportsController {
 
   @Post('templates')
   @RequireReportingPermission(REPORTING_PERMISSIONS.GOV_REPORT_GENERATE)
-  async createTemplate(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async createTemplate(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const validated = CreateGovTemplateSchema.parse(body);
     return this.govReportsService.createTemplate(user.tenantId, validated, user);
@@ -70,10 +66,7 @@ export class GovReportsController {
 
   @Post('preview')
   @RequireReportingPermission(REPORTING_PERMISSIONS.GOV_REPORT_GENERATE)
-  async previewReport(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async previewReport(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const validated = PreviewGovReportSchema.parse(body);
     return this.govReportsService.previewReport(user.tenantId, validated, user);
@@ -94,10 +87,7 @@ export class GovReportsController {
     );
 
     res.setHeader('Content-Type', 'text/csv');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${encodeURIComponent(fileName)}"`,
-    );
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
     res.send(content);
   }
 }

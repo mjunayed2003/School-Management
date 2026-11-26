@@ -56,6 +56,7 @@ function LoginContent() {
     try {
       // Backend sets httpOnly SameSite cookies; NO tokens in localStorage/sessionStorage
       const response = await apiClient.post<LoginApiResponse>('/api/auth/login', {
+        email: identifier.trim(),
         identifier: identifier.trim(),
         password,
       });

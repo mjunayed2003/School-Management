@@ -101,13 +101,15 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(
     @Headers('host') host: string | undefined,
+    @Headers('x-forwarded-host') xForwardedHost: string | undefined,
     @Headers('user-agent') userAgent: string | undefined,
     @Ip() ipAddress: string,
     @Body() body: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
     const validated = loginSchema.parse(body);
-    const result = await this.authService.login(host, validated, ipAddress, userAgent);
+    const effectiveHost = xForwardedHost || host;
+    const result = await this.authService.login(effectiveHost, validated, ipAddress, userAgent);
 
     // Case 1: 2FA required on enrolled account -> return short-lived pending state (NO session cookies)
     if (result.requireTwoFactor) {
@@ -404,11 +406,13 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async requestPasswordReset(
     @Headers('host') host: string | undefined,
+    @Headers('x-forwarded-host') xForwardedHost: string | undefined,
     @Body() body: RequestPasswordResetDto,
     @Ip() ipAddress: string,
   ) {
     const validated = requestPasswordResetSchema.parse(body);
-    return this.authService.requestPasswordReset(host, validated.email, ipAddress);
+    const effectiveHost = xForwardedHost || host;
+    return this.authService.requestPasswordReset(effectiveHost, validated.email, ipAddress);
   }
 
   @Post('password-reset/confirm')

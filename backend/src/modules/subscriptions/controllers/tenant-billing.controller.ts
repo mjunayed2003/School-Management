@@ -20,24 +20,11 @@ import { TenantSubscriptionsService } from '../services/tenant-subscriptions.ser
 import { InvoiceGeneratorService } from '../services/invoice-generator.service.js';
 import { PlatformPaymentsService } from '../services/platform-payments.service.js';
 import { BillingLedgerService } from '../services/billing-ledger.service.js';
-import {
-  type UpgradeSubscriptionDto,
-  upgradeSubscriptionSchema,
-  type ScheduleDowngradeDto,
-  scheduleDowngradeSchema,
-} from '../dto/subscription.dto.js';
-import {
-  type SubmitManualPaymentDto,
-  submitManualPaymentSchema,
-  type PaymentWebhookDto,
-  paymentWebhookSchema,
-} from '../dto/payment.dto.js';
-import {
-  type CreateRefundRequestDto,
-  createRefundRequestSchema,
-} from '../dto/refund.dto.js';
+import { upgradeSubscriptionSchema, scheduleDowngradeSchema } from '../dto/subscription.dto.js';
+import { submitManualPaymentSchema, paymentWebhookSchema } from '../dto/payment.dto.js';
+import { createRefundRequestSchema } from '../dto/refund.dto.js';
 
-@Controller('api/v1/billing')
+@Controller(['billing', 'api/v1/billing'])
 @UseGuards(BillingPermissionGuard)
 export class TenantBillingController {
   constructor(
@@ -61,10 +48,7 @@ export class TenantBillingController {
 
   @Get('invoices/:id')
   @RequireBillingPermission(SUBSCRIPTION_PERMISSIONS.BILLING_VIEW)
-  async getInvoice(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async getInvoice(@Param('id', ParseUUIDPipe) id: string, @Req() req: RequestWithPrincipal) {
     return this.invoiceGeneratorService.getInvoiceById(id, req.user!.tenantId);
   }
 
@@ -76,10 +60,7 @@ export class TenantBillingController {
 
   @Post('payments/manual')
   @RequireBillingPermission(SUBSCRIPTION_PERMISSIONS.BILLING_PAY)
-  async submitManualPayment(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async submitManualPayment(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const validated = submitManualPaymentSchema.parse(body);
     return this.platformPaymentsService.submitManualPayment(
       req.user!.tenantId,
@@ -111,10 +92,7 @@ export class TenantBillingController {
 
   @Post('upgrade')
   @RequireBillingPermission(SUBSCRIPTION_PERMISSIONS.BILLING_PAY)
-  async upgradeSubscription(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async upgradeSubscription(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const validated = upgradeSubscriptionSchema.parse(body);
     return this.subscriptionsService.upgradeSubscription(
       req.user!.tenantId,
@@ -125,10 +103,7 @@ export class TenantBillingController {
 
   @Post('downgrade')
   @RequireBillingPermission(SUBSCRIPTION_PERMISSIONS.BILLING_PAY)
-  async scheduleDowngrade(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async scheduleDowngrade(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const validated = scheduleDowngradeSchema.parse(body);
     return this.subscriptionsService.scheduleDowngrade(
       req.user!.tenantId,
@@ -139,10 +114,7 @@ export class TenantBillingController {
 
   @Post('refunds')
   @RequireBillingPermission(SUBSCRIPTION_PERMISSIONS.BILLING_PAY)
-  async createRefundRequest(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async createRefundRequest(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const validated = createRefundRequestSchema.parse(body);
     return this.platformPaymentsService.createRefundRequest(
       req.user!.tenantId,

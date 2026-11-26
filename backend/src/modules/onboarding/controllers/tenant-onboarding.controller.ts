@@ -1,13 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Post,
-  Put,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import {
   applyAcademicTemplateSchema,
@@ -29,7 +20,7 @@ interface RequestWithPrincipal {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/onboarding')
+@Controller(['onboarding', 'api/v1/onboarding'])
 @UseGuards(OnboardingPermissionGuard)
 export class TenantOnboardingController {
   constructor(

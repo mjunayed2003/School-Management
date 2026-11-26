@@ -37,7 +37,7 @@ function assertCanManageWebhooks(user?: AuthenticatedPrincipal) {
   }
 }
 
-@Controller('api/v1/integrations/webhooks')
+@Controller(['integrations/webhooks', 'api/v1/integrations/webhooks'])
 @UseGuards(JwtAuthGuard, TenantAuthGuard)
 export class WebhooksController {
   constructor(private readonly webhookService: WebhookDispatcherService) {}

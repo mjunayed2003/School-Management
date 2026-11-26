@@ -9,8 +9,9 @@ import {
   Ip,
   Post,
   Req,
+  Res,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { RateLimit } from '../../../core/security/rate-limiter.guard.js';
 import { submitApplicationSchema } from '../dto/submit-application.dto.js';
 import { TenantApplicationsService } from '../services/tenant-applications.service.js';
@@ -48,7 +49,8 @@ export class TenantApplicationsPublicController {
    */
   @Get('plans')
   @RateLimit({ max: 60, ttlMs: 60000 })
-  async getPlans() {
+  async getPlans(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     return this.service.getPublicPlans();
   }
 }

@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Headers,
   HttpCode,
   HttpStatus,
   Inject,
@@ -20,10 +19,7 @@ import fs from 'node:fs';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RequestReportExportSchema } from './dto/export-report.dto.js';
 import { ReportQuerySchema } from './dto/report-query.dto.js';
-import {
-  CreateSavedReportSchema,
-  UpdateSavedReportSchema,
-} from './dto/saved-report.dto.js';
+import { CreateSavedReportSchema, UpdateSavedReportSchema } from './dto/saved-report.dto.js';
 import { CreateScheduledReportSchema } from './dto/schedule-report.dto.js';
 import {
   ReportingPermissionGuard,
@@ -44,7 +40,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/reporting')
+@Controller(['reporting', 'api/v1/reporting'])
 @UseGuards(ReportingPermissionGuard)
 export class ReportingController {
   constructor(
@@ -75,10 +71,7 @@ export class ReportingController {
   @Post('query')
   @HttpCode(HttpStatus.OK)
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_VIEW)
-  async queryDataset(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async queryDataset(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const tenantId = user.tenantId;
     const validated = ReportQuerySchema.parse(body);
@@ -87,10 +80,7 @@ export class ReportingController {
 
   @Post('export')
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_EXPORT)
-  async requestExport(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async requestExport(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const tenantId = user.tenantId;
     const validated = RequestReportExportSchema.parse(body);
@@ -115,20 +105,16 @@ export class ReportingController {
     }
 
     const expEpoch = parseInt(exp, 10);
-    const { filePath, fileName, mimeType } =
-      await this.exportService.verifyAndGetExportFile(
-        tenantId,
-        exportId,
-        token,
-        expEpoch,
-        sig,
-      );
+    const { filePath, fileName, mimeType } = await this.exportService.verifyAndGetExportFile(
+      tenantId,
+      exportId,
+      token,
+      expEpoch,
+      sig,
+    );
 
     res.setHeader('Content-Type', mimeType);
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${encodeURIComponent(fileName)}"`,
-    );
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
 
     const stream = fs.createReadStream(filePath);
     stream.pipe(res);
@@ -136,9 +122,7 @@ export class ReportingController {
 
   @Get('saved')
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_VIEW)
-  async listSavedReports(
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async listSavedReports(@Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const tenantId = user.tenantId;
     const reports = await this.savedReportService.listSavedReports(tenantId, user);
@@ -147,10 +131,7 @@ export class ReportingController {
 
   @Post('saved')
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_BUILD)
-  async createSavedReport(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async createSavedReport(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const tenantId = user.tenantId;
     const validated = CreateSavedReportSchema.parse(body);
@@ -159,10 +140,7 @@ export class ReportingController {
 
   @Get('saved/:id')
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_VIEW)
-  async getSavedReport(
-    @Param('id') id: string,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async getSavedReport(@Param('id') id: string, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const tenantId = user.tenantId;
     return this.savedReportService.getSavedReportById(tenantId, id, user);
@@ -183,10 +161,7 @@ export class ReportingController {
 
   @Delete('saved/:id')
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_BUILD)
-  async deleteSavedReport(
-    @Param('id') id: string,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async deleteSavedReport(@Param('id') id: string, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const tenantId = user.tenantId;
     return this.savedReportService.deleteSavedReport(tenantId, id, user);
@@ -194,10 +169,7 @@ export class ReportingController {
 
   @Post('schedules')
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_SCHEDULE)
-  async createSchedule(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async createSchedule(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const tenantId = user.tenantId;
     const validated = CreateScheduledReportSchema.parse(body);
@@ -206,10 +178,7 @@ export class ReportingController {
 
   @Post('schedules/:id/run')
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_SCHEDULE)
-  async runSchedule(
-    @Param('id') id: string,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async runSchedule(@Param('id') id: string, @Req() req: RequestWithPrincipal) {
     const user = req.user!;
     const tenantId = user.tenantId;
     return this.scheduledReportService.executeScheduledDelivery(tenantId, id, user);

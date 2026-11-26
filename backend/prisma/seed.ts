@@ -5,7 +5,7 @@ import { validateEnvironment } from '../src/core/config/env.schema.js';
 
 // Dummy hash for local development testing (Password: "DemoPassword123!")
 const DUMMY_DEV_PASSWORD_HASH =
-  '$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$dummy_dev_argon2id_hash_never_use_in_prod';
+  '$argon2id$v=19$m=65536,t=3,p=4$y3rS9HYgDKDBpDqLeqkhOA$c5yWGkt9rBh2Js36tgljeI+G63Ewj/cfu3VkfuIFAbg';
 
 async function main(): Promise<void> {
   // 1. Enforce Host Safety Guard: Refuse to seed unauthorized host
@@ -342,7 +342,7 @@ async function main(): Promise<void> {
     // Users for Tenant 1
     const t1Admin = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant1.id, email: 'admin@dhaka-ideal.edu.bd' } },
-      update: {},
+      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH, twoFactorEnabled: false },
       create: {
         tenantId: tenant1.id,
         email: 'admin@dhaka-ideal.edu.bd',
@@ -350,7 +350,7 @@ async function main(): Promise<void> {
         fullName: 'Dr. Anisur Rahman',
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
-        twoFactorEnabled: true,
+        twoFactorEnabled: false,
       },
     });
 
@@ -358,7 +358,7 @@ async function main(): Promise<void> {
       where: {
         tenantId_email: { tenantId: tenant1.id, email: 'teacher.fatima@dhaka-ideal.edu.bd' },
       },
-      update: {},
+      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
       create: {
         tenantId: tenant1.id,
         email: 'teacher.fatima@dhaka-ideal.edu.bd',
@@ -475,7 +475,7 @@ async function main(): Promise<void> {
     // Users for Tenant 2
     const t2Admin = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant2.id, email: 'principal@baitul-hikmah.edu.bd' } },
-      update: {},
+      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH, twoFactorEnabled: false },
       create: {
         tenantId: tenant2.id,
         email: 'principal@baitul-hikmah.edu.bd',
@@ -483,13 +483,13 @@ async function main(): Promise<void> {
         fullName: 'Maulana Abdul Quddus',
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
-        twoFactorEnabled: true,
+        twoFactorEnabled: false,
       },
     });
 
     const t2Teacher = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant2.id, email: 'qari.hasan@baitul-hikmah.edu.bd' } },
-      update: {},
+      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
       create: {
         tenantId: tenant2.id,
         email: 'qari.hasan@baitul-hikmah.edu.bd',
@@ -553,8 +553,188 @@ async function main(): Promise<void> {
       });
     }
 
+    // 5. Seed Tenant 3: Smart Campus Demo Sandbox (School / Standard Tier)
+    console.log('[Seed] Seeding Tenant 3: Smart Campus Demo Sandbox (subdomain: demo)...');
+    const tenant3 = await prisma.tenant.upsert({
+      where: { slug: 'demo' },
+      update: {
+        name: 'Smart Campus Demo School',
+        nameBn: 'স্মার্ট ক্যাম্পাস ডেমো স্কুল',
+        nameEn: 'Smart Campus Demo School',
+        subdomain: 'demo',
+        institutionType: 'SCHOOL',
+        type: 'SCHOOL',
+        plan: 'PREMIUM',
+        status: 'ACTIVE',
+        isDemo: true,
+      },
+      create: {
+        name: 'Smart Campus Demo School',
+        nameBn: 'স্মার্ট ক্যাম্পাস ডেমো স্কুল',
+        nameEn: 'Smart Campus Demo School',
+        subdomain: 'demo',
+        slug: 'demo',
+        institutionType: 'SCHOOL',
+        type: 'SCHOOL',
+        plan: 'PREMIUM',
+        status: 'ACTIVE',
+        isDemo: true,
+      },
+    });
+
+    // Roles for Tenant 3
+    const t3AdminRole = await prisma.role.upsert({
+      where: { tenantId_name: { tenantId: tenant3.id, name: 'ADMIN' } },
+      update: {},
+      create: {
+        tenantId: tenant3.id,
+        name: 'ADMIN',
+        description: 'Principal and Super Administrator',
+        isSystem: true,
+      },
+    });
+
+    const t3TeacherRole = await prisma.role.upsert({
+      where: { tenantId_name: { tenantId: tenant3.id, name: 'TEACHER' } },
+      update: {},
+      create: {
+        tenantId: tenant3.id,
+        name: 'TEACHER',
+        description: 'Subject and Class Teacher',
+        isSystem: true,
+      },
+    });
+
+    const t3AccountantRole = await prisma.role.upsert({
+      where: { tenantId_name: { tenantId: tenant3.id, name: 'ACCOUNTANT' } },
+      update: {},
+      create: {
+        tenantId: tenant3.id,
+        name: 'ACCOUNTANT',
+        description: 'Finance and Cashier Officer',
+        isSystem: true,
+      },
+    });
+
+    const t3GuardianRole = await prisma.role.upsert({
+      where: { tenantId_name: { tenantId: tenant3.id, name: 'GUARDIAN' } },
+      update: {},
+      create: {
+        tenantId: tenant3.id,
+        name: 'GUARDIAN',
+        description: 'Student Guardian',
+        isSystem: true,
+      },
+    });
+
+    // Demo Users for Tenant 3
+    const t3Principal = await prisma.user.upsert({
+      where: { tenantId_email: { tenantId: tenant3.id, email: 'principal@demo.smartcampus.bd' } },
+      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      create: {
+        tenantId: tenant3.id,
+        email: 'principal@demo.smartcampus.bd',
+        phone: '+8801900000001',
+        fullName: 'Professor M. A. Rahman',
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        status: 'ACTIVE',
+        twoFactorEnabled: false,
+      },
+    });
+
+    const t3Teacher = await prisma.user.upsert({
+      where: { tenantId_email: { tenantId: tenant3.id, email: 'teacher@demo.smartcampus.bd' } },
+      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      create: {
+        tenantId: tenant3.id,
+        email: 'teacher@demo.smartcampus.bd',
+        phone: '+8801900000002',
+        fullName: 'Rokeya Sultana',
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        status: 'ACTIVE',
+        twoFactorEnabled: false,
+      },
+    });
+
+    const t3Accountant = await prisma.user.upsert({
+      where: { tenantId_email: { tenantId: tenant3.id, email: 'accountant@demo.smartcampus.bd' } },
+      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      create: {
+        tenantId: tenant3.id,
+        email: 'accountant@demo.smartcampus.bd',
+        phone: '+8801900000003',
+        fullName: 'Kamrul Hassan',
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        status: 'ACTIVE',
+        twoFactorEnabled: false,
+      },
+    });
+
+    const t3Guardian = await prisma.user.upsert({
+      where: { tenantId_email: { tenantId: tenant3.id, email: 'guardian@demo.smartcampus.bd' } },
+      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      create: {
+        tenantId: tenant3.id,
+        email: 'guardian@demo.smartcampus.bd',
+        phone: '+8801900000004',
+        fullName: 'Zahirul Islam',
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        status: 'ACTIVE',
+        twoFactorEnabled: false,
+      },
+    });
+
+    // User Roles for Tenant 3
+    await prisma.userRole.upsert({
+      where: {
+        tenantId_userId_roleId: {
+          tenantId: tenant3.id,
+          userId: t3Principal.id,
+          roleId: t3AdminRole.id,
+        },
+      },
+      update: {},
+      create: { tenantId: tenant3.id, userId: t3Principal.id, roleId: t3AdminRole.id },
+    });
+
+    await prisma.userRole.upsert({
+      where: {
+        tenantId_userId_roleId: {
+          tenantId: tenant3.id,
+          userId: t3Teacher.id,
+          roleId: t3TeacherRole.id,
+        },
+      },
+      update: {},
+      create: { tenantId: tenant3.id, userId: t3Teacher.id, roleId: t3TeacherRole.id },
+    });
+
+    await prisma.userRole.upsert({
+      where: {
+        tenantId_userId_roleId: {
+          tenantId: tenant3.id,
+          userId: t3Accountant.id,
+          roleId: t3AccountantRole.id,
+        },
+      },
+      update: {},
+      create: { tenantId: tenant3.id, userId: t3Accountant.id, roleId: t3AccountantRole.id },
+    });
+
+    await prisma.userRole.upsert({
+      where: {
+        tenantId_userId_roleId: {
+          tenantId: tenant3.id,
+          userId: t3Guardian.id,
+          roleId: t3GuardianRole.id,
+        },
+      },
+      update: {},
+      create: { tenantId: tenant3.id, userId: t3Guardian.id, roleId: t3GuardianRole.id },
+    });
+
     console.log(
-      '[Seed] Database seed completed successfully with two fake tenants and dummy data.',
+      '[Seed] Database seed completed successfully with tenants (dhaka-ideal-school, baitul-hikmah-madrasa, demo).',
     );
   } finally {
     await prisma.$disconnect();

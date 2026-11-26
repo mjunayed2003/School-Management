@@ -213,9 +213,25 @@ async function request<T>(
     fetchOptions.body = body instanceof FormData ? body : JSON.stringify(body);
   }
 
+  let resolvedUrl = url;
+  if (typeof window === 'undefined' && url.startsWith('/')) {
+    const rawTarget =
+      process.env.INTERNAL_API_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      'http://localhost:4000/api/v1';
+    const base = rawTarget.replace(/\/$/, '');
+    if (url.startsWith('/api/v1')) {
+      resolvedUrl = `${base}${url.slice(7)}`;
+    } else if (url.startsWith('/api')) {
+      resolvedUrl = `${base}${url.slice(4)}`;
+    } else {
+      resolvedUrl = `${base}${url}`;
+    }
+  }
+
   let response: Response;
   try {
-    response = await fetch(url, fetchOptions);
+    response = await fetch(resolvedUrl, fetchOptions);
   } catch (err: unknown) {
     if (timeoutTimer) clearTimeout(timeoutTimer);
     const isTimeout =

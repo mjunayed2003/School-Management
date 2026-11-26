@@ -17,8 +17,37 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  compress: true,
+  experimental: {
+    optimizePackageImports: ['@smart-campus/shared'],
+  },
   eslint: {
     ignoreDuringBuilds: true,
+  },
+  async rewrites() {
+    const rawTarget =
+      process.env.INTERNAL_API_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      'http://localhost:4000/api/v1';
+    const target = rawTarget.replace(/\/$/, '');
+
+    return [
+      // Direct pass-through for requests already prefixed with /api/v1/
+      {
+        source: '/api/v1/:path*',
+        destination: `${target}/:path*`,
+      },
+      // Rewrite requests prefixed with /api/ (e.g. /api/auth/login -> http://localhost:4000/api/v1/auth/login)
+      {
+        source: '/api/:path*',
+        destination: `${target}/:path*`,
+      },
+      // Rewrite public endpoints (e.g. /public/v1/plans -> http://localhost:4000/api/v1/public/v1/plans)
+      {
+        source: '/public/v1/:path*',
+        destination: `${target}/public/v1/:path*`,
+      },
+    ];
   },
 };
 

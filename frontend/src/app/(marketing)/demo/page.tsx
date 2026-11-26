@@ -156,7 +156,7 @@ export default function DemoPage() {
                     {locale === 'bn' ? 'পাসওয়ার্ড:' : 'Password:'}
                   </span>
                   <code className="text-slate-800 font-bold bg-white px-2 py-0.5 rounded border border-slate-200">
-                    DemoPass123!
+                    DemoPassword123!
                   </code>
                 </div>
               </div>

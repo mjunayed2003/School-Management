@@ -46,7 +46,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/attendance')
+@Controller(['attendance', 'api/attendance', 'api/v1/attendance'])
 @UseGuards(TenantAuthGuard, JwtAuthGuard, AttendancePermissionGuard)
 export class AttendanceController {
   constructor(

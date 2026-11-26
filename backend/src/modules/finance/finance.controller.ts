@@ -41,7 +41,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/finance')
+@Controller(['finance', 'api/v1/finance'])
 @UseGuards(TenantAuthGuard, JwtAuthGuard, FinancePermissionGuard)
 export class FinanceController {
   constructor(

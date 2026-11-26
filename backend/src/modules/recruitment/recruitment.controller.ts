@@ -54,7 +54,7 @@ interface RequestWithPrincipal {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/recruitment')
+@Controller(['recruitment', 'api/v1/recruitment'])
 @UseGuards(TenantAuthGuard, RecruitmentPermissionGuard)
 export class RecruitmentController {
   constructor(
@@ -189,7 +189,12 @@ export class RecruitmentController {
   ) {
     const principal = req.user!;
     const validated = addInterviewNoteSchema.parse(body) as AddInterviewNoteDto;
-    return this.applicantService.addInterviewNote(principal.tenantId, applicantId, validated, principal);
+    return this.applicantService.addInterviewNote(
+      principal.tenantId,
+      applicantId,
+      validated,
+      principal,
+    );
   }
 
   @Get('applicants/:id/interview-notes')
@@ -243,7 +248,12 @@ export class RecruitmentController {
   ) {
     const principal = req.user!;
     const validated = convertHireSchema.parse(body) as ConvertHireDto;
-    return this.hireService.convertApplicantToHire(principal.tenantId, applicantId, validated, principal);
+    return this.hireService.convertApplicantToHire(
+      principal.tenantId,
+      applicantId,
+      validated,
+      principal,
+    );
   }
 
   @Get('config')

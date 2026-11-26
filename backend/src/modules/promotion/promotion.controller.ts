@@ -30,7 +30,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/promotion')
+@Controller(['promotion', 'api/v1/promotion'])
 @UseGuards(TenantAuthGuard, PromotionPermissionGuard)
 export class PromotionController {
   constructor(private readonly promotionService: PromotionService) {}

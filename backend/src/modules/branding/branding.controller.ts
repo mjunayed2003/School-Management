@@ -41,12 +41,14 @@ export class BrandingController {
   @RateLimit({ max: 120, ttlMs: 60000 })
   async getPublicLoginBranding(
     @Headers('host') hostHeader?: string,
+    @Headers('x-forwarded-host') xForwardedHost?: string,
     @Query('tenantId') tenantQuery?: string,
   ) {
+    const effectiveHost = xForwardedHost || hostHeader;
     let identifier = tenantQuery;
-    if (!identifier && hostHeader) {
+    if (!identifier && effectiveHost) {
       // Extract subdomain from host
-      const hostWithoutPort = hostHeader.split(':')[0] ?? '';
+      const hostWithoutPort = effectiveHost.split(':')[0] ?? '';
       const parts = hostWithoutPort.split('.');
       if (parts.length > 2 && parts[0]) {
         identifier = parts[0];
@@ -121,13 +123,16 @@ export class BrandingController {
   @UseGuards(JwtAuthGuard, TenantAuthGuard, BrandingPermissionGuard)
   @RequireBrandingPermission('manage')
   @RateLimit({ max: 20, ttlMs: 60000 })
-  async uploadLogo(@Req() req: RequestWithPrincipal, @Body() body: any) {
+  async uploadLogo(
+    @Req() req: RequestWithPrincipal,
+    @Body() body: Record<string, unknown> | Buffer,
+  ) {
     let buffer: Buffer;
     if (Buffer.isBuffer(body)) {
       buffer = body;
-    } else if (body && typeof body.file === 'string') {
+    } else if (body && typeof body['file'] === 'string') {
       // Base64 payload support
-      const base64Data = body.file.replace(/^data:image\/\w+;base64,/, '');
+      const base64Data = body['file'].replace(/^data:image\/\w+;base64,/, '');
       buffer = Buffer.from(base64Data, 'base64');
     } else {
       throw new BadRequestException(
@@ -142,12 +147,15 @@ export class BrandingController {
   @UseGuards(JwtAuthGuard, TenantAuthGuard, BrandingPermissionGuard)
   @RequireBrandingPermission('manage')
   @RateLimit({ max: 20, ttlMs: 60000 })
-  async uploadFavicon(@Req() req: RequestWithPrincipal, @Body() body: any) {
+  async uploadFavicon(
+    @Req() req: RequestWithPrincipal,
+    @Body() body: Record<string, unknown> | Buffer,
+  ) {
     let buffer: Buffer;
     if (Buffer.isBuffer(body)) {
       buffer = body;
-    } else if (body && typeof body.file === 'string') {
-      const base64Data = body.file.replace(/^data:image\/\w+;base64,/, '');
+    } else if (body && typeof body['file'] === 'string') {
+      const base64Data = body['file'].replace(/^data:image\/\w+;base64,/, '');
       buffer = Buffer.from(base64Data, 'base64');
     } else {
       throw new BadRequestException(

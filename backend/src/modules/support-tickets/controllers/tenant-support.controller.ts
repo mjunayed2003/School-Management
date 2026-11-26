@@ -15,22 +15,13 @@ import {
 } from '../guards/support-permission.guard.js';
 import { SUPPORT_PERMISSIONS } from '../support-tickets.constants.js';
 import { TenantSupportService } from '../services/tenant-support.service.js';
-import {
-  type CreateTicketDto,
-  createTicketSchema,
-} from '../dto/create-ticket.dto.js';
-import {
-  type CreateTicketMessageDto,
-  createTicketMessageSchema,
-} from '../dto/ticket-message.dto.js';
-import {
-  type SubmitSatisfactionRatingDto,
-  submitSatisfactionRatingSchema,
-} from '../dto/satisfaction-rating.dto.js';
+import { createTicketSchema } from '../dto/create-ticket.dto.js';
+import { createTicketMessageSchema } from '../dto/ticket-message.dto.js';
+import { submitSatisfactionRatingSchema } from '../dto/satisfaction-rating.dto.js';
 import type { RequestWithPrincipal } from '../support-tickets.types.js';
 import type { TicketStatus } from '@prisma/client';
 
-@Controller('api/v1/support/tickets')
+@Controller(['support/tickets', 'api/v1/support/tickets'])
 @UseGuards(SupportPermissionGuard)
 export class TenantSupportController {
   constructor(private readonly supportService: TenantSupportService) {}
@@ -39,11 +30,7 @@ export class TenantSupportController {
   @RequireSupportPermission(SUPPORT_PERMISSIONS.CREATE)
   async createTicket(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const validated = createTicketSchema.parse(body);
-    return this.supportService.createTicket(
-      req.user!.tenantId,
-      validated,
-      req.user!.userId,
-    );
+    return this.supportService.createTicket(req.user!.tenantId, validated, req.user!.userId);
   }
 
   @Get()
@@ -65,10 +52,7 @@ export class TenantSupportController {
 
   @Get(':id')
   @RequireSupportPermission(SUPPORT_PERMISSIONS.READ)
-  async getTicket(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async getTicket(@Param('id', ParseUUIDPipe) id: string, @Req() req: RequestWithPrincipal) {
     return this.supportService.getTicketDetails(req.user!.tenantId, id);
   }
 
@@ -80,12 +64,7 @@ export class TenantSupportController {
     @Req() req: RequestWithPrincipal,
   ) {
     const validated = createTicketMessageSchema.parse(body);
-    return this.supportService.postMessage(
-      req.user!.tenantId,
-      id,
-      validated,
-      req.user!.userId,
-    );
+    return this.supportService.postMessage(req.user!.tenantId, id, validated, req.user!.userId);
   }
 
   @Post(':id/rate')

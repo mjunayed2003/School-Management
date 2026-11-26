@@ -40,7 +40,7 @@ interface RequestWithPrincipal {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/assets')
+@Controller(['assets', 'api/assets', 'api/v1/assets'])
 @UseGuards(TenantAuthGuard, AssetsPermissionGuard)
 export class AssetsController {
   constructor(

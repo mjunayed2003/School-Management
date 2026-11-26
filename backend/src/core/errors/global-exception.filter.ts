@@ -95,6 +95,22 @@ export class GlobalExceptionsFilter implements ExceptionFilter {
           clientMessage = 'An internal server error occurred.';
       }
     } else if (
+      (typeof exception === 'object' &&
+        exception !== null &&
+        (exception as { name?: string }).name === 'ZodError') ||
+      (exception instanceof Error && exception.name === 'ZodError')
+    ) {
+      statusCode = HttpStatus.BAD_REQUEST;
+      errorCode = ErrorCode.VALIDATION_ERROR;
+      clientMessage = 'Validation failed';
+      validationErrors = Array.isArray(
+        (exception as { errors?: Array<{ path?: unknown[]; message: string }> }).errors,
+      )
+        ? (exception as { errors: Array<{ path?: unknown[]; message: string }> }).errors.map(
+            (e) => `${e.path?.join('.') || 'body'}: ${e.message}`,
+          )
+        : ['Validation failed'];
+    } else if (
       typeof exception === 'object' &&
       exception !== null &&
       'type' in exception &&

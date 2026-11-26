@@ -51,7 +51,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller('api/v1/semester-system')
+@Controller(['semester-system', 'api/v1/semester-system'])
 @UseGuards(TenantAuthGuard, RequiresFeatureGuard, SemesterSystemPermissionGuard)
 @RequiresFeature('SEMESTER_SYSTEM')
 export class SemesterSystemController {
