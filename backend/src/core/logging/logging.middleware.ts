@@ -2,8 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { pinoHttp } from 'pino-http';
 import { appLogger, validateOrGenerateRequestId } from './pino.logger.js';
 
-function getSafePath(url?: string): string {
-  if (!url) return '';
+function getSafePath(req: Request): string {
+  const url = req.originalUrl || req.url || '';
   return url.split('?')[0] ?? '';
 }
 
@@ -15,11 +15,25 @@ const rawHttpLogger = pinoHttp({
     req.id = safeId;
     return safeId;
   },
+  customLogLevel: (_req, res, err) => {
+    if (res.statusCode >= 500 || err) return 'error';
+    if (res.statusCode >= 400) return 'warn';
+    return 'info';
+  },
+  customReceivedMessage: (req) => {
+    return `--> ${req.method} ${getSafePath(req as Request)}`;
+  },
+  customSuccessMessage: (req, res, responseTime) => {
+    return `<-- ${req.method} ${getSafePath(req as Request)} ${res.statusCode} (${responseTime}ms)`;
+  },
+  customErrorMessage: (req, res, error) => {
+    return `<-- ${req.method} ${getSafePath(req as Request)} ${res.statusCode} - ${error.message}`;
+  },
   serializers: {
     req: (req: Request) => ({
       id: req.id,
       method: req.method,
-      url: getSafePath(req.url),
+      url: getSafePath(req),
       query: req.query,
       params: req.params,
       headers: {
@@ -32,12 +46,6 @@ const rawHttpLogger = pinoHttp({
     res: (res: Response) => ({
       statusCode: res.statusCode,
     }),
-  },
-  customSuccessMessage: (req: Request, res: Response) => {
-    return `${req.method} ${getSafePath(req.url)} ${res.statusCode}`;
-  },
-  customErrorMessage: (req: Request, res: Response, error: Error) => {
-    return `${req.method} ${getSafePath(req.url)} ${res.statusCode} - ${error.message}`;
   },
 });
 

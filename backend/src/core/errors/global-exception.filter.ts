@@ -124,7 +124,7 @@ export class GlobalExceptionsFilter implements ExceptionFilter {
 
     // Log the full technical error internally with stack trace and request ID (never send to client)
     // Strip query parameters from URL to avoid recording sensitive query data in log streams
-    const sanitizedUrl = request.url ? request.url.split('?')[0] : '';
+    const sanitizedUrl = (request.originalUrl || request.url || '').split('?')[0];
 
     const errorPayload = {
       requestId,
@@ -143,10 +143,11 @@ export class GlobalExceptionsFilter implements ExceptionFilter {
           : exception,
     };
 
+    const logMsg = `<-- ${request.method} ${sanitizedUrl} ${statusCode} ${errorCode} - ${clientMessage}`;
     if (statusCode >= 500) {
-      appLogger.error(errorPayload);
+      appLogger.error(errorPayload, logMsg);
     } else {
-      appLogger.warn(errorPayload);
+      appLogger.warn(errorPayload, logMsg);
     }
 
     const body: ErrorResponseBody = {

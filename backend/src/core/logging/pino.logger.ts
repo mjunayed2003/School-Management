@@ -72,6 +72,27 @@ export function validateOrGenerateRequestId(incomingId?: string | string[]): str
 
 export const IGNORED_CONTEXTS = new Set(['RouterExplorer', 'RoutesResolver', 'InstanceLoader']);
 
+function colorizeHttp(message: string): string {
+  let res = message.replace(/^-->/, '\x1b[36m-->\x1b[39m').replace(/^<--/, '\x1b[35m<--\x1b[39m');
+
+  res = res
+    .replace(/\bGET\b/, '\x1b[36mGET\x1b[39m')
+    .replace(/\bPOST\b/, '\x1b[32mPOST\x1b[39m')
+    .replace(/\bPUT\b/, '\x1b[33mPUT\x1b[39m')
+    .replace(/\bPATCH\b/, '\x1b[33mPATCH\x1b[39m')
+    .replace(/\bDELETE\b/, '\x1b[31mDELETE\x1b[39m');
+
+  res = res.replace(/\b([1-5]\d{2})\b/, (_m, code) => {
+    const num = Number(code);
+    if (num >= 500) return `\x1b[31m${code}\x1b[39m`;
+    if (num >= 400) return `\x1b[33m${code}\x1b[39m`;
+    if (num >= 300) return `\x1b[36m${code}\x1b[39m`;
+    return `\x1b[32m${code}\x1b[39m`;
+  });
+
+  return res;
+}
+
 export function createDevStream() {
   return {
     write(str: string): void {
@@ -79,7 +100,7 @@ export function createDevStream() {
         const data = JSON.parse(str);
         const level = (data.level as number) ?? 30;
         let context = data.context as string | undefined;
-        const msg = (data.msg ?? '') as string;
+        let msg = (data.msg ?? '') as string;
 
         // Skip ignored contexts in development
         if (context && IGNORED_CONTEXTS.has(context)) {
@@ -96,16 +117,24 @@ export function createDevStream() {
           context = 'HTTP';
         }
 
+        if (!msg && data.method && data.url) {
+          msg = `<-- ${data.method} ${data.url} ${data.statusCode ?? ''}`;
+        }
+
         const pid = process.pid;
-        const time = new Date().toLocaleString();
+        const time = new Date().toLocaleTimeString();
         let levelTag = '\x1b[32m    LOG\x1b[39m';
         if (level === 40) levelTag = '\x1b[33m   WARN\x1b[39m';
         if (level >= 50) levelTag = '\x1b[31m  ERROR\x1b[39m';
         if (level === 20) levelTag = '\x1b[36m  DEBUG\x1b[39m';
 
-        const ctx = context ? `\x1b[33m[${context}]\x1b[39m ` : '';
         let formattedMsg = msg;
-        if (data.responseTime !== undefined) {
+        if (context === 'HTTP') {
+          formattedMsg = colorizeHttp(formattedMsg);
+        }
+
+        const ctx = context ? `\x1b[33m[${context}]\x1b[39m ` : '';
+        if (data.responseTime !== undefined && !formattedMsg.includes('ms')) {
           formattedMsg += ` - ${data.responseTime}ms`;
         }
         if (data.err && typeof data.err === 'string') {
