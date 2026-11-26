@@ -47,10 +47,25 @@ async function bootstrap(): Promise<void> {
   httpAdapter.get('/', (_req: express.Request, res: express.Response) => res.redirect('/api/v1'));
   app.setGlobalPrefix('api/v1');
 
+  // 6. Handle background socket disconnects gracefully without unhandled crashes
+  process.on('uncaughtException', (err: Error) => {
+    if (
+      err.message?.includes('ECONNRESET') ||
+      err.message?.includes('EAI_AGAIN') ||
+      err.message?.includes('ETIMEDOUT')
+    ) {
+      logger.warn(`Network connection reset safely caught: ${err.message}`, 'System');
+      return;
+    }
+    logger.error(`Uncaught exception: ${err.stack ?? err.message}`, 'System');
+    process.exit(1);
+  });
+
   const port = config.get('port');
   await app.listen(port);
   logger.log(
     `Smart Campus Backend listening on http://localhost:${port}/api/v1 in [${config.get('nodeEnv')}] mode`,
+    'SmartCampus',
   );
 }
 

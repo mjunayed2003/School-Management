@@ -54,10 +54,18 @@ export default function FindInstitutionPage() {
     }
 
     // Zero-enumeration: Navigate directly to the tenant's own login URL without probing
-    const isDev = typeof window !== 'undefined' && window.location.hostname.includes('localhost');
-    const baseHost = isDev ? 'localhost:3000' : 'smartcampus.com.bd';
-    const protocol = isDev ? 'http' : 'https';
-    const targetUrl = `${protocol}://${cleanSubdomain}.${baseHost}/login`;
+    const isLocal =
+      process.env.NODE_ENV === 'development' ||
+      (typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' ||
+          window.location.hostname.endsWith('.localhost') ||
+          window.location.hostname === '127.0.0.1'));
+
+    const protocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
+    const port =
+      typeof window !== 'undefined' && window.location.port ? `:${window.location.port}` : ':3000';
+    const baseHost = isLocal ? `localhost${port}` : 'smartcampus.com.bd';
+    const targetUrl = `${protocol}//${cleanSubdomain}.${baseHost}/login`;
 
     window.location.href = targetUrl;
   };

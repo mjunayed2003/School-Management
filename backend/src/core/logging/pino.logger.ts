@@ -70,9 +70,66 @@ export function validateOrGenerateRequestId(incomingId?: string | string[]): str
   return randomUUID();
 }
 
+export const IGNORED_CONTEXTS = new Set(['RouterExplorer', 'RoutesResolver', 'InstanceLoader']);
+
+export function createDevStream() {
+  return {
+    write(str: string): void {
+      try {
+        const data = JSON.parse(str);
+        const level = (data.level as number) ?? 30;
+        let context = data.context as string | undefined;
+        const msg = (data.msg ?? '') as string;
+
+        // Skip ignored contexts in development
+        if (context && IGNORED_CONTEXTS.has(context)) {
+          return;
+        }
+
+        // Skip noisy static assets like favicon
+        if (data.req?.url === '/favicon.ico' || msg.includes('/favicon.ico')) {
+          return;
+        }
+
+        // Infer HTTP context if request object is present
+        if (!context && (data.req || data.res)) {
+          context = 'HTTP';
+        }
+
+        const pid = process.pid;
+        const time = new Date().toLocaleString();
+        let levelTag = '\x1b[32m    LOG\x1b[39m';
+        if (level === 40) levelTag = '\x1b[33m   WARN\x1b[39m';
+        if (level >= 50) levelTag = '\x1b[31m  ERROR\x1b[39m';
+        if (level === 20) levelTag = '\x1b[36m  DEBUG\x1b[39m';
+
+        const ctx = context ? `\x1b[33m[${context}]\x1b[39m ` : '';
+        let formattedMsg = msg;
+        if (data.responseTime !== undefined) {
+          formattedMsg += ` - ${data.responseTime}ms`;
+        }
+        if (data.err && typeof data.err === 'string') {
+          formattedMsg += ` - ${data.err}`;
+        } else if (data.err && typeof data.err === 'object' && 'message' in data.err) {
+          formattedMsg += ` - ${(data.err as { message: string }).message}`;
+        }
+
+        process.stdout.write(
+          `\x1b[32m[Nest]\x1b[39m \x1b[32m${pid}\x1b[39m  - ${time} ${levelTag} ${ctx}${formattedMsg}\n`,
+        );
+      } catch {
+        process.stdout.write(str);
+      }
+    },
+  };
+}
+
 export function createPinoLogger(options?: LoggerOptions): Logger {
-  return pino({
-    level: process.env.LOG_LEVEL ?? (process.env.NODE_ENV === 'test' ? 'silent' : 'info'),
+  const isTest = process.env.NODE_ENV === 'test';
+  const isDev = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
+
+  const baseOptions: LoggerOptions = {
+    level: process.env.LOG_LEVEL ?? (isTest ? 'silent' : 'info'),
     formatters: {
       log(object) {
         return deepRedact(object) as Record<string, unknown>;
@@ -138,7 +195,13 @@ export function createPinoLogger(options?: LoggerOptions): Logger {
     },
     timestamp: pino.stdTimeFunctions.isoTime,
     ...options,
-  });
+  };
+
+  if (isDev && !isTest) {
+    return pino(baseOptions, createDevStream());
+  }
+
+  return pino(baseOptions);
 }
 
 export const appLogger = createPinoLogger();

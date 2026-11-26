@@ -9,7 +9,7 @@
     "dev": "NODE_OPTIONS='--max-old-space-size=4096' nest start --watch --env-file=.env",
     "start:dev": "NODE_OPTIONS='--max-old-space-size=4096' nest start --watch --env-file=.env",
     "start:debug": "NODE_OPTIONS='--max-old-space-size=4096' nest start --debug --watch --env-file=.env",
-    "start:prod": "node --max-old-space-size=4096 --env-file=.env dist/main",
+    "start:prod": "node --max-old-space-size=4096 --env-file=.env dist/src/main.js",
     "typecheck": "node --max-old-space-size=4096 ../node_modules/typescript/bin/tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

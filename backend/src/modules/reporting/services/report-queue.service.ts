@@ -3,7 +3,11 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { ConfigService } from '../../../core/config/config.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { appLogger } from '../../../core/logging/pino.logger.js';
-import { RedisService } from '../../../core/security/redis.service.js';
+import {
+  createBullMqRedisOptions,
+  createThrottledLogger,
+  RedisService,
+} from '../../../core/security/redis.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { RequestReportExportDto } from '../dto/export-report.dto.js';
 import { REPORT_LIMITS, REPORTING_PERMISSIONS } from '../reporting.constants.js';
@@ -43,8 +47,12 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
     const rawRedisUrl = this.config.get('redisUrl').unwrap();
 
     try {
+      const connectionOptions = createBullMqRedisOptions(rawRedisUrl);
+      const logQueueError = createThrottledLogger('ReportQueueService');
+      const logWorkerError = createThrottledLogger('ReportQueueService');
+
       this.queue = new Queue<ReportExportJobData>(this.queueName, {
-        connection: { url: rawRedisUrl, maxRetriesPerRequest: null },
+        connection: connectionOptions,
         defaultJobOptions: {
           attempts: 2,
           backoff: { type: 'exponential', delay: 3000 },
@@ -54,11 +62,7 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
       });
 
       this.queue.on('error', (err) => {
-        appLogger.warn({ err: err.message }, '[ReportQueueService] Queue Redis connection error');
-      });
-
-      this.queue.on('error', (err) => {
-        appLogger.warn({ err: err.message }, '[ReportQueueService] Queue Redis connection error');
+        logQueueError(err, 'Queue Redis connection error');
       });
 
       this.worker = new Worker<ReportExportJobData>(
@@ -67,30 +71,26 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
           await this.processExportJob(job.data);
         },
         {
-          connection: { url: rawRedisUrl, maxRetriesPerRequest: null },
+          connection: connectionOptions,
           concurrency: 3,
         },
       );
 
       this.worker.on('error', (err) => {
-        appLogger.warn({ err: err.message }, '[ReportQueueService] Worker Redis connection error');
-      });
-
-      this.worker.on('error', (err) => {
-        appLogger.warn({ err: err.message }, '[ReportQueueService] Worker Redis connection error');
+        logWorkerError(err, 'Worker Redis connection error');
       });
 
       this.worker.on('failed', (job, err) => {
         appLogger.error(
-          { jobId: job?.id, err: err.message },
-          '[ReportQueueService] Async report export job failed',
+          { context: 'ReportQueueService', jobId: job?.id, err: err.message },
+          'Async report export job failed',
         );
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       appLogger.warn(
-        { err: msg },
-        '[ReportQueueService] Redis queue offline; falling back to direct mode',
+        { context: 'ReportQueueService', err: msg },
+        'Redis queue offline; falling back to direct mode',
       );
     }
   }

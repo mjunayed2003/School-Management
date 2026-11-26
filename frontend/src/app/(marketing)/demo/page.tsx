@@ -1,15 +1,37 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useMarketingLanguage } from '../context/language-context';
 
 export default function DemoPage() {
   const { locale } = useMarketingLanguage();
-  const isDev = typeof window !== 'undefined' && window.location.hostname.includes('localhost');
 
-  const demoBaseHost = isDev ? 'demo.localhost:3000' : 'demo.smartcampus.com.bd';
-  const demoProtocol = isDev ? 'http' : 'https';
-  const demoUrl = `${demoProtocol}://${demoBaseHost}`;
+  // Safely detect local development across both SSR and client hydration
+  const [portalUrl, setPortalUrl] = useState<string>(() => {
+    if (process.env.NODE_ENV === 'development') {
+      return 'http://demo.localhost:3000/login';
+    }
+    return 'https://demo.smartcampus.com.bd/login';
+  });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const hostname = window.location.hostname;
+      const isLocal =
+        hostname === 'localhost' ||
+        hostname.endsWith('.localhost') ||
+        hostname === '127.0.0.1' ||
+        process.env.NODE_ENV === 'development';
+
+      if (isLocal) {
+        const protocol = window.location.protocol;
+        const port = window.location.port ? `:${window.location.port}` : '';
+        setPortalUrl(`${protocol}//demo.localhost${port}/login`);
+      } else {
+        setPortalUrl('https://demo.smartcampus.com.bd/login');
+      }
+    }
+  }, []);
 
   // Guided demo form state
   const [instName, setInstName] = useState('');
@@ -27,7 +49,7 @@ export default function DemoPage() {
       email: 'principal@demo.smartcampus.bd',
       scopeBn: 'সম্পূর্ণ ড্যাশবোর্ড, শিক্ষক-কর্মচারী উপস্থিতি, আর্থিক রিপোর্ট ও নোটিশ প্রদান।',
       scopeEn: 'Executive analytics, attendance, fee collection, staff payroll, and governance.',
-      portalUrl: `${demoUrl}/login`,
+      portalUrl,
     },
     {
       roleBn: 'শিক্ষক ও শ্রেণি শিক্ষক',
@@ -36,7 +58,7 @@ export default function DemoPage() {
       email: 'teacher@demo.smartcampus.bd',
       scopeBn: 'দৈনিক ক্লাসরুম হাজিরা, পরীক্ষা নম্বর ইনপুট, মার্কশিট তৈরি ও হোমওয়ার্ক।',
       scopeEn: 'Classroom attendance, exam grading, tabulation sheet, and dynamic routine.',
-      portalUrl: `${demoUrl}/login`,
+      portalUrl,
     },
     {
       roleBn: 'হিসাবরক্ষক ও ক্যাশিয়ার',
@@ -45,7 +67,7 @@ export default function DemoPage() {
       email: 'accountant@demo.smartcampus.bd',
       scopeBn: 'কাউন্টার ফি গ্রহণ, অনলাইন পেমেন্ট রিকনসিলিয়েশন ও ব্যালেন্স শীট।',
       scopeEn: 'Fee invoices, counter receipts, waiver allocation, and expense vouchers.',
-      portalUrl: `${demoUrl}/login`,
+      portalUrl,
     },
     {
       roleBn: 'অভিভাবক ও শিক্ষার্থী',
@@ -54,7 +76,7 @@ export default function DemoPage() {
       email: 'guardian@demo.smartcampus.bd',
       scopeBn: 'মোবাইল থেকে ফলাফল দর্শন, হাজিরা এলার্ট ও অনলাইন বিকাশ ফি পরিশোধ।',
       scopeEn: 'Result cards, daily gate arrival logs, fee payment, and digital notices.',
-      portalUrl: `${demoUrl}/login`,
+      portalUrl,
     },
   ];
 

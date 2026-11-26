@@ -3,7 +3,11 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { ConfigService } from '../../../core/config/config.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { appLogger } from '../../../core/logging/pino.logger.js';
-import { RedisService } from '../../../core/security/redis.service.js';
+import {
+  createBullMqRedisOptions,
+  createThrottledLogger,
+  RedisService,
+} from '../../../core/security/redis.service.js';
 import type { NotificationChannel } from '../notifications.types.js';
 import type { EmailProvider } from '../providers/email-provider.interface.js';
 import type { SmsProvider } from '../providers/sms-provider.interface.js';
@@ -50,8 +54,12 @@ export class NotificationQueueService implements OnModuleInit, OnModuleDestroy {
     const rawRedisUrl = this.config.get('redisUrl').unwrap();
 
     try {
+      const connectionOptions = createBullMqRedisOptions(rawRedisUrl);
+      const logQueueError = createThrottledLogger('NotificationQueueService');
+      const logWorkerError = createThrottledLogger('NotificationQueueService');
+
       this.queue = new Queue<DispatchJobData>(this.queueName, {
-        connection: { url: rawRedisUrl },
+        connection: connectionOptions,
         defaultJobOptions: {
           attempts: 3,
           backoff: {
@@ -63,16 +71,24 @@ export class NotificationQueueService implements OnModuleInit, OnModuleDestroy {
         },
       });
 
+      this.queue.on('error', (err) => {
+        logQueueError(err, 'Queue Redis connection error');
+      });
+
       this.worker = new Worker<DispatchJobData>(
         this.queueName,
         async (job: Job<DispatchJobData>) => {
           await this.processDispatchJob(job.data);
         },
         {
-          connection: { url: rawRedisUrl },
+          connection: connectionOptions,
           concurrency: 5,
         },
       );
+
+      this.worker.on('error', (err) => {
+        logWorkerError(err, 'Worker Redis connection error');
+      });
 
       this.worker.on('failed', async (job, err) => {
         appLogger.error(

@@ -138,6 +138,19 @@ export function middleware(request: NextRequest) {
     !request.nextUrl.searchParams.get('returnUrl') &&
     !isAuthenticated
   ) {
+    const tenantParam = request.nextUrl.searchParams.get('tenant');
+    if (tenantParam) {
+      const isLocalhost =
+        hostInfo.hostName.endsWith('.localhost') ||
+        hostInfo.hostName === 'localhost' ||
+        hostInfo.hostName === '127.0.0.1';
+      const port = request.nextUrl.port ? `:${request.nextUrl.port}` : '';
+      const targetHost = isLocalhost
+        ? `${tenantParam}.localhost${port}`
+        : `${tenantParam}.smartcampus.com.bd`;
+      const protocol = isLocalhost ? 'http' : 'https';
+      return applyHeaders(NextResponse.redirect(`${protocol}://${targetHost}/login`));
+    }
     return applyHeaders(NextResponse.redirect(new URL('/find-institution', request.url)));
   }
 
