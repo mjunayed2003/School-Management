@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Input, Button } from '@/components/ui/index';
+import { GraduationCapIllustration } from '@/components/ui/graduation-cap-illustration';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { sanitizeReturnUrl } from '@/lib/auth/redirect-validator';
@@ -30,14 +31,14 @@ function TwoFactorVerifyContent() {
     if (!trimmedCode) {
       setErrorMessage(
         isUsingRecoveryCode
-          ? 'অনুগ্রহ করে ব্যাকআপ রিকভারি কোড প্রদান করুন'
-          : 'অনুগ্রহ করে ৬-সংখ্যার ২এফএ কোডটি প্রদান করুন',
+          ? 'Please enter your backup recovery code.'
+          : 'Please enter your 6-digit 2FA security code.',
       );
       return;
     }
 
     if (!twoFactorToken) {
-      setErrorMessage('২এফএ সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।');
+      setErrorMessage('2FA session expired. Please log in again.');
       return;
     }
 
@@ -64,12 +65,12 @@ function TwoFactorVerifyContent() {
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         if (err.status === 400 || err.status === 401) {
-          setErrorMessage('ভুল ২এফএ ভেরিফিকেশন কোড। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
+          setErrorMessage('Invalid 2FA verification code. Please try again.');
         } else {
           setErrorMessage(err.userMessage);
         }
       } else {
-        setErrorMessage('ভেরিফিকেশন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।');
+        setErrorMessage('Verification failed. Please try again.');
       }
     } finally {
       setIsLoading(false);
@@ -77,100 +78,97 @@ function TwoFactorVerifyContent() {
   };
 
   return (
-    <div className="bg-white p-8 rounded-2xl shadow-xl border border-slate-100 max-w-md mx-auto">
-      <div className="text-center mb-6">
-        <div className="w-12 h-12 rounded-xl bg-brand-primary/10 text-brand-primary flex items-center justify-center font-bold text-xl mx-auto mb-3">
-          🔒
-        </div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-          দ্বি-স্তর বিশিষ্ট নিরাপত্তা (2FA)
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          {isUsingRecoveryCode
-            ? 'আপনার ১০-অক্ষরের ব্যাকআপ রিকভারি কোডটি লিখুন'
-            : 'আপনার Google Authenticator অ্যাপে প্রদর্শিত ৬-সংখ্যার কোডটি দিন'}
-        </p>
-      </div>
+    <div className="min-h-[85vh] flex items-center justify-center bg-gradient-to-b from-[#fbf8f2] via-white to-[#f6f2ea] px-4 py-8 sm:px-6">
+      <div className="max-w-md w-full bg-white border border-slate-100/80 p-8 sm:p-10 rounded-3xl shadow-xl shadow-amber-950/5 relative overflow-hidden">
+        {/* Academic Graduation Cap & Diploma Illustration */}
+        <div className="flex flex-col items-center text-center">
+          <GraduationCapIllustration size={120} className="mb-2" />
 
-      {errorMessage && (
-        <div
-          role="alert"
-          className="mb-5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center space-x-2 rtl:space-x-reverse"
-        >
-          <svg
-            className="w-4 h-4 text-rose-600 flex-shrink-0"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Two-Factor Authentication
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
+            {isUsingRecoveryCode
+              ? 'Enter your 10-character backup recovery code'
+              : 'Enter the 6-digit code shown in your Google Authenticator'}
+          </p>
+        </div>
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="mt-6 p-3.5 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-start space-x-2.5 rtl:space-x-reverse shadow-xs"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        {isUsingRecoveryCode ? (
-          <Input
-            label="ব্যাকআপ রিকভারি কোড"
-            type="text"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="XXXXX-XXXXX"
-            autoComplete="off"
-            autoFocus
-            required
-          />
-        ) : (
-          <Input
-            label="ভেরিফিকেশন কোড (TOTP)"
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            maxLength={6}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))}
-            placeholder="000000"
-            autoComplete="one-time-code"
-            autoFocus
-            required
-            className="text-center font-mono tracking-widest text-lg"
-          />
+            <span className="text-rose-500 font-bold text-sm leading-none mt-0.5">⚠️</span>
+            <div className="flex-1 font-medium leading-relaxed">{errorMessage}</div>
+          </div>
         )}
 
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          className="w-full mt-2"
-          isLoading={isLoading}
-        >
-          যাচাই করুন
-        </Button>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+          {isUsingRecoveryCode ? (
+            <Input
+              label="Backup Recovery Code"
+              aria-label="Backup Recovery Code (ব্যাকআপ রিকভারি কোড)"
+              type="text"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="XXXXX-XXXXX"
+              autoComplete="off"
+              autoFocus
+              required
+              className="bg-slate-50/80 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-amber-400 focus:ring-amber-200/50 rounded-2xl py-3 px-4 text-center font-mono"
+            />
+          ) : (
+            <Input
+              label="Verification Code (TOTP)"
+              aria-label="Verification Code (TOTP) (ভেরিফিকেশন কোড (TOTP))"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={6}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))}
+              placeholder="000000"
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              className="bg-slate-50/80 border-slate-200 text-slate-900 font-mono tracking-widest text-center text-xl focus:bg-white focus:border-amber-400 focus:ring-amber-200/50 rounded-2xl py-3 px-4"
+            />
+          )}
 
-        <div className="flex items-center justify-between text-xs pt-2">
-          <button
-            type="button"
-            onClick={() => {
-              setIsUsingRecoveryCode(!isUsingRecoveryCode);
-              setCode('');
-              setErrorMessage(null);
-            }}
-            className="text-brand-primary hover:underline font-medium"
-          >
-            {isUsingRecoveryCode ? '← প্রমাণীকরণ অ্যাপের কোড ব্যবহার করুন' : 'রিকভারি কোড ব্যবহার করুন'}
-          </button>
+          <div className="pt-2">
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              className="w-full bg-[#fce5b8] hover:bg-[#f6d99f] text-slate-900 font-bold py-3.5 px-6 rounded-2xl border border-[#f3ce8e] shadow-sm hover:shadow transition-all text-base focus:ring-amber-400"
+              isLoading={isLoading}
+            >
+              Verify &amp; Continue
+            </Button>
+          </div>
 
-          <Link href="/login" className="text-slate-500 hover:text-slate-800">
-            লগইন পেজে যান
-          </Link>
-        </div>
-      </form>
+          <div className="flex items-center justify-between text-xs pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsUsingRecoveryCode(!isUsingRecoveryCode);
+                setCode('');
+                setErrorMessage(null);
+              }}
+              className="text-amber-800/80 hover:text-amber-950 font-semibold hover:underline"
+            >
+              {isUsingRecoveryCode
+                ? '← Use Authenticator App Code'
+                : 'Use Recovery Code (রিকভারি কোড ব্যবহার করুন)'}
+            </button>
+
+            <Link href="/login" className="text-slate-500 hover:text-slate-800 font-medium">
+              Back to Login
+            </Link>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
@@ -178,7 +176,11 @@ function TwoFactorVerifyContent() {
 export default function TwoFactorVerifyPage() {
   return (
     <React.Suspense
-      fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}
+      fallback={
+        <div className="min-h-[85vh] flex items-center justify-center text-sm text-slate-500">
+          Loading...
+        </div>
+      }
     >
       <TwoFactorVerifyContent />
     </React.Suspense>

@@ -89,6 +89,7 @@ describe('AuthModule Security & Compliance Test Suite', () => {
       usedAt: Date | null;
     }
   >;
+  let superAdminStore: Map<string, any>;
   let loginAttemptsStore: Map<
     string,
     {
@@ -127,6 +128,17 @@ describe('AuthModule Security & Compliance Test Suite', () => {
     invitationsStore = new Map();
     passwordResetTokensStore = new Map();
     loginAttemptsStore = new Map();
+    superAdminStore = new Map();
+
+    const superAdminPasswordHash = await passwordService.hashPassword('SuperAdminMaster2026!');
+    superAdminStore.set('root@smartcampus.gov.bd', {
+      id: 'super-admin-root-uuid',
+      email: 'root@smartcampus.gov.bd',
+      fullName: 'Root Platform Operator',
+      passwordHash: superAdminPasswordHash,
+      status: 'ACTIVE',
+      twoFactorEnabled: false,
+    });
 
     // Populate initial tenants
     tenantsStore.set(TEST_TENANT_A.tenantId, {
@@ -342,6 +354,32 @@ describe('AuthModule Security & Compliance Test Suite', () => {
               count++;
             }
             return { count };
+          }),
+        },
+        superAdmin: {
+          findUnique: vi.fn().mockImplementation(async ({ where }) => {
+            if (where.email) return superAdminStore.get(where.email.toLowerCase()) ?? null;
+            if (where.id) {
+              for (const sa of superAdminStore.values()) {
+                if (sa.id === where.id) return sa;
+              }
+            }
+            return null;
+          }),
+          create: vi.fn().mockImplementation(async ({ data }) => {
+            const id = `super-admin-${Date.now()}`;
+            const record = { id, ...data };
+            superAdminStore.set(data.email.toLowerCase(), record);
+            return record;
+          }),
+          update: vi.fn().mockImplementation(async ({ where, data }) => {
+            for (const sa of superAdminStore.values()) {
+              if (sa.id === where.id) {
+                Object.assign(sa, data);
+                return sa;
+              }
+            }
+            return null;
           }),
         },
         passwordResetToken: {
@@ -693,6 +731,46 @@ describe('AuthModule Security & Compliance Test Suite', () => {
         const serialized = JSON.stringify(audit);
         expect(serialized).not.toContain('DhakaCampus2026!Secure');
       }
+    });
+  });
+
+  describe('10. Platform Super Admin Apex Login & Isolation', () => {
+    it('successfully authenticates active super admin on apex base host (localhost:3000)', async () => {
+      const result = await authService.login(
+        'localhost:3000',
+        { email: 'root@smartcampus.gov.bd', password: 'SuperAdminMaster2026!' },
+        '127.0.0.1',
+      );
+
+      expect(result.tokens).toBeDefined();
+      expect(result.tokens?.accessToken).toBeDefined();
+      expect(result.user.email).toBe('root@smartcampus.gov.bd');
+      expect(result.user.role).toBe('SUPER_ADMIN');
+
+      const claims = tokenService.verifyAccessToken(result.tokens!.accessToken);
+      expect(claims.userType).toBe('super_admin');
+      expect(claims.mfaVerified).toBe(true);
+      expect(claims.tenantId).toBe('00000000-0000-0000-0000-000000000000');
+    });
+
+    it('rejects super admin login with invalid password with generic UnauthorizedException', async () => {
+      await expect(
+        authService.login(
+          'localhost:3000',
+          { email: 'root@smartcampus.gov.bd', password: 'WrongPassword123!' },
+          '127.0.0.1',
+        ),
+      ).rejects.toThrowError(UnauthorizedException);
+    });
+
+    it('rejects nonexistent user on apex base host with generic UnauthorizedException', async () => {
+      await expect(
+        authService.login(
+          'localhost:3000',
+          { email: 'nonexistent@smartcampus.gov.bd', password: 'AnyPassword123!' },
+          '127.0.0.1',
+        ),
+      ).rejects.toThrowError(UnauthorizedException);
     });
   });
 });

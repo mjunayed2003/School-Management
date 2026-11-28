@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { PlatformProvider, PLATFORM_INACTIVITY_TIMEOUT_MS } from '../lib/platform/platform-context';
 import { ImpersonationBanner } from '../components/platform/impersonation-banner';
-import { PlatformLayoutInner } from '../app/(platform)/layout';
+import { PlatformLayoutInner } from '../components/platform/platform-layout-inner';
 import PlatformTenantsPage from '../app/(platform)/platform/tenants/page';
 import PlatformLoginPage from '../app/(platform)/platform/login/page';
 import { apiClient } from '../lib/api-client';

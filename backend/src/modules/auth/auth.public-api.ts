@@ -40,6 +40,7 @@ export interface LoginResult {
     fullName: string;
     status: string;
     twoFactorEnabled: boolean;
+    role?: string;
   };
 }
 

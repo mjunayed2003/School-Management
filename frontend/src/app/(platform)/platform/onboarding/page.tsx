@@ -61,32 +61,12 @@ const INITIAL_ONBOARDING_TENANTS: OnboardingTenantRow[] = [
     nameBn: 'গ্রিন ভ্যালি স্কুল অ্যান্ড কলেজ',
     subdomain: 'green-valley',
     institutionType: 'COLLEGE',
-    progressPercent: 50,
-    currentStep: 'data_import',
+    progressPercent: 37,
+    currentStep: 'fee_structure',
     stepsCompleted: {
       branding: true,
       academicTemplate: true,
       gradingPolicy: true,
-      feeStructure: true,
-      dataImport: false,
-      smsWallet: false,
-      testNotification: false,
-      goLiveReview: false,
-    },
-    goLiveRequested: false,
-    goLiveApproved: false,
-  },
-  {
-    tenantId: 't-1007',
-    nameBn: 'মদিনাতুল উলুম ফাজিল মাদ্রাসা',
-    subdomain: 'madinatul-uloom',
-    institutionType: 'MADRASA',
-    progressPercent: 25,
-    currentStep: 'grading_policy',
-    stepsCompleted: {
-      branding: true,
-      academicTemplate: true,
-      gradingPolicy: false,
       feeStructure: false,
       dataImport: false,
       smsWallet: false,
@@ -100,72 +80,85 @@ const INITIAL_ONBOARDING_TENANTS: OnboardingTenantRow[] = [
 
 const INITIAL_DEMO_TENANTS: DemoTenantRow[] = [
   {
-    tenantId: 't-demo-01',
+    tenantId: 'demo-school-01',
     nameBn: 'স্মার্ট একাডেমি (বিক্রয় ডেমো স্যান্ডবক্স - স্কুল)',
     subdomain: 'demo-school',
     type: 'SCHOOL',
-    lastResetAt: '2026-11-20T04:00:00Z',
-    studentsCount: 350,
+    lastResetAt: '2026-11-15T04:00:00Z',
+    studentsCount: 250,
     isIsolatedSandbox: true,
   },
   {
-    tenantId: 't-demo-02',
+    tenantId: 'demo-madrasa-02',
     nameBn: 'আল-হিকমাহ মডেল মাদ্রাসা (বিক্রয় ডেমো - মাদ্রাসা)',
     subdomain: 'demo-madrasa',
     type: 'MADRASA',
-    lastResetAt: '2026-11-21T04:00:00Z',
-    studentsCount: 220,
+    lastResetAt: '2026-11-15T04:00:00Z',
+    studentsCount: 180,
+    isIsolatedSandbox: true,
+  },
+  {
+    tenantId: 'demo-poly-03',
+    nameBn: 'ডেমো পলিটেকনিক ইনস্টিটিউট (স্যান্ডবক্স)',
+    subdomain: 'demo-poly',
+    type: 'POLYTECHNIC',
+    lastResetAt: '2026-11-15T04:00:00Z',
+    studentsCount: 320,
     isIsolatedSandbox: true,
   },
 ];
 
 export default function PlatformOnboardingPage() {
-  const [onboardingTenants, setOnboardingTenants] =
-    useState<OnboardingTenantRow[]>(INITIAL_ONBOARDING_TENANTS);
+  const [onboardingTenants, setOnboardingTenants] = useState<OnboardingTenantRow[]>(
+    INITIAL_ONBOARDING_TENANTS,
+  );
   const [demoTenants, setDemoTenants] = useState<DemoTenantRow[]>(INITIAL_DEMO_TENANTS);
   const [activeTab, setActiveTab] = useState<'onboarding' | 'demo'>('onboarding');
 
   // Go-Live Approval Modal
   const [selectedTenant, setSelectedTenant] = useState<OnboardingTenantRow | null>(null);
   const [isGoLiveModalOpen, setIsGoLiveModalOpen] = useState(false);
-  const [isDemoResetModalOpen, setIsDemoResetModalOpen] = useState(false);
+
+  // Demo Reset Modal
   const [selectedDemo, setSelectedDemo] = useState<DemoTenantRow | null>(null);
+  const [isDemoResetModalOpen, setIsDemoResetModalOpen] = useState(false);
+
   const [notification, setNotification] = useState<string | null>(null);
 
   const handleApproveGoLive = () => {
     if (!selectedTenant) return;
+
     setOnboardingTenants((prev) =>
       prev.map((t) => {
-        if (t.tenantId === selectedTenant.tenantId) {
-          return {
-            ...t,
-            progressPercent: 100,
-            goLiveApproved: true,
-            stepsCompleted: { ...t.stepsCompleted, goLiveReview: true },
-          };
-        }
-        return t;
+        if (t.tenantId !== selectedTenant.tenantId) return t;
+        return {
+          ...t,
+          progressPercent: 100,
+          goLiveApproved: true,
+          stepsCompleted: { ...t.stepsCompleted, goLiveReview: true },
+        };
       }),
     );
+
     setIsGoLiveModalOpen(false);
     setNotification(
-      `${selectedTenant.nameBn} প্রতিষ্ঠানটির অনবোর্ডিং অনুমোদন সম্পন্ন হয়েছে। প্রতিষ্ঠানটি এখন লাইভ উৎপাদনে সক্রিয়।`,
+      `${selectedTenant.nameBn} এর গো-লাইভ অনুমোদন সম্পন্ন হয়েছে। প্রতিষ্ঠানটি এখন সম্পূর্ণ সক্রিয়।`,
     );
   };
 
   const handleResetDemoTenant = () => {
     if (!selectedDemo) return;
+
     setDemoTenants((prev) =>
       prev.map((d) => {
-        if (d.tenantId === selectedDemo.tenantId) {
-          return {
-            ...d,
-            lastResetAt: new Date().toISOString(),
-          };
-        }
-        return d;
+        if (d.tenantId !== selectedDemo.tenantId) return d;
+        return {
+          ...d,
+          lastResetAt: new Date().toISOString(),
+        };
       }),
     );
+
     setIsDemoResetModalOpen(false);
     setNotification(
       `${selectedDemo.nameBn} ডেমো প্রতিষ্ঠানের সমস্ত ডাটা রিসেট করা হয়েছে। ফ্রেশ ডামি ডাটা রিলোড সম্পন্ন।`,
@@ -175,22 +168,28 @@ export default function PlatformOnboardingPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="p-6 bg-slate-950 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-white">অনবোর্ডিং অগ্রগতি ও ডেমো ম্যানেজার</h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/70 text-amber-900 text-[11px] font-semibold tracking-wide mb-2">
+            <span>🚀</span>
+            <span>ONBOARDING &amp; SANDBOX</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+            অনবোর্ডিং অগ্রগতি ও ডেমো ম্যানেজার
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
             নতুন প্রতিষ্ঠানের ৮-ধাপ অনবোর্ডিং চেকলিস্ট নিরীক্ষা, গো-লাইভ অনুমোদন ও ডেমো স্যান্ডবক্স রিসেট
           </p>
         </div>
       </div>
 
       {notification && (
-        <div className="p-4 bg-emerald-950/60 border border-emerald-800/80 rounded-xl text-emerald-200 text-xs flex items-center justify-between">
+        <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-2xl text-emerald-900 text-xs font-semibold shadow-sm flex items-center justify-between">
           <span>{notification}</span>
           <button
             type="button"
             onClick={() => setNotification(null)}
-            className="text-emerald-400 hover:text-white ml-3"
+            className="text-emerald-700 hover:text-emerald-900 ml-3 font-bold"
           >
             ✕
           </button>
@@ -198,14 +197,14 @@ export default function PlatformOnboardingPage() {
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-800 space-x-2 rtl:space-x-reverse">
+      <div className="flex border-b border-slate-200/80 space-x-2 rtl:space-x-reverse">
         <button
           type="button"
           onClick={() => setActiveTab('onboarding')}
-          className={`px-4 py-2.5 text-xs font-semibold rounded-t-lg transition-colors ${
+          className={`px-5 py-3 text-xs sm:text-sm font-bold rounded-t-2xl transition-all ${
             activeTab === 'onboarding'
-              ? 'bg-slate-800 text-white border-b-2 border-indigo-500'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-white text-slate-900 border-t border-x border-slate-200/80 shadow-xs'
+              : 'text-slate-500 hover:text-slate-900 hover:bg-amber-50/40'
           }`}
         >
           অনবোর্ডিং অগ্রগতি চেকলিস্ট ({onboardingTenants.length})
@@ -213,14 +212,14 @@ export default function PlatformOnboardingPage() {
         <button
           type="button"
           onClick={() => setActiveTab('demo')}
-          className={`px-4 py-2.5 text-xs font-semibold rounded-t-lg transition-colors flex items-center space-x-1.5 ${
+          className={`px-5 py-3 text-xs sm:text-sm font-bold rounded-t-2xl transition-all flex items-center space-x-2 ${
             activeTab === 'demo'
-              ? 'bg-slate-800 text-white border-b-2 border-indigo-500'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'bg-white text-slate-900 border-t border-x border-slate-200/80 shadow-xs'
+              : 'text-slate-500 hover:text-slate-900 hover:bg-amber-50/40'
           }`}
         >
           <span>ডেমো ও স্যান্ডবক্স ম্যানেজার</span>
-          <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 font-mono text-[10px] border border-amber-500/30">
+          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-950 font-mono text-[10px] font-bold border border-amber-300">
             SANDBOX
           </span>
         </button>
@@ -232,44 +231,46 @@ export default function PlatformOnboardingPage() {
             {onboardingTenants.map((tenant) => (
               <div
                 key={tenant.tenantId}
-                className="p-5 bg-slate-950 rounded-2xl border border-slate-800 space-y-4"
+                className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-bold text-white flex items-center space-x-2">
+                    <h4 className="text-base font-bold text-slate-900 flex items-center space-x-2">
                       <span>{tenant.nameBn}</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-bold">
                         {tenant.institutionType}
                       </span>
                     </h4>
-                    <p className="text-[11px] text-indigo-400 font-mono">
+                    <p className="text-[11px] text-amber-900 font-bold font-mono">
                       {tenant.subdomain}.smartcampus.gov.bd
                     </p>
                   </div>
 
                   <div className="flex items-center space-x-3">
                     <div className="text-right">
-                      <span className="text-sm font-bold text-white font-mono">
+                      <span className="text-base font-black text-slate-900 font-mono">
                         {tenant.progressPercent}%
                       </span>
-                      <span className="block text-[10px] text-slate-400">অনবোর্ডিং সম্পন্ন</span>
+                      <span className="block text-[10px] text-slate-500 font-medium">
+                        অনবোর্ডিং সম্পন্ন
+                      </span>
                     </div>
 
                     {tenant.goLiveRequested && !tenant.goLiveApproved && (
-                      <Button
+                      <button
                         type="button"
                         onClick={() => {
                           setSelectedTenant(tenant);
                           setIsGoLiveModalOpen(true);
                         }}
-                        className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs h-8"
+                        className="px-4 py-2 rounded-xl bg-[#fce5b8] hover:bg-[#f6d99f] text-slate-900 font-extrabold text-xs border border-[#f3ce8e] shadow-xs"
                       >
                         গো-লাইভ অনুমোদন করুন
-                      </Button>
+                      </button>
                     )}
 
                     {tenant.goLiveApproved && (
-                      <span className="px-3 py-1 bg-emerald-950 text-emerald-300 border border-emerald-800 rounded-lg text-xs font-bold">
+                      <span className="px-3.5 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold">
                         ✓ লাইভ সক্রিয়
                       </span>
                     )}
@@ -277,15 +278,15 @@ export default function PlatformOnboardingPage() {
                 </div>
 
                 {/* Progress bar */}
-                <div className="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
+                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
                   <div
-                    className="bg-indigo-500 h-full transition-all duration-500"
+                    className="bg-amber-500 h-full rounded-full transition-all duration-500"
                     style={{ width: `${tenant.progressPercent}%` }}
                   />
                 </div>
 
                 {/* Steps Checklist Pills */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
                   {[
                     { key: 'branding', label: '১. ব্র্যান্ডিং ও লোগো' },
                     { key: 'academicTemplate', label: '২. একাডেমিক টেমপ্লেট' },
@@ -301,16 +302,16 @@ export default function PlatformOnboardingPage() {
                     return (
                       <div
                         key={step.key}
-                        className={`p-2 rounded-lg border flex items-center justify-between ${
+                        className={`p-2.5 rounded-xl border flex items-center justify-between transition-colors ${
                           isDone
-                            ? 'bg-slate-900 border-emerald-900/40 text-slate-200'
-                            : 'bg-slate-950 border-slate-900 text-slate-400'
+                            ? 'bg-emerald-50/60 border-emerald-200 text-slate-900 font-medium'
+                            : 'bg-slate-50 border-slate-200 text-slate-400'
                         }`}
                       >
                         <span className="truncate">{step.label}</span>
                         <span
-                          className={`text-xs ml-1 font-bold ${
-                            isDone ? 'text-emerald-400' : 'text-slate-400'
+                          className={`text-xs ml-1 font-black ${
+                            isDone ? 'text-emerald-700' : 'text-slate-300'
                           }`}
                         >
                           {isDone ? '✓' : '○'}
@@ -327,43 +328,43 @@ export default function PlatformOnboardingPage() {
 
       {activeTab === 'demo' && (
         <div className="space-y-4">
-          <div className="p-4 bg-amber-950/40 border border-amber-900/60 rounded-xl text-amber-200 text-xs leading-relaxed">
-            🛡️ <span className="font-bold">স্যান্ডবক্স আইসোলেশন গ্যারান্টি:</span> ডেমো
-            শিক্ষাপ্রতিষ্ঠানসমূহ সম্পূর্ণ আইসোলেটেড ডাটাবেজ রুটে চালিত হয়। ডেমো সিস্টেমে কখনোই কোনো
-            প্রকৃত শিক্ষার্থী ডাটা বা লাইভ এসএমএস/পেমেন্ট গেটওয়ে সক্রিয় থাকে না।
+          <div className="p-4 bg-amber-50/80 border border-amber-200/80 rounded-2xl text-amber-950 text-xs leading-relaxed">
+            🛡️ <span className="font-bold">স্যান্ডবক্স আইসোলেশন গ্যারান্টি:</span> ডেমো শিক্ষাপ্রতিষ্ঠানসমূহ
+            সম্পূর্ণ আইসোলেটেড ডাটাবেজ রুটে চালিত হয়। ডেমো সিস্টেমে কখনোই কোনো প্রকৃত শিক্ষার্থী ডাটা বা লাইভ
+            এসএমএস/পেমেন্ট গেটওয়ে সক্রিয় থাকে না।
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {demoTenants.map((demo) => (
               <div
                 key={demo.tenantId}
-                className="p-5 bg-slate-950 rounded-2xl border border-slate-800 space-y-3"
+                className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200">
                     ISOLATED DEMO
                   </span>
-                  <span className="text-xs text-slate-400 font-mono">
+                  <span className="text-xs text-slate-500 font-mono">
                     {demo.subdomain}.smartcampus.gov.bd
                   </span>
                 </div>
 
-                <h4 className="text-sm font-bold text-white">{demo.nameBn}</h4>
+                <h4 className="text-base font-bold text-slate-900">{demo.nameBn}</h4>
 
-                <div className="p-3 bg-slate-900 rounded-lg text-xs space-y-1.5 text-slate-300">
+                <div className="p-4 bg-[#fcfaf6] rounded-2xl border border-amber-100 text-xs space-y-2 text-slate-700">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">প্রতিষ্ঠান ধরন:</span>
-                    <span className="font-medium text-white">{demo.type}</span>
+                    <span className="text-slate-500">প্রতিষ্ঠান ধরন:</span>
+                    <span className="font-bold text-slate-900">{demo.type}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">ডামি শিক্ষার্থী সংখ্যা:</span>
-                    <span className="font-mono text-emerald-400 font-semibold">
+                    <span className="text-slate-500">ডামি শিক্ষার্থী সংখ্যা:</span>
+                    <span className="font-mono text-emerald-700 font-bold">
                       {demo.studentsCount} জন
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-400">সর্বশেষ ডাটা রিসেট:</span>
-                    <span className="font-mono text-slate-400">
+                    <span className="text-slate-500">সর্বশেষ ডাটা রিসেট:</span>
+                    <span className="font-mono text-slate-600">
                       {new Date(demo.lastResetAt).toLocaleString('bn-BD', {
                         timeZone: 'Asia/Dhaka',
                       })}
@@ -372,16 +373,16 @@ export default function PlatformOnboardingPage() {
                 </div>
 
                 <div className="pt-2 flex justify-end">
-                  <Button
+                  <button
                     type="button"
                     onClick={() => {
                       setSelectedDemo(demo);
                       setIsDemoResetModalOpen(true);
                     }}
-                    className="bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs h-8"
+                    className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-950 font-bold text-xs border border-amber-200 shadow-xs transition-colors"
                   >
                     🔄 ডেমো ডাটা রিসেট করুন
-                  </Button>
+                  </button>
                 </div>
               </div>
             ))}
@@ -397,33 +398,34 @@ export default function PlatformOnboardingPage() {
           title={`গো-লাইভ অনুমোদন - ${selectedTenant.nameBn}`}
         >
           <div className="space-y-4 text-xs">
-            <p className="text-slate-300 leading-relaxed">
-              আপনি কি নিশ্চিত যে <span className="text-white font-bold">{selectedTenant.nameBn}</span>-এর
-              অনবোর্ডিং কনফিগারেশন, একাডেমিক কাঠামো এবং ডাটা নির্ভুলভাবে প্রস্তুত রয়েছে?
+            <p className="text-slate-600 leading-relaxed font-medium">
+              আপনি কি নিশ্চিত যে{' '}
+              <span className="text-slate-900 font-bold">{selectedTenant.nameBn}</span>-এর অনবোর্ডিং
+              কনফিগারেশন, একাডেমিক কাঠামো এবং ডাটা নির্ভুলভাবে প্রস্তুত রয়েছে?
             </p>
 
-            <div className="p-3 bg-slate-900 rounded-lg space-y-1 text-slate-400">
-              <p>✓ মূল অধ্যক্ষ আমন্ত্রণ ও ২এফএ সক্রিয়করণ সম্পন্ন</p>
-              <p>✓ একাডেমিক স্ট্রাকচার ও ফি হেড অনুমোদিত</p>
-              <p>✓ পরীক্ষামূলক নোটিফিকেশন ডেলিভারি নিশ্চিত</p>
+            <div className="p-4 bg-[#fcfaf6] rounded-2xl border border-amber-100 space-y-1.5 text-slate-700 font-medium">
+              <p className="text-emerald-700 font-bold">✓ মূল অধ্যক্ষ আমন্ত্রণ ও ২এফএ সক্রিয়করণ সম্পন্ন</p>
+              <p className="text-emerald-700 font-bold">✓ একাডেমিক স্ট্রাকচার ও ফি হেড অনুমোদিত</p>
+              <p className="text-emerald-700 font-bold">✓ পরীক্ষামূলক নোটিফিকেশন ডেলিভারি নিশ্চিত</p>
             </div>
 
-            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-800">
+            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-100">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setIsGoLiveModalOpen(false)}
-                className="text-slate-300 border-slate-700 text-xs"
+                className="rounded-xl border-slate-300 text-slate-700 font-bold hover:bg-slate-50"
               >
                 বাতিল
               </Button>
-              <Button
+              <button
                 type="button"
                 onClick={handleApproveGoLive}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs"
+                className="px-4 py-2 rounded-xl bg-[#fce5b8] hover:bg-[#f6d99f] text-slate-900 font-extrabold text-xs border border-[#f3ce8e] shadow-xs"
               >
                 অনুমোদন সম্পন্ন করুন
-              </Button>
+              </button>
             </div>
           </div>
         </Modal>
@@ -437,27 +439,27 @@ export default function PlatformOnboardingPage() {
           title={`ডেমো ডাটা রিসেট - ${selectedDemo.nameBn}`}
         >
           <div className="space-y-4 text-xs">
-            <p className="text-slate-300 leading-relaxed">
+            <p className="text-slate-600 leading-relaxed font-medium">
               এই ডেমো প্রতিষ্ঠানের বিদ্যমান সমস্ত ডামি রেকর্ড মুছে ফেলা হবে এবং স্ট্যান্ডার্ড প্রাথমিক ডামি
               ডাটা পুনরায় লোড করা হবে। আপনি কি এগিয়ে যেতে চান?
             </p>
 
-            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-800">
+            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-100">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setIsDemoResetModalOpen(false)}
-                className="text-slate-300 border-slate-700 text-xs"
+                className="rounded-xl border-slate-300 text-slate-700 font-bold hover:bg-slate-50"
               >
                 বাতিল
               </Button>
-              <Button
+              <button
                 type="button"
                 onClick={handleResetDemoTenant}
-                className="bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold text-xs"
+                className="px-4 py-2 rounded-xl bg-[#fce5b8] hover:bg-[#f6d99f] text-slate-900 font-extrabold text-xs border border-[#f3ce8e] shadow-xs"
               >
                 ডাটা রিসেট নিশ্চিত করুন
-              </Button>
+              </button>
             </div>
           </div>
         </Modal>

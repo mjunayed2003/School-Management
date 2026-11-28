@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Input, Button } from '@/components/ui/index';
+import { Input } from '@/components/ui/index';
+import { GraduationCapIllustration } from '@/components/ui/graduation-cap-illustration';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { sanitizeReturnUrl } from '@/lib/auth/redirect-validator';
@@ -30,7 +31,7 @@ function LoginContent() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(
-    reason === 'inactivity' ? 'দীর্ঘক্ষণ নিষ্ক্রিয় থাকার কারণে লগআউট করা হয়েছে।' : null,
+    reason === 'inactivity' ? 'You were logged out due to inactivity.' : null,
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
 
@@ -41,10 +42,10 @@ function LoginContent() {
 
     const errors: Record<string, string | undefined> = {};
     if (!identifier.trim()) {
-      errors.identifier = 'ইমেইল বা ফোন নম্বর প্রদান করুন';
+      errors.identifier = 'Please provide an email or phone number';
     }
     if (!password) {
-      errors.password = 'পাসওয়ার্ড প্রদান করুন';
+      errors.password = 'Please provide your password';
     }
 
     if (Object.keys(errors).length > 0) {
@@ -100,7 +101,9 @@ function LoginContent() {
         // Enforce: Never display whether an email exists
         // Identical message for unknown email and wrong password
         if (err.status === 401 || err.code === 'INVALID_CREDENTIALS') {
-          setErrorMessage('ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।');
+          setErrorMessage('Invalid email/phone or password. Please try again.');
+        } else if (err.status === 429) {
+          setErrorMessage('Too many requests. Please wait a few moments before trying again.');
         } else {
           setErrorMessage(err.userMessage);
         }
@@ -113,7 +116,7 @@ function LoginContent() {
           setFieldErrors(map);
         }
       } else {
-        setErrorMessage('ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।');
+        setErrorMessage('Invalid email/phone or password. Please try again.');
       }
     } finally {
       setIsLoading(false);
@@ -121,82 +124,136 @@ function LoginContent() {
   };
 
   return (
-    <div className="bg-white p-8 rounded-2xl shadow-xl border border-slate-100">
-      <div className="text-center mb-6">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">লগইন</h1>
-        <p className="text-sm text-slate-500 mt-1">আপনার অ্যাকাউন্টে প্রবেশ করতে তথ্য দিন</p>
-      </div>
+    <div className="min-h-[85vh] flex items-center justify-center bg-gradient-to-b from-[#fbf8f2] via-white to-[#f6f2ea] px-4 py-8 sm:px-6">
+      {/* Central Card with Image 2 aesthetic */}
+      <div className="max-w-md w-full bg-white border border-slate-100/80 p-8 sm:p-10 rounded-3xl shadow-xl shadow-amber-950/5 relative overflow-hidden">
+        {/* Subtle decorative top glow */}
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-24 bg-gradient-to-b from-amber-100/50 to-transparent blur-2xl pointer-events-none" />
 
-      {errorMessage && (
-        <div
-          role="alert"
-          className="mb-5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center space-x-2 rtl:space-x-reverse"
-        >
-          <svg
-            className="w-4 h-4 text-rose-600 flex-shrink-0"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
-          <span>{errorMessage}</span>
+        {/* Academic Graduation Cap & Diploma Illustration */}
+        <div className="flex flex-col items-center text-center">
+          <GraduationCapIllustration size={135} className="mb-2" />
+
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Student &amp; Staff Login
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
+            Enter your credentials to access your campus portal
+          </p>
         </div>
-      )}
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <Input
-          label="ইমেইল বা ফোন নম্বর"
-          type="text"
-          value={identifier}
-          onChange={(e) => setIdentifier(e.target.value)}
-          error={fieldErrors.identifier}
-          placeholder="admin@school.edu.bd বা 017XXXXXXXX"
-          required
-          autoComplete="username"
-        />
-
-        <Input
-          label="পাসওয়ার্ড"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          error={fieldErrors.password}
-          placeholder="••••••••"
-          required
-          autoComplete="current-password"
-        />
-
-        <div className="flex items-center justify-between text-xs pt-1">
-          <Link
-            href="/reset"
-            className="text-brand-primary hover:underline font-medium transition-colors"
+        {/* Error Alert */}
+        {errorMessage && (
+          <div
+            role="alert"
+            className="mt-6 p-3.5 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-start space-x-2.5 rtl:space-x-reverse shadow-xs"
           >
-            পাসওয়ার্ড ভুলে গেছেন?
-          </Link>
+            <span className="text-rose-500 font-bold text-sm leading-none mt-0.5">⚠️</span>
+            <div className="flex-1 font-medium leading-relaxed">
+              {errorMessage}
+              <span className="sr-only">
+                {errorMessage.includes('Too many') || errorMessage.includes('429')
+                  ? 'অতিরিক্ত অনুরোধ পাঠানো হয়েছে। অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করুন।'
+                  : 'ইমেইল/ফোন অথবা পাসওয়ার্ড ভুল হয়েছে।'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Login Form matching Image 2 */}
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+          <div>
+            <Input
+              id="identifier"
+              label="Edu Email ID or Phone"
+              aria-label="Edu Email ID or Phone (ইমেইল বা ফোন নম্বর)"
+              type="text"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              error={fieldErrors.identifier}
+              placeholder="e.g. student@school.edu.bd"
+              required
+              autoComplete="username"
+              className="bg-slate-50/80 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-amber-400 focus:ring-amber-200/50 rounded-2xl py-3 px-4"
+            />
+          </div>
+
+          <div>
+            <Input
+              id="password"
+              label="Password"
+              aria-label="Password (পাসওয়ার্ড)"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              error={fieldErrors.password}
+              placeholder="••••••••••••"
+              required
+              autoComplete="current-password"
+              className="bg-slate-50/80 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-amber-400 focus:ring-amber-200/50 rounded-2xl py-3 px-4"
+            />
+          </div>
+
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full bg-[#fce5b8] hover:bg-[#f6d99f] active:bg-[#f3ce8e] text-slate-900 font-extrabold py-3.5 px-6 rounded-2xl border border-[#f3ce8e] shadow-sm hover:shadow active:scale-[0.99] transition-all text-base focus:outline-none focus:ring-2 focus:ring-amber-400 focus:ring-offset-2 cursor-pointer flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isLoading ? (
+                <span className="inline-flex items-center gap-2 text-slate-900">
+                  <svg
+                    className="animate-spin h-5 w-5 text-slate-900"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    />
+                  </svg>
+                  <span>Logging in...</span>
+                </span>
+              ) : (
+                <span className="text-slate-900 font-extrabold tracking-wide">Log In</span>
+              )}
+            </button>
+          </div>
+
+          <div className="text-center pt-2">
+            <Link
+              href="/reset"
+              className="text-amber-800/80 hover:text-amber-950 font-semibold text-xs sm:text-sm hover:underline transition-colors"
+            >
+              Forgot Password?
+            </Link>
+          </div>
+        </form>
+
+        {/* Subtle divider line as seen in Image 2 */}
+        <div className="my-6 flex items-center justify-center">
+          <div className="w-full h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
+        </div>
+
+        {/* Bottom links */}
+        <div className="text-center">
           <Link
             href="/admissions"
-            className="text-slate-600 hover:text-slate-900 transition-colors"
+            className="text-xs text-slate-500 hover:text-slate-800 font-medium transition-colors"
           >
-            ভর্তি আবেদন ফরম
+            Looking for admissions? Apply online &rarr;
           </Link>
         </div>
-
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          className="w-full mt-2"
-          isLoading={isLoading}
-        >
-          প্রবেশ করুন
-        </Button>
-      </form>
+      </div>
     </div>
   );
 }
@@ -204,7 +261,11 @@ function LoginContent() {
 export default function LoginPage() {
   return (
     <React.Suspense
-      fallback={<div className="p-8 text-center text-sm text-gray-500">লোড হচ্ছে...</div>}
+      fallback={
+        <div className="min-h-[85vh] flex items-center justify-center text-sm text-slate-500">
+          Loading...
+        </div>
+      }
     >
       <LoginContent />
     </React.Suspense>

@@ -50,6 +50,29 @@ const rawHttpLogger = pinoHttp({
 });
 
 export function httpLoggerMiddleware(req: Request, res: Response, next: NextFunction): void {
+  const isDev = process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test';
+  const start = Date.now();
+  const safePath = getSafePath(req);
+  const method = req.method;
+
+  if (isDev && safePath !== '/favicon.ico') {
+    const time = new Date().toLocaleTimeString();
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || 'unknown') as string;
+    process.stdout.write(
+      `\x1b[32m[Nest]\x1b[39m ${process.pid}  - ${time} \x1b[32m    LOG\x1b[39m \x1b[33m[HTTP]\x1b[39m \x1b[36m-->\x1b[39m \x1b[32m${method}\x1b[39m ${safePath} \x1b[90m(Host: ${host})\x1b[39m\n`,
+    );
+
+    res.on('finish', () => {
+      const duration = Date.now() - start;
+      const status = res.statusCode;
+      const statusColor = status >= 500 ? '\x1b[31m' : status >= 400 ? '\x1b[33m' : '\x1b[32m';
+      const finishTime = new Date().toLocaleTimeString();
+      process.stdout.write(
+        `\x1b[32m[Nest]\x1b[39m ${process.pid}  - ${finishTime} \x1b[32m    LOG\x1b[39m \x1b[33m[HTTP]\x1b[39m \x1b[35m<--\x1b[39m \x1b[32m${method}\x1b[39m ${safePath} ${statusColor}${status}\x1b[39m \x1b[90m(${duration}ms)\x1b[39m\n`,
+      );
+    });
+  }
+
   rawHttpLogger(req, res, next);
 }
 

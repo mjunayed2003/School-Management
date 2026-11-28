@@ -134,15 +134,22 @@ export default function PlatformSubscriptionsPage() {
     return subscriptions.filter((sub) => {
       const matchesStatus = statusFilter === 'ALL' || sub.status === statusFilter;
       const matchesSearch =
-        search.trim() === '' ||
+        search === '' ||
         sub.tenantName.toLowerCase().includes(search.toLowerCase()) ||
         sub.subdomain.toLowerCase().includes(search.toLowerCase());
       return matchesStatus && matchesSearch;
     });
   }, [subscriptions, statusFilter, search]);
 
-  const handleOpenScheduleModal = (sub: SubscriptionRow) => {
+  const activeCount = subscriptions.filter((s) => s.status === 'ACTIVE').length;
+  const trialCount = subscriptions.filter((s) => s.status === 'TRIAL').length;
+  const pastDueCount = subscriptions.filter((s) => s.status === 'PAST_DUE').length;
+  const suspendedCount = subscriptions.filter((s) => s.status === 'SUSPENDED').length;
+
+  const handleOpenPlanChange = (sub: SubscriptionRow) => {
     setSelectedSub(sub);
+    setTargetPlan('PREMIUM');
+    setChangeType('UPGRADE');
     setIsScheduleChangeOpen(true);
   };
 
@@ -152,186 +159,222 @@ export default function PlatformSubscriptionsPage() {
 
     setSubscriptions((prev) =>
       prev.map((s) => {
-        if (s.id === selectedSub.id) {
-          return {
-            ...s,
-            scheduledChange: {
-              targetPlan,
-              effectiveDate:
-                changeType === 'UPGRADE'
-                  ? 'অবিলম্বে (প্রোরেশন সমন্বয়সহ)'
-                  : 'বর্তমান বিলিং সাইকেল শেষে',
-              type: changeType,
-            },
-          };
-        }
-        return s;
+        if (s.id !== selectedSub.id) return s;
+        return {
+          ...s,
+          scheduledChange: {
+            targetPlan,
+            effectiveDate: changeType === 'UPGRADE' ? 'তাৎক্ষণিকভাবে (Immediate)' : s.renewalDate,
+            type: changeType,
+          },
+        };
       }),
     );
 
     setIsScheduleChangeOpen(false);
     setNotification(
-      `${selectedSub.tenantName}-এর জন্য প্ল্যান পরিবর্তন (${changeType}: ${targetPlan}) সফলভাবে নির্ধারিত হয়েছে।`,
+      `${selectedSub.tenantName} এর জন্য ${targetPlan} প্ল্যান ${changeType === 'UPGRADE' ? 'আপগ্রেড' : 'ডাউনগ্রেড'} সফলভাবে নির্ধারিত হয়েছে।`,
     );
+    setTimeout(() => setNotification(null), 4000);
   };
 
-  const getStatusBadge = (status: SubscriptionRow['status']) => {
-    switch (status) {
-      case 'ACTIVE':
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
-            সক্রিয় (Active)
-          </span>
-        );
-      case 'TRIAL':
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-950 text-sky-300 border border-sky-800">
-            ট্রায়াল (Trial)
-          </span>
-        );
-      case 'PAST_DUE':
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-800 animate-pulse">
-            বকেয়া (Past Due)
-          </span>
-        );
-      case 'SUSPENDED':
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-950 text-rose-300 border border-rose-800">
-            স্থগিত (Suspended)
-          </span>
-        );
-      case 'CANCELLED':
-        return (
-          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-900 text-slate-400 border border-slate-800">
-            বাতিল (Cancelled)
-          </span>
-        );
-    }
+  const formatCurrency = (poisha: number) => {
+    return (poisha / 100).toLocaleString('bn-BD', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  };
+
+  const formatDate = (iso: string) => {
+    const d = new Date(iso);
+    return d.toLocaleDateString('bn-BD', {
+      timeZone: 'Asia/Dhaka',
+      dateStyle: 'medium',
+    });
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="p-6 bg-slate-950 rounded-2xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-white">গ্রাহক সাবস্ক্রিপশন তালিকা</h2>
-          <p className="text-xs text-slate-400 mt-1">
-            সকল প্রতিষ্ঠানের সাবস্ক্রিপশন স্থিতি, মিটারিং স্ন্যাপশট, বিলিং সাইকেল ও আপগ্রেড শিডিউলিং
-          </p>
-        </div>
-        <div className="flex items-center space-x-2 text-xs">
-          <span className="text-slate-400">মোট সক্রিয় সাবস্ক্রিপশন:</span>
-          <span className="text-white font-bold font-mono">
-            {subscriptions.filter((s) => s.status === 'ACTIVE').length} / {subscriptions.length}
-          </span>
-        </div>
-      </div>
-
+      {/* Toast Notification */}
       {notification && (
-        <div className="p-4 bg-emerald-950/60 border border-emerald-800/80 rounded-xl text-emerald-200 text-xs flex items-center justify-between">
-          <span>{notification}</span>
+        <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-2xl text-emerald-900 text-xs font-semibold shadow-sm flex items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <span>✅</span>
+            <span>{notification}</span>
+          </div>
           <button
             type="button"
             onClick={() => setNotification(null)}
-            className="text-emerald-400 hover:text-white ml-3"
+            className="text-emerald-700 hover:text-emerald-900"
           >
             ✕
           </button>
         </div>
       )}
 
-      {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="w-full sm:w-72">
+      {/* Header Banner */}
+      <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/70 text-amber-900 text-[11px] font-semibold tracking-wide mb-2">
+            <span>💳</span>
+            <span>SAAS SUBSCRIPTIONS &amp; MRR</span>
+          </div>
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+            গ্রাহক সাবস্ক্রিপশন তালিকা
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
+            সকল প্রতিষ্ঠানের প্ল্যান ভার্সনিং, স্বয়ংক্রিয় ডানিং ও রিনিউয়াল ট্র্যাকার
+          </p>
+        </div>
+
+        <div className="flex items-center space-x-2 rtl:space-x-reverse">
+          <span className="text-xs px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-bold flex items-center space-x-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>MRR &amp; Proration Synced</span>
+          </span>
+        </div>
+      </div>
+
+      {/* Metrics Row */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-1">
+          <span className="text-xs text-slate-500 font-semibold">সক্রিয় সাবস্ক্রিপশন</span>
+          <p className="text-2xl sm:text-3xl font-black text-slate-900">{activeCount} টি</p>
+          <p className="text-[11px] text-emerald-700 font-bold">নিয়মিত বিল পরিশোধিত</p>
+        </div>
+
+        <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-1">
+          <span className="text-xs text-slate-500 font-semibold">ট্রায়াল চলমান</span>
+          <p className="text-2xl sm:text-3xl font-black text-amber-900">{trialCount} টি</p>
+          <p className="text-[11px] text-slate-500">১৪ দিনের মূল্যায়ন পর্ব</p>
+        </div>
+
+        <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-1">
+          <span className="text-xs text-slate-500 font-semibold">বিল বিলম্বিত (Past Due)</span>
+          <p className="text-2xl sm:text-3xl font-black text-rose-600">{pastDueCount} টি</p>
+          <p className="text-[11px] text-amber-700 font-bold">ডানিং ইমেইল ও নোটিশ প্রেরিত</p>
+        </div>
+
+        <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-1">
+          <span className="text-xs text-slate-500 font-semibold">স্থগিত (Suspended)</span>
+          <p className="text-2xl sm:text-3xl font-black text-rose-700">{suspendedCount} টি</p>
+          <p className="text-[11px] text-slate-500">লগইন ও ব্যবহার ব্লকড</p>
+        </div>
+      </div>
+
+      {/* Search & Filters */}
+      <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 flex flex-col sm:flex-row gap-4 items-center justify-between">
+        <div className="w-full sm:w-80">
           <Input
-            placeholder="প্রতিষ্ঠানের নাম বা সাবডোমেইন দিয়ে খুঁজুন..."
+            id="search"
+            name="search"
+            placeholder="নাম বা সাবডোমেইন..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            className="bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 text-xs rounded-xl"
           />
         </div>
+
         <div className="flex flex-wrap gap-2 text-xs">
-          {['ALL', 'ACTIVE', 'TRIAL', 'PAST_DUE', 'SUSPENDED', 'CANCELLED'].map((st) => (
+          {[
+            { id: 'ALL', label: 'সবগুলো' },
+            { id: 'ACTIVE', label: 'সক্রিয়' },
+            { id: 'TRIAL', label: 'ট্রায়াল' },
+            { id: 'PAST_DUE', label: 'বকেয়া' },
+            { id: 'SUSPENDED', label: 'স্থগিত' },
+            { id: 'CANCELLED', label: 'বাতিল' },
+          ].map((st) => (
             <button
-              key={st}
+              key={st.id}
               type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-colors ${
-                statusFilter === st
-                  ? 'bg-indigo-600 text-white font-semibold shadow-xs'
-                  : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+              onClick={() => setStatusFilter(st.id)}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                statusFilter === st.id
+                  ? 'bg-[#fce5b8] text-slate-900 border border-[#f3ce8e] shadow-xs'
+                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200'
               }`}
             >
-              {st === 'ALL' && 'সবগুলো'}
-              {st === 'ACTIVE' && 'সক্রিয়'}
-              {st === 'TRIAL' && 'ট্রায়াল'}
-              {st === 'PAST_DUE' && 'বকেয়া'}
-              {st === 'SUSPENDED' && 'স্থগিত'}
-              {st === 'CANCELLED' && 'বাতিল'}
+              {st.label}
             </button>
           ))}
         </div>
       </div>
 
       {/* Subscriptions Table */}
-      <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden">
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-300">
-            <thead className="bg-slate-900 text-slate-400 uppercase text-[10px]">
+          <table className="w-full text-left text-xs text-slate-700">
+            <thead className="bg-[#fcfaf6] border-b border-slate-200/80 text-[11px] text-slate-700 font-bold uppercase tracking-wider">
               <tr>
-                <th className="px-4 py-3">প্রতিষ্ঠান ও সাবডোমেইন</th>
-                <th className="px-4 py-3">প্ল্যান ও ভার্সন</th>
-                <th className="px-4 py-3">বিলিং সাইকেল</th>
-                <th className="px-4 py-3">সক্রিয় শিক্ষার্থী</th>
-                <th className="px-4 py-3">মাসিক বিল</th>
-                <th className="px-4 py-3">পরবর্তী নবায়ন</th>
-                <th className="px-4 py-3">স্থিতি</th>
-                <th className="px-4 py-3 text-right">অ্যাকশন</th>
+                <th className="px-5 py-3.5">প্রতিষ্ঠান</th>
+                <th className="px-5 py-3.5">প্ল্যান ও ভার্সন</th>
+                <th className="px-5 py-3.5">সাইকেল</th>
+                <th className="px-5 py-3.5">মাসিক মূল্য (BDT)</th>
+                <th className="px-5 py-3.5">নবায়ন তারিখ</th>
+                <th className="px-5 py-3.5">স্ট্যাটাস</th>
+                <th className="px-5 py-3.5 text-right">অ্যাকশন</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800">
+            <tbody className="divide-y divide-slate-100">
               {filteredSubscriptions.map((sub) => (
-                <tr key={sub.id} className="hover:bg-slate-900/40">
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-white">{sub.tenantName}</p>
-                    <p className="text-[10px] text-indigo-400 font-mono">
-                      {sub.subdomain}.smartcampus.gov.bd
-                    </p>
+                <tr key={sub.id} className="hover:bg-amber-50/30 transition-colors">
+                  <td className="px-5 py-4">
+                    <div className="font-bold text-slate-900 text-sm">{sub.tenantName}</div>
+                    <div className="text-[11px] text-slate-500 font-mono">
+                      {sub.subdomain}.smartcampus.edu.bd &bull; {sub.activeStudents} শিক্ষার্থী
+                    </div>
                   </td>
-                  <td className="px-4 py-3">
-                    <span className="font-medium">{sub.planName}</span>
-                    <span className="ml-1 text-[10px] bg-slate-900 px-1.5 py-0.5 rounded text-slate-400">
+                  <td className="px-5 py-4">
+                    <span className="font-bold text-slate-900">{sub.planName}</span>
+                    <span className="text-[10px] text-amber-900 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200/70 ml-2">
                       v{sub.planVersion}
                     </span>
                     {sub.scheduledChange && (
-                      <div className="mt-1 text-[10px] text-amber-300 bg-amber-950/40 px-1.5 py-0.5 rounded border border-amber-900/50">
-                        🔄 {sub.scheduledChange.targetPlan} ({sub.scheduledChange.effectiveDate})
+                      <div className="text-[10px] text-amber-900 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200 mt-1 inline-block">
+                        নির্ধারিত: {sub.scheduledChange.targetPlan} ({sub.scheduledChange.type})
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-3">
-                    <span className="font-mono text-slate-400">
-                      {sub.billingCycle === 'ANNUAL' ? 'বার্ষিক (-১৫% ছাড়)' : 'মাসিক'}
+                  <td className="px-5 py-4">
+                    <span className="font-medium text-slate-700">
+                      {sub.billingCycle === 'ANNUAL' ? 'বার্ষিক' : 'মাসিক'}
                     </span>
                   </td>
-                  <td className="px-4 py-3 font-mono text-emerald-400 font-semibold">
-                    {sub.activeStudents.toLocaleString('bn-BD')} জন
+                  <td className="px-5 py-4 font-mono font-bold text-slate-900">
+                    ৳ {formatCurrency(sub.monthlyAmountPoisha)}
                   </td>
-                  <td className="px-4 py-3 font-mono font-bold text-white">
-                    ৳ {(sub.monthlyAmountPoisha / 100).toLocaleString('bn-BD')}
+                  <td className="px-5 py-4 font-mono text-slate-700 font-medium">
+                    {formatDate(sub.renewalDate)}
                   </td>
-                  <td className="px-4 py-3 font-mono text-slate-400">
-                    {new Date(sub.renewalDate).toLocaleDateString('bn-BD', {
-                      timeZone: 'Asia/Dhaka',
-                    })}
+                  <td className="px-5 py-4">
+                    {sub.status === 'ACTIVE' && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        সক্রিয়
+                      </span>
+                    )}
+                    {sub.status === 'TRIAL' && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200">
+                        ট্রায়াল
+                      </span>
+                    )}
+                    {sub.status === 'PAST_DUE' && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200">
+                        বিলম্বিত ({sub.dunningAttempts}ম চেষ্টা)
+                      </span>
+                    )}
+                    {sub.status === 'SUSPENDED' && (
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-200">
+                        স্থগিত
+                      </span>
+                    )}
                   </td>
-                  <td className="px-4 py-3">{getStatusBadge(sub.status)}</td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-5 py-4 text-right">
                     <Button
                       type="button"
+                      size="sm"
                       variant="outline"
-                      onClick={() => handleOpenScheduleModal(sub)}
-                      className="text-[11px] h-7 border-slate-700 hover:bg-slate-800 text-slate-300"
+                      onClick={() => handleOpenPlanChange(sub)}
+                      className="text-xs bg-white hover:bg-slate-50 text-slate-700 border-slate-200 rounded-xl font-bold"
                     >
                       প্ল্যান পরিবর্তন
                     </Button>
@@ -351,21 +394,29 @@ export default function PlatformSubscriptionsPage() {
           title={`${selectedSub.tenantName} - প্ল্যান পরিবর্তন`}
         >
           <form onSubmit={handleConfirmPlanChange} className="space-y-4 text-xs">
-            <div className="p-3 bg-slate-900 rounded-lg space-y-1">
-              <p className="text-slate-400">বর্তমান প্ল্যান: <span className="text-white font-bold">{selectedSub.planName} (v{selectedSub.planVersion})</span></p>
-              <p className="text-slate-400">সক্রিয় শিক্ষার্থী: <span className="text-emerald-400 font-bold">{selectedSub.activeStudents} জন</span></p>
+            <div className="p-4 bg-[#fcfaf6] rounded-2xl border border-amber-100 space-y-1">
+              <p className="text-slate-500 font-medium">
+                বর্তমান প্ল্যান:{' '}
+                <span className="text-slate-900 font-bold">
+                  {selectedSub.planName} (v{selectedSub.planVersion})
+                </span>
+              </p>
+              <p className="text-slate-500 font-medium">
+                সক্রিয় শিক্ষার্থী:{' '}
+                <span className="text-emerald-700 font-bold">{selectedSub.activeStudents} জন</span>
+              </p>
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1 font-medium">পরিবর্তনের ধরন</label>
+              <label className="block text-slate-700 mb-1 font-bold">পরিবর্তনের ধরন</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setChangeType('UPGRADE')}
-                  className={`p-2.5 rounded-lg border text-xs font-semibold ${
+                  className={`p-3 rounded-xl border text-xs font-bold transition-all ${
                     changeType === 'UPGRADE'
-                      ? 'bg-indigo-600 border-indigo-500 text-white'
-                      : 'bg-slate-900 border-slate-800 text-slate-400'
+                      ? 'bg-[#fce5b8] border-[#f3ce8e] text-slate-900 shadow-xs'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   🚀 আপগ্রেড (Upgrade)
@@ -373,10 +424,10 @@ export default function PlatformSubscriptionsPage() {
                 <button
                   type="button"
                   onClick={() => setChangeType('DOWNGRADE')}
-                  className={`p-2.5 rounded-lg border text-xs font-semibold ${
+                  className={`p-3 rounded-xl border text-xs font-bold transition-all ${
                     changeType === 'DOWNGRADE'
-                      ? 'bg-indigo-600 border-indigo-500 text-white'
-                      : 'bg-slate-900 border-slate-800 text-slate-400'
+                      ? 'bg-[#fce5b8] border-[#f3ce8e] text-slate-900 shadow-xs'
+                      : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   📉 ডাউনগ্রেড (Downgrade)
@@ -385,7 +436,9 @@ export default function PlatformSubscriptionsPage() {
             </div>
 
             <div>
-              <label className="block text-slate-300 mb-1 font-medium">কাঙ্ক্ষিত প্ল্যান নির্বাচন করুন</label>
+              <label className="block text-slate-700 mb-1 font-bold">
+                কাঙ্ক্ষিত প্ল্যান নির্বাচন করুন
+              </label>
               <Select
                 value={targetPlan}
                 onChange={(e) => setTargetPlan(e.target.value)}
@@ -394,36 +447,40 @@ export default function PlatformSubscriptionsPage() {
                   { value: 'STANDARD', label: 'স্ট্যান্ডার্ড প্ল্যান (Standard)' },
                   { value: 'PREMIUM', label: 'প্রিমিয়াম এন্টারপ্রাইজ (Premium)' },
                 ]}
+                className="bg-slate-50 border-slate-200 text-slate-900 rounded-xl"
               />
             </div>
 
-            <div className="p-3 bg-indigo-950/40 border border-indigo-900/60 rounded-xl text-indigo-200 text-[11px] leading-relaxed">
+            <div className="p-4 bg-amber-50/80 border border-amber-200/80 rounded-2xl text-amber-950 text-xs leading-relaxed">
               {changeType === 'UPGRADE' ? (
                 <span>
-                  ⚡ <span className="font-bold">আপগ্রেড নীতি:</span> তাৎক্ষণিকভাবে কার্যকর হবে এবং
-                  বর্তমান মাসের অবশিষ্ট দিনের জন্য প্রোরেশন (Proration) হিসাব করে সমন্বয় ইনভয়েস তৈরি
+                  ⚡ <span className="font-extrabold">আপগ্রেড নীতি:</span> তাৎক্ষণিকভাবে কার্যকর হবে
+                  এবং বর্তমান মাসের অবশিষ্ট দিনের জন্য প্রোরেশন (Proration) হিসাব করে সমন্বয় ইনভয়েস তৈরি
                   হবে।
                 </span>
               ) : (
                 <span>
-                  ⏳ <span className="font-bold">ডাউনগ্রেড নীতি:</span> বর্তমান বিলিং সাইকেল শেষ হওয়ার
-                  পর পরবর্তী নবায়ন তারিখে কার্যকর হবে।
+                  ⏳ <span className="font-extrabold">ডাউনগ্রেড নীতি:</span> বর্তমান বিলিং সাইকেল শেষ
+                  হওয়ার পর পরবর্তী নবায়ন তারিখে কার্যকর হবে।
                 </span>
               )}
             </div>
 
-            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-800">
+            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-100">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setIsScheduleChangeOpen(false)}
-                className="text-slate-300 border-slate-700"
+                className="rounded-xl border-slate-300 text-slate-700 font-bold hover:bg-slate-50"
               >
                 বাতিল
               </Button>
-              <Button type="submit" className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">
+              <button
+                type="submit"
+                className="px-4 py-2.5 rounded-xl bg-[#fce5b8] hover:bg-[#f6d99f] active:bg-[#f3ce8e] text-slate-900 font-extrabold border border-[#f3ce8e] shadow-xs transition-all"
+              >
                 নির্ধারণ সংরক্ষণ করুন
-              </Button>
+              </button>
             </div>
           </form>
         </Modal>

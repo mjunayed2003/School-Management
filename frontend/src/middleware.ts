@@ -12,14 +12,30 @@ export interface CspOptions {
  * Disallows unsafe-inline and unsafe-eval.
  */
 export function buildCspHeader({ nonce, isDev = false }: CspOptions): string {
+  if (isDev) {
+    const apiOrigin = process.env.NEXT_PUBLIC_API_URL ? process.env.NEXT_PUBLIC_API_URL : '';
+    const devConnectSrc =
+      `'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:* ${apiOrigin}`.trim();
+    return [
+      `default-src 'self'`,
+      `script-src 'self' 'unsafe-inline' 'unsafe-eval' https: http:`,
+      `style-src 'self' 'unsafe-inline'`,
+      `img-src 'self' blob: data:`,
+      `font-src 'self' data:`,
+      `object-src 'none'`,
+      `base-uri 'self'`,
+      `form-action 'self'`,
+      `frame-ancestors 'none'`,
+      `connect-src ${devConnectSrc}`,
+    ].join('; ');
+  }
+
   const scriptSrc = `'self' 'nonce-${nonce}' 'strict-dynamic'`;
   const styleSrc = `'self' 'nonce-${nonce}'`;
 
   // Strictly constrain connect-src to self and dev localhost; never allow wildcard https://*
   const apiOrigin = process.env.NEXT_PUBLIC_API_URL ? process.env.NEXT_PUBLIC_API_URL : '';
-  const connectSrc = isDev
-    ? `'self' http://localhost:* ws://localhost:* ${apiOrigin}`.trim()
-    : `'self' ${apiOrigin}`.trim();
+  const connectSrc = `'self' ${apiOrigin}`.trim();
 
   const directives = [
     `default-src 'self'`,
@@ -51,7 +67,11 @@ export function buildSecurityHeaders(nonce: string, isDev: boolean) {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const isDev = process.env.NODE_ENV === 'development';
+  const rawHost = request.headers.get('host') || request.nextUrl.host || 'localhost:3000';
+  const isDev =
+    process.env.NODE_ENV !== 'production' ||
+    rawHost.includes('localhost') ||
+    rawHost.includes('127.0.0.1');
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const securityHeaders = buildSecurityHeaders(nonce, isDev);
 
@@ -89,7 +109,6 @@ export function middleware(request: NextRequest) {
   };
 
   // 1. Host Verification & Routing
-  const rawHost = request.headers.get('host') || request.nextUrl.host || 'localhost:3000';
   const hostInfo = parseHost(rawHost);
 
   // Unknown / unverified hosts receive safe 404

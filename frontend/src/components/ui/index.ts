@@ -11,3 +11,4 @@ export * from './empty-state';
 export * from './error-state';
 export * from './data-table';
 export * from './safe-html';
+export * from './graduation-cap-illustration';

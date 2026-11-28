@@ -5,13 +5,20 @@ export const loginSchema = z
     email: z.string().email('Invalid email address format').toLowerCase().trim().optional(),
     identifier: z.string().toLowerCase().trim().optional(),
     password: z.string().min(1, 'Password is required'),
+    twoFactorCode: z.string().optional(),
+    code: z.string().optional(),
   })
   .transform((data) => {
     const email = (data.email || data.identifier || '').toLowerCase().trim();
-    return {
+    const result: { email: string; password: string; twoFactorCode?: string } = {
       email,
       password: data.password,
     };
+    const code = (data.twoFactorCode || data.code || '').trim();
+    if (code) {
+      result.twoFactorCode = code;
+    }
+    return result;
   })
   .refine((data) => !!data.email && z.string().email().safeParse(data.email).success, {
     message: 'Valid email address is required',

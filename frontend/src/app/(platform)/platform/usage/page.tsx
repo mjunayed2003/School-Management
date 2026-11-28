@@ -79,8 +79,8 @@ export default function PlatformUsagePage() {
       header: 'প্রতিষ্ঠান',
       render: (row) => (
         <div>
-          <div className="font-semibold text-white">{row.nameBn}</div>
-          <div className="text-[11px] text-slate-400 font-mono">
+          <div className="font-bold text-slate-900">{row.nameBn}</div>
+          <div className="text-[11px] text-slate-500 font-mono">
             {row.subdomain}.smartcampus.edu.bd
           </div>
         </div>
@@ -90,8 +90,10 @@ export default function PlatformUsagePage() {
       key: 'studentsCount',
       header: 'শিক্ষার্থী ও শিক্ষক',
       render: (row) => (
-        <span className="text-xs text-slate-300">
-          <strong className="text-white">{row.studentsCount.toLocaleString('bn-BD')}</strong>{' '}
+        <span className="text-xs text-slate-700">
+          <strong className="text-slate-900 font-bold">
+            {row.studentsCount.toLocaleString('bn-BD')}
+          </strong>{' '}
           শিক্ষার্থী / {row.teachersCount} শিক্ষক
         </span>
       ),
@@ -104,14 +106,16 @@ export default function PlatformUsagePage() {
         return (
           <div className="space-y-1 w-36">
             <div className="flex justify-between text-[11px]">
-              <span className="font-mono text-white">{row.smsSent.toLocaleString('bn-BD')}</span>
-              <span className="text-slate-400 font-mono">
+              <span className="font-mono text-slate-900 font-bold">
+                {row.smsSent.toLocaleString('bn-BD')}
+              </span>
+              <span className="text-slate-500 font-mono">
                 / {row.smsQuota.toLocaleString('bn-BD')}
               </span>
             </div>
-            <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
               <div
-                className={`h-full ${pct > 80 ? 'bg-amber-500' : 'bg-indigo-500'}`}
+                className={`h-full ${pct > 80 ? 'bg-amber-500' : 'bg-emerald-500'}`}
                 style={{ width: `${Math.min(100, pct)}%` }}
               />
             </div>
@@ -127,7 +131,7 @@ export default function PlatformUsagePage() {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         });
-        return <span className="font-mono text-emerald-400 font-bold text-xs">৳ {bdt}</span>;
+        return <span className="font-mono text-emerald-700 font-bold text-xs">৳ {bdt}</span>;
       },
     },
     {
@@ -137,8 +141,8 @@ export default function PlatformUsagePage() {
         const gb = (row.storageMb / 1024).toFixed(1);
         const limitGb = (row.storageLimitMb / 1024).toFixed(0);
         return (
-          <span className="font-mono text-xs text-slate-300">
-            {gb} GB <span className="text-slate-500">/ {limitGb} GB</span>
+          <span className="font-mono text-xs text-slate-700 font-semibold">
+            {gb} GB <span className="text-slate-400 font-normal">/ {limitGb} GB</span>
           </span>
         );
       },
@@ -148,15 +152,17 @@ export default function PlatformUsagePage() {
   return (
     <div className="space-y-6">
       {/* Header with Period Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-white">ব্যবহার ও পরিসংখ্যান (Usage Stats)</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+            ব্যবহার ও পরিসংখ্যান (Usage Stats)
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
             সারাদেশের রিসোর্স খরচ, লেনদেন ও কোটা মনিটরিং
           </p>
         </div>
 
-        <div className="w-48">
+        <div className="w-52">
           <Select
             id="period"
             label=""
@@ -167,45 +173,49 @@ export default function PlatformUsagePage() {
               { value: 'LAST_MONTH', label: 'গত মাস (অক্টোবর ২০২৬)' },
               { value: 'ALL_TIME', label: 'সার্বিক সময়কাল' },
             ]}
-            className="bg-slate-950 border-slate-800 text-white text-xs"
+            className="bg-slate-50 border-slate-200 text-slate-900 font-medium text-xs rounded-xl"
           />
         </div>
       </div>
 
       {/* Aggregate Metrics Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-        <div className="p-5 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
-          <span className="text-xs text-slate-400 font-medium">সর্বমোট সক্রিয় শিক্ষার্থী</span>
-          <p className="text-2xl font-bold text-white">
+        <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-2">
+          <span className="text-xs text-slate-500 font-semibold">সর্বমোট সক্রিয় শিক্ষার্থী</span>
+          <p className="text-2xl sm:text-3xl font-black text-slate-900">
             {totalStudents.toLocaleString('bn-BD')} জন
           </p>
-          <p className="text-[11px] text-emerald-400">৩টি প্রধান অঞ্চল জুড়ে</p>
+          <p className="text-[11px] text-emerald-700 font-semibold">৩টি প্রধান অঞ্চল জুড়ে</p>
         </div>
 
-        <div className="p-5 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
-          <span className="text-xs text-slate-400 font-medium">প্রেরিত এসএমএস সংখ্যা</span>
-          <p className="text-2xl font-bold text-indigo-400">
+        <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-2">
+          <span className="text-xs text-slate-500 font-semibold">প্রেরিত এসএমএস সংখ্যা</span>
+          <p className="text-2xl sm:text-3xl font-black text-amber-900 font-mono">
             {totalSmsSent.toLocaleString('bn-BD')} টি
           </p>
-          <p className="text-[11px] text-slate-400">কোটার ৭৮% ব্যবহৃত</p>
+          <p className="text-[11px] text-slate-500 font-medium">কোটার ৭৮% ব্যবহৃত</p>
         </div>
 
-        <div className="p-5 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
-          <span className="text-xs text-slate-400 font-medium">সর্বমোট পেমেন্ট সংগ্রহ</span>
-          <p className="text-2xl font-bold text-emerald-400">৳ {formattedTotalBDT}</p>
-          <p className="text-[11px] text-slate-400">সকল গেটওয়ে চার্জ পরিশোধিত</p>
+        <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-2">
+          <span className="text-xs text-slate-500 font-semibold">সর্বমোট পেমেন্ট সংগ্রহ</span>
+          <p className="text-2xl sm:text-3xl font-black text-emerald-700 font-mono">
+            ৳ {formattedTotalBDT}
+          </p>
+          <p className="text-[11px] text-slate-500 font-medium">সকল গেটওয়ে চার্জ পরিশোধিত</p>
         </div>
 
-        <div className="p-5 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
-          <span className="text-xs text-slate-400 font-medium">ব্যবহৃত ক্লাউড স্টোরেজ</span>
-          <p className="text-2xl font-bold text-sky-400">{(totalStorageMb / 1024).toFixed(1)} GB</p>
-          <p className="text-[11px] text-slate-400">ডকুমেন্ট ও ব্যাকআপ আর্কাইভ</p>
+        <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-2">
+          <span className="text-xs text-slate-500 font-semibold">ব্যবহৃত ক্লাউড স্টোরেজ</span>
+          <p className="text-2xl sm:text-3xl font-black text-sky-700 font-mono">
+            {(totalStorageMb / 1024).toFixed(1)} GB
+          </p>
+          <p className="text-[11px] text-slate-500 font-medium">ডকুমেন্ট ও ব্যাকআপ আর্কাইভ</p>
         </div>
       </div>
 
       {/* Tenant Usage Breakdown Table */}
-      <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-4">
-        <h3 className="text-sm font-bold text-white">প্রতিষ্ঠানভিত্তিক ব্যবহারের খতিয়ান</h3>
+      <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-4">
+        <h3 className="text-base font-extrabold text-slate-900">প্রতিষ্ঠানভিত্তিক ব্যবহারের খতিয়ান</h3>
         <DataTable<TenantUsageRow>
           columns={columns}
           data={data}

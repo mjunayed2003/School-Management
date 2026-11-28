@@ -108,9 +108,6 @@ export async function createSuperAdminCli(options?: {
         const existing = await tx.superAdmin.findUnique({
           where: { email: email.toLowerCase() },
         });
-        if (existing) {
-          throw new Error(`Super admin with email '${email}' already exists`);
-        }
 
         // 2. Hash Password with Argon2id
         console.log('\n[Argon2id] Hashing password...');
@@ -129,6 +126,43 @@ export async function createSuperAdminCli(options?: {
         // 4. Encrypt TOTP Secret at application layer
         const encryptionKeyHex = configService.get('encryptionKey').unwrap();
         const encryptedSecret = encryptSecret(plainSecret, encryptionKeyHex);
+
+        if (existing) {
+          console.log(
+            `\n[UPDATE] Super admin '${email}' already exists. Updating password and regenerating TOTP 2FA secret...`,
+          );
+          const superAdmin = await tx.superAdmin.update({
+            where: { email: email.toLowerCase() },
+            data: {
+              passwordHash,
+              fullName,
+              twoFactorEnabled: true,
+              twoFactorSecret: encryptedSecret,
+              twoFactorLastStep: null,
+              status: 'ACTIVE',
+            },
+          });
+
+          console.log('\n✅ Super admin updated successfully!');
+          console.log(`   ID:    ${superAdmin.id}`);
+          console.log(`   Email: ${superAdmin.email}`);
+          console.log('\n------------------------------------------------------');
+          console.log('   UPDATED TWO-FACTOR AUTHENTICATION SETUP');
+          console.log('------------------------------------------------------');
+          console.log(`TOTP Secret (Base32): ${plainSecret}`);
+          console.log(`OTPAuth URI:          ${otpauthUri}`);
+          console.log(
+            '\nImport this secret into your Authenticator app (Google Authenticator, Bitwarden, etc.)',
+          );
+          console.log('Save it securely now. It will never be shown again.\n');
+
+          return {
+            id: superAdmin.id,
+            email: superAdmin.email,
+            otpauthUri,
+            secret: plainSecret,
+          };
+        }
 
         // 5. Persist SuperAdmin
         const superAdmin = await tx.superAdmin.create({

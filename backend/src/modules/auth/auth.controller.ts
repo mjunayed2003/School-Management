@@ -9,6 +9,7 @@ import {
   HttpStatus,
   Inject,
   Ip,
+  Logger,
   Param,
   Post,
   Req,
@@ -20,6 +21,7 @@ import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import { AUTH_COOKIES, TOKEN_LIFETIMES } from './auth.constants.js';
+import { PLATFORM_COOKIES, PLATFORM_TOKEN_LIFETIMES } from '../platform/platform.constants.js';
 import { AuthService } from './auth.service.js';
 import {
   type AcceptInvitationDto,
@@ -53,6 +55,7 @@ interface RequestWithAuthUser extends Request {
 @Controller('auth')
 export class AuthController {
   private readonly isProduction: boolean;
+  private readonly logger = new Logger(AuthController.name);
 
   constructor(
     @Inject(AuthService) private readonly authService: AuthService,
@@ -81,6 +84,71 @@ export class AuthController {
     });
   }
 
+  private setPlatformCookies(res: Response, accessToken: string, refreshToken: string): void {
+    // 1. Platform Access Token (10 min expiry, httpOnly, strict SameSite)
+    res.cookie(PLATFORM_COOKIES.ACCESS_TOKEN, accessToken, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: PLATFORM_TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+    });
+
+    // 2. Platform Refresh Token (4 hours expiry, httpOnly, strict SameSite)
+    res.cookie(PLATFORM_COOKIES.REFRESH_TOKEN, refreshToken, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: PLATFORM_TOKEN_LIFETIMES.REFRESH_TOKEN_HOURS * 3600 * 1000,
+    });
+
+    // 3. User Role indicator for frontend middleware
+    res.cookie('auth_role', 'SUPER_ADMIN', {
+      httpOnly: false,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: PLATFORM_TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+    });
+
+    // 4. Platform Token indicator cookie for frontend middleware
+    res.cookie('platform_token', 'verified_super_admin', {
+      httpOnly: false,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: PLATFORM_TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+    });
+  }
+
+  private clearPlatformCookies(res: Response): void {
+    res.clearCookie(PLATFORM_COOKIES.ACCESS_TOKEN, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+    });
+    res.clearCookie(PLATFORM_COOKIES.REFRESH_TOKEN, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+    });
+    res.clearCookie('auth_role', {
+      httpOnly: false,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+    });
+    res.clearCookie('platform_token', {
+      httpOnly: false,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+    });
+  }
+
   private clearAuthCookies(res: Response): void {
     res.clearCookie(AUTH_COOKIES.ACCESS_TOKEN, {
       httpOnly: true,
@@ -94,6 +162,7 @@ export class AuthController {
       sameSite: 'strict',
       path: '/',
     });
+    this.clearPlatformCookies(res);
   }
 
   @Post('login')
@@ -109,6 +178,9 @@ export class AuthController {
   ) {
     const validated = loginSchema.parse(body);
     const effectiveHost = xForwardedHost || host;
+    this.logger.log(
+      `[AUTH] Login API request received for host '${effectiveHost || 'unknown'}' from IP ${ipAddress}`,
+    );
     const result = await this.authService.login(effectiveHost, validated, ipAddress, userAgent);
 
     // Case 1: 2FA required on enrolled account -> return short-lived pending state (NO session cookies)
@@ -134,6 +206,9 @@ export class AuthController {
     // Case 3: Regular login with full tokens -> set secure httpOnly cookies.
     if (result.tokens) {
       this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      if (result.user?.role === 'SUPER_ADMIN') {
+        this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      }
     }
 
     return {
@@ -161,6 +236,9 @@ export class AuthController {
 
     if (result.tokens) {
       this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      if (result.user?.role === 'SUPER_ADMIN') {
+        this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      }
     }
 
     return {
@@ -221,6 +299,9 @@ export class AuthController {
 
     if (result.tokens) {
       this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      if (result.user?.role === 'SUPER_ADMIN') {
+        this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      }
     }
 
     return {

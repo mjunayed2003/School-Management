@@ -254,8 +254,8 @@ export default function PlatformTenantsPage() {
       });
       setIsImpersonateOpen(false);
       setSelectedTenant(null);
-    } catch (err: any) {
-      setImpError(err.message || 'ইম্পারসনেশন শুরু করতে ব্যর্থ হয়েছে');
+    } catch (err: unknown) {
+      setImpError((err as Error).message || 'ইম্পারসনেশন শুরু করতে ব্যর্থ হয়েছে');
     }
   };
 
@@ -274,7 +274,7 @@ export default function PlatformTenantsPage() {
       key: 'subdomain',
       header: 'ডোমেইন / হোস্ট',
       render: (row) => (
-        <span className="font-mono text-xs text-indigo-400 bg-slate-900 px-2 py-0.5 rounded border border-slate-800">
+        <span className="font-mono text-xs text-amber-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/70 font-semibold">
           {row.subdomain}.smartcampus.edu.bd
         </span>
       ),
@@ -339,7 +339,7 @@ export default function PlatformTenantsPage() {
             type="button"
             size="sm"
             variant="outline"
-            className="text-xs border-amber-600/60 text-amber-300 hover:bg-amber-950/40"
+            className="text-xs border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 font-bold rounded-xl shadow-xs"
             onClick={() => openImpersonateModal(row)}
             data-testid={`impersonate-btn-${row.subdomain}`}
           >
@@ -352,7 +352,7 @@ export default function PlatformTenantsPage() {
               type="button"
               size="sm"
               variant="danger"
-              className="text-xs bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800"
+              className="text-xs bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold rounded-xl"
               onClick={() => openActionModal(row, 'SUSPEND')}
               data-testid={`suspend-btn-${row.subdomain}`}
             >
@@ -363,7 +363,7 @@ export default function PlatformTenantsPage() {
               type="button"
               size="sm"
               variant="outline"
-              className="text-xs border-emerald-700 text-emerald-300 hover:bg-emerald-950"
+              className="text-xs border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-xl"
               onClick={() => openActionModal(row, 'REACTIVATE')}
               data-testid={`reactivate-btn-${row.subdomain}`}
             >
@@ -376,7 +376,7 @@ export default function PlatformTenantsPage() {
             type="button"
             size="sm"
             variant="outline"
-            className="text-xs border-indigo-800 text-indigo-300 hover:bg-indigo-950/60"
+            className="text-xs border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold rounded-xl shadow-xs"
             onClick={() => {
               setSelectedTenant(row);
               setExportGeneratedUrl(null);
@@ -392,7 +392,7 @@ export default function PlatformTenantsPage() {
             type="button"
             size="sm"
             variant="outline"
-            className="text-xs border-slate-800 text-slate-400 hover:bg-slate-900 hover:text-rose-400"
+            className="text-xs border-slate-200 bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-700 font-bold rounded-xl shadow-xs"
             onClick={() => {
               setSelectedTenant(row);
               setOffboardConfirmSubdomain('');
@@ -411,6 +411,19 @@ export default function PlatformTenantsPage() {
 
   return (
     <div className="space-y-6">
+      {notification && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200/80 rounded-2xl text-emerald-800 text-xs font-bold flex items-center justify-between shadow-xs">
+          <span>{notification}</span>
+          <button
+            type="button"
+            onClick={() => setNotification(null)}
+            className="text-emerald-700 hover:text-emerald-900"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -431,7 +444,7 @@ export default function PlatformTenantsPage() {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Input
           id="search"
           placeholder="নাম বা সাবডোমেইন অনুসন্ধান..."
@@ -440,7 +453,7 @@ export default function PlatformTenantsPage() {
             setSearch(e.target.value);
             setPage(1);
           }}
-          className="bg-slate-900 border-slate-800 text-white placeholder-slate-500 text-xs"
+          className="bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 text-xs rounded-xl"
         />
 
         <Select
@@ -459,7 +472,7 @@ export default function PlatformTenantsPage() {
             { value: 'POLYTECHNIC', label: 'পলিটেকনিক (Polytechnic)' },
             { value: 'KG', label: 'কিন্ডারগার্টেন (KG)' },
           ]}
-          className="bg-slate-900 border-slate-800 text-white text-xs"
+          className="bg-slate-50 border-slate-200 text-slate-900 text-xs rounded-xl"
         />
 
         <Select
@@ -475,12 +488,12 @@ export default function PlatformTenantsPage() {
             { value: 'ACTIVE', label: 'শুধুমাত্র সক্রিয় (Active)' },
             { value: 'SUSPENDED', label: 'শুধুমাত্র স্থগিত (Suspended)' },
           ]}
-          className="bg-slate-900 border-slate-800 text-white text-xs"
+          className="bg-slate-50 border-slate-200 text-slate-900 text-xs rounded-xl"
         />
       </div>
 
       {/* Data Table */}
-      <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800">
+      <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-4">
         <DataTable<TenantRow>
           columns={columns}
           data={paginatedData}
@@ -503,7 +516,7 @@ export default function PlatformTenantsPage() {
       >
         <div className="space-y-4 text-xs" data-testid="provision-wizard-modal">
           {/* Step indicators */}
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             {[
               { num: 1, label: '১. মৌলিক তথ্য' },
               { num: 2, label: '২. প্ল্যান নির্বাচন' },
@@ -526,7 +539,7 @@ export default function PlatformTenantsPage() {
                       ? 'bg-indigo-600 text-white'
                       : wizardStep > s.num
                         ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                        : 'bg-slate-900 text-slate-500'
+                        : 'bg-slate-100 text-slate-400'
                   }`}
                 >
                   {wizardStep > s.num ? '✓' : s.num}
@@ -583,7 +596,11 @@ export default function PlatformTenantsPage() {
                 id="formType"
                 label="প্রতিষ্ঠানের ধরন"
                 value={formType}
-                onChange={(e) => setFormType(e.target.value as any)}
+                onChange={(e) =>
+                  setFormType(
+                    e.target.value as 'SCHOOL' | 'MADRASA' | 'COLLEGE' | 'POLYTECHNIC' | 'KG',
+                  )
+                }
                 options={[
                   { value: 'SCHOOL', label: 'স্কুল (School - এনসিটিবি কারিকুলাম)' },
                   { value: 'MADRASA', label: 'মাদ্রাসা (Madrasa - কওমি ও আলিয়া আরবি সমর্থন)' },
@@ -619,19 +636,26 @@ export default function PlatformTenantsPage() {
                 {[
                   { tier: 'BASIC', name: 'বেসিক প্ল্যান', price: '১৫৳ / শিক্ষার্থী', min: '৩,০০০৳' },
                   { tier: 'STANDARD', name: 'স্ট্যান্ডার্ড', price: '২৫৳ / শিক্ষার্থী', min: '৬,০০০৳' },
-                  { tier: 'PREMIUM', name: 'প্রিমিয়াম এন্টারপ্রাইজ', price: '৪০৳ / শিক্ষার্থী', min: '১২,০০০৳' },
+                  {
+                    tier: 'PREMIUM',
+                    name: 'প্রিমিয়াম এন্টারপ্রাইজ',
+                    price: '৪০৳ / শিক্ষার্থী',
+                    min: '১২,০০০৳',
+                  },
                 ].map((p) => (
                   <div
                     key={p.tier}
-                    onClick={() => setFormPlan(p.tier as any)}
+                    onClick={() => setFormPlan(p.tier as 'BASIC' | 'STANDARD' | 'PREMIUM')}
                     className={`p-3 rounded-xl border cursor-pointer transition-colors ${
                       formPlan === p.tier
                         ? 'bg-indigo-950/60 border-indigo-500 text-white shadow-xs'
-                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     <span className="font-bold block text-sm">{p.name}</span>
-                    <span className="text-[11px] text-emerald-400 block mt-1 font-mono">{p.price}</span>
+                    <span className="text-[11px] text-emerald-400 block mt-1 font-mono">
+                      {p.price}
+                    </span>
                     <span className="text-[10px] text-slate-400 block">সর্বনিম্ন {p.min}/মাস</span>
                   </div>
                 ))}
@@ -646,7 +670,7 @@ export default function PlatformTenantsPage() {
                     className={`p-2.5 rounded-lg border text-xs font-semibold ${
                       formBillingCycle === 'MONTHLY'
                         ? 'bg-indigo-600 border-indigo-500 text-white'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     মাসিক বিলিং (Monthly)
@@ -657,7 +681,7 @@ export default function PlatformTenantsPage() {
                     className={`p-2.5 rounded-lg border text-xs font-semibold ${
                       formBillingCycle === 'ANNUAL'
                         ? 'bg-indigo-600 border-indigo-500 text-white'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                     }`}
                   >
                     বার্ষিক বিলিং (১৫% অতিরিক্ত ছাড়)
@@ -688,9 +712,9 @@ export default function PlatformTenantsPage() {
           {/* Step 3: Principal Invitation & Mandatory 2FA */}
           {wizardStep === 3 && (
             <div className="space-y-4">
-              <div className="p-3 bg-amber-950/40 border border-amber-900/60 rounded-xl text-amber-200 text-[11px] leading-relaxed">
-                🔐 <span className="font-bold">বাধ্যতামূলক ২এফএ নিরাপত্তা:</span> প্রতিষ্ঠান প্রধান
-                বা অ্যাডমিনিস্ট্রেটরের একাউন্টে প্রথমবার লগইনেই বাধ্যতামূলকভাবে TOTP বা এসএমএস ২এফএ
+              <div className="p-4 bg-amber-50/80 border border-amber-200/80 rounded-2xl text-amber-950 text-xs leading-relaxed">
+                🔐 <span className="font-bold">বাধ্যতামূলক ২এফএ নিরাপত্তা:</span> প্রতিষ্ঠান প্রধান বা
+                অ্যাডমিনিস্ট্রেটরের একাউন্টে প্রথমবার লগইনেই বাধ্যতামূলকভাবে TOTP বা এসএমএস ২এফএ
                 (Two-Factor Authentication) সক্রিয়করণ বাধ্যতামূলক করা হবে।
               </div>
 
@@ -747,29 +771,37 @@ export default function PlatformTenantsPage() {
           {/* Step 4: Summary & Provision Confirmation */}
           {wizardStep === 4 && (
             <div className="space-y-4">
-              <div className="p-4 bg-slate-900 rounded-xl space-y-2 text-slate-300">
+              <div className="p-4 bg-[#fcfaf6] rounded-2xl border border-amber-100 space-y-2 text-slate-700">
                 <h4 className="font-bold text-white text-sm">প্রোভিশনিং সারসংক্ষেপ:</h4>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
                     <span className="text-slate-400 block">প্রতিষ্ঠান:</span>
-                    <span className="text-white font-semibold">{formNameBn} ({formNameEn})</span>
+                    <span className="text-white font-semibold">
+                      {formNameBn} ({formNameEn})
+                    </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">সাবডোমেইন:</span>
-                    <span className="font-mono text-indigo-400">{formSubdomain}.smartcampus.edu.bd</span>
+                    <span className="font-mono text-indigo-400">
+                      {formSubdomain}.smartcampus.edu.bd
+                    </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">ধরন ও প্ল্যান:</span>
-                    <span className="text-white font-semibold">{formType} &bull; {formPlan} ({formBillingCycle})</span>
+                    <span className="text-white font-semibold">
+                      {formType} &bull; {formPlan} ({formBillingCycle})
+                    </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">অধ্যক্ষ আমন্ত্রণ:</span>
-                    <span className="text-emerald-400 font-mono">{formPrincipalEmail || 'principal@example.com'}</span>
+                    <span className="text-emerald-400 font-mono">
+                      {formPrincipalEmail || 'principal@example.com'}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-between pt-2 border-t border-slate-800">
+              <div className="flex justify-between pt-2 border-t border-slate-100">
                 <Button
                   type="button"
                   variant="outline"
@@ -833,7 +865,7 @@ export default function PlatformTenantsPage() {
                 </a>
               </div>
             ) : (
-              <div className="pt-2 flex justify-end space-x-2 border-t border-slate-800">
+              <div className="pt-2 flex justify-end space-x-2 border-t border-slate-100">
                 <Button
                   type="button"
                   variant="outline"
@@ -882,7 +914,10 @@ export default function PlatformTenantsPage() {
             <div>
               <label className="block text-slate-300 mb-1 font-medium">
                 নিশ্চিতকরণের জন্য প্রতিষ্ঠানের সাবডোমেইন{' '}
-                <span className="font-mono text-rose-400 font-bold">{selectedTenant.subdomain}</span> লিখুন:
+                <span className="font-mono text-rose-400 font-bold">
+                  {selectedTenant.subdomain}
+                </span>{' '}
+                লিখুন:
               </label>
               <Input
                 value={offboardConfirmSubdomain}
@@ -905,7 +940,7 @@ export default function PlatformTenantsPage() {
               />
             </div>
 
-            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-800">
+            <div className="flex justify-end space-x-2 pt-2 border-t border-slate-100">
               <Button
                 type="button"
                 variant="outline"
@@ -1074,7 +1109,7 @@ export default function PlatformTenantsPage() {
             </div>
           </div>
 
-          <div className="flex justify-end space-x-3 rtl:space-x-reverse pt-4 border-t border-slate-200 dark:border-slate-800">
+          <div className="flex justify-end space-x-3 rtl:space-x-reverse pt-4 border-t border-slate-100">
             <Button
               type="button"
               variant="outline"
@@ -1087,7 +1122,7 @@ export default function PlatformTenantsPage() {
               type="submit"
               variant="primary"
               size="sm"
-              className="bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold"
+              className="bg-[#fce5b8] hover:bg-[#f6d99f] text-slate-900 font-extrabold border border-[#f3ce8e] shadow-xs"
               data-testid="start-impersonate-submit-btn"
             >
               ইম্পারসনেশন শুরু করুন

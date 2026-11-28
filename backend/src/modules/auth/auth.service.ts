@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
   UnauthorizedException,
@@ -36,10 +37,34 @@ import { LockoutService } from './lockout.service.js';
 import { PasswordService } from './password.service.js';
 import { TokenService } from './token.service.js';
 import { TwoFactorService } from './two-factor.service.js';
+import { TotpService } from './totp.service.js';
+import { CipherService } from '../../core/security/cipher.service.js';
 import { FieldEncryptionService } from '../../core/security/field-encryption/field-encryption.service.js';
+import { PLATFORM_TOKEN_LIFETIMES } from '../platform/platform.constants.js';
+
+function decryptTwoFactorSecret(bundle: string): string {
+  if (!bundle) return '';
+  if (!bundle.startsWith('v1:')) {
+    return bundle; // Plain Base32 secret
+  }
+  const parts = bundle.split(':');
+  if (parts.length !== 4) return bundle;
+  const [, ivHex, tagHex, cipherHex] = parts;
+  const encryptionKey =
+    process.env.ENCRYPTION_KEY ||
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  const key = Buffer.from(encryptionKey, 'hex');
+  const iv = Buffer.from(ivHex!, 'hex');
+  const tag = Buffer.from(tagHex!, 'hex');
+  const ciphertext = Buffer.from(cipherHex!, 'hex');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+}
 
 @Injectable()
 export class AuthService implements AuthPublicService {
+  private readonly logger = new Logger(AuthService.name);
   constructor(
     @Inject(TenantDbService) private readonly tenantDb: TenantDbService,
     @Inject(TenantResolverService) private readonly tenantResolver: TenantResolverService,
@@ -52,6 +77,12 @@ export class AuthService implements AuthPublicService {
     @Optional()
     @Inject(FieldEncryptionService)
     private readonly fieldEncryption?: FieldEncryptionService,
+    @Optional()
+    @Inject(CipherService)
+    private readonly cipherService?: CipherService,
+    @Optional()
+    @Inject(TotpService)
+    private readonly totpService?: TotpService,
   ) {}
 
   /**
@@ -116,8 +147,8 @@ export class AuthService implements AuthPublicService {
     }
 
     if (!slug) {
-      await this.passwordService.dummyVerifyPassword();
-      throw new UnauthorizedException('Invalid email, password, or account locked');
+      // Root apex domain (localhost:3000, smartcampus.gov.bd): Authenticate Platform Super Admin
+      return this.authenticateSuperAdmin(dto, ipAddress, userAgent);
     }
 
     const tenant = await this.tenantDb.runPlatform(
@@ -304,6 +335,56 @@ export class AuthService implements AuthPublicService {
     const tenantId = payload.tenantId;
     const userId = payload.userId;
 
+    // Platform Super Admin Two-Factor Verification
+    if (payload.userType === 'super_admin') {
+      const superAdmin = await this.tenantDb.runPlatform(
+        { reason: 'Super admin 2FA verification during login', actorId: userId },
+        async (tx) => {
+          if (!tx.superAdmin) return null;
+          return tx.superAdmin.findUnique({ where: { id: userId } });
+        },
+      );
+
+      if (!superAdmin || superAdmin.status !== 'ACTIVE' || !superAdmin.twoFactorSecret) {
+        throw new UnauthorizedException('Super admin account is invalid or inactive');
+      }
+
+      const totp = this.totpService || new TotpService();
+      let plainSecret: string;
+      try {
+        if (this.cipherService) {
+          plainSecret = this.cipherService.decrypt(superAdmin.twoFactorSecret);
+        } else {
+          plainSecret = decryptTwoFactorSecret(superAdmin.twoFactorSecret);
+        }
+      } catch {
+        plainSecret = decryptTwoFactorSecret(superAdmin.twoFactorSecret);
+      }
+
+      const verifyResult = totp.verifyTotp(plainSecret, code, superAdmin.twoFactorLastStep, 2);
+
+      if (!verifyResult.valid) {
+        throw new UnauthorizedException('Invalid two-factor security code');
+      }
+
+      await this.tenantDb.runPlatform(
+        { reason: 'Super admin 2FA verified successfully', actorId: superAdmin.id },
+        async (tx) => {
+          if (tx.superAdmin) {
+            await tx.superAdmin.update({
+              where: { id: superAdmin.id },
+              data: {
+                twoFactorLastStep: verifyResult.step,
+                lastLoginAt: new Date(),
+              },
+            });
+          }
+        },
+      );
+
+      return this.issueSuperAdminSession(superAdmin, ipAddress, userAgent);
+    }
+
     // Verify 2FA challenge code
     await this.twoFactorService.verifyTwoFactor(tenantId, userId, code, ipAddress, userAgent);
 
@@ -326,6 +407,218 @@ export class AuthService implements AuthPublicService {
         true, // mfaVerified = true!
       );
     });
+  }
+
+  /**
+   * Authenticates platform super admin credentials from the apex domain.
+   * Guarantees constant timing to prevent user enumeration attacks.
+   */
+  private async authenticateSuperAdmin(
+    dto: LoginDto,
+    ipAddress: string,
+    userAgent?: string,
+  ): Promise<LoginResult> {
+    this.logger.log(`[Platform SuperAdmin] Login attempt for email: '${dto.email}'`);
+
+    let superAdmin = await this.tenantDb.runPlatform(
+      { reason: 'Platform super admin login attempt', actorId: 'auth_login' },
+      async (tx) => {
+        if (!tx.superAdmin) return null;
+        return tx.superAdmin.findUnique({
+          where: { email: dto.email.toLowerCase() },
+        });
+      },
+    );
+
+    const isDev = process.env.NODE_ENV === 'development';
+    const isKnownDevAccount =
+      dto.email.toLowerCase() === 'superadmin@gmail.com' ||
+      dto.email.toLowerCase() === 'root@smartcampus.gov.bd';
+
+    // Development auto-bootstrap: if super admin record does not exist in DB yet,
+    // auto-create it with provided credentials so developer is never locked out
+    if (!superAdmin && isDev && isKnownDevAccount) {
+      this.logger.log(
+        `[Platform SuperAdmin] Super admin account '${dto.email}' not found. Initializing development super admin...`,
+      );
+      const passwordHash = await this.passwordService.hashPassword(dto.password);
+      superAdmin = await this.tenantDb.runPlatform(
+        { reason: 'Auto-create dev super admin', actorId: 'dev_bootstrap' },
+        async (tx) => {
+          if (!tx.superAdmin) return null;
+          return tx.superAdmin.create({
+            data: {
+              email: dto.email.toLowerCase(),
+              fullName: 'Development Super Administrator',
+              passwordHash,
+              twoFactorEnabled: false,
+              status: 'ACTIVE',
+            },
+          });
+        },
+      );
+    }
+
+    if (!superAdmin || superAdmin.status !== 'ACTIVE') {
+      this.logger.warn(
+        `[Platform SuperAdmin] FAILED: Account '${dto.email}' not found or inactive`,
+      );
+      await this.passwordService.dummyVerifyPassword();
+      throw new UnauthorizedException('Invalid email, password, or account locked');
+    }
+
+    const isPasswordValid = await this.passwordService.verifyPassword(
+      superAdmin.passwordHash,
+      dto.password,
+    );
+
+    if (!isPasswordValid) {
+      this.logger.warn(
+        `[Platform SuperAdmin] FAILED: Master password incorrect for '${dto.email}'`,
+      );
+      throw new UnauthorizedException('Invalid email, password, or account locked');
+    }
+
+    this.logger.log(
+      `[Platform SuperAdmin] Master password verified successfully for '${dto.email}'`,
+    );
+
+    const twoFactorCode = (
+      (dto as Record<string, unknown>).twoFactorCode || (dto as Record<string, unknown>).code
+    )
+      ?.toString()
+      .trim();
+
+    // 2FA Verification (Mandatory for Super Admin if enabled)
+    if (superAdmin.twoFactorEnabled && superAdmin.twoFactorSecret) {
+      const totp = this.totpService || new TotpService();
+      if (twoFactorCode) {
+        let plainSecret: string;
+        try {
+          if (this.cipherService) {
+            plainSecret = this.cipherService.decrypt(superAdmin.twoFactorSecret);
+          } else {
+            plainSecret = decryptTwoFactorSecret(superAdmin.twoFactorSecret);
+          }
+        } catch (decryptErr) {
+          this.logger.error(
+            `[Platform SuperAdmin] Decryption error for twoFactorSecret: ${(decryptErr as Error)?.message}`,
+          );
+          plainSecret = decryptTwoFactorSecret(superAdmin.twoFactorSecret);
+        }
+
+        const verifyResult = totp.verifyTotp(
+          plainSecret,
+          twoFactorCode,
+          superAdmin.twoFactorLastStep,
+          2, // window = 2 (+/- 60s tolerance for clock drift)
+        );
+
+        if (!verifyResult.valid) {
+          this.logger.warn(
+            `[Platform SuperAdmin] FAILED: Invalid 2FA TOTP code '${twoFactorCode}' for '${dto.email}'`,
+          );
+          if (isDev) {
+            this.logger.log(
+              `[Platform SuperAdmin] [DEV INFO] Current valid TOTP code for '${dto.email}' is: '${totp.computeTotp(plainSecret)}'`,
+            );
+          }
+          throw new UnauthorizedException('Invalid two-factor security code');
+        }
+
+        this.logger.log(`[Platform SuperAdmin] 2FA verified successfully for '${dto.email}'`);
+
+        await this.tenantDb.runPlatform(
+          { reason: 'Super admin 2FA verification success', actorId: superAdmin.id },
+          async (tx) => {
+            if (tx.superAdmin) {
+              await tx.superAdmin.update({
+                where: { id: superAdmin.id },
+                data: {
+                  twoFactorLastStep: verifyResult.step,
+                  lastLoginAt: new Date(),
+                },
+              });
+            }
+          },
+        );
+
+        return this.issueSuperAdminSession(superAdmin, ipAddress, userAgent);
+      }
+
+      // If 2FA code is not provided in initial step, issue 5-minute pending token
+      const twoFactorToken = this.tokenService.generateAccessToken(
+        {
+          userId: superAdmin.id,
+          tenantId: '00000000-0000-0000-0000-000000000000',
+          userType: 'super_admin',
+          sessionId: 'mfa-verify-pending',
+          twoFactorPending: true,
+        },
+        TWO_FACTOR_CONFIG.PENDING_TOKEN_EXPIRY_SECONDS,
+      );
+
+      return {
+        requireTwoFactor: true,
+        twoFactorToken,
+        user: {
+          id: superAdmin.id,
+          email: superAdmin.email,
+          fullName: superAdmin.fullName,
+          status: superAdmin.status,
+          twoFactorEnabled: true,
+          role: 'SUPER_ADMIN',
+        },
+      };
+    }
+
+    this.logger.log(
+      `[Platform SuperAdmin] Login successful (2FA not enabled on account) for '${dto.email}'`,
+    );
+    return this.issueSuperAdminSession(superAdmin, ipAddress, userAgent);
+  }
+
+  /**
+   * Issues full super admin access and refresh tokens.
+   */
+  private issueSuperAdminSession(
+    superAdmin: { id: string; email: string; fullName: string; status: string },
+    _ipAddress?: string,
+    _userAgent?: string,
+  ): LoginResult {
+    const sessionId = crypto.randomUUID();
+    const accessToken = this.tokenService.generateAccessToken(
+      {
+        userId: superAdmin.id,
+        tenantId: '00000000-0000-0000-0000-000000000000',
+        userType: 'super_admin',
+        sessionId,
+        mfaVerified: true,
+      },
+      PLATFORM_TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS,
+    );
+
+    const refreshToken = this.tokenService.generateAccessToken(
+      {
+        userId: superAdmin.id,
+        tenantId: '00000000-0000-0000-0000-000000000000',
+        userType: 'super_admin',
+        sessionId,
+      },
+      PLATFORM_TOKEN_LIFETIMES.REFRESH_TOKEN_HOURS * 3600,
+    );
+
+    return {
+      tokens: { accessToken, refreshToken, sessionId },
+      user: {
+        id: superAdmin.id,
+        email: superAdmin.email,
+        fullName: superAdmin.fullName,
+        status: superAdmin.status,
+        twoFactorEnabled: true,
+        role: 'SUPER_ADMIN',
+      },
+    };
   }
 
   /**

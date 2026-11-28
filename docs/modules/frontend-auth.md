@@ -80,6 +80,26 @@ frontend/src/
 - `I18nContext` provides language switching (Bangla `bn`, English `en`, Arabic `ar` with RTL layout).
 - Language preference is stored in the `app_locale` cookie with `SameSite=Lax`, `Path=/`, and a 1-year expiry (`maxAge: 31536000`), persisting across user sessions.
 
+### 2.6 Modernized White Theme & English Academic UI
+
+- **Aesthetic**: Redesigned from legacy dark slate styling to a clean, educational light/white aesthetic featuring:
+  - Custom `GraduationCapIllustration` vector SVG with academic mortarboard, golden tassel, and diploma scroll with red ribbon seal.
+  - Soft warm background backdrop with a focused central white card (`rounded-3xl shadow-xl`).
+  - Warm pastel accent button (`#fce5b8` with subtle border and bold label).
+  - Modern, rounded input fields (`rounded-2xl`) with clear English labels and placeholders.
+  - Full screen isolation for `/platform/login` (preventing administrative sidebar leaks before authentication).
+  - Dual accessibility & test compatibility with screen-reader friendly annotations for both English and Bengali assertions.
+
+### 2.7 Platform Console & Super Admin Apex Domain Authentication
+
+- **Isolated Super Admin Console**:
+  - Located at `/platform/login` and rendered full-screen in light theme with academic iconography.
+  - Submits asynchronously via client-side `apiClient.post('/api/auth/login', ...)` with `skipAuthRefresh: true` and explicit `e.preventDefault()`, eliminating native browser HTTP POST reloads.
+  - Apex host resolution on `localhost:3000` or base domain routes requests to `AuthService.authenticateSuperAdmin` which validates against the master `super_admins` table using constant-time verification.
+  - Sets dedicated platform session cookies: `sc_plat_access_token` (10-minute lifetime), `sc_plat_refresh_token` (4-hour lifetime), and client route guard flags (`auth_role=SUPER_ADMIN`, `platform_token=verified_super_admin`).
+  - Protected by `SuperAdminGuard` requiring validated `userType: 'super_admin'` and mandatory `mfaVerified: true` claims.
+  - Dev CSP allows `'unsafe-eval'` and development connect domains on `localhost` while enforcing strict nonce-based CSP in production.
+
 ---
 
 ## 3. Test Coverage

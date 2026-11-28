@@ -733,6 +733,32 @@ async function main(): Promise<void> {
       create: { tenantId: tenant3.id, userId: t3Guardian.id, roleId: t3GuardianRole.id },
     });
 
+    // 16. Seed Platform Super Administrator (Root & Developer Accounts)
+    console.log('[Seed] Seeding platform super administrators...');
+    await prisma.superAdmin.upsert({
+      where: { email: 'root@smartcampus.gov.bd' },
+      update: {},
+      create: {
+        email: 'root@smartcampus.gov.bd',
+        fullName: 'Platform Super Administrator',
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        status: 'ACTIVE',
+      },
+    });
+
+    await prisma.superAdmin.upsert({
+      where: { email: 'superadmin@gmail.com' },
+      update: {},
+      create: {
+        email: 'superadmin@gmail.com',
+        fullName: 'Super Admin Operator',
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        status: 'ACTIVE',
+      },
+    });
+
     console.log(
       '[Seed] Database seed completed successfully with tenants (dhaka-ideal-school, baitul-hikmah-madrasa, demo).',
     );
