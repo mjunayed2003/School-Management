@@ -538,7 +538,16 @@ export default function SetupPage() {
       const res = await apiClient.get<SectionItem[]>(
         `/api/academic-structure/sections?levelId=${managingSectionLevel.id}&academicYearId=${activeYear.id}`,
       );
-      setCurrentLevelSections(Array.isArray(res) ? res : []);
+      const updatedList = Array.isArray(res) ? res : [];
+      setCurrentLevelSections(updatedList);
+
+      // Optimistically update the level's sectionsCount in state immediately
+      setLevels((prevLevels) =>
+        prevLevels.map((l) =>
+          l.id === managingSectionLevel.id ? { ...l, sectionsCount: updatedList.length } : l,
+        ),
+      );
+
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
@@ -563,7 +572,15 @@ export default function SetupPage() {
         const res = await apiClient.get<SectionItem[]>(
           `/api/academic-structure/sections?levelId=${managingSectionLevel.id}${activeYear ? `&academicYearId=${activeYear.id}` : ''}`,
         );
-        setCurrentLevelSections(Array.isArray(res) ? res : []);
+        const updatedList = Array.isArray(res) ? res : [];
+        setCurrentLevelSections(updatedList);
+
+        // Optimistically update the level's sectionsCount in state immediately
+        setLevels((prevLevels) =>
+          prevLevels.map((l) =>
+            l.id === managingSectionLevel.id ? { ...l, sectionsCount: updatedList.length } : l,
+          ),
+        );
       }
       await loadAcademicData(true);
     } catch (err: unknown) {
@@ -876,7 +893,7 @@ export default function SetupPage() {
       setIsLoadingData(true);
     }
     try {
-      const [yearsRes, levelsRes, subjectsRes, feeHeadsRes, feePlansRes, brandingRes, shiftsRes] = await Promise.all([
+      const [yearsRes, levelsRes, subjectsRes, feeHeadsRes, feePlansRes, brandingRes, shiftsRes, sectionsRes] = await Promise.all([
         apiClient.get<any[]>('/api/academic-structure/years').catch(() => null),
         apiClient.get<any[]>('/api/academic-structure/levels').catch(() => null),
         apiClient.get<any[]>('/api/academic-structure/subjects').catch(() => null),
@@ -884,6 +901,7 @@ export default function SetupPage() {
         apiClient.get<any[]>('/api/fee-structure/plans').catch(() => null),
         apiClient.get<any>('/api/branding').catch(() => null),
         apiClient.get<any[]>('/api/academic-structure/shifts').catch(() => null),
+        apiClient.get<any[]>('/api/academic-structure/sections').catch(() => null),
       ]);
 
       if (Array.isArray(shiftsRes)) {
@@ -907,14 +925,31 @@ export default function SetupPage() {
         setAcademicYears(newYears);
       }
 
+      // Calculate section counts per level from live sections endpoint if available
+      const sectionCountByLevelId: Record<string, number> = {};
+      if (Array.isArray(sectionsRes)) {
+        for (const sec of sectionsRes) {
+          if (sec.levelId) {
+            sectionCountByLevelId[sec.levelId] = (sectionCountByLevelId[sec.levelId] || 0) + 1;
+          }
+        }
+      }
+
       let newLevels = setupDataCache?.levels || [];
       if (Array.isArray(levelsRes)) {
-        newLevels = levelsRes.map((lvl) => ({
-          id: lvl.id,
-          name: lvl.nameBn || lvl.name,
-          code: lvl.code,
-          sectionsCount: lvl._count?.sections ?? (lvl.sections?.length || 1),
-        }));
+        newLevels = levelsRes.map((lvl) => {
+          const directCount = sectionCountByLevelId[lvl.id];
+          const calculatedCount =
+            typeof directCount === 'number'
+              ? directCount
+              : (lvl._count?.sections ?? (lvl.sections?.length || 1));
+          return {
+            id: lvl.id,
+            name: lvl.nameBn || lvl.name,
+            code: lvl.code,
+            sectionsCount: calculatedCount,
+          };
+        });
         setLevels(newLevels);
       }
 
