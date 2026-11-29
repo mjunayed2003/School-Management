@@ -428,4 +428,70 @@ export class TwoFactorService {
       };
     });
   }
+
+  /**
+   * Admin-level toggle to enable or disable 2FA for a user account from the admin panel.
+   */
+  async adminSetUserTwoFactor(
+    tenantId: string,
+    targetUserId: string,
+    enabled: boolean,
+    adminUserId: string,
+    ipAddress?: string,
+    userAgent?: string,
+  ): Promise<{ success: boolean; message: string; twoFactorEnabled: boolean }> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: targetUserId },
+      });
+
+      if (!user) {
+        throw new NotFoundException('User account not found');
+      }
+
+      await tx.user.update({
+        where: { id: targetUserId },
+        data: {
+          twoFactorEnabled: enabled,
+          ...(enabled
+            ? {}
+            : {
+                twoFactorSecret: null,
+                twoFactorTempSecret: null,
+                twoFactorLastStep: null,
+              }),
+        },
+      });
+
+      if (!enabled) {
+        await tx.twoFactorRecoveryCode.deleteMany({
+          where: { tenantId, userId: targetUserId },
+        });
+      }
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: adminUserId,
+        action: enabled
+          ? AUTH_AUDIT_ACTIONS.TWO_FACTOR_ENABLED
+          : AUTH_AUDIT_ACTIONS.TWO_FACTOR_DISABLED,
+        entityType: 'User',
+        entityId: targetUserId,
+        ipAddress: ipAddress ?? null,
+        userAgent: userAgent ?? null,
+        metadata: {
+          administeredBy: adminUserId,
+          twoFactorEnabled: enabled,
+        },
+      });
+
+      return {
+        success: true,
+        message: enabled
+          ? 'Two-factor authentication has been enabled for this user'
+          : 'Two-factor authentication has been disabled for this user',
+        twoFactorEnabled: enabled,
+      };
+    });
+  }
 }

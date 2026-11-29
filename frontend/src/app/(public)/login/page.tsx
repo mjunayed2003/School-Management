@@ -24,6 +24,7 @@ function LoginContent() {
   const searchParams = useSearchParams();
   const returnUrl = searchParams.get('returnUrl') || '';
   const reason = searchParams.get('reason');
+  const sessionExpired = searchParams.get('session_expired');
 
   const { setUser } = useAuth();
 
@@ -31,7 +32,11 @@ function LoginContent() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(
-    reason === 'inactivity' ? 'You were logged out due to inactivity.' : null,
+    reason === 'inactivity'
+      ? 'নিষ্ক্রিয়তার কারণে আপনার সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
+      : sessionExpired
+      ? 'আপনার সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।'
+      : null,
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
 

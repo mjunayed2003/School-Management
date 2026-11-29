@@ -44,6 +44,7 @@ export interface PlatformContextValue {
   isForbidden: boolean;
   impersonation: ImpersonationState;
   remainingInactivityMs: number;
+  enableInactivityTimeout: boolean;
   startImpersonation: (params: StartImpersonationParams) => Promise<boolean>;
   endImpersonation: () => Promise<void>;
   setUser: (user: CurrentUser | null) => void;
@@ -61,10 +62,12 @@ export function PlatformProvider({
   children,
   initialUser = null,
   initialImpersonation = DEFAULT_IMPERSONATION,
+  enableInactivityTimeout = false,
 }: {
   children: React.ReactNode;
   initialUser?: CurrentUser | null;
   initialImpersonation?: ImpersonationState;
+  enableInactivityTimeout?: boolean;
 }) {
   const router = useRouter();
   const [user, setUser] = useState<CurrentUser | null>(
@@ -93,20 +96,32 @@ export function PlatformProvider({
       setUser(null);
       setImpersonation(DEFAULT_IMPERSONATION);
       if (typeof window !== 'undefined') {
-        document.cookie =
-          'platform_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
+        const cookiesToClear = [
+          'platform_token',
+          'auth_role',
+          'session_id',
+          'sessionId',
+          'csrf_token',
+        ];
+        for (const cookieName of cookiesToClear) {
+          document.cookie = `${cookieName}=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict`;
+        }
       }
       router.push('/platform/login');
     }
   }, [router]);
 
-  // Track Inactivity with 10-minute timeout
+  // Track Inactivity only if explicitly enabled (default is off as per requirements)
   const recordActivity = useCallback(() => {
     lastActivityRef.current = Date.now();
     setRemainingInactivityMs(PLATFORM_INACTIVITY_TIMEOUT_MS);
   }, []);
 
   useEffect(() => {
+    if (!enableInactivityTimeout) {
+      return;
+    }
+
     const events = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart', 'click'];
     const handleEvent = () => recordActivity();
 
@@ -133,7 +148,7 @@ export function PlatformProvider({
         window.removeEventListener(event, handleEvent);
       });
     };
-  }, [recordActivity, handleLogout]);
+  }, [enableInactivityTimeout, recordActivity, handleLogout]);
 
   // Start Impersonation
   const startImpersonation = useCallback(
@@ -198,6 +213,7 @@ export function PlatformProvider({
       isForbidden,
       impersonation,
       remainingInactivityMs,
+      enableInactivityTimeout,
       startImpersonation,
       endImpersonation,
       setUser,
@@ -209,6 +225,7 @@ export function PlatformProvider({
       isForbidden,
       impersonation,
       remainingInactivityMs,
+      enableInactivityTimeout,
       startImpersonation,
       endImpersonation,
       handleLogout,

@@ -215,6 +215,7 @@ export class OnboardingWizardService {
       tenantId,
       institutionType,
       actorId,
+      true,
     );
 
     // Mark step as completed
@@ -481,13 +482,19 @@ export class OnboardingWizardService {
         });
 
         // 4. Create Principal User with forced 2FA enrollment
+        // In local development, initialize with standard dev password ("DemoPassword123!") so the principal can immediately test login
+        const DEV_INITIAL_PASSWORD_HASH =
+          '$argon2id$v=19$m=65536,t=3,p=4$y3rS9HYgDKDBpDqLeqkhOA$c5yWGkt9rBh2Js36tgljeI+G63Ewj/cfu3VkfuIFAbg';
         const principalUser = await tx.user.create({
           data: {
             tenantId: tenant.id,
             fullName: dto.principalName,
             email: dto.principalEmail,
             phone: dto.principalPhone,
-            passwordHash: '$argon2id$v=19$m=65536,t=3,p=4$dummyTemporaryInitialSetupHashOnly',
+            passwordHash:
+              process.env.NODE_ENV === 'production'
+                ? '$argon2id$v=19$m=65536,t=3,p=4$dummyTemporaryInitialSetupHashOnly'
+                : DEV_INITIAL_PASSWORD_HASH,
             status: 'ACTIVE',
             twoFactorEnabled: false,
             twoFactorSecret: null,

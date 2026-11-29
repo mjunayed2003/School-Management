@@ -289,6 +289,35 @@ async function main(): Promise<void> {
       permissionRecords.push(record);
     }
 
+    // 2.5 Seed Platform System Tenant (for platform-level operations and immutable platform audit logs)
+    console.log('[Seed] Seeding Platform System Tenant (00000000-0000-0000-0000-000000000000)...');
+    await prisma.tenant.upsert({
+      where: { id: '00000000-0000-0000-0000-000000000000' },
+      update: {
+        name: 'Smart Campus Platform System',
+        nameBn: 'স্মার্ট ক্যাম্পাস প্ল্যাটফর্ম সিস্টেম',
+        nameEn: 'Smart Campus Platform System',
+        subdomain: 'platform-system',
+        slug: 'platform-system',
+        institutionType: 'SCHOOL',
+        type: 'SCHOOL',
+        plan: 'PREMIUM',
+        status: 'ACTIVE',
+      },
+      create: {
+        id: '00000000-0000-0000-0000-000000000000',
+        name: 'Smart Campus Platform System',
+        nameBn: 'স্মার্ট ক্যাম্পাস প্ল্যাটফর্ম সিস্টেম',
+        nameEn: 'Smart Campus Platform System',
+        subdomain: 'platform-system',
+        slug: 'platform-system',
+        institutionType: 'SCHOOL',
+        type: 'SCHOOL',
+        plan: 'PREMIUM',
+        status: 'ACTIVE',
+      },
+    });
+
     // 3. Seed Tenant 1: Dhaka Ideal Model School (School / Standard Tier)
     console.log('[Seed] Seeding Tenant 1: Dhaka Ideal Model School...');
     const tenant1 = await prisma.tenant.upsert({
@@ -312,6 +341,20 @@ async function main(): Promise<void> {
         institutionType: 'SCHOOL',
         type: 'SCHOOL',
         plan: 'STANDARD',
+        status: 'ACTIVE',
+      },
+    });
+
+    // Branches for Tenant 1
+    await prisma.branch.upsert({
+      where: { tenantId_code: { tenantId: tenant1.id, code: 'MAIN' } },
+      update: { isDefault: true, status: 'ACTIVE' },
+      create: {
+        tenantId: tenant1.id,
+        nameBn: 'প্রধান ক্যাম্পাস',
+        nameEn: 'Main Campus',
+        code: 'MAIN',
+        isDefault: true,
         status: 'ACTIVE',
       },
     });
@@ -342,7 +385,11 @@ async function main(): Promise<void> {
     // Users for Tenant 1
     const t1Admin = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant1.id, email: 'admin@dhaka-ideal.edu.bd' } },
-      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH, twoFactorEnabled: false },
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         tenantId: tenant1.id,
         email: 'admin@dhaka-ideal.edu.bd',
@@ -351,6 +398,7 @@ async function main(): Promise<void> {
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
         twoFactorEnabled: false,
+        twoFactorSecret: null,
       },
     });
 
@@ -358,7 +406,11 @@ async function main(): Promise<void> {
       where: {
         tenantId_email: { tenantId: tenant1.id, email: 'teacher.fatima@dhaka-ideal.edu.bd' },
       },
-      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         tenantId: tenant1.id,
         email: 'teacher.fatima@dhaka-ideal.edu.bd',
@@ -366,6 +418,8 @@ async function main(): Promise<void> {
         fullName: 'Fatima Akhtar',
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
       },
     });
 
@@ -449,6 +503,20 @@ async function main(): Promise<void> {
       },
     });
 
+    // Branches for Tenant 2
+    await prisma.branch.upsert({
+      where: { tenantId_code: { tenantId: tenant2.id, code: 'MAIN' } },
+      update: { isDefault: true, status: 'ACTIVE' },
+      create: {
+        tenantId: tenant2.id,
+        nameBn: 'প্রধান ক্যাম্পাস',
+        nameEn: 'Main Campus',
+        code: 'MAIN',
+        isDefault: true,
+        status: 'ACTIVE',
+      },
+    });
+
     // Roles for Tenant 2
     const t2AdminRole = await prisma.role.upsert({
       where: { tenantId_name: { tenantId: tenant2.id, name: 'ADMIN' } },
@@ -475,7 +543,11 @@ async function main(): Promise<void> {
     // Users for Tenant 2
     const t2Admin = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant2.id, email: 'principal@baitul-hikmah.edu.bd' } },
-      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH, twoFactorEnabled: false },
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         tenantId: tenant2.id,
         email: 'principal@baitul-hikmah.edu.bd',
@@ -484,12 +556,17 @@ async function main(): Promise<void> {
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
         twoFactorEnabled: false,
+        twoFactorSecret: null,
       },
     });
 
     const t2Teacher = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant2.id, email: 'qari.hasan@baitul-hikmah.edu.bd' } },
-      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         tenantId: tenant2.id,
         email: 'qari.hasan@baitul-hikmah.edu.bd',
@@ -497,6 +574,8 @@ async function main(): Promise<void> {
         fullName: 'Qari Hasan Mahmud',
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
       },
     });
 
@@ -582,6 +661,20 @@ async function main(): Promise<void> {
       },
     });
 
+    // Branches for Tenant 3
+    await prisma.branch.upsert({
+      where: { tenantId_code: { tenantId: tenant3.id, code: 'MAIN' } },
+      update: { isDefault: true, status: 'ACTIVE' },
+      create: {
+        tenantId: tenant3.id,
+        nameBn: 'প্রধান ক্যাম্পাস',
+        nameEn: 'Main Campus',
+        code: 'MAIN',
+        isDefault: true,
+        status: 'ACTIVE',
+      },
+    });
+
     // Roles for Tenant 3
     const t3AdminRole = await prisma.role.upsert({
       where: { tenantId_name: { tenantId: tenant3.id, name: 'ADMIN' } },
@@ -630,7 +723,11 @@ async function main(): Promise<void> {
     // Demo Users for Tenant 3
     const t3Principal = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant3.id, email: 'principal@demo.smartcampus.bd' } },
-      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         tenantId: tenant3.id,
         email: 'principal@demo.smartcampus.bd',
@@ -639,12 +736,17 @@ async function main(): Promise<void> {
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
         twoFactorEnabled: false,
+        twoFactorSecret: null,
       },
     });
 
     const t3Teacher = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant3.id, email: 'teacher@demo.smartcampus.bd' } },
-      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         tenantId: tenant3.id,
         email: 'teacher@demo.smartcampus.bd',
@@ -653,12 +755,17 @@ async function main(): Promise<void> {
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
         twoFactorEnabled: false,
+        twoFactorSecret: null,
       },
     });
 
     const t3Accountant = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant3.id, email: 'accountant@demo.smartcampus.bd' } },
-      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         tenantId: tenant3.id,
         email: 'accountant@demo.smartcampus.bd',
@@ -667,12 +774,17 @@ async function main(): Promise<void> {
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
         twoFactorEnabled: false,
+        twoFactorSecret: null,
       },
     });
 
     const t3Guardian = await prisma.user.upsert({
       where: { tenantId_email: { tenantId: tenant3.id, email: 'guardian@demo.smartcampus.bd' } },
-      update: { passwordHash: DUMMY_DEV_PASSWORD_HASH },
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         tenantId: tenant3.id,
         email: 'guardian@demo.smartcampus.bd',
@@ -681,6 +793,7 @@ async function main(): Promise<void> {
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         status: 'ACTIVE',
         twoFactorEnabled: false,
+        twoFactorSecret: null,
       },
     });
 
@@ -737,24 +850,34 @@ async function main(): Promise<void> {
     console.log('[Seed] Seeding platform super administrators...');
     await prisma.superAdmin.upsert({
       where: { email: 'root@smartcampus.gov.bd' },
-      update: {},
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         email: 'root@smartcampus.gov.bd',
         fullName: 'Platform Super Administrator',
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         twoFactorEnabled: false,
+        twoFactorSecret: null,
         status: 'ACTIVE',
       },
     });
 
     await prisma.superAdmin.upsert({
       where: { email: 'superadmin@gmail.com' },
-      update: {},
+      update: {
+        passwordHash: DUMMY_DEV_PASSWORD_HASH,
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      },
       create: {
         email: 'superadmin@gmail.com',
         fullName: 'Super Admin Operator',
         passwordHash: DUMMY_DEV_PASSWORD_HASH,
         twoFactorEnabled: false,
+        twoFactorSecret: null,
         status: 'ACTIVE',
       },
     });

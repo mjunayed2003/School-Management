@@ -66,11 +66,41 @@ export class AuditService {
 
     // Acquire transaction-scoped advisory lock per tenant to serialize sequence number allocation
     // and prevent concurrent sequence collisions / hash chain branching.
+    // Also ensure transaction-local tenant context is set for the entry tenant so that RLS
+    // policies permit persisting and querying the tenant's immutable audit log chain.
     if (typeof tx.$executeRaw === 'function') {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('audit_chain:' || ${entry.tenantId}::text));`;
+      await tx.$executeRaw`
+        SELECT
+          pg_advisory_xact_lock(hashtext('audit_chain:' || ${entry.tenantId}::text)),
+          set_config('app.tenant_id', ${entry.tenantId}, true);
+      `;
     }
 
     // Look up the latest sequence and hash in the active transaction
+    // If logging for the platform root tenant, ensure the system tenant row exists to prevent FK violation
+    const PLATFORM_SYSTEM_UUID = '00000000-0000-0000-0000-000000000000';
+    if (
+      entry.tenantId === PLATFORM_SYSTEM_UUID &&
+      typeof (tx as unknown as { tenant?: { upsert?: unknown } }).tenant?.upsert === 'function'
+    ) {
+      await (tx as unknown as { tenant: { upsert: (args: unknown) => Promise<unknown> } }).tenant.upsert({
+        where: { id: PLATFORM_SYSTEM_UUID },
+        update: {},
+        create: {
+          id: PLATFORM_SYSTEM_UUID,
+          name: 'Smart Campus Platform System',
+          nameBn: 'স্মার্ট ক্যাম্পাস প্ল্যাটফর্ম সিস্টেম',
+          nameEn: 'Smart Campus Platform System',
+          subdomain: 'platform-system',
+          slug: 'platform-system',
+          institutionType: 'SCHOOL',
+          type: 'SCHOOL',
+          plan: 'PREMIUM',
+          status: 'ACTIVE',
+        },
+      });
+    }
+
     const latest = await tx.auditLog.findFirst({
       where: { tenantId: entry.tenantId },
       orderBy: { sequenceNumber: 'desc' },

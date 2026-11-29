@@ -23,7 +23,10 @@ export class JwtAuthGuard implements CanActivate {
 
     // 1. Extract token from httpOnly cookie or Authorization Bearer header
     const cookies = req.cookies as Record<string, string> | undefined;
-    let token = cookies?.[AUTH_COOKIES.ACCESS_TOKEN];
+    let token =
+      cookies?.[AUTH_COOKIES.ACCESS_TOKEN] ||
+      cookies?.['accessToken'] ||
+      cookies?.['sc_plat_access_token'];
 
     if (!token) {
       const authHeader = req.headers.authorization;

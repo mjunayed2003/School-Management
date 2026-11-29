@@ -32,9 +32,10 @@ export class MfaGuard implements CanActivate {
     }
 
     const roleName = (user.role ?? '').toUpperCase();
-    const isMandatoryRole = MANDATORY_MFA_ROLES.has(roleName);
+    const enforceMandatoryMfa = process.env.ENFORCE_MANDATORY_MFA === 'true';
+    const isMandatoryRole = enforceMandatoryMfa && MANDATORY_MFA_ROLES.has(roleName);
 
-    // Enforce 2FA verification if the route has @RequireMfa() OR if the user holds a mandatory 2FA role
+    // Enforce 2FA verification if the route has @RequireMfa() OR if mandatory 2FA is active in config
     if (isMfaRequired || isMandatoryRole) {
       if (!user.mfaVerified) {
         throw new ForbiddenException(

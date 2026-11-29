@@ -214,7 +214,7 @@ describe('Adversarial & Regression Review: Academic Structure, Grading, Fee Stru
   // Finding 4: Template Application Institutional Identity Mismatch
   // ============================================================================
   describe('Finding 4: Template Application Identity Mismatch', () => {
-    it('blocks applying POLYTECHNIC template to a SCHOOL tenant', async () => {
+    it('blocks applying POLYTECHNIC template to a SCHOOL tenant without updateTenantType', async () => {
       const mockTx = {
         tenant: {
           findUnique: vi.fn(async () => ({ id: TENANT_A, institutionType: 'SCHOOL' })),
@@ -230,6 +230,60 @@ describe('Adversarial & Regression Review: Academic Structure, Grading, Fee Stru
       await expect(service.applyTemplate(TENANT_A, 'POLYTECHNIC', ACTOR_ID)).rejects.toThrow(
         BadRequestException,
       );
+    });
+
+    it('allows applying template and updates tenant institutionType when updateTenantType is true', async () => {
+      const mockTx = {
+        tenant: {
+          findUnique: vi.fn(async () => ({ id: TENANT_A, institutionType: 'KG' })),
+          update: vi.fn(async () => ({ id: TENANT_A, institutionType: 'SCHOOL' })),
+        },
+        level: {
+          findFirst: vi.fn(async () => null),
+          create: vi.fn(async (args) => ({ id: 'lvl-1', ...args.data })),
+        },
+        shift: {
+          findFirst: vi.fn(async () => null),
+          create: vi.fn(async (args) => ({ id: 'sh-1', ...args.data })),
+        },
+        department: {
+          findFirst: vi.fn(async () => null),
+          create: vi.fn(async (args) => ({ id: 'dep-1', ...args.data })),
+        },
+        subjectGroup: {
+          findFirst: vi.fn(async () => null),
+          create: vi.fn(async (args) => ({ id: 'grp-1', ...args.data })),
+        },
+        subject: {
+          findFirst: vi.fn(async () => null),
+          create: vi.fn(async (args) => ({ id: 'sub-1', ...args.data })),
+        },
+        levelSubject: {
+          findFirst: vi.fn(async () => null),
+          create: vi.fn(async (args) => ({ id: 'ls-1', ...args.data })),
+        },
+        academicYear: {
+          findFirst: vi.fn(async () => null),
+        },
+      };
+
+      const mockTenantDb = {
+        run: vi.fn(async (_tenantId: string, cb: (tx: unknown) => unknown) => cb(mockTx)),
+      } as unknown as TenantDbService;
+
+      const mockAuditService = {
+        record: vi.fn(async () => {}),
+      } as unknown as AuditService;
+
+      const service = new AcademicTemplateService(mockTenantDb, mockAuditService);
+
+      const result = await service.applyTemplate(TENANT_A, 'SCHOOL', ACTOR_ID, true);
+      expect(mockTx.tenant.update).toHaveBeenCalledWith({
+        where: { id: TENANT_A },
+        data: { institutionType: 'SCHOOL', type: 'SCHOOL' },
+      });
+      expect(result.institutionType).toBe('SCHOOL');
+      expect(result.success).toBe(true);
     });
   });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { usePlatformAuth } from '@/lib/platform/platform-context';
 import { createTenantSchema } from '@smart-campus/shared';
+import { apiClient } from '@/lib/api-client';
 
 export interface TenantRow {
   id: string;
@@ -78,6 +79,56 @@ export default function PlatformTenantsPage() {
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const pageSize = 10;
+
+  // Load real tenants from backend
+  useEffect(() => {
+    let isMounted = true;
+    async function loadLiveTenants() {
+      try {
+        const res = await apiClient.get<{
+          items: Array<{
+            id: string;
+            nameBn?: string;
+            nameEn?: string;
+            name?: string;
+            institutionType?: string;
+            plan?: string;
+            subdomain: string;
+            status?: string;
+            createdAt?: string;
+            _count?: { users?: number };
+          }>;
+          pagination?: { total: number };
+        }>('/api/v1/platform/tenants?limit=50', { skipAuthRefresh: true });
+
+        if (isMounted && res?.items && res.items.length > 0) {
+          const liveRows: TenantRow[] = res.items.map((t) => ({
+            id: t.id,
+            nameBn: t.nameBn || t.name || 'শিক্ষাপ্রতিষ্ঠান',
+            nameEn: t.nameEn || t.name || 'Institution',
+            institutionType: (t.institutionType as 'SCHOOL' | 'MADRASA' | 'COLLEGE' | 'POLYTECHNIC' | 'KG') || 'SCHOOL',
+            plan: (t.plan as 'BASIC' | 'STANDARD' | 'PREMIUM') || 'STANDARD',
+            subdomain: t.subdomain,
+            status: t.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+            studentsCount: t._count?.users || 0,
+            createdAt: t.createdAt || new Date().toISOString(),
+          }));
+
+          const existingSubdomains = new Set(liveRows.map((r) => r.subdomain));
+          const missingMocks = INITIAL_TENANTS.filter((m) => !existingSubdomains.has(m.subdomain));
+          setTenants([...liveRows, ...missingMocks]);
+        }
+      } catch (err) {
+        console.warn('[Platform Tenants] Using default fallback tenants:', err);
+      }
+    }
+
+    loadLiveTenants();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);

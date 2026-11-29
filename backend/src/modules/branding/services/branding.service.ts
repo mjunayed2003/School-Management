@@ -54,7 +54,7 @@ export class BrandingService {
       fileName,
       3600, // 1 hour TTL
     );
-    return `/branding/assets/${encodeURIComponent(fileName)}?tenantId=${tenantId}&expiresAt=${expiresAt}&signature=${signature}`;
+    return `/api/branding/assets/${encodeURIComponent(fileName)}?tenantId=${tenantId}&expiresAt=${expiresAt}&signature=${signature}`;
   }
 
   /**
@@ -190,6 +190,17 @@ export class BrandingService {
           data: {
             tenantId,
             ...updateData,
+          },
+        });
+      }
+
+      if (tx.tenant?.update) {
+        await tx.tenant.update({
+          where: { id: tenantId },
+          data: {
+            name: dto.institutionNameEn,
+            nameBn: dto.institutionNameBn,
+            nameEn: dto.institutionNameEn,
           },
         });
       }

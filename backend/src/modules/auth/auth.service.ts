@@ -9,11 +9,13 @@ import {
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { PLATFORM_TENANT_ID } from '@smart-campus/shared';
 import { AuditService } from '../../core/audit/audit.service.js';
-import { TenantDbService, type TenantTx } from '../../core/database/tenant-db.service.js';
+import { TenantDbService, type TenantTx, UUID_REGEX } from '../../core/database/tenant-db.service.js';
 import { TenantResolverService } from '../../core/tenancy/tenant-resolver.service.js';
 import {
   AUTH_AUDIT_ACTIONS,
+  DEFAULT_ROLE_PERMISSIONS,
   MANDATORY_MFA_ROLES,
   TOKEN_LIFETIMES,
   TWO_FACTOR_CONFIG,
@@ -161,7 +163,7 @@ export class AuthService implements AuthPublicService {
       },
     );
 
-    if (!tenant || tenant.status !== 'ACTIVE') {
+    if (!tenant || (tenant.status !== 'ACTIVE' && tenant.status !== 'ONBOARDING')) {
       await this.passwordService.dummyVerifyPassword();
       throw new UnauthorizedException('Invalid email, password, or account locked');
     }
@@ -244,21 +246,49 @@ export class AuthService implements AuthPublicService {
       // Reset failed lockout attempts on success
       await this.lockoutService.clearAttempts(tx, tenantId, dto.email, ipAddress);
 
-      // Check user roles for mandatory 2FA enforcement
+      // Check user roles for optional/mandatory 2FA enforcement and permissions
       const userRoles = await tx.userRole.findMany({
         where: { tenantId, userId: user.id },
-        include: { role: true },
+        include: {
+          role: {
+            include: {
+              rolePermissions: {
+                include: { permission: true },
+              },
+            },
+          },
+        },
       });
       const roleNames = userRoles.map((ur) => ur.role.name.toUpperCase());
-      const isMandatoryRole = roleNames.some((r) => MANDATORY_MFA_ROLES.has(r));
+      const rawPermissions = Array.from(
+        new Set(
+          userRoles.flatMap((ur) =>
+            (ur.role.rolePermissions || [])
+              .map((rp) => rp.permission?.code)
+              .filter((p): p is string => Boolean(p)),
+          ),
+        ),
+      );
+      const userRole = roleNames[0] || 'TEACHER';
+      const isSuperOrAdmin =
+        userRole === 'ADMIN' || userRole === 'PRINCIPAL' || userRole === 'SUPER_ADMIN';
+      const permissions = isSuperOrAdmin
+        ? ['*']
+        : rawPermissions.length > 0
+          ? rawPermissions
+          : (DEFAULT_ROLE_PERMISSIONS[userRole] ?? []);
 
-      // 1. Mandatory 2FA role, but user has not enrolled yet -> return 5-minute setup token
+      const enforceMandatoryMfa = process.env.ENFORCE_MANDATORY_MFA === 'true';
+      const isMandatoryRole =
+        enforceMandatoryMfa && roleNames.some((r) => MANDATORY_MFA_ROLES.has(r));
+
+      // 1. Mandatory 2FA role (if tenant/system policy explicitly enforces it), but user has not enrolled yet
       if (isMandatoryRole && !user.twoFactorEnabled) {
         const setupToken = this.tokenService.generateAccessToken(
           {
             userId: user.id,
             tenantId,
-            userType: roleNames[0] || 'USER',
+            userType: userRole,
             sessionId: 'mfa-setup-pending',
             twoFactorSetupRequired: true,
           },
@@ -272,19 +302,22 @@ export class AuthService implements AuthPublicService {
             id: user.id,
             email: user.email,
             fullName: user.fullName,
+            name: user.fullName,
+            role: userRole,
+            permissions,
             status: user.status,
             twoFactorEnabled: false,
           },
         };
       }
 
-      // 2. User has 2FA enabled -> return 5-minute partial 2FA pending state
+      // 2. User has 2FA enabled (via admin panel toggle or enrollment) -> return 5-minute partial 2FA pending state
       if (user.twoFactorEnabled) {
         const twoFactorToken = this.tokenService.generateAccessToken(
           {
             userId: user.id,
             tenantId,
-            userType: roleNames[0] || 'USER',
+            userType: userRole,
             sessionId: 'mfa-verify-pending',
             twoFactorPending: true,
           },
@@ -298,6 +331,9 @@ export class AuthService implements AuthPublicService {
             id: user.id,
             email: user.email,
             fullName: user.fullName,
+            name: user.fullName,
+            role: userRole,
+            permissions,
             status: user.status,
             twoFactorEnabled: true,
           },
@@ -309,10 +345,11 @@ export class AuthService implements AuthPublicService {
         tx,
         tenantId,
         user,
-        roleNames[0] || 'USER',
+        userRole,
         ipAddress,
         userAgent,
         false,
+        permissions,
       );
     });
   }
@@ -614,9 +651,11 @@ export class AuthService implements AuthPublicService {
         id: superAdmin.id,
         email: superAdmin.email,
         fullName: superAdmin.fullName,
+        name: superAdmin.fullName,
         status: superAdmin.status,
-        twoFactorEnabled: true,
+        twoFactorEnabled: false,
         role: 'SUPER_ADMIN',
+        permissions: ['*'],
       },
     };
   }
@@ -683,6 +722,7 @@ export class AuthService implements AuthPublicService {
     ipAddress: string,
     userAgent?: string,
     mfaVerified = false,
+    permissions: string[] = [],
   ): Promise<LoginResult> {
     const familyId = crypto.randomUUID();
     const opaqueRefresh = this.tokenService.generateOpaqueToken(40);
@@ -721,6 +761,13 @@ export class AuthService implements AuthPublicService {
       metadata: { sessionId: session.id, mfaVerified },
     });
 
+    const branches = tx.branch
+      ? await tx.branch.findMany({
+          where: { tenantId, deletedAt: null },
+          orderBy: [{ isDefault: 'desc' }, { code: 'asc' }],
+        })
+      : [];
+
     return {
       tokens: {
         accessToken,
@@ -731,8 +778,14 @@ export class AuthService implements AuthPublicService {
         id: user.id,
         email: user.email,
         fullName: user.fullName,
+        name: user.fullName,
+        role: userType,
+        permissions,
         status: user.status,
         twoFactorEnabled: user.twoFactorEnabled,
+        tenantId,
+        activeBranchId: branches.find((b) => b.isDefault)?.id || branches[0]?.id,
+        branches,
       },
     };
   }
@@ -871,25 +924,47 @@ export class AuthService implements AuthPublicService {
     sessionId: string,
     ipAddress?: string,
   ): Promise<void> {
+    const isPlatform =
+      tenantId === PLATFORM_TENANT_ID || tenantId === '00000000-0000-0000-0000-000000000000';
+
+    if (isPlatform) {
+      await this.tenantDb.runPlatform(
+        { reason: 'Super admin session logout', actorId: userId },
+        async (tx) => {
+          await this.auditService.record(tx, {
+            tenantId,
+            userId,
+            action: AUTH_AUDIT_ACTIONS.LOGOUT,
+            entityType: 'SuperAdminSession',
+            entityId: sessionId || userId,
+            ipAddress: ipAddress ?? null,
+          });
+        },
+      );
+      return;
+    }
+
     await this.tenantDb.run(tenantId, async (tx) => {
-      await tx.refreshToken.updateMany({
-        where: {
-          tenantId,
-          id: sessionId,
-          userId,
-        },
-        data: {
-          isRevoked: true,
-          lastUsedAt: new Date(),
-        },
-      });
+      if (sessionId && UUID_REGEX.test(sessionId)) {
+        await tx.refreshToken.updateMany({
+          where: {
+            tenantId,
+            id: sessionId,
+            userId,
+          },
+          data: {
+            isRevoked: true,
+            lastUsedAt: new Date(),
+          },
+        });
+      }
 
       await this.auditService.record(tx, {
         tenantId,
         userId,
         action: AUTH_AUDIT_ACTIONS.LOGOUT,
         entityType: 'Session',
-        entityId: sessionId,
+        entityId: sessionId || 'UNKNOWN',
         ipAddress: ipAddress ?? null,
       });
     });
@@ -899,6 +974,26 @@ export class AuthService implements AuthPublicService {
    * Logs out from all active sessions and devices for the user.
    */
   async logoutAll(tenantId: string, userId: string, ipAddress?: string): Promise<void> {
+    const isPlatform =
+      tenantId === PLATFORM_TENANT_ID || tenantId === '00000000-0000-0000-0000-000000000000';
+
+    if (isPlatform) {
+      await this.tenantDb.runPlatform(
+        { reason: 'Super admin terminate all sessions', actorId: userId },
+        async (tx) => {
+          await this.auditService.record(tx, {
+            tenantId,
+            userId,
+            action: AUTH_AUDIT_ACTIONS.LOGOUT_ALL,
+            entityType: 'SuperAdminSession',
+            entityId: userId,
+            ipAddress: ipAddress ?? null,
+          });
+        },
+      );
+      return;
+    }
+
     await this.tenantDb.run(tenantId, async (tx) => {
       await tx.refreshToken.updateMany({
         where: {
@@ -920,6 +1015,122 @@ export class AuthService implements AuthPublicService {
         entityId: userId,
         ipAddress: ipAddress ?? null,
       });
+    });
+  }
+
+  /**
+   * Retrieves profile, permissions, active branch, and session info for current user.
+   */
+  async getCurrentUserProfile(
+    tenantId: string,
+    userId: string,
+    role?: string,
+  ): Promise<{ user: Record<string, unknown> }> {
+    const isPlatform =
+      tenantId === PLATFORM_TENANT_ID ||
+      tenantId === '00000000-0000-0000-0000-000000000000' ||
+      role === 'SUPER_ADMIN';
+
+    if (isPlatform) {
+      const superAdmin = await this.tenantDb.runPlatform(
+        { reason: 'Super admin fetch profile', actorId: userId },
+        async (tx) => {
+          return tx.superAdmin.findUnique({
+            where: { id: userId },
+          });
+        },
+      );
+      if (!superAdmin) {
+        throw new NotFoundException('Platform administrator not found');
+      }
+      return {
+        user: {
+          id: superAdmin.id,
+          email: superAdmin.email,
+          fullName: superAdmin.fullName,
+          name: superAdmin.fullName,
+          role: 'SUPER_ADMIN',
+          permissions: ['*'],
+          status: superAdmin.status,
+          twoFactorEnabled: superAdmin.twoFactorEnabled,
+          tenantId: PLATFORM_TENANT_ID,
+        },
+      };
+    }
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { tenantId_id: { tenantId, id: userId } },
+        include: {
+          userRoles: {
+            include: {
+              role: {
+                include: {
+                  rolePermissions: {
+                    include: { permission: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!user) {
+        throw new NotFoundException('User profile not found');
+      }
+
+      if (user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('User account is not active');
+      }
+
+      const roleNames = user.userRoles.map((ur) => ur.role.name);
+      const userRole = roleNames[0] || role || 'USER';
+
+      const rawPermissions = [
+        ...new Set(
+          user.userRoles.flatMap((ur) => ur.role.rolePermissions.map((rp) => rp.permission.code)),
+        ),
+      ];
+
+      const isSuperOrAdmin =
+        userRole === 'ADMIN' || userRole === 'PRINCIPAL' || userRole === 'SUPER_ADMIN';
+      const permissions = isSuperOrAdmin
+        ? ['*']
+        : rawPermissions.length > 0
+          ? rawPermissions
+          : (DEFAULT_ROLE_PERMISSIONS[userRole] ?? []);
+
+      const branches = tx.branch
+        ? await tx.branch.findMany({
+            where: { tenantId, deletedAt: null },
+            orderBy: [{ isDefault: 'desc' }, { code: 'asc' }],
+          })
+        : [];
+
+      const tenantRecord = tx.tenant
+        ? await tx.tenant.findUnique({
+            where: { id: tenantId },
+            select: { institutionType: true },
+          })
+        : null;
+
+      return {
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          name: user.fullName,
+          role: userRole,
+          permissions,
+          status: user.status,
+          twoFactorEnabled: user.twoFactorEnabled,
+          tenantId,
+          institutionType: tenantRecord?.institutionType ?? null,
+          activeBranchId: branches.find((b) => b.isDefault)?.id || branches[0]?.id,
+          branches,
+        },
+      };
     });
   }
 
@@ -1244,7 +1455,7 @@ export class AuthService implements AuthPublicService {
       },
     );
 
-    if (!tenant || tenant.status !== 'ACTIVE') {
+    if (!tenant || (tenant.status !== 'ACTIVE' && tenant.status !== 'ONBOARDING')) {
       return genericResponse;
     }
 

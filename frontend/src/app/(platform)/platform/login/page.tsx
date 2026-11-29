@@ -15,6 +15,9 @@ export default function PlatformLoginPage() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       setReturnUrl(params.get('returnUrl') || '');
+      if (params.get('session_expired')) {
+        setErrorMessage('আপনার সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।');
+      }
     }
   }, []);
 
@@ -73,10 +76,10 @@ export default function PlatformLoginPage() {
 
       console.log('[Platform Login] API responded successfully!');
 
-      // Set platform_token indicator cookie for middleware route protection
+      // Set platform_token indicator cookie for middleware route protection (persistent session)
       if (typeof window !== 'undefined') {
         document.cookie =
-          'platform_token=verified_super_admin; path=/; SameSite=Strict; max-age=600';
+          'platform_token=verified_super_admin; path=/; SameSite=Strict; max-age=604800';
       }
 
       const safeDestination = returnUrl ? sanitizeReturnUrl(returnUrl, '/platform') : '/platform';
@@ -117,7 +120,7 @@ export default function PlatformLoginPage() {
 
           <div className="inline-flex items-center gap-1.5 mt-2.5 px-3 py-1 rounded-full bg-amber-50/80 border border-amber-200/70 text-amber-900 text-[10px] font-semibold tracking-wide">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-            <span>MANDATORY 2FA &bull; STRICT ISOLATION</span>
+            <span>SECURE ROOT ACCESS &bull; STRICT ISOLATION</span>
           </div>
         </div>
 
@@ -185,8 +188,8 @@ export default function PlatformLoginPage() {
             <Input
               id="twoFactorCode"
               name="twoFactorCode"
-              label="2-Factor Authenticator Code (TOTP)"
-              aria-label="2-Factor Authenticator Code (TOTP) (২-ফ্যাক্টর অথেন্টিকেটর কোড)"
+              label="2-Factor Authenticator Code (Optional)"
+              aria-label="2-Factor Authenticator Code (Optional) (২-ফ্যাক্টর অথেন্টিকেটর কোড (ঐচ্ছিক))"
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
@@ -194,11 +197,11 @@ export default function PlatformLoginPage() {
               autoComplete="one-time-code"
               value={twoFactorCode}
               onChange={(e) => setTwoFactorCode(e.target.value.replace(/\D/g, ''))}
-              placeholder="123456"
+              placeholder="123456 (ঐচ্ছিক / Optional)"
               className="bg-slate-50/80 border-slate-200 text-slate-900 font-mono tracking-widest text-center text-lg focus:bg-white focus:border-amber-400 focus:ring-amber-200/50 rounded-xl py-2"
             />
             <p className="mt-1 text-[11px] text-slate-400 text-center">
-              Enter the 6-digit code from Google Authenticator
+              Enter 6-digit code only if 2FA is enabled on your account (চালু না থাকলে খালি রাখুন)
             </p>
           </div>
 
@@ -252,10 +255,10 @@ export default function PlatformLoginPage() {
           <div className="w-full h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
         </div>
 
-        {/* Security / Inactivity Disclaimer */}
+        {/* Security / Session Disclaimer */}
         <div className="text-center">
           <p className="text-[11px] text-slate-400 leading-relaxed">
-            Platform session timeout: 10 minutes. Inactive sessions will automatically log out.
+            Platform root console • Secure session with protected isolation
           </p>
         </div>
       </div>

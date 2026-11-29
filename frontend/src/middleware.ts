@@ -132,16 +132,28 @@ export function middleware(request: NextRequest) {
   }
 
   // Read auth tokens from httpOnly cookies (never storage)
-  const accessToken = request.cookies.get('accessToken')?.value;
-  const refreshToken = request.cookies.get('refreshToken')?.value;
-  const sessionId = request.cookies.get('session_id')?.value;
+  // Supports both snake_case (standard backend AUTH_COOKIES) and camelCase
+  const accessToken =
+    request.cookies.get('access_token')?.value ||
+    request.cookies.get('accessToken')?.value ||
+    request.cookies.get('sc_plat_access_token')?.value;
+  const refreshToken =
+    request.cookies.get('refresh_token')?.value ||
+    request.cookies.get('refreshToken')?.value ||
+    request.cookies.get('sc_plat_refresh_token')?.value;
+  const sessionId =
+    request.cookies.get('session_id')?.value || request.cookies.get('sessionId')?.value;
   const userRole = request.cookies.get('auth_role')?.value;
   const platformToken = request.cookies.get('platform_token')?.value;
 
   const isPlatformAuthenticated = Boolean(
-    platformToken || (accessToken && userRole === 'SUPER_ADMIN'),
+    platformToken ||
+      request.cookies.get('sc_plat_access_token')?.value ||
+      (accessToken && userRole === 'SUPER_ADMIN'),
   );
-  const isAuthenticated = Boolean(accessToken || refreshToken || sessionId || platformToken);
+  const isAuthenticated = Boolean(
+    accessToken || refreshToken || sessionId || platformToken || isPlatformAuthenticated,
+  );
 
   // 2. Route Access Checks
   const isPlatformLogin = pathname === '/platform/login';
@@ -195,6 +207,21 @@ export function middleware(request: NextRequest) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('returnUrl', pathname);
     return applyHeaders(NextResponse.redirect(loginUrl));
+  }
+
+  // If session expired flag is present on auth pages, clear stale cookies and allow login page display
+  const isSessionExpired = request.nextUrl.searchParams.has('session_expired');
+  if (isAuthRoute && isSessionExpired) {
+    const res = NextResponse.next();
+    res.cookies.delete('access_token');
+    res.cookies.delete('accessToken');
+    res.cookies.delete('refresh_token');
+    res.cookies.delete('refreshToken');
+    res.cookies.delete('auth_role');
+    res.cookies.delete('platform_token');
+    res.cookies.delete('session_id');
+    res.cookies.delete('sessionId');
+    return applyHeaders(res);
   }
 
   // Redirect authenticated users away from public auth pages

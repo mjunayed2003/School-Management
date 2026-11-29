@@ -1,3 +1,4 @@
+import { PLATFORM_TENANT_ID } from '@smart-campus/shared';
 import {
   BadRequestException,
   ForbiddenException,
@@ -50,6 +51,7 @@ export class PlatformService {
       async (tx) => {
         const where: Prisma.TenantWhereInput = {
           deletedAt: null,
+          id: { not: PLATFORM_TENANT_ID },
           ...(query.status ? { status: query.status as any } : {}),
           ...(query.institutionType ? { institutionType: query.institutionType as any } : {}),
           ...(query.search
@@ -432,10 +434,16 @@ export class PlatformService {
           totalUsers,
           activeImpersonations,
         ] = await Promise.all([
-          tx.tenant.count({ where: { deletedAt: null } }),
-          tx.tenant.count({ where: { status: 'ACTIVE', deletedAt: null } }),
-          tx.tenant.count({ where: { status: 'SUSPENDED', deletedAt: null } }),
-          tx.tenant.count({ where: { status: 'PENDING', deletedAt: null } }),
+          tx.tenant.count({ where: { deletedAt: null, id: { not: PLATFORM_TENANT_ID } } }),
+          tx.tenant.count({
+            where: { status: 'ACTIVE', deletedAt: null, id: { not: PLATFORM_TENANT_ID } },
+          }),
+          tx.tenant.count({
+            where: { status: 'SUSPENDED', deletedAt: null, id: { not: PLATFORM_TENANT_ID } },
+          }),
+          tx.tenant.count({
+            where: { status: 'PENDING', deletedAt: null, id: { not: PLATFORM_TENANT_ID } },
+          }),
           tx.user.count({ where: { deletedAt: null } }),
           tx.impersonationSession.count({
             where: { isRevoked: false, expiresAt: { gt: new Date() } },
@@ -446,12 +454,12 @@ export class PlatformService {
           tx.tenant.groupBy({
             by: ['institutionType'],
             _count: { id: true },
-            where: { deletedAt: null },
+            where: { deletedAt: null, id: { not: PLATFORM_TENANT_ID } },
           }),
           tx.tenant.groupBy({
             by: ['plan'],
             _count: { id: true },
-            where: { deletedAt: null },
+            where: { deletedAt: null, id: { not: PLATFORM_TENANT_ID } },
           }),
         ]);
 
@@ -512,7 +520,7 @@ export class PlatformService {
           throw new NotFoundException(`Tenant '${dto.tenantId}' not found`);
         }
 
-        if (tenant.status !== 'ACTIVE') {
+        if (tenant.status !== 'ACTIVE' && tenant.status !== 'ONBOARDING') {
           throw new ForbiddenException(
             `Cannot impersonate users in tenant with status '${tenant.status}'`,
           );

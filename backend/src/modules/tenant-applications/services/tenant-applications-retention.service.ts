@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TenantApplicationStatus } from '@prisma/client';
+import { PLATFORM_TENANT_ID } from '@smart-campus/shared';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { appLogger } from '../../../core/logging/pino.logger.js';
@@ -7,8 +8,6 @@ import {
   APPLICATION_AUDIT_ACTIONS,
   TENANT_APPLICATION_CONSTANTS,
 } from '../tenant-applications.constants.js';
-
-const PLATFORM_TENANT_ID = '00000000-0000-0000-0000-000000000000';
 
 @Injectable()
 export class TenantApplicationsRetentionService {

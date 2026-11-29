@@ -145,15 +145,37 @@ async function executeSilentRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
-function handleSessionExpired() {
+export function handleSessionExpired() {
   if (typeof window !== 'undefined') {
+    // Clear non-httpOnly auth indicators and cookies
+    document.cookie =
+      'auth_role=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
+    document.cookie =
+      'platform_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
+
+    try {
+      sessionStorage.removeItem('smart_campus_setup_tab');
+    } catch {
+      // Safe fallback
+    }
+
     window.dispatchEvent(new CustomEvent('auth:session-expired'));
-    // Redirect to login preserving current path
     const currentPath = window.location.pathname;
-    const returnParam =
-      currentPath !== '/login'
-        ? `?returnUrl=${encodeURIComponent(currentPath)}&session_expired=1`
-        : '';
+
+    // Platform routes redirect to /platform/login, tenant/portal routes redirect to /login
+    if (currentPath.startsWith('/platform')) {
+      if (currentPath !== '/platform/login') {
+        const returnParam = `?returnUrl=${encodeURIComponent(currentPath)}&session_expired=1`;
+        window.location.href = `/platform/login${returnParam}`;
+      }
+      return;
+    }
+
+    // Redirect to login preserving current path (do NOT redirect if already on /login)
+    if (currentPath === '/login') {
+      return;
+    }
+    const returnParam = `?returnUrl=${encodeURIComponent(currentPath)}&session_expired=1`;
     window.location.href = `/login${returnParam}`;
   }
 }
@@ -254,26 +276,32 @@ async function request<T>(
   const requestId = response.headers.get('x-request-id') || crypto.randomUUID();
 
   // Handle 401 Unauthorized: Silent refresh once
-  if (
-    response.status === 401 &&
-    !isRetry &&
-    !options?.skipAuthRefresh &&
-    !url.includes('/auth/refresh') &&
-    !url.includes('/auth/login')
-  ) {
-    const refreshed = await executeSilentRefresh();
-    if (refreshed) {
-      // Retry the original request once
-      return request<T>(url, method, body, options, true);
-    } else {
-      handleSessionExpired();
-      throw new ApiClientError({
-        status: 401,
-        code: 'UNAUTHORIZED',
-        requestId,
-        userMessage: 'আপনার সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।',
-      });
+  if (response.status === 401) {
+    if (
+      !isRetry &&
+      !options?.skipAuthRefresh &&
+      !url.includes('/auth/refresh') &&
+      !url.includes('/auth/login')
+    ) {
+      const refreshed = await executeSilentRefresh();
+      if (refreshed) {
+        // Retry the original request once
+        return request<T>(url, method, body, options, true);
+      }
     }
+
+    // Refresh failed, or this was already a retry, or /auth/refresh itself returned 401:
+    // Session is expired. Redirect user to login.
+    if (!url.includes('/auth/login') && !options?.skipAuthRefresh) {
+      handleSessionExpired();
+    }
+
+    throw new ApiClientError({
+      status: 401,
+      code: 'UNAUTHORIZED',
+      requestId,
+      userMessage: 'আপনার সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।',
+    });
   }
 
   // Parse response body

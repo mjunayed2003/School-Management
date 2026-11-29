@@ -4,13 +4,13 @@ export const MARKETING_TRANSLATIONS = {
   bn: {
     brandName: 'স্মার্ট ক্যাম্পাস',
     brandTagline: 'শিক্ষা প্রতিষ্ঠান ব্যবস্থাপনা সফটওয়্যার',
-    navFeatures: 'ফিচারসমূহ',
-    navInstitutions: 'প্রতিষ্ঠান ক্যাটাগরি',
+    navFeatures: 'ফিচার',
+    navInstitutions: 'প্রতিষ্ঠান',
     navPricing: 'মূল্য ও প্যাকেজ',
-    navDemo: 'ডেমো দেখুন',
+    navDemo: 'ডেমো',
     navApply: 'আবেদন করুন',
     navContact: 'যোগাযোগ',
-    navFindInstitution: 'প্রতিষ্ঠান খুঁজুন / লগইন',
+    navFindInstitution: 'লগইন',
     langToggle: 'English',
 
     // Hero
@@ -118,12 +118,12 @@ export const MARKETING_TRANSLATIONS = {
     brandName: 'Smart Campus',
     brandTagline: 'Campus Management Software',
     navFeatures: 'Features',
-    navInstitutions: 'Institutions',
+    navInstitutions: 'Categories',
     navPricing: 'Pricing',
-    navDemo: 'View Demo',
+    navDemo: 'Demo',
     navApply: 'Apply Now',
     navContact: 'Contact',
-    navFindInstitution: 'Find Institution / Login',
+    navFindInstitution: 'Login',
     langToggle: 'বাংলা',
 
     // Hero

@@ -306,7 +306,8 @@ const STAFF_NAV_ITEMS: NavItem[] = [
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  const pathname = rawPathname ?? '';
   const router = useRouter();
   const { user, setUser } = useAuth();
   const { branding } = useBranding();
@@ -316,8 +317,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const handleLogout = async () => {
     try {
-      await apiClient.post('/api/auth/logout', {}, { skipAuthRefresh: true });
+      await apiClient.post('/api/auth/logout', {}, { skipAuthRefresh: true }).catch(() => {});
     } finally {
+      if (typeof window !== 'undefined') {
+        document.cookie =
+          'auth_role=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
+        document.cookie =
+          'platform_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
+      }
       setUser(null);
       router.push('/login');
     }
@@ -348,7 +355,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Link
               key={item.id}
               href={item.href}
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={(e) => {
+                setMobileMenuOpen(false);
+                if (pathname === item.href) {
+                  e.preventDefault();
+                }
+              }}
               className={`flex items-center px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[44px] ${
                 isActive
                   ? 'bg-brand-primary text-white font-semibold shadow-xs'
@@ -435,11 +447,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
           <div className="flex items-center space-x-4 rtl:space-x-reverse text-xs text-slate-500">
             <BranchSwitcher />
-            <span className="hidden sm:inline">
+            <span className="hidden sm:inline" suppressHydrationWarning>
               ঢাকা সময়: {new Date().toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })}
             </span>
             <div className="w-7 h-7 rounded-full bg-brand-primary/10 text-brand-primary font-bold flex items-center justify-center text-xs">
-              {user?.name?.charAt(0) || 'U'}
+              {user?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}
             </div>
           </div>
         </header>

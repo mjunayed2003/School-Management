@@ -83,7 +83,7 @@ export async function createSuperAdminCli(options?: {
     console.log('   SMART CAMPUS PLATFORM - SUPER ADMIN BOOTSTRAP CLI  ');
     console.log('======================================================\n');
     console.log('[SECURITY] Super admins have unrestricted platform access.');
-    console.log('[SECURITY] Mandatory TOTP 2FA will be automatically generated.\n');
+    console.log('[SECURITY] TOTP 2FA secret generated (default disabled; can be enabled in settings).\n');
 
     const email = options?.email ?? (await askQuestion(rl, 'Enter Super Admin Email: '));
     if (!email || !email.includes('@')) {
@@ -136,7 +136,7 @@ export async function createSuperAdminCli(options?: {
             data: {
               passwordHash,
               fullName,
-              twoFactorEnabled: true,
+              twoFactorEnabled: false,
               twoFactorSecret: encryptedSecret,
               twoFactorLastStep: null,
               status: 'ACTIVE',
@@ -170,7 +170,7 @@ export async function createSuperAdminCli(options?: {
             email: email.toLowerCase(),
             passwordHash,
             fullName,
-            twoFactorEnabled: true,
+            twoFactorEnabled: false,
             twoFactorSecret: encryptedSecret,
             status: 'ACTIVE',
           },

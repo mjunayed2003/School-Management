@@ -32,7 +32,12 @@ export class AcademicTemplateService {
    * Idempotently apply an institution template to a tenant.
    * If entities with matching codes/names exist, they are preserved to prevent duplicates.
    */
-  async applyTemplate(tenantId: string, institutionType: string, actorId: string) {
+  async applyTemplate(
+    tenantId: string,
+    institutionType: string,
+    actorId: string,
+    updateTenantType: boolean = false,
+  ) {
     const template = this.previewTemplate(institutionType);
 
     return this.tenantDb.run(tenantId, async (tx) => {
@@ -47,9 +52,19 @@ export class AcademicTemplateService {
           (tenant.institutionType as string) !== 'CUSTOM' &&
           (tenant.institutionType as string) !== institutionType.toUpperCase()
         ) {
-          throw new BadRequestException(
-            `Tenant institution type is '${tenant.institutionType}', cannot apply incompatible '${institutionType}' template`,
-          );
+          if (updateTenantType && tx.tenant?.update) {
+            await tx.tenant.update({
+              where: { id: tenantId },
+              data: {
+                institutionType: institutionType.toUpperCase() as any,
+                type: institutionType.toUpperCase() as any,
+              },
+            });
+          } else {
+            throw new BadRequestException(
+              `Tenant institution type is '${tenant.institutionType}', cannot apply incompatible '${institutionType}' template`,
+            );
+          }
         }
       }
 
@@ -60,12 +75,13 @@ export class AcademicTemplateService {
       let createdSubjects = 0;
 
       // 1. Levels (idempotent on code)
+      const levelRecords: Array<{ id: string; name: string }> = [];
       for (const lvl of template.levels) {
-        const existing = await tx.level.findFirst({
+        let level = await tx.level.findFirst({
           where: { tenantId, code: lvl.code },
         });
-        if (!existing) {
-          await tx.level.create({
+        if (!level) {
+          level = await tx.level.create({
             data: {
               tenantId,
               name: lvl.name,
@@ -75,22 +91,24 @@ export class AcademicTemplateService {
             },
           });
           createdLevels++;
-        } else if (existing.deletedAt) {
-          await tx.level.update({
-            where: { tenantId_id: { tenantId, id: existing.id } },
+        } else if (level.deletedAt) {
+          level = await tx.level.update({
+            where: { tenantId_id: { tenantId, id: level.id } },
             data: { deletedAt: null, name: lvl.name, nameBn: lvl.nameBn || null },
           });
           createdLevels++;
         }
+        levelRecords.push({ id: level.id, name: level.name });
       }
 
       // 2. Shifts (idempotent on name)
+      const shiftRecords: Array<{ id: string }> = [];
       for (const s of template.shifts) {
-        const existing = await tx.shift.findFirst({
+        let shift = await tx.shift.findFirst({
           where: { tenantId, name: s.name },
         });
-        if (!existing) {
-          await tx.shift.create({
+        if (!shift) {
+          shift = await tx.shift.create({
             data: {
               tenantId,
               name: s.name,
@@ -99,13 +117,14 @@ export class AcademicTemplateService {
             },
           });
           createdShifts++;
-        } else if (existing.deletedAt) {
-          await tx.shift.update({
-            where: { tenantId_id: { tenantId, id: existing.id } },
+        } else if (shift.deletedAt) {
+          shift = await tx.shift.update({
+            where: { tenantId_id: { tenantId, id: shift.id } },
             data: { deletedAt: null, startTime: s.startTime, endTime: s.endTime },
           });
           createdShifts++;
         }
+        shiftRecords.push({ id: shift.id });
       }
 
       // 3. Departments (idempotent on code)
@@ -157,12 +176,13 @@ export class AcademicTemplateService {
       }
 
       // 5. Subjects (idempotent on code)
+      const subjectRecords: Array<{ id: string; code: string }> = [];
       for (const sub of template.subjects) {
-        const existing = await tx.subject.findFirst({
+        let subject = await tx.subject.findFirst({
           where: { tenantId, code: sub.code },
         });
-        if (!existing) {
-          await tx.subject.create({
+        if (!subject) {
+          subject = await tx.subject.create({
             data: {
               tenantId,
               name: sub.name,
@@ -177,9 +197,9 @@ export class AcademicTemplateService {
             },
           });
           createdSubjects++;
-        } else if (existing.deletedAt) {
-          await tx.subject.update({
-            where: { tenantId_id: { tenantId, id: existing.id } },
+        } else if (subject.deletedAt) {
+          subject = await tx.subject.update({
+            where: { tenantId_id: { tenantId, id: subject.id } },
             data: {
               deletedAt: null,
               name: sub.name,
@@ -191,9 +211,84 @@ export class AcademicTemplateService {
           });
           createdSubjects++;
         }
+        subjectRecords.push({ id: subject.id, code: subject.code });
       }
 
-      // 6. Audit append
+      // 6. Ensure active academic year exists
+      let currentYear: { id: string } | null = null;
+      if (tx.academicYear?.findFirst) {
+        currentYear = await tx.academicYear.findFirst({
+          where: { tenantId, deletedAt: null },
+        });
+        if (!currentYear && tx.academicYear.create) {
+          const yearNumber = new Date().getFullYear();
+          currentYear = await tx.academicYear.create({
+            data: {
+              tenantId,
+              name: `${yearNumber} শিক্ষাবর্ষ`,
+              startDate: new Date(`${yearNumber}-01-01`),
+              endDate: new Date(`${yearNumber}-12-31`),
+              status: 'ACTIVE',
+            },
+          });
+        }
+      }
+
+      // 7. Ensure default section for each level if none exists
+      if (currentYear && shiftRecords[0] && tx.section?.findFirst) {
+        const defaultBranch = tx.branch?.findFirst
+          ? await tx.branch.findFirst({
+              where: { tenantId, isDefault: true, deletedAt: null },
+            })
+          : null;
+        for (const lvl of levelRecords) {
+          const existingSection = await tx.section.findFirst({
+            where: { tenantId, levelId: lvl.id, academicYearId: currentYear.id, deletedAt: null },
+          });
+          if (!existingSection) {
+            await tx.section.create({
+              data: {
+                tenantId,
+                branchId: defaultBranch?.id || null,
+                academicYearId: currentYear.id,
+                levelId: lvl.id,
+                shiftId: shiftRecords[0].id,
+                name: 'ক শাখা (Section A)',
+                capacity: 40,
+              },
+            });
+          }
+        }
+      }
+
+      // 8. Assign Level-Subject mappings if levelSubject table exists
+      if (tx.levelSubject?.findFirst && levelRecords.length > 0 && subjectRecords.length > 0) {
+        for (const lvl of levelRecords) {
+          const matchingSubjects = subjectRecords.filter((s) => {
+            if (s.code.startsWith(`${lvl.code}-`)) return true;
+            if (lvl.code === 'NURSERY' && s.code.startsWith('NUR-')) return true;
+            return false;
+          });
+          const targets = matchingSubjects.length > 0 ? matchingSubjects : subjectRecords;
+          for (const s of targets) {
+            const exists = await tx.levelSubject.findFirst({
+              where: { tenantId, levelId: lvl.id, subjectId: s.id, deletedAt: null },
+            });
+            if (!exists) {
+              await tx.levelSubject.create({
+                data: {
+                  tenantId,
+                  levelId: lvl.id,
+                  subjectId: s.id,
+                  marksDistribution: {},
+                },
+              });
+            }
+          }
+        }
+      }
+
+      // 9. Audit append
       await this.auditService.record(tx, {
         tenantId,
         userId: actorId,

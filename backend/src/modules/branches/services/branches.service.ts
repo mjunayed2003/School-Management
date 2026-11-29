@@ -93,19 +93,44 @@ export class BranchesService {
    * - Branch-scoped roles only see their granted/allowed branches.
    */
   async listBranches(tenantId: string, principal: AuthenticatedPrincipal) {
-    const isOrgWide = principal.isOrgWide || principal.role === 'SUPER_ADMIN' || principal.role === 'ADMIN';
+    const isOrgWide =
+      principal.isOrgWide ||
+      principal.role === 'SUPER_ADMIN' ||
+      principal.role === 'ADMIN' ||
+      principal.role === 'PRINCIPAL' ||
+      principal.permissions?.includes('*');
 
     return this.tenantDb.run(this.getTenantContext(tenantId, principal), async (tx) => {
       if (isOrgWide) {
-        return tx.branch.findMany({
+        let list = await tx.branch.findMany({
           where: { tenantId, deletedAt: null },
           orderBy: [{ isDefault: 'desc' }, { code: 'asc' }],
         });
+
+        if (list.length === 0) {
+          // Auto-bootstrap default primary branch for single-campus institution
+          const defaultBranch = await tx.branch.create({
+            data: {
+              tenantId,
+              nameBn: 'প্রধান ক্যাম্পাস',
+              nameEn: 'Main Campus',
+              code: 'MAIN',
+              isDefault: true,
+              status: BranchStatus.ACTIVE,
+            },
+          });
+          list = [defaultBranch];
+        }
+
+        return list;
       }
 
       const allowedIds = principal.allowedBranchIds ?? (principal.activeBranchId ? [principal.activeBranchId] : []);
       if (allowedIds.length === 0) {
-        return [];
+        const defaultBranch = await tx.branch.findFirst({
+          where: { tenantId, isDefault: true, deletedAt: null },
+        });
+        return defaultBranch ? [defaultBranch] : [];
       }
 
       return tx.branch.findMany({
@@ -300,7 +325,12 @@ export class BranchesService {
   // ============================================================================
 
   private getTenantContext(tenantId: string, principal: AuthenticatedPrincipal) {
-    const isOrgWide = principal.isOrgWide || principal.role === 'SUPER_ADMIN' || principal.role === 'ADMIN';
+    const isOrgWide =
+      principal.isOrgWide ||
+      principal.role === 'SUPER_ADMIN' ||
+      principal.role === 'ADMIN' ||
+      principal.role === 'PRINCIPAL' ||
+      principal.permissions?.includes('*');
     return {
       tenantId,
       userId: principal.userId,
@@ -311,7 +341,12 @@ export class BranchesService {
   }
 
   private assertCanManageBranches(principal: AuthenticatedPrincipal): void {
-    if (principal.role === 'SUPER_ADMIN' || principal.role === 'ADMIN') {
+    if (
+      principal.role === 'SUPER_ADMIN' ||
+      principal.role === 'ADMIN' ||
+      principal.role === 'PRINCIPAL' ||
+      principal.permissions?.includes('*')
+    ) {
       return;
     }
     if (principal.permissions?.includes(BRANCH_PERMISSIONS.BRANCH_MANAGE)) {
@@ -326,7 +361,13 @@ export class BranchesService {
     principal: AuthenticatedPrincipal,
     branchId: string,
   ): void {
-    if (principal.isOrgWide || principal.role === 'SUPER_ADMIN' || principal.role === 'ADMIN') {
+    if (
+      principal.isOrgWide ||
+      principal.role === 'SUPER_ADMIN' ||
+      principal.role === 'ADMIN' ||
+      principal.role === 'PRINCIPAL' ||
+      principal.permissions?.includes('*')
+    ) {
       return;
     }
 

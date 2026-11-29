@@ -12,7 +12,8 @@ import { PwaInstallBanner } from '@/components/portal/pwa-install-banner';
 import { registerServiceWorker, clearClientCachesAndStorage } from '@/lib/pwa/pwa-utils';
 
 function PortalNavigationInner({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const rawPathname = usePathname();
+  const pathname = rawPathname ?? '';
   const router = useRouter();
   const { setUser } = useAuth();
   const { branding } = useBranding();
@@ -40,8 +41,14 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => {
     try {
-      await apiClient.post('/api/auth/logout', {}, { skipAuthRefresh: true });
+      await apiClient.post('/api/auth/logout', {}, { skipAuthRefresh: true }).catch(() => {});
     } finally {
+      if (typeof window !== 'undefined') {
+        document.cookie =
+          'auth_role=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
+        document.cookie =
+          'platform_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
+      }
       // CLEAR EVERYTHING on logout (caches, storage, service worker)
       await clearClientCachesAndStorage();
       setUser(null);

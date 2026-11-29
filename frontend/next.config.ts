@@ -42,6 +42,11 @@ const nextConfig: NextConfig = {
         source: '/api/:path*',
         destination: `${target}/:path*`,
       },
+      // Rewrite branding assets directly if accessed without /api prefix
+      {
+        source: '/branding/assets/:path*',
+        destination: `${target}/branding/assets/:path*`,
+      },
       // Rewrite public endpoints (e.g. /public/v1/plans -> http://localhost:4000/api/v1/public/v1/plans)
       {
         source: '/public/v1/:path*',

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { type ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditService } from '../../../core/audit/audit.service.js';
 import type { ConfigService } from '../../../core/config/config.service.js';
 import { wrapSecret } from '../../../core/config/secret.js';
@@ -350,8 +350,16 @@ describe('TOTP Two-Factor Authentication (2FA) Security Test Suite', () => {
   });
 
   describe('2. Mandatory 2FA Roles Blocked Until Enrolled', () => {
+    beforeAll(() => {
+      process.env.ENFORCE_MANDATORY_MFA = 'true';
+    });
+
+    afterAll(() => {
+      delete process.env.ENFORCE_MANDATORY_MFA;
+    });
+
     it.each(['ADMIN', 'PRINCIPAL', 'ACCOUNTANT', 'SUPER_ADMIN'])(
-      'forces mandatory role %s to enroll 2FA before any system access',
+      'forces mandatory role %s to enroll 2FA before any system access when enforced in config',
       async (roleName) => {
         const plainPassword = 'StrongAdminPass2026!';
         const passwordHash = await passwordService.hashPassword(plainPassword);
@@ -398,6 +406,37 @@ describe('TOTP Two-Factor Authentication (2FA) Security Test Suite', () => {
         );
       },
     );
+
+    it('allows users and staff to login directly without 2FA by default when mandatory 2FA is off', async () => {
+      const plainPassword = 'StandardUserPass2026!';
+      const passwordHash = await passwordService.hashPassword(plainPassword);
+
+      usersStore.set('staff-default', {
+        id: 'staff-default',
+        tenantId: TEST_TENANT_A.tenantId,
+        email: 'staff@dhaka.edu.bd',
+        fullName: 'Staff User',
+        passwordHash,
+        status: 'ACTIVE',
+        twoFactorEnabled: false,
+        twoFactorSecret: null,
+      });
+      userRolesStore.set('staff-default', ['ADMIN']);
+
+      // Login with ENFORCE_MANDATORY_MFA deleted / false
+      delete process.env.ENFORCE_MANDATORY_MFA;
+      const loginResult = await authService.login(
+        'dhaka-school.localhost',
+        { email: 'staff@dhaka.edu.bd', password: plainPassword },
+        '127.0.0.1',
+      );
+
+      // Successfully issues session tokens directly without 2FA challenge
+      expect(loginResult.requireTwoFactor).toBeUndefined();
+      expect(loginResult.requireTwoFactorEnrollment).toBeUndefined();
+      expect(loginResult.tokens).toBeDefined();
+      expect(loginResult.tokens?.accessToken).toBeDefined();
+    });
   });
 
   describe('3. 2FA-Pending Token Cannot Call Any Other Route (Step Skipping Defense)', () => {

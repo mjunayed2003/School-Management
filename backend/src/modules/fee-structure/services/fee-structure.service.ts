@@ -17,6 +17,7 @@ import type {
   CreateStudentCategoryDto,
   UpdateFeeHeadDto,
   UpdateFeePlanDto,
+  UpdateFeePlanItemDto,
   UpdateStudentCategoryDto,
 } from '../dto/fee-structure.dto.js';
 import { FEE_AUDIT_ACTIONS } from '../fee-structure.constants.js';
@@ -329,6 +330,12 @@ export class FeeStructureService {
         where,
         include: {
           academicYear: true,
+          items: {
+            include: {
+              feeHead: true,
+              level: true,
+            },
+          },
           _count: { select: { items: true, discountRules: true, lateFineRules: true } },
         },
         orderBy: [{ code: 'asc' }, { version: 'desc' }],
@@ -729,6 +736,331 @@ export class FeeStructureService {
       });
 
       return { success: true };
+    });
+  }
+
+  async updateFeePlanItem(
+    tenantId: string,
+    planId: string,
+    itemId: string,
+    dto: UpdateFeePlanItemDto,
+    actorId: string,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const plan = await tx.feePlan.findFirst({
+        where: { tenantId, id: planId, deletedAt: null },
+      });
+      if (!plan) {
+        throw new NotFoundException(`Fee plan '${planId}' not found`);
+      }
+      if (plan.isLocked) {
+        throw new ConflictException(
+          'Fee plan is locked and immutable. Create a new version to modify items.',
+        );
+      }
+
+      const item = await tx.feePlanItem.findFirst({
+        where: { tenantId, id: itemId, feePlanId: planId },
+      });
+      if (!item) {
+        throw new NotFoundException(`Fee plan item '${itemId}' not found in plan`);
+      }
+
+      const updated = await tx.feePlanItem.update({
+        where: { tenantId_id: { tenantId, id: itemId } },
+        data: { amount: dto.amount },
+        include: { feeHead: true, level: true },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: FEE_AUDIT_ACTIONS.FEE_PLAN_ITEM_UPDATED,
+        entityType: 'FeePlanItem',
+        entityId: itemId,
+        oldValues: { amount: item.amount.toString() },
+        newValues: { amount: dto.amount.toString() },
+      });
+
+      return updated;
+    });
+  }
+
+  async upsertFeePlanItem(
+    tenantId: string,
+    planId: string,
+    dto: CreateFeePlanItemDto,
+    actorId: string,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const plan = await tx.feePlan.findFirst({
+        where: { tenantId, id: planId, deletedAt: null },
+      });
+      if (!plan) {
+        throw new NotFoundException(`Fee plan '${planId}' not found`);
+      }
+      if (plan.isLocked) {
+        throw new ConflictException(
+          'Fee plan is locked and immutable. Create a new version to modify items.',
+        );
+      }
+
+      // Check if existing item exists for this feeHead and level
+      const existing = await tx.feePlanItem.findFirst({
+        where: {
+          tenantId,
+          feePlanId: planId,
+          feeHeadId: dto.feeHeadId,
+          levelId: dto.levelId || null,
+          studentCategoryId: dto.studentCategoryId || null,
+          subjectGroupId: dto.subjectGroupId || null,
+          shiftId: dto.shiftId || null,
+        },
+      });
+
+      if (existing) {
+        const updated = await tx.feePlanItem.update({
+          where: { tenantId_id: { tenantId, id: existing.id } },
+          data: { amount: dto.amount },
+          include: { feeHead: true, level: true },
+        });
+
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: actorId,
+          action: FEE_AUDIT_ACTIONS.FEE_PLAN_ITEM_UPDATED,
+          entityType: 'FeePlanItem',
+          entityId: existing.id,
+          oldValues: { amount: existing.amount.toString() },
+          newValues: { amount: dto.amount.toString() },
+        });
+
+        return updated;
+      }
+
+      // If not existing, create new item
+      return this.addFeePlanItem(tenantId, planId, dto, actorId);
+    });
+  }
+
+  async initializeDefaultStructure(tenantId: string, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      // 1. Standard Heads
+      const standardHeads = [
+        {
+          name: 'মাসিক বেতন',
+          nameBn: 'মাসিক বেতন',
+          nameEn: 'Monthly Tuition Fee',
+          code: 'TUITION',
+          type: 'TUITION' as const,
+          frequency: 'MONTHLY' as const,
+        },
+        {
+          name: 'সেশন চার্জ ও বার্ষিক ফি',
+          nameBn: 'সেশন চার্জ ও বার্ষিক ফি',
+          nameEn: 'Session & Annual Charge',
+          code: 'SESSION',
+          type: 'SESSION' as const,
+          frequency: 'YEARLY' as const,
+        },
+        {
+          name: 'পরীক্ষার ফি',
+          nameBn: 'পরীক্ষার ফি',
+          nameEn: 'Examination Fee',
+          code: 'EXAM',
+          type: 'EXAM' as const,
+          frequency: 'TERM' as const,
+        },
+        {
+          name: 'আইসিটি ও ল্যাব ফি',
+          nameBn: 'আইসিটি ও ল্যাব ফি',
+          nameEn: 'ICT & Computer Lab Fee',
+          code: 'LAB_ICT',
+          type: 'LABORATORY' as const,
+          frequency: 'TERM' as const,
+        },
+      ];
+
+      const headMap = new Map<string, any>();
+      for (const h of standardHeads) {
+        let head = await tx.feeHead.findFirst({
+          where: { tenantId, code: h.code, deletedAt: null },
+        });
+        if (!head) {
+          head = await tx.feeHead.create({
+            data: {
+              tenantId,
+              name: h.name,
+              nameBn: h.nameBn,
+              nameEn: h.nameEn,
+              code: h.code,
+              type: h.type,
+              frequency: h.frequency,
+            },
+          });
+        }
+        headMap.set(h.code, head);
+      }
+
+      // 2. Active Academic Year
+      const activeYear = await tx.academicYear.findFirst({
+        where: { tenantId, status: 'ACTIVE', deletedAt: null },
+      });
+      if (!activeYear) {
+        throw new BadRequestException('কোনো সক্রিয় শিক্ষাবর্ষ পাওয়া যায়নি। অনুগ্রহ করে প্রথমে শিক্ষাবর্ষ চালু করুন।');
+      }
+
+      // 3. Default Fee Plan
+      let plan = await tx.feePlan.findFirst({
+        where: { tenantId, academicYearId: activeYear.id, deletedAt: null },
+      });
+      if (!plan) {
+        plan = await tx.feePlan.create({
+          data: {
+            tenantId,
+            academicYearId: activeYear.id,
+            name: `${activeYear.name} সাধারণ ফি ও বেতন প্ল্যান`,
+            code: `FEE-${activeYear.name.slice(0, 4)}`,
+            isDefault: true,
+            description: 'সকল শ্রেণির প্রমিত মাসিক বেতন ও সেশন চার্জ কাঠামো',
+          },
+        });
+      }
+
+      // 4. Class-wise items
+      const levels = await tx.level.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { orderIndex: 'asc' },
+      });
+
+      const tuitionHead = headMap.get('TUITION');
+      const sessionHead = headMap.get('SESSION');
+      const examHead = headMap.get('EXAM');
+      const labHead = headMap.get('LAB_ICT');
+
+      for (const lvl of levels) {
+        const code = (lvl.code || '').toUpperCase();
+        let tuitionPoisha = 120000n; // 1,200 BDT
+        let sessionPoisha = 300000n; // 3,000 BDT
+        let examPoisha = 60000n;     // 600 BDT
+        let labPoisha = 0n;
+
+        if (code === 'PLAY') {
+          tuitionPoisha = 80000n;
+          sessionPoisha = 200000n;
+          examPoisha = 40000n;
+        } else if (code === 'NURSERY') {
+          tuitionPoisha = 90000n;
+          sessionPoisha = 200000n;
+          examPoisha = 40000n;
+        } else if (code === 'KG') {
+          tuitionPoisha = 100000n;
+          sessionPoisha = 250000n;
+          examPoisha = 50000n;
+        } else if (code === 'CLS-01' || code === 'CLS-02') {
+          tuitionPoisha = 120000n;
+          sessionPoisha = 300000n;
+          examPoisha = 60000n;
+        } else if (code === 'CLS-03' || code === 'CLS-04') {
+          tuitionPoisha = 130000n;
+          sessionPoisha = 300000n;
+          examPoisha = 60000n;
+        } else if (code === 'CLS-05') {
+          tuitionPoisha = 150000n;
+          sessionPoisha = 350000n;
+          examPoisha = 70000n;
+        } else if (code === 'CLS-06' || code === 'CLS-07' || code === 'CLS-08') {
+          tuitionPoisha = 160000n;
+          sessionPoisha = 400000n;
+          examPoisha = 80000n;
+        } else if (code === 'CLS-09' || code === 'CLS-10') {
+          tuitionPoisha = 200000n;
+          sessionPoisha = 500000n;
+          examPoisha = 100000n;
+          labPoisha = 40000n;
+        }
+
+        if (tuitionHead) {
+          const ex = await tx.feePlanItem.findFirst({
+            where: { tenantId, feePlanId: plan.id, feeHeadId: tuitionHead.id, levelId: lvl.id },
+          });
+          if (!ex) {
+            await tx.feePlanItem.create({
+              data: {
+                tenantId,
+                feePlanId: plan.id,
+                feeHeadId: tuitionHead.id,
+                levelId: lvl.id,
+                amount: tuitionPoisha,
+              },
+            });
+          }
+        }
+
+        if (sessionHead) {
+          const ex = await tx.feePlanItem.findFirst({
+            where: { tenantId, feePlanId: plan.id, feeHeadId: sessionHead.id, levelId: lvl.id },
+          });
+          if (!ex) {
+            await tx.feePlanItem.create({
+              data: {
+                tenantId,
+                feePlanId: plan.id,
+                feeHeadId: sessionHead.id,
+                levelId: lvl.id,
+                amount: sessionPoisha,
+              },
+            });
+          }
+        }
+
+        if (examHead) {
+          const ex = await tx.feePlanItem.findFirst({
+            where: { tenantId, feePlanId: plan.id, feeHeadId: examHead.id, levelId: lvl.id },
+          });
+          if (!ex) {
+            await tx.feePlanItem.create({
+              data: {
+                tenantId,
+                feePlanId: plan.id,
+                feeHeadId: examHead.id,
+                levelId: lvl.id,
+                amount: examPoisha,
+              },
+            });
+          }
+        }
+
+        if (labHead && labPoisha > 0n) {
+          const ex = await tx.feePlanItem.findFirst({
+            where: { tenantId, feePlanId: plan.id, feeHeadId: labHead.id, levelId: lvl.id },
+          });
+          if (!ex) {
+            await tx.feePlanItem.create({
+              data: {
+                tenantId,
+                feePlanId: plan.id,
+                feeHeadId: labHead.id,
+                levelId: lvl.id,
+                amount: labPoisha,
+              },
+            });
+          }
+        }
+      }
+
+      return tx.feePlan.findFirst({
+        where: { tenantId, id: plan.id },
+        include: {
+          academicYear: true,
+          items: {
+            include: {
+              feeHead: true,
+              level: true,
+            },
+          },
+        },
+      });
     });
   }
 

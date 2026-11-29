@@ -38,9 +38,14 @@ export interface LoginResult {
     id: string;
     email: string | null;
     fullName: string;
+    name?: string;
     status: string;
     twoFactorEnabled: boolean;
     role?: string;
+    tenantId?: string;
+    permissions?: string[];
+    activeBranchId?: string;
+    branches?: unknown[];
   };
 }
 

@@ -1,15 +1,42 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { usePlatformAuth } from '@/lib/platform/platform-context';
 import { ImpersonationBanner } from '@/components/platform/impersonation-banner';
 import { Button } from '@/components/ui/button';
+import { apiClient } from '@/lib/api-client';
 
 export function PlatformLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, isForbidden, remainingInactivityMs, logout } = usePlatformAuth();
+  const { user, isForbidden, remainingInactivityMs, enableInactivityTimeout, logout } =
+    usePlatformAuth();
+
+  const [pendingAppsCount, setPendingAppsCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchPendingCount() {
+      try {
+        const res = await apiClient.get<{
+          items?: Array<{ status: string }>;
+          pagination?: { total: number };
+        }>('/api/v1/platform/applications?status=PENDING&limit=1', { skipAuthRefresh: true });
+        if (isMounted && res?.pagination?.total !== undefined) {
+          setPendingAppsCount(res.pagination.total);
+        }
+      } catch {
+        // Ignore fallback
+      }
+    }
+    if (!isForbidden) {
+      fetchPendingCount();
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [isForbidden]);
 
   // On login page, render full screen without the platform sidebar/header
   if (pathname === '/platform/login') {
@@ -21,7 +48,7 @@ export function PlatformLayoutInner({ children }: { children: React.ReactNode })
     return (
       <div
         data-testid="platform-forbidden-state"
-        className="min-h-screen bg-gradient-to-b from-[#fbf8f2] via-white to-[#f6f2ea] flex flex-col items-center justify-center p-6 text-center"
+        className="min-h-screen bg-[#f4f7fc] flex flex-col items-center justify-center p-6 text-center"
       >
         <div className="max-w-md w-full bg-white border border-rose-200 p-8 rounded-3xl shadow-xl shadow-rose-950/5 space-y-4">
           <div className="w-16 h-16 bg-rose-50 border border-rose-200 text-rose-600 rounded-full flex items-center justify-center text-3xl mx-auto shadow-xs">
@@ -54,84 +81,225 @@ export function PlatformLayoutInner({ children }: { children: React.ReactNode })
     remainingSeconds,
   ).padStart(2, '0')}`;
 
-  const navItems = [
-    { href: '/platform', label: 'সার্বিক পরিস্থিতি (Overview)', icon: '📊' },
-    { href: '/platform/tenants', label: 'শিক্ষাপ্রতিষ্ঠান (Tenants)', icon: '🏫' },
-    { href: '/platform/subscriptions', label: 'সাবস্ক্রিপশন তালিকা', icon: '💳' },
-    { href: '/platform/invoices', label: 'ইনভয়েস ও পেমেন্ট অনুমোদন', icon: '📑' },
-    { href: '/platform/onboarding', label: 'অনবোর্ডিং ও ডেমো ম্যানেজার', icon: '🚀' },
-    { href: '/platform/support', label: 'সাপোর্ট কিউ ও এসএলএ', icon: '🎧' },
-    { href: '/platform/plans', label: 'প্ল্যান ও ভার্সন হিস্ট্রি', icon: '⚙️' },
-    { href: '/platform/usage', label: 'ব্যবহার ও পরিসংখ্যান', icon: '📈' },
-    { href: '/platform/audit', label: 'প্ল্যাটফর্ম অডিট লগ', icon: '🛡️' },
+  const mainNavItems = [
+    {
+      href: '/platform',
+      label: 'ড্যাশবোর্ড (Dashboard)',
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+      ),
+    },
+    {
+      href: '/platform/tenants',
+      label: 'শিক্ষাপ্রতিষ্ঠান (Tenants)',
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M3 21h18M3 7v14M21 7v14M6 11h4M6 15h4M14 11h4M14 15h4M12 3l9 4H3l9-4z" />
+        </svg>
+      ),
+    },
+    {
+      href: '/platform/onboarding',
+      label: 'আবেদন ও অনবোর্ডিং',
+      badge:
+        pendingAppsCount !== null && pendingAppsCount > 0
+          ? pendingAppsCount.toLocaleString('bn-BD')
+          : undefined,
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+          <path d="M9 14l2 2 4-4" />
+        </svg>
+      ),
+    },
+    {
+      href: '/platform/subscriptions',
+      label: 'সাবস্ক্রিপশন ও বিলিং',
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <line x1="2" y1="10" x2="22" y2="10" />
+        </svg>
+      ),
+    },
+    {
+      href: '/platform/invoices',
+      label: 'ইনভয়েস অনুমোদন',
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+          <polyline points="10 9 9 9 8 9" />
+        </svg>
+      ),
+    },
+  ];
+
+  const secondaryNavItems = [
+    {
+      href: '/platform/support',
+      label: 'সাপোর্ট কিউ (SLA)',
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+      ),
+    },
+    {
+      href: '/platform/plans',
+      label: 'প্ল্যান ও প্যাকেজ',
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      ),
+    },
+    {
+      href: '/platform/usage',
+      label: 'ব্যবহার ও মেট্রিক্স',
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+          <polyline points="17 6 23 6 23 12" />
+        </svg>
+      ),
+    },
+    {
+      href: '/platform/audit',
+      label: 'প্ল্যাটফর্ম অডিট লগ',
+      icon: (
+        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+      ),
+    },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#fbf9f5] text-slate-900 font-sans">
+    <div className="min-h-screen flex flex-col bg-[#f4f7fc] text-slate-800 font-sans">
       {/* Impersonation Banner: Always on top across all platform views */}
       <ImpersonationBanner />
 
       <div className="flex-1 flex overflow-hidden">
-        {/* Super Admin Light Theme Sidebar */}
-        <aside className="w-64 bg-white border-r border-slate-200/80 flex flex-col flex-shrink-0 shadow-sm">
-          <div className="h-16 flex items-center px-6 border-b border-slate-200/80 space-x-3 rtl:space-x-reverse bg-[#fcfaf6]">
-            <div className="w-8 h-8 rounded-xl bg-[#fce5b8] border border-[#f3ce8e] flex items-center justify-center font-bold text-amber-950 shadow-xs">
-              ⚡
+        {/* Modern Super Admin Sidebar Matching Image Style */}
+        <aside className="w-64 bg-white border-r border-slate-200/70 flex flex-col flex-shrink-0 shadow-sm z-20">
+          {/* Logo Header */}
+          <div className="h-20 flex items-center px-6 border-b border-slate-100 space-x-3 rtl:space-x-reverse">
+            <div className="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/25">
+              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2l2.4 7.2h7.6l-6 4.8 2.4 7.2-6.4-4.8-6.4 4.8 2.4-7.2-6-4.8h7.6z" />
+              </svg>
             </div>
             <div>
-              <span className="font-extrabold text-sm block text-slate-900">সুপার অ্যাডমিন</span>
-              <span className="text-[10px] text-amber-800 block font-mono font-bold tracking-wider">
-                PLATFORM ROOT
+              <span className="font-black text-lg block text-slate-900 tracking-tight">SmartCampus</span>
+              <span className="text-[10px] text-blue-600 block font-mono font-bold tracking-wider">
+                ADMIN CONSOLE
               </span>
             </div>
           </div>
 
-          <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-            {navItems.map((item) => {
-              const isActive = pathname === item.href;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all space-x-2.5 rtl:space-x-reverse ${
-                    isActive
-                      ? 'bg-[#fce5b8] text-slate-900 font-bold border border-[#f3ce8e] shadow-xs'
-                      : 'text-slate-600 hover:bg-amber-50/60 hover:text-slate-900'
-                  }`}
-                >
-                  <span className="text-base">{item.icon}</span>
-                  <span className="truncate">{item.label}</span>
-                </Link>
-              );
-            })}
+          <nav className="flex-1 px-4 py-5 space-y-6 overflow-y-auto">
+            {/* Primary Menu Group */}
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase px-3 block mb-2">
+                MENU
+              </span>
+              {mainNavItems.map((item) => {
+                const isActive = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-semibold transition-all ${
+                      isActive
+                        ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+                        : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    <div className="flex items-center space-x-3 rtl:space-x-reverse truncate">
+                      <span className={isActive ? 'text-white' : 'text-slate-400'}>{item.icon}</span>
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                    {item.badge && (
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          isActive ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-600'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* Profile & System Settings Group */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-100">
+              <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase px-3 block mb-2">
+                SYSTEM & PROFILE
+              </span>
+              {secondaryNavItems.map((item) => {
+                const isActive = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`flex items-center space-x-3 rtl:space-x-reverse px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                      isActive
+                        ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+                        : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                  >
+                    <span className={isActive ? 'text-white' : 'text-slate-400'}>{item.icon}</span>
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </nav>
 
           {/* Inactivity Timer Display & User Footer */}
-          <div className="p-4 border-t border-slate-200/80 space-y-3 bg-[#fcfaf6]">
-            <div className="bg-[#faf6ee] rounded-xl p-3 border border-amber-200/70 text-[11px] space-y-1 shadow-xs">
+          <div className="p-4 border-t border-slate-100 space-y-3 bg-[#fbfcfe]">
+            <div className="bg-slate-50/80 rounded-xl p-3 border border-slate-200/60 text-[11px] space-y-1">
               <div className="flex items-center justify-between text-slate-600">
-                <span className="font-medium">সেশন টাইমআউট:</span>
+                <span className="font-medium text-[10px]">
+                  {enableInactivityTimeout ? 'নিষ্ক্রিয়তা কাউন্টডাউন:' : 'সেশন স্থিতি:'}
+                </span>
                 <span
                   data-testid="platform-inactivity-timer"
-                  className="font-mono text-amber-900 font-extrabold text-xs"
+                  className={`font-mono font-bold text-xs ${
+                    enableInactivityTimeout ? 'text-blue-600' : 'text-emerald-600'
+                  }`}
                 >
-                  {formattedInactivity}
+                  {enableInactivityTimeout ? formattedInactivity : 'সক্রিয় (সীমাহীন)'}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-500 leading-tight">
-                ১০ মিনিট নিষ্ক্রিয় থাকলে স্বয়ংক্রিয়ভাবে লগআউট হবে।
-              </p>
             </div>
 
-            <div className="flex items-center justify-between text-xs pt-1">
-              <div className="truncate max-w-[120px]">
-                <p className="font-bold text-slate-900 truncate">{user?.name || 'Super Admin'}</p>
-                <p className="text-[10px] text-amber-800 font-mono font-bold">SUPER_ADMIN</p>
+            <div className="flex items-center justify-between pt-1">
+              <div className="flex items-center space-x-2.5 rtl:space-x-reverse truncate max-w-[140px]">
+                <div className="w-8 h-8 rounded-full bg-blue-100 border border-blue-200 text-blue-700 font-bold flex items-center justify-center text-xs flex-shrink-0">
+                  {user?.name ? user.name.slice(0, 1).toUpperCase() : 'S'}
+                </div>
+                <div className="truncate">
+                  <p className="font-bold text-slate-800 text-xs truncate">{user?.name || 'Super Admin'}</p>
+                  <p className="text-[10px] text-slate-400 font-medium">Platform Root</p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={logout}
-                className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 font-bold px-2.5 py-1 rounded-lg transition-colors border border-rose-200/70"
+                className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 text-[11px] font-bold px-2 py-1 rounded-lg transition-colors border border-rose-200"
                 data-testid="platform-logout-btn"
               >
                 লগআউট
@@ -141,23 +309,86 @@ export function PlatformLayoutInner({ children }: { children: React.ReactNode })
         </aside>
 
         {/* Main Content Area */}
-        <div className="flex-1 flex flex-col overflow-hidden bg-[#fbf9f5]">
-          <header className="h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-6 flex items-center justify-between shadow-xs">
-            <div className="flex items-center space-x-2.5 rtl:space-x-reverse">
-              <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-                প্ল্যাটফর্ম ম্যানেজমেন্ট কনসোল
-              </h1>
+        <div className="flex-1 flex flex-col overflow-hidden bg-[#f4f7fc]">
+          {/* Top Modern Header with Search and Profile */}
+          <header className="h-20 bg-white border-b border-slate-200/70 px-8 flex items-center justify-between shadow-xs">
+            {/* Title on left */}
+            <div>
+              <div className="flex items-center space-x-2">
+                <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                  Dashboard
+                </h1>
+                <span className="text-[10px] text-blue-600 bg-blue-50 border border-blue-100 font-bold px-2 py-0.5 rounded-full">
+                  সুপার অ্যাডমিন
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 font-medium">
+                <span>প্ল্যাটফর্ম ম্যানেজমেন্ট কনসোল</span>
+              </p>
             </div>
-            <div className="flex items-center space-x-3 rtl:space-x-reverse">
-              <span className="text-xs px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 font-medium flex items-center space-x-1.5 rtl:space-x-reverse shadow-xs">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="font-semibold">System Operational</span>
-              </span>
+
+            {/* Right Controls: Search, Notifications, Avatar */}
+            <div className="flex items-center space-x-4 rtl:space-x-reverse">
+              {/* Rounded Search Bar */}
+              <div className="hidden sm:flex items-center relative">
+                <svg
+                  className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="text"
+                  placeholder="Search something..."
+                  className="bg-[#f8fafd] border border-slate-200/80 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all w-56"
+                />
+              </div>
+
+              {/* Action Buttons: Message, Notification */}
+              <div className="flex items-center space-x-2 rtl:space-x-reverse">
+                <button
+                  type="button"
+                  className="w-9 h-9 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/60 flex items-center justify-center text-slate-500 transition-colors"
+                  title="Messages"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
+                    <polyline points="22,6 12,13 2,6" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="w-9 h-9 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/60 flex items-center justify-center text-slate-500 relative transition-colors"
+                  title="Notifications"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                  <span className="w-2 h-2 rounded-full bg-blue-600 absolute top-2 right-2 ring-2 ring-white" />
+                </button>
+              </div>
+
+              {/* User Profile Chip */}
+              <div className="flex items-center space-x-3 rtl:space-x-reverse pl-2 border-l border-slate-200">
+                <div className="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs shadow-sm shadow-blue-500/30">
+                  {user?.name ? user.name.slice(0, 1).toUpperCase() : 'S'}
+                </div>
+                <div className="hidden md:block text-left">
+                  <span className="text-xs font-bold text-slate-900 block leading-tight">
+                    {user?.name || 'Super Administrator'}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block font-medium">Administrator</span>
+                </div>
+              </div>
             </div>
           </header>
 
-          <main className="flex-1 overflow-y-auto p-4 sm:p-6 bg-gradient-to-b from-[#fbf8f2] via-[#fbf9f5] to-[#f6f2ea] text-slate-800">
+          <main className="flex-1 overflow-y-auto p-6 sm:p-8 space-y-6">
             {children}
           </main>
         </div>
@@ -165,3 +396,4 @@ export function PlatformLayoutInner({ children }: { children: React.ReactNode })
     </div>
   );
 }
+

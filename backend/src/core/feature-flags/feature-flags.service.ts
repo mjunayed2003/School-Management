@@ -76,7 +76,7 @@ export class FeatureFlagsService {
           },
         });
 
-        if (!tenant || tenant.status !== 'ACTIVE') {
+        if (!tenant || (tenant.status !== 'ACTIVE' && tenant.status !== 'ONBOARDING')) {
           return false;
         }
 

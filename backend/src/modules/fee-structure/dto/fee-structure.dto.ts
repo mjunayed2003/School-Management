@@ -101,6 +101,18 @@ export const CreateFeePlanItemSchema = z
 
 export type CreateFeePlanItemDto = z.infer<typeof CreateFeePlanItemSchema>;
 
+export const UpdateFeePlanItemSchema = z
+  .object({
+    amount: z.union([z.string(), z.number(), z.bigint()]).transform((val) => {
+      const b = BigInt(val);
+      if (b < 0n) throw new Error('Fee amount cannot be negative');
+      return b;
+    }),
+  })
+  .strict();
+
+export type UpdateFeePlanItemDto = z.infer<typeof UpdateFeePlanItemSchema>;
+
 export const CreateInstallmentScheduleSchema = z
   .object({
     name: safeUnicodeString(1, 100),

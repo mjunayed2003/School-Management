@@ -201,11 +201,11 @@ describe('Platform Route Group Security & Flows', () => {
       vi.useRealTimers();
     });
 
-    it('enforces 10-minute inactivity timeout and auto-logouts on expiration', async () => {
+    it('enforces 10-minute inactivity timeout and auto-logouts on expiration when enabled', async () => {
       vi.spyOn(apiClient, 'post').mockResolvedValue({});
 
       render(
-        <PlatformProvider>
+        <PlatformProvider enableInactivityTimeout={true}>
           <PlatformLayoutInner>
             <div>Dashboard Content</div>
           </PlatformLayoutInner>
@@ -237,6 +237,29 @@ describe('Platform Route Group Security & Flows', () => {
 
       // User is logged out and redirected to platform login
       expect(mockPush).toHaveBeenCalledWith('/platform/login');
+    });
+
+    it('does not auto-logout when inactivity timeout is disabled by default', async () => {
+      vi.spyOn(apiClient, 'post').mockResolvedValue({});
+
+      render(
+        <PlatformProvider>
+          <PlatformLayoutInner>
+            <div>Dashboard Content</div>
+          </PlatformLayoutInner>
+        </PlatformProvider>,
+      );
+
+      const timerDisplay = screen.getByTestId('platform-inactivity-timer');
+      expect(timerDisplay.textContent).toBe('সক্রিয় (সীমাহীন)');
+
+      // Advance by 15 minutes (900,000ms)
+      await act(async () => {
+        vi.advanceTimersByTime(15 * 60 * 1000);
+      });
+
+      // User remains logged in - auto logout not triggered
+      expect(mockPush).not.toHaveBeenCalledWith('/platform/login');
     });
   });
 

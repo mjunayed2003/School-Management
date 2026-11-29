@@ -1,7 +1,7 @@
 {
   "institutionType": "KG",
   "name": "Kindergarten Curriculum Template",
-  "description": "Standard pre-primary foundational curriculum for Bangladeshi Kindergarten schools (Play, Nursery, KG).",
+  "description": "Standard pre-primary foundational curriculum for Bangladeshi Kindergarten schools with grade-specific subjects for Play, Nursery, and KG.",
   "levels": [
     { "name": "Playgroup", "nameBn": "প্লে", "code": "PLAY", "orderIndex": 1 },
     { "name": "Nursery", "nameBn": "নার্সারি", "code": "NURSERY", "orderIndex": 2 },
@@ -12,41 +12,121 @@
   "subjectGroups": [],
   "subjects": [
     {
-      "name": "Bangla Rhymes & Alphabet",
-      "nameBn": "বাংলা ছড়া ও বর্ণমালা",
-      "nameEn": "Bangla Rhymes & Alphabet",
+      "name": "Play Bangla & Rhymes",
+      "nameBn": "ছড়া ও বর্ণ চেনা (প্লে বাংলা)",
+      "nameEn": "Play Bangla & Rhymes",
+      "code": "PLAY-BAN",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Play English & Rhymes",
+      "nameBn": "Rhymes & Fun (প্লে ইংরেজি)",
+      "nameEn": "Play English & Rhymes",
+      "code": "PLAY-ENG",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Play Math & Counting",
+      "nameBn": "ছবি গণনা ও সংখ্যা পরিচিতি (প্লে গণিত)",
+      "nameEn": "Play Math & Counting",
+      "code": "PLAY-MATH",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Play Drawing & Colours",
+      "nameBn": "রং চেনো ও আঁকাআঁকি (প্লে ড্রয়িং)",
+      "nameEn": "Play Drawing & Colours",
+      "code": "PLAY-DRAW",
+      "type": "PRACTICAL",
+      "isOptional": false
+    },
+    {
+      "name": "Play Ethics & Manners",
+      "nameBn": "আদব-কায়দা ও শিষ্টাচার (প্লে)",
+      "nameEn": "Play Ethics & Manners",
+      "code": "PLAY-ETH",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Nursery Bangla & Words",
+      "nameBn": "বর্ণমালা ও শব্দ গঠন (নার্সারি বাংলা)",
+      "nameEn": "Nursery Bangla & Words",
+      "code": "NUR-BAN",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Nursery English & Phonics",
+      "nameBn": "Alphabet & Phonics (নার্সারি ইংরেজি)",
+      "nameEn": "Nursery English & Phonics",
+      "code": "NUR-ENG",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Nursery Math (1-50)",
+      "nameBn": "গণনা ও সহজ সংখ্যা ১-৫০ (নার্সারি গণিত)",
+      "nameEn": "Nursery Math (1-50)",
+      "code": "NUR-MATH",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "Nursery Drawing & Colours",
+      "nameBn": "সহজ ছবি ও রং করা (নার্সারি ড্রয়িং)",
+      "nameEn": "Nursery Drawing & Colours",
+      "code": "NUR-DRAW",
+      "type": "PRACTICAL",
+      "isOptional": false
+    },
+    {
+      "name": "Nursery General Knowledge",
+      "nameBn": "সাধারণ জ্ঞান ও পরিবেশ (নার্সারি)",
+      "nameEn": "Nursery General Knowledge",
+      "code": "NUR-GK",
+      "type": "THEORY",
+      "isOptional": false
+    },
+    {
+      "name": "KG Bangla & Spelling",
+      "nameBn": "বাংলা প্রথম ভাগ (কেজি পাঠ ও বানান)",
+      "nameEn": "KG Bangla & Spelling",
       "code": "KG-BAN",
       "type": "THEORY",
       "isOptional": false
     },
     {
-      "name": "English Rhymes & Alphabet",
-      "nameBn": "ইংরেজি ছড়া ও বর্ণমালা",
-      "nameEn": "English Rhymes & Alphabet",
+      "name": "KG Junior English",
+      "nameBn": "Junior English (কেজি রিডিং ও রাইটিং)",
+      "nameEn": "KG Junior English",
       "code": "KG-ENG",
       "type": "THEORY",
       "isOptional": false
     },
     {
-      "name": "Basic Mathematics & Counting",
-      "nameBn": "প্রাথমিক গণিত ও গণনা",
-      "nameEn": "Basic Mathematics & Counting",
+      "name": "KG Math & Tables",
+      "nameBn": "প্রাথমিক গণিত ও নামতা (কেজি গণিত)",
+      "nameEn": "KG Math & Tables",
       "code": "KG-MATH",
       "type": "THEORY",
       "isOptional": false
     },
     {
-      "name": "Drawing & Colouring",
-      "nameBn": "চিত্রাঙ্কন ও রং করা",
-      "nameEn": "Drawing & Colouring",
+      "name": "KG Drawing & Craft",
+      "nameBn": "চিত্রাঙ্কন ও ক্রাফট (কেজি ড্রয়িং)",
+      "nameEn": "KG Drawing & Craft",
       "code": "KG-DRAW",
       "type": "PRACTICAL",
       "isOptional": false
     },
     {
-      "name": "General Knowledge & Ethics",
-      "nameBn": "সাধারণ জ্ঞান ও শিষ্টাচার",
-      "nameEn": "General Knowledge & Ethics",
+      "name": "KG General Knowledge",
+      "nameBn": "সাধারণ জ্ঞান ও বিজ্ঞান (কেজি)",
+      "nameEn": "KG General Knowledge",
       "code": "KG-GKE",
       "type": "THEORY",
       "isOptional": false

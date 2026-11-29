@@ -249,6 +249,7 @@ export type AssignSectionTeacherDto = z.infer<typeof assignSectionTeacherSchema>
 export const applyTemplateSchema = z
   .object({
     institutionType: z.enum(['KG', 'SCHOOL', 'MADRASA', 'COLLEGE', 'POLYTECHNIC']),
+    updateTenantType: z.boolean().optional(),
   })
   .strict();
 

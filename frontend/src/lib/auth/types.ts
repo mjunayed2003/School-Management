@@ -1,10 +1,12 @@
 export interface CurrentUser {
   id: string;
   name: string;
+  fullName?: string;
   email?: string;
   phone?: string;
   role: string;
   tenantId?: string;
+  institutionType?: string;
   tenantStatus?: 'ACTIVE' | 'SUSPENDED' | 'TRIAL' | 'PAST_DUE' | 'PENDING';
   subscriptionStatus?: 'active' | 'suspended' | 'past_due' | 'trial' | 'cancelled';
   permissions: string[];

@@ -40,14 +40,14 @@ export class BranchPermissionGuard implements CanActivate {
       throw new ForbiddenException('Authentication required');
     }
 
-    // Platform Super Admin / Tenant Admin has all branch permissions
-    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
+    // Platform Super Admin / Tenant Admin / Principal has all branch permissions
+    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || user.role === 'PRINCIPAL') {
       return true;
     }
 
     // Role-based permission check
     const permissions = user.permissions ?? [];
-    if (permissions.includes(requiredPermission)) {
+    if (permissions.includes('*') || permissions.includes(requiredPermission)) {
       return true;
     }
 

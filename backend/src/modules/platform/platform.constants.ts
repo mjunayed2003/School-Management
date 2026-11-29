@@ -4,8 +4,8 @@ export const PLATFORM_COOKIES = {
 } as const;
 
 export const PLATFORM_TOKEN_LIFETIMES = {
-  ACCESS_TOKEN_SECONDS: 10 * 60, // 10 minutes (shorter than tenant 15m)
-  REFRESH_TOKEN_HOURS: 4, // 4 hours (much shorter than tenant 7 days)
+  ACCESS_TOKEN_SECONDS: 24 * 60 * 60, // 24 hours (auto-logout after 10-minute inactivity disabled)
+  REFRESH_TOKEN_HOURS: 7 * 24, // 7 days refresh
   MAX_IMPERSONATION_MINUTES: 30, // Strict maximum impersonation duration
 } as const;
 

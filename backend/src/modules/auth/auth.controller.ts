@@ -12,6 +12,7 @@ import {
   Logger,
   Param,
   Post,
+  Optional,
   Req,
   Res,
   UseGuards,
@@ -23,6 +24,7 @@ import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import { AUTH_COOKIES, TOKEN_LIFETIMES } from './auth.constants.js';
 import { PLATFORM_COOKIES, PLATFORM_TOKEN_LIFETIMES } from '../platform/platform.constants.js';
 import { AuthService } from './auth.service.js';
+import { TokenService } from './token.service.js';
 import {
   type AcceptInvitationDto,
   acceptInvitationSchema,
@@ -60,6 +62,7 @@ export class AuthController {
   constructor(
     @Inject(AuthService) private readonly authService: AuthService,
     @Inject(TwoFactorService) private readonly twoFactorService: TwoFactorService,
+    @Optional() @Inject(TokenService) private readonly tokenService?: TokenService,
   ) {
     this.isProduction = process.env.NODE_ENV === 'production';
   }
@@ -73,9 +76,23 @@ export class AuthController {
       path: '/',
       maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
     });
+    res.cookie('accessToken', accessToken, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+    });
 
     // 2. Refresh Token Cookie (7 days expiry, httpOnly, strict SameSite)
     res.cookie(AUTH_COOKIES.REFRESH_TOKEN, refreshToken, {
+      httpOnly: true,
+      secure: this.isProduction,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
+    });
+    res.cookie('refreshToken', refreshToken, {
       httpOnly: true,
       secure: this.isProduction,
       sameSite: 'strict',
@@ -150,18 +167,27 @@ export class AuthController {
   }
 
   private clearAuthCookies(res: Response): void {
-    res.clearCookie(AUTH_COOKIES.ACCESS_TOKEN, {
-      httpOnly: true,
-      secure: this.isProduction,
-      sameSite: 'strict',
-      path: '/',
-    });
-    res.clearCookie(AUTH_COOKIES.REFRESH_TOKEN, {
-      httpOnly: true,
-      secure: this.isProduction,
-      sameSite: 'strict',
-      path: '/',
-    });
+    const cookieNames = [
+      AUTH_COOKIES.ACCESS_TOKEN,
+      'accessToken',
+      AUTH_COOKIES.REFRESH_TOKEN,
+      'refreshToken',
+      'session_id',
+      'sessionId',
+      'auth_role',
+      'sc_plat_access_token',
+      'sc_plat_refresh_token',
+      'platform_token',
+    ];
+
+    for (const name of cookieNames) {
+      res.clearCookie(name, {
+        httpOnly: name !== 'auth_role' && name !== 'platform_token',
+        secure: this.isProduction,
+        sameSite: 'strict',
+        path: '/',
+      });
+    }
     this.clearPlatformCookies(res);
   }
 
@@ -206,6 +232,15 @@ export class AuthController {
     // Case 3: Regular login with full tokens -> set secure httpOnly cookies.
     if (result.tokens) {
       this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      if (result.user?.role) {
+        res.cookie('auth_role', result.user.role, {
+          httpOnly: false,
+          secure: this.isProduction,
+          sameSite: 'strict',
+          path: '/',
+          maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+        });
+      }
       if (result.user?.role === 'SUPER_ADMIN') {
         this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
       }
@@ -236,6 +271,15 @@ export class AuthController {
 
     if (result.tokens) {
       this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      if (result.user?.role) {
+        res.cookie('auth_role', result.user.role, {
+          httpOnly: false,
+          secure: this.isProduction,
+          sameSite: 'strict',
+          path: '/',
+          maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+        });
+      }
       if (result.user?.role === 'SUPER_ADMIN') {
         this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
       }
@@ -299,6 +343,15 @@ export class AuthController {
 
     if (result.tokens) {
       this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      if (result.user?.role) {
+        res.cookie('auth_role', result.user.role, {
+          httpOnly: false,
+          secure: this.isProduction,
+          sameSite: 'strict',
+          path: '/',
+          maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+        });
+      }
       if (result.user?.role === 'SUPER_ADMIN') {
         this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
       }
@@ -341,6 +394,39 @@ export class AuthController {
     return result;
   }
 
+  @Post('admin/users/:userId/2fa')
+  @RateLimit({ isSensitive: true })
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async adminSetUserTwoFactor(
+    @Req() req: RequestWithAuthUser,
+    @Param('userId') targetUserId: string,
+    @Body() body: { enabled?: boolean },
+    @Ip() ipAddress: string,
+    @Headers('user-agent') userAgent: string | undefined,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating) {
+      throw new ForbiddenException(
+        'Impersonated sessions cannot modify passwords, 2FA, or security settings',
+      );
+    }
+
+    const role = (user.role ?? '').toUpperCase();
+    if (role !== 'ADMIN' && role !== 'PRINCIPAL' && role !== 'SUPER_ADMIN') {
+      throw new ForbiddenException('Only administrators can manage user 2FA settings');
+    }
+
+    return this.twoFactorService.adminSetUserTwoFactor(
+      user.tenantId,
+      targetUserId,
+      Boolean(body?.enabled),
+      user.userId,
+      ipAddress,
+      userAgent,
+    );
+  }
+
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -363,20 +449,58 @@ export class AuthController {
   }
 
   @Post('logout')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   @HttpCode(HttpStatus.OK)
   async logout(
     @Req() req: RequestWithAuthUser,
     @Ip() ipAddress: string,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const user = req.user!;
-    if (user.isImpersonating) {
-      throw new ForbiddenException('Impersonated sessions cannot terminate user sessions');
-    }
-    await this.authService.logout(user.tenantId, user.userId, user.sessionId, ipAddress);
+    try {
+      let user = req.user;
 
-    this.clearAuthCookies(res);
+      if (!user) {
+        const cookies = req.cookies as Record<string, string> | undefined;
+        let token =
+          cookies?.[AUTH_COOKIES.ACCESS_TOKEN] ||
+          cookies?.['accessToken'] ||
+          cookies?.['sc_plat_access_token'];
+
+        if (!token) {
+          const authHeader = req.headers.authorization;
+          if (authHeader && authHeader.startsWith('Bearer ')) {
+            token = authHeader.slice(7).trim();
+          }
+        }
+
+        if (token && this.tokenService) {
+          try {
+            const payload = this.tokenService.verifyAccessToken(token);
+            if (payload) {
+              user = {
+                userId: payload.userId,
+                tenantId: payload.tenantId,
+                role: (payload.userType as string) || 'USER',
+                sessionId: payload.sessionId || '',
+                isImpersonating: Boolean(payload.isImpersonating),
+              };
+            }
+          } catch {
+            // Expired or invalid token: client is logging out anyway, ignore error
+          }
+        }
+      }
+
+      if (user) {
+        if (user.isImpersonating) {
+          throw new ForbiddenException('Impersonated sessions cannot terminate user sessions');
+        }
+        if (user.tenantId && user.userId) {
+          await this.authService.logout(user.tenantId, user.userId, user.sessionId, ipAddress);
+        }
+      }
+    } finally {
+      this.clearAuthCookies(res);
+    }
 
     return {
       success: true,
@@ -385,7 +509,7 @@ export class AuthController {
   }
 
   @Post('logout-all')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async logoutAll(
     @Req() req: RequestWithAuthUser,
@@ -404,6 +528,13 @@ export class AuthController {
       success: true,
       message: 'Logged out from all devices successfully',
     };
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  async getProfile(@Req() req: RequestWithAuthUser) {
+    const user = req.user!;
+    return this.authService.getCurrentUserProfile(user.tenantId, user.userId, user.role);
   }
 
   @Get('sessions')

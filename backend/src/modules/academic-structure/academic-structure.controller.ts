@@ -98,7 +98,12 @@ export class AcademicStructureController {
     const dto = applyTemplateSchema.parse(body);
     const tenantId = req.user!.tenantId;
     const actorId = req.user!.userId;
-    return this.templateService.applyTemplate(tenantId, dto.institutionType, actorId);
+    return this.templateService.applyTemplate(
+      tenantId,
+      dto.institutionType,
+      actorId,
+      dto.updateTenantType ?? false,
+    );
   }
 
   // ============================================================================
@@ -295,6 +300,18 @@ export class AcademicStructureController {
     return this.academicService.deleteSubject(req.user!.tenantId, id, req.user!.userId);
   }
 
+  @Patch('subjects/:id')
+  @RequireAcademicPermission('manage')
+  @RateLimit({ max: 30, ttlMs: 60000 })
+  async updateSubject(
+    @Req() req: RequestWithPrincipal,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const dto = updateSubjectSchema.parse(body);
+    return this.academicService.updateSubject(req.user!.tenantId, id, dto, req.user!.userId);
+  }
+
   // ============================================================================
   // SECTIONS
   // ============================================================================
@@ -330,6 +347,13 @@ export class AcademicStructureController {
     return this.academicService.updateSection(req.user!.tenantId, id, dto, req.user!.userId);
   }
 
+  @Delete('sections/:id')
+  @RequireAcademicPermission('manage')
+  @RateLimit({ max: 30, ttlMs: 60000 })
+  async deleteSection(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+    return this.academicService.deleteSection(req.user!.tenantId, id, req.user!.userId);
+  }
+
   // ============================================================================
   // LEVEL SUBJECTS
   // ============================================================================
@@ -347,6 +371,13 @@ export class AcademicStructureController {
   @RateLimit({ max: 100, ttlMs: 60000 })
   async listLevelSubjects(@Req() req: RequestWithPrincipal, @Param('levelId') levelId: string) {
     return this.academicService.listLevelSubjects(req.user!.tenantId, levelId);
+  }
+
+  @Delete('level-subjects/:id')
+  @RequireAcademicPermission('manage')
+  @RateLimit({ max: 30, ttlMs: 60000 })
+  async removeLevelSubject(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+    return this.academicService.removeLevelSubject(req.user!.tenantId, id);
   }
 
   // ============================================================================

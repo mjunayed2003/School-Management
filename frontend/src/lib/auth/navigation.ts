@@ -9,10 +9,11 @@ import type { NavItem } from './types';
  */
 export function filterNavItems(
   items: NavItem[],
-  userPermissions: string[],
+  userPermissions: string[] = [],
   userRole?: string,
 ): NavItem[] {
-  const isSuperAdmin = userRole === 'SUPER_ADMIN';
+  const safePermissions = Array.isArray(userPermissions) ? userPermissions : [];
+  const isSuperAdmin = userRole === 'SUPER_ADMIN' || safePermissions.includes('*');
 
   return items
     .filter((item) => {
@@ -24,7 +25,7 @@ export function filterNavItems(
       }
 
       // Single permission check
-      if (item.permission && !userPermissions.includes(item.permission)) {
+      if (item.permission && !safePermissions.includes(item.permission)) {
         return false;
       }
 
@@ -32,7 +33,7 @@ export function filterNavItems(
       if (
         item.anyPermissions &&
         item.anyPermissions.length > 0 &&
-        !item.anyPermissions.some((p) => userPermissions.includes(p))
+        !item.anyPermissions.some((p) => safePermissions.includes(p))
       ) {
         return false;
       }
@@ -43,7 +44,7 @@ export function filterNavItems(
       if (item.children && item.children.length > 0) {
         return {
           ...item,
-          children: filterNavItems(item.children, userPermissions, userRole),
+          children: filterNavItems(item.children, safePermissions, userRole),
         };
       }
       return item;

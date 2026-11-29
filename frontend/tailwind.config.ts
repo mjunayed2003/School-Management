@@ -30,7 +30,7 @@ const config: Config = {
         },
       },
       fontFamily: {
-        bengali: ['"Noto Sans Bengali"', 'system-ui', 'sans-serif'],
+        bengali: ['"Noto Sans Bengali"', '"Hind Siliguri"', '"SolaimanLipi"', '"Kalpurush"', 'system-ui', '-apple-system', 'sans-serif'],
         arabic: ['"Noto Naskh Arabic"', 'system-ui', 'sans-serif'],
       },
     },

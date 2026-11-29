@@ -2,6 +2,8 @@ export const INSTITUTION_TYPES = ['KG', 'SCHOOL', 'MADRASA', 'COLLEGE', 'POLYTEC
 
 export const PLAN_TIERS = ['BASIC', 'STANDARD', 'PREMIUM'] as const;
 
+export const PLATFORM_TENANT_ID = '00000000-0000-0000-0000-000000000000' as const;
+
 export const PLATFORM_ROLES = ['SUPER_ADMIN'] as const;
 
 export const TENANT_ROLES = [

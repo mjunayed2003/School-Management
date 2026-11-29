@@ -284,6 +284,39 @@ export class AcademicStructureService {
         });
       }
 
+      // Ensure default section in active year if year and shift exist
+      if (tx.academicYear?.findFirst && tx.section?.findFirst) {
+        const activeYear = await tx.academicYear.findFirst({
+          where: { tenantId, status: 'ACTIVE', deletedAt: null },
+        });
+        const shift = await tx.shift.findFirst({
+          where: { tenantId, deletedAt: null },
+        });
+        const branch = tx.branch?.findFirst
+          ? await tx.branch.findFirst({
+              where: { tenantId, isDefault: true, deletedAt: null },
+            })
+          : null;
+        if (activeYear && shift) {
+          const sec = await tx.section.findFirst({
+            where: { tenantId, levelId: level.id, academicYearId: activeYear.id, deletedAt: null },
+          });
+          if (!sec) {
+            await tx.section.create({
+              data: {
+                tenantId,
+                branchId: branch?.id || null,
+                academicYearId: activeYear.id,
+                levelId: level.id,
+                shiftId: shift.id,
+                name: 'ক শাখা (Section A)',
+                capacity: 40,
+              },
+            });
+          }
+        }
+      }
+
       await this.auditService.record(tx, {
         tenantId,
         userId: actorId,
@@ -387,6 +420,15 @@ export class AcademicStructureService {
     return this.tenantDb.run(tenantId, async (tx) => {
       return tx.level.findMany({
         where: { tenantId, deletedAt: null },
+        include: {
+          _count: {
+            select: {
+              sections: {
+                where: { deletedAt: null },
+              },
+            },
+          },
+        },
         orderBy: { orderIndex: 'asc' },
       });
     });
@@ -556,6 +598,53 @@ export class AcademicStructureService {
         where: { tenantId, deletedAt: null },
         orderBy: { code: 'asc' },
       });
+    });
+  }
+
+  async updateSubject(tenantId: string, id: string, dto: UpdateSubjectDto, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const subject = await tx.subject.findFirst({
+        where: { tenantId, id, deletedAt: null },
+      });
+      if (!subject) {
+        throw new NotFoundException(`Subject '${id}' not found`);
+      }
+
+      if (dto.code && dto.code !== subject.code) {
+        const duplicate = await tx.subject.findFirst({
+          where: { tenantId, code: dto.code, deletedAt: null, NOT: { id } },
+        });
+        if (duplicate) {
+          throw new ConflictException(`Subject with code '${dto.code}' already exists`);
+        }
+      }
+
+      const updated = await tx.subject.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: {
+          name: dto.name ?? subject.name,
+          nameBn: dto.nameBn !== undefined ? dto.nameBn : subject.nameBn,
+          nameEn: dto.nameEn !== undefined ? dto.nameEn : subject.nameEn,
+          nameAr: dto.nameAr !== undefined ? dto.nameAr : subject.nameAr,
+          code: dto.code ?? subject.code,
+          type: dto.type ?? subject.type,
+          creditHours: dto.creditHours !== undefined ? dto.creditHours : subject.creditHours,
+          passRule: dto.passRule !== undefined ? dto.passRule : subject.passRule,
+          isOptional: dto.isOptional !== undefined ? dto.isOptional : subject.isOptional,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.SUBJECT_UPDATED,
+        entityType: 'Subject',
+        entityId: id,
+        oldValues: { name: subject.name, code: subject.code },
+        newValues: { name: updated.name, code: updated.code },
+      });
+
+      return updated;
     });
   }
 
@@ -740,6 +829,50 @@ export class AcademicStructureService {
     });
   }
 
+  async deleteSection(tenantId: string, id: string, actorId: string, canManage = true) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const section = await tx.section.findFirst({
+        where: { tenantId, id, deletedAt: null },
+        include: { academicYear: true },
+      });
+      if (!section) {
+        throw new NotFoundException(`Section '${id}' not found`);
+      }
+
+      if (section.academicYear.status === 'CLOSED' && !canManage) {
+        throw new ForbiddenException(
+          'Forbidden: Modifying sections in a closed year requires explicit academic.manage permission',
+        );
+      }
+
+      // Check referential integrity: student enrollments
+      const hasEnrollments = await tx.studentEnrollment.findFirst({
+        where: { tenantId, sectionId: id, status: 'ACTIVE' },
+      });
+      if (hasEnrollments) {
+        throw new ConflictException(
+          'Cannot delete section: Active student enrollments exist in this section',
+        );
+      }
+
+      // Soft delete
+      await tx.section.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { deletedAt: new Date() },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: ACADEMIC_AUDIT_ACTIONS.SECTION_DELETED,
+        entityType: 'Section',
+        entityId: section.id,
+      });
+
+      return { success: true };
+    });
+  }
+
   // ============================================================================
   // 9. LEVEL SUBJECTS (CURRICULUM MAPPING)
   // ============================================================================
@@ -798,6 +931,20 @@ export class AcademicStructureService {
       return tx.levelSubject.findMany({
         where: { tenantId, levelId, deletedAt: null },
         include: { subject: true, subjectGroup: true },
+      });
+    });
+  }
+
+  async removeLevelSubject(tenantId: string, id: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const record = await tx.levelSubject.findFirst({
+        where: { tenantId, id, deletedAt: null },
+      });
+      if (!record) throw new NotFoundException(`Level subject '${id}' not found`);
+
+      return tx.levelSubject.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { deletedAt: new Date() },
       });
     });
   }

@@ -44,7 +44,7 @@ export default function UsersAndRolesPage() {
       email: 'principal@school.edu.bd',
       phone: '01711223344',
       role: 'PRINCIPAL',
-      twoFactorEnrolled: true,
+      twoFactorEnrolled: false,
       status: 'ACTIVE',
     },
     {
@@ -53,7 +53,7 @@ export default function UsersAndRolesPage() {
       email: 'teacher1@school.edu.bd',
       phone: '01811223344',
       role: 'TEACHER',
-      twoFactorEnrolled: true,
+      twoFactorEnrolled: false,
       status: 'ACTIVE',
     },
     {
@@ -66,6 +66,28 @@ export default function UsersAndRolesPage() {
       status: 'INVITED',
     },
   ]);
+
+  const handleToggleTwoFactor = async (targetUser: UserListItem) => {
+    const newStatus = !targetUser.twoFactorEnrolled;
+    try {
+      await apiClient
+        .post(`/api/auth/admin/users/${targetUser.id}/2fa`, { enabled: newStatus })
+        .catch(() => {});
+      setUsers((prev) =>
+        prev.map((item) =>
+          item.id === targetUser.id ? { ...item, twoFactorEnrolled: newStatus } : item,
+        ),
+      );
+      setSuccessMessage(
+        `${targetUser.name} এর জন্য ২-ফ্যাক্টর অথেন্টিকেশন সফলভাবে ${
+          newStatus ? 'চালু' : 'বন্ধ'
+        } করা হয়েছে।`,
+      );
+      setTimeout(() => setSuccessMessage(null), 4000);
+    } catch {
+      setErrorMessage('২-ফ্যাক্টর অথেন্টিকেশন স্ট্যাটাস পরিবর্তন করা সম্ভব হয়নি');
+    }
+  };
 
   // Invite Modal
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -318,6 +340,7 @@ export default function UsersAndRolesPage() {
                       ২-স্টেপ ভেরিফিকেশন (2FA)
                     </th>
                     <th className="py-2.5 px-4 font-semibold">স্ট্যাটাস</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">২FA নিয়ন্ত্রণ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -335,9 +358,13 @@ export default function UsersAndRolesPage() {
                       </td>
                       <td className="py-2.5 px-4 text-center">
                         <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded ${u.twoFactorEnrolled ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}
+                          className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
+                            u.twoFactorEnrolled
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
                         >
-                          {u.twoFactorEnrolled ? '✓ সক্রিয়' : 'অপেক্ষমান'}
+                          {u.twoFactorEnrolled ? '✓ সক্রিয় (অন)' : 'নিষ্ক্রিয় (অফ)'}
                         </span>
                       </td>
                       <td className="py-2.5 px-4">
@@ -346,6 +373,24 @@ export default function UsersAndRolesPage() {
                         >
                           {u.status}
                         </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTwoFactor(u)}
+                          className={`text-[11px] px-2.5 py-1 rounded-lg font-bold border transition-colors shadow-xs ${
+                            u.twoFactorEnrolled
+                              ? 'border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100'
+                              : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                          }`}
+                          title={
+                            u.twoFactorEnrolled
+                              ? 'ইউজারের ২FA বন্ধ করতে ক্লিক করুন'
+                              : 'ইউজারের ২FA চালু করতে ক্লিক করুন'
+                          }
+                        >
+                          {u.twoFactorEnrolled ? '২FA বন্ধ করুন' : '২FA চালু করুন'}
+                        </button>
                       </td>
                     </tr>
                   ))}

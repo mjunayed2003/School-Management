@@ -1,7 +1,8 @@
 'use client';
 
-import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
 import type { CurrentUser } from './types';
+import { apiClient } from '../api-client';
 
 interface AuthContextValue {
   user: CurrentUser | null;
@@ -22,14 +23,63 @@ export function AuthProvider({
   children: React.ReactNode;
   initialUser?: CurrentUser | null;
 }) {
-  const [user, setUser] = useState<CurrentUser | null>(initialUser);
+  const normalizeUser = (u: CurrentUser | null): CurrentUser | null => {
+    if (!u) return null;
+    return {
+      ...u,
+      name:
+        u.name ||
+        u.fullName ||
+        u.email ||
+        'শিক্ষক / স্টাফ',
+      role: u.role || 'TEACHER',
+      permissions: Array.isArray(u.permissions) ? u.permissions : [],
+    };
+  };
+
+  const [user, setRawUser] = useState<CurrentUser | null>(() => normalizeUser(initialUser));
+
+  useEffect(() => {
+    let isMounted = true;
+    async function rehydrateSession() {
+      if (user) return;
+      try {
+        const response = await apiClient.get<{ user: CurrentUser }>('/api/v1/auth/me', {
+          skipAuthRefresh: true,
+        });
+        if (isMounted && response?.user) {
+          setRawUser(normalizeUser(response.user));
+        }
+      } catch {
+        // Unauthenticated or network error - leave user as null
+      }
+    }
+    rehydrateSession();
+  }, [user]);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      setRawUser(null);
+    };
+    window.addEventListener('auth:session-expired', handleExpired);
+    window.addEventListener('auth:inactivity-logout', handleExpired);
+    return () => {
+      window.removeEventListener('auth:session-expired', handleExpired);
+      window.removeEventListener('auth:inactivity-logout', handleExpired);
+    };
+  }, []);
+
+  const setUser = useCallback((newUser: CurrentUser | null) => {
+    setRawUser(normalizeUser(newUser));
+  }, []);
 
   const hasPermission = useCallback(
     (permission: string): boolean => {
       if (!user) return false;
-      // Super admin has all permissions
-      if (user.role === 'SUPER_ADMIN') return true;
-      return user.permissions.includes(permission);
+      if (user.role === 'SUPER_ADMIN' || user.permissions?.includes('*')) {
+        return true;
+      }
+      return Array.isArray(user.permissions) ? user.permissions.includes(permission) : false;
     },
     [user],
   );
@@ -37,8 +87,12 @@ export function AuthProvider({
   const hasAnyPermission = useCallback(
     (permissions: string[]): boolean => {
       if (!user) return false;
-      if (user.role === 'SUPER_ADMIN') return true;
-      return permissions.some((p) => user.permissions.includes(p));
+      if (user.role === 'SUPER_ADMIN' || user.permissions?.includes('*')) {
+        return true;
+      }
+      return Array.isArray(user.permissions)
+        ? permissions.some((p) => user.permissions.includes(p))
+        : false;
     },
     [user],
   );
@@ -46,8 +100,12 @@ export function AuthProvider({
   const hasAllPermissions = useCallback(
     (permissions: string[]): boolean => {
       if (!user) return false;
-      if (user.role === 'SUPER_ADMIN') return true;
-      return permissions.every((p) => user.permissions.includes(p));
+      if (user.role === 'SUPER_ADMIN' || user.permissions?.includes('*')) {
+        return true;
+      }
+      return Array.isArray(user.permissions)
+        ? permissions.every((p) => user.permissions.includes(p))
+        : false;
     },
     [user],
   );

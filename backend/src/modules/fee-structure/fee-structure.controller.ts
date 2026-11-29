@@ -28,6 +28,7 @@ import {
   CreateStudentCategorySchema,
   FeeCalculationRequestSchema,
   UpdateFeeHeadSchema,
+  UpdateFeePlanItemSchema,
   UpdateFeePlanSchema,
   UpdateStudentCategorySchema,
 } from './dto/fee-structure.dto.js';
@@ -282,6 +283,55 @@ export class FeeStructureController {
     @Param('itemId') itemId: string,
   ) {
     return this.feeService.removeFeePlanItem(req.user!.tenantId, planId, itemId, req.user!.userId);
+  }
+
+  @Patch('plans/:id/items/:itemId')
+  @RequireFeePermission('manage')
+  @RateLimit({ max: 60, ttlMs: 60000 })
+  async updateFeePlanItem(
+    @Req() req: RequestWithPrincipal,
+    @Param('id') planId: string,
+    @Param('itemId') itemId: string,
+    @Body() body: unknown,
+  ) {
+    const dto = UpdateFeePlanItemSchema.parse(body);
+    const result = await this.feeService.updateFeePlanItem(
+      req.user!.tenantId,
+      planId,
+      itemId,
+      dto,
+      req.user!.userId,
+    );
+    return serializeBigInt(result);
+  }
+
+  @Post('plans/:id/items/upsert')
+  @RequireFeePermission('manage')
+  @RateLimit({ max: 60, ttlMs: 60000 })
+  async upsertFeePlanItem(
+    @Req() req: RequestWithPrincipal,
+    @Param('id') planId: string,
+    @Body() body: unknown,
+  ) {
+    const dto = CreateFeePlanItemSchema.parse(body);
+    const result = await this.feeService.upsertFeePlanItem(
+      req.user!.tenantId,
+      planId,
+      dto,
+      req.user!.userId,
+    );
+    return serializeBigInt(result);
+  }
+
+  @Post('initialize-defaults')
+  @RequireFeePermission('manage')
+  @RateLimit({ max: 10, ttlMs: 60000 })
+  async initializeDefaults(@Req() req: RequestWithPrincipal) {
+    const result = await this.feeService.initializeDefaultStructure(
+      req.user!.tenantId,
+      req.user!.userId,
+    );
+    return serializeBigInt(result);
   }
 
   @Post('plans/:id/installments')

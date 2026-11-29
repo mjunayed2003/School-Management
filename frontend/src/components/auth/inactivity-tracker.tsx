@@ -46,8 +46,16 @@ export function InactivityTracker({
     if (onLogout) {
       onLogout();
     } else if (typeof window !== 'undefined') {
+      document.cookie =
+        'auth_role=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
+      document.cookie =
+        'platform_token=; path=/; max-age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict';
       window.dispatchEvent(new CustomEvent('auth:inactivity-logout'));
-      window.location.href = '/login?reason=inactivity';
+      const currentPath = window.location.pathname;
+      const isPlatform = currentPath.startsWith('/platform');
+      const targetBase = isPlatform ? '/platform/login' : '/login';
+      const returnParam = `?returnUrl=${encodeURIComponent(currentPath)}&reason=inactivity&session_expired=1`;
+      window.location.href = `${targetBase}${returnParam}`;
     }
   }, [onLogout]);
 

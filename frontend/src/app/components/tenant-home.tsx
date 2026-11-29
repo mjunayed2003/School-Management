@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 export function TenantHome() {
   return (
-    <main className="min-h-screen flex flex-col bg-slate-50 font-sans">
+    <main className="min-h-screen flex flex-col bg-slate-50 font-bengali">
       {/* Hero Section */}
       <section className="bg-gradient-to-b from-white to-slate-50 border-b border-slate-200 py-16 px-4 sm:px-6">
         <div className="max-w-4xl mx-auto text-center">

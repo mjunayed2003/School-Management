@@ -1,6 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
+import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
   BranchPermissionGuard,
   RequireBranchPermission,
@@ -23,7 +25,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['branches', 'api/v1/branches'])
-@UseGuards(BranchPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, BranchPermissionGuard)
 export class BranchesController {
   constructor(
     private readonly branchesService: BranchesService,

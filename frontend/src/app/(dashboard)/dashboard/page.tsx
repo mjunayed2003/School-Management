@@ -3,60 +3,245 @@
 import React from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth/auth-context';
-import { Can } from '@/components/auth/can';
+import { useBranding } from '@/lib/branding/branding-context';
 
 export default function DashboardHomePage() {
   const { user } = useAuth();
+  const { branding } = useBranding();
+
+  const isPrincipal =
+    user?.role === 'PRINCIPAL' ||
+    user?.role === 'ADMIN' ||
+    user?.role === 'SUPER_ADMIN' ||
+    user?.permissions?.includes('*');
+
+  const activeBranchName =
+    user?.branches?.find((b) => b.id === user?.activeBranchId)?.nameBn || 'মূল ক্যাম্পাস';
 
   return (
     <div className="space-y-6">
-      <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs">
-        <h2 className="text-xl font-bold text-slate-900">
-          স্বাগতম, {user?.name || 'শিক্ষক / স্টাফ'}!
-        </h2>
-        <p className="text-sm text-slate-500 mt-1">
-          ক্যাম্পাস পরিচালনা ও দৈনন্দিন কার্যক্রম সম্পাদনের জন্য নিচের অপশনগুলো ব্যবহার করুন।
-        </p>
+      {/* 1. Header Banner */}
+      <div className="p-6 sm:p-7 bg-white rounded-3xl border border-slate-200/90 shadow-xs relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-80 h-36 bg-gradient-to-bl from-amber-100/40 via-emerald-50/20 to-transparent blur-2xl pointer-events-none" />
+        
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative">
+          <div>
+            <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold mb-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span>{isPrincipal ? 'অধ্যক্ষ / প্রধান শিক্ষক ড্যাশবোর্ড' : 'স্টাফ পোর্টাল'}</span>
+              <span>•</span>
+              <span>{activeBranchName}</span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-normal">
+              স্বাগতম, {user?.name || 'অধ্যক্ষ'}!
+            </h1>
+            <p className="text-sm text-slate-600 mt-1">
+              {branding.nameBn || branding.name || 'Smart Campus Platform'} — প্রতিষ্ঠানের যাবতীয় একাডেমিক ও প্রশাসনিক কার্যক্রম এখান থেকে পরিচালনা করুন।
+            </p>
+          </div>
+
+          <div className="flex items-center space-x-3 shrink-0">
+            <Link
+              href="/dashboard/setup"
+              className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition-all flex items-center space-x-1.5"
+            >
+              <span>⚙️</span>
+              <span>একাডেমিক সেটআপ</span>
+            </Link>
+            <Link
+              href="/dashboard/admissions"
+              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-all flex items-center space-x-1.5"
+            >
+              <span>📝</span>
+              <span>নতুন ভর্তি</span>
+            </Link>
+          </div>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Can permission="attendance.read">
-          <Link
-            href="/dashboard/attendance"
-            className="p-6 bg-white rounded-2xl border border-slate-200 hover:border-brand-primary shadow-xs hover:shadow-md transition-all group"
-          >
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xl mb-4 group-hover:scale-105 transition-transform">
+      {/* 2. Key Metrics Overview */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        <Link
+          href="/dashboard/people"
+          className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">মোট শিক্ষার্থী</span>
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
+              👥
+            </div>
+          </div>
+          <div className="mt-3">
+            <span className="text-2xl font-bold text-slate-900">০ জন</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">ভর্তি ও শিক্ষার্থী তালিকা দেখুন &rarr;</span>
+          </div>
+        </Link>
+
+        <Link
+          href="/dashboard/hr"
+          className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-blue-300 transition-all group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">শিক্ষক ও স্টাফ</span>
+            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
+              👨‍🏫
+            </div>
+          </div>
+          <div className="mt-3">
+            <span className="text-2xl font-bold text-slate-900">১ জন</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">HR ও শিক্ষক ব্যবস্থাপনা &rarr;</span>
+          </div>
+        </Link>
+
+        <Link
+          href="/dashboard/attendance"
+          className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-amber-300 transition-all group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">আজকের হাজিরা</span>
+            <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
               ✓
             </div>
-            <h3 className="font-bold text-slate-900 group-hover:text-brand-primary transition-colors">
-              উপস্থিতি ব্যবস্থাপনা
-            </h3>
-            <p className="text-xs text-slate-500 mt-1">
-              দৈনিক শিক্ষার্থী ও শিক্ষক উপস্থিতি রেকর্ড ও পর্যবেক্ষণ করুন।
-            </p>
-          </Link>
-        </Can>
+          </div>
+          <div className="mt-3">
+            <span className="text-2xl font-bold text-slate-900">১০০%</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">দৈনিক উপস্থিতি ট্র্যাকার &rarr;</span>
+          </div>
+        </Link>
 
-        <Can permission="invoice.read">
-          <Link
-            href="/dashboard/finance"
-            className="p-6 bg-white rounded-2xl border border-slate-200 hover:border-brand-primary shadow-xs hover:shadow-md transition-all group"
-          >
-            <div className="w-12 h-12 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center font-bold text-xl mb-4 group-hover:scale-105 transition-transform">
+        <Link
+          href="/dashboard/finance"
+          className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-purple-300 transition-all group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">চলতি মাসের ফি</span>
+            <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
               ৳
             </div>
-            <h3 className="font-bold text-slate-900 group-hover:text-brand-primary transition-colors">
-              হিসাব ও ফি কালেকশন
-            </h3>
-            <p className="text-xs text-slate-500 mt-1">
-              ইনভয়েস তৈরি, ফি গ্রহণ এবং ক্যাশ বুক লেজার পর্যবেক্ষণ করুন।
+          </div>
+          <div className="mt-3">
+            <span className="text-2xl font-bold text-slate-900">৳ ০</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">ফি ও ইনভয়েস বিবরণী &rarr;</span>
+          </div>
+        </Link>
+      </div>
+
+      {/* 3. Primary Administrative Modules */}
+      <div className="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-xs">
+        <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center space-x-2">
+          <span>🏛️</span>
+          <span>প্রধান ম্যানেজমেন্ট মডিউলসমূহ</span>
+        </h2>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Link
+            href="/dashboard/setup"
+            className="p-4 rounded-2xl border border-slate-100 bg-[#fbf9f4]/60 hover:bg-amber-50/50 hover:border-amber-200 transition-all group"
+          >
+            <div className="flex items-center space-x-3 mb-2">
+              <span className="text-xl">⚙️</span>
+              <h3 className="font-semibold text-slate-900 text-sm group-hover:text-amber-900 transition-colors">
+                সেটআপ ও কারিকুলাম
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              শিক্ষাবর্ষ, ক্লাস, শিফট, সেকশন এবং বিষয় কাঠামো কনফিগার করুন।
             </p>
           </Link>
-        </Can>
 
-        <div className="p-6 bg-slate-50 rounded-2xl border border-dashed border-slate-300 flex flex-col justify-center items-center text-center">
-          <p className="text-xs font-semibold text-slate-500">নোটিশ বোর্ড</p>
-          <p className="text-[11px] text-slate-400 mt-1">কোনো নতুন জরুরি বিজ্ঞপ্তি নেই।</p>
+          <Link
+            href="/dashboard/admissions"
+            className="p-4 rounded-2xl border border-slate-100 bg-[#fbf9f4]/60 hover:bg-emerald-50/50 hover:border-emerald-200 transition-all group"
+          >
+            <div className="flex items-center space-x-3 mb-2">
+              <span className="text-xl">📝</span>
+              <h3 className="font-semibold text-slate-900 text-sm group-hover:text-emerald-900 transition-colors">
+                ভর্তি ও শিক্ষার্থী
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              অনলাইন ভর্তি আবেদন অনুমোদন, রোল নম্বর বণ্টন ও আইডি কার্ড প্রস্তুত।
+            </p>
+          </Link>
+
+          <Link
+            href="/dashboard/attendance"
+            className="p-4 rounded-2xl border border-slate-100 bg-[#fbf9f4]/60 hover:bg-teal-50/50 hover:border-teal-200 transition-all group"
+          >
+            <div className="flex items-center space-x-3 mb-2">
+              <span className="text-xl">⏱️</span>
+              <h3 className="font-semibold text-slate-900 text-sm group-hover:text-teal-900 transition-colors">
+                দৈনিক উপস্থিতি
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              বায়োমেট্রিক ও ম্যানুয়াল হাজিরা গ্রহণ এবং তাৎক্ষণিক অভিভাবক এসএমএস।
+            </p>
+          </Link>
+
+          <Link
+            href="/dashboard/finance"
+            className="p-4 rounded-2xl border border-slate-100 bg-[#fbf9f4]/60 hover:bg-blue-50/50 hover:border-blue-200 transition-all group"
+          >
+            <div className="flex items-center space-x-3 mb-2">
+              <span className="text-xl">💳</span>
+              <h3 className="font-semibold text-slate-900 text-sm group-hover:text-blue-900 transition-colors">
+                হিসাব ও ফি কালেকশন
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              মাসিক ফি ইনভয়েস, বকেয়া তালিকা, বিকাশ পেমেন্ট ও মানি রিসিট।
+            </p>
+          </Link>
+
+          <Link
+            href="/dashboard/exams"
+            className="p-4 rounded-2xl border border-slate-100 bg-[#fbf9f4]/60 hover:bg-purple-50/50 hover:border-purple-200 transition-all group"
+          >
+            <div className="flex items-center space-x-3 mb-2">
+              <span className="text-xl">📊</span>
+              <h3 className="font-semibold text-slate-900 text-sm group-hover:text-purple-900 transition-colors">
+                পরীক্ষা ও ফলাফল
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              নম্বর এন্ট্রি, জিপিএ গ্রেডিং স্কেল এবং প্রগ্রেস রিপোর্ট কার্ড ডাউনলোড।
+            </p>
+          </Link>
+
+          <Link
+            href="/dashboard/accounting"
+            className="p-4 rounded-2xl border border-slate-100 bg-[#fbf9f4]/60 hover:bg-rose-50/50 hover:border-rose-200 transition-all group"
+          >
+            <div className="flex items-center space-x-3 mb-2">
+              <span className="text-xl">📈</span>
+              <h3 className="font-semibold text-slate-900 text-sm group-hover:text-rose-900 transition-colors">
+                অ্যাকাউন্টিং ও সাধারণ খতিয়ান
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              চার্ট অব অ্যাকাউন্টস, ডেবিট-ক্রেডিট ভাউচার অনুমোদন ও ট্রায়াল ব্যালেন্স।
+            </p>
+          </Link>
+        </div>
+      </div>
+
+      {/* 4. Security & Audit Notice */}
+      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="flex items-center space-x-2">
+          <span>🛡️</span>
+          <span>
+            নিরাপত্তা স্তর: <strong className="text-slate-700">RLS আইসোলেশন ও অডিট লগিং সক্রিয়</strong>
+          </span>
+        </div>
+        <div className="flex items-center space-x-3">
+          <Link href="/dashboard/audit" className="text-amber-800 font-semibold hover:underline">
+            অডিট ট্রেইল দেখুন
+          </Link>
+          <span>•</span>
+          <Link href="/dashboard/settings/security" className="text-amber-800 font-semibold hover:underline">
+            নিরাপত্তা সেটিংস
+          </Link>
         </div>
       </div>
     </div>
