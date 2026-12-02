@@ -547,6 +547,83 @@ export class AdmissionsService {
     });
   }
 
+  async updateApplicationDetails(
+    tenantId: string,
+    applicationId: string,
+    dto: import('../dto/admission-application.dto.js').UpdateApplicationDetailsDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const application = await tx.admissionApplication.findFirst({
+        where: { tenantId, id: applicationId, deletedAt: null },
+      });
+
+      if (!application) {
+        throw new NotFoundException('Application not found');
+      }
+
+      if (application.status === 'ENROLLED') {
+        throw new BadRequestException('Cannot edit details of an already enrolled applicant');
+      }
+
+      const updateData: Prisma.AdmissionApplicationUpdateInput = {};
+
+      if (dto.nameEn !== undefined) updateData.nameEn = dto.nameEn;
+      if (dto.nameBn !== undefined) updateData.nameBn = dto.nameBn;
+      if (dto.nameAr !== undefined) updateData.nameAr = dto.nameAr;
+      if (dto.dateOfBirth !== undefined) updateData.dateOfBirth = new Date(dto.dateOfBirth);
+      if (dto.gender !== undefined) updateData.gender = dto.gender;
+      if (dto.religion !== undefined) updateData.religion = dto.religion;
+      if (dto.bloodGroup !== undefined) updateData.bloodGroup = dto.bloodGroup;
+      if (dto.previousSchool !== undefined) updateData.previousSchool = dto.previousSchool;
+      if (dto.previousGpa !== undefined) updateData.previousGpa = dto.previousGpa;
+      if (dto.guardianNameEn !== undefined) updateData.guardianNameEn = dto.guardianNameEn;
+      if (dto.guardianNameBn !== undefined) updateData.guardianNameBn = dto.guardianNameBn;
+      if (dto.guardianRelationship !== undefined) updateData.guardianRelationship = dto.guardianRelationship;
+      if (dto.quotaApplied !== undefined) updateData.quotaApplied = dto.quotaApplied;
+
+      if (dto.birthRegNo !== undefined) {
+        updateData.birthRegNo = this.fieldEncryption.encryptField(dto.birthRegNo);
+        updateData.birthRegNoBidx = this.fieldEncryption.blindIndex(dto.birthRegNo, 'birth_reg_no');
+      }
+
+      if (dto.guardianPhone !== undefined) {
+        const cleanPhone = dto.guardianPhone.replace(/\D/g, '');
+        updateData.guardianPhone = this.fieldEncryption.encryptField(dto.guardianPhone);
+        updateData.guardianPhoneBidx = this.fieldEncryption.blindIndex(dto.guardianPhone, 'phone');
+        updateData.guardianPhoneLast4 = cleanPhone.slice(-4);
+      }
+
+      if (dto.guardianNid !== undefined) {
+        if (dto.guardianNid) {
+          updateData.guardianNid = this.fieldEncryption.encryptField(dto.guardianNid);
+          updateData.guardianNidBidx = this.fieldEncryption.blindIndex(dto.guardianNid, 'nid');
+        } else {
+          updateData.guardianNid = null;
+          updateData.guardianNidBidx = '';
+        }
+      }
+
+      const updated = await tx.admissionApplication.update({
+        where: { tenantId_id: { tenantId, id: applicationId } },
+        data: updateData,
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'ADMISSION_APPLICATION_UPDATED',
+        entityType: 'AdmissionApplication',
+        entityId: applicationId,
+        oldValues: { nameBn: application.nameBn, status: application.status },
+        newValues: { nameBn: updated.nameBn, status: updated.status },
+      });
+
+      return updated;
+    });
+  }
+
   async enterTestMarks(
     tenantId: string,
     applicationId: string,
@@ -1014,13 +1091,15 @@ export class AdmissionsService {
   // 6. STAFF QUERYING & DOCUMENT INSPECTION
   // ============================================================================
 
-  async getApplications(tenantId: string, cycleId: string, status?: string) {
+  async getApplications(tenantId: string, cycleId?: string, status?: string) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const where: Prisma.AdmissionApplicationWhereInput = {
         tenantId,
-        cycleId,
         deletedAt: null,
       };
+      if (cycleId) {
+        where.cycleId = cycleId;
+      }
       if (status) {
         where.status = status as Prisma.EnumAdmissionApplicationStatusFilter;
       }
@@ -1028,6 +1107,11 @@ export class AdmissionsService {
       const list = await tx.admissionApplication.findMany({
         where,
         include: {
+          cycle: {
+            include: {
+              level: { select: { id: true, name: true, nameBn: true } },
+            },
+          },
           documents: true,
           workflowLogs: {
             orderBy: { createdAt: 'desc' },

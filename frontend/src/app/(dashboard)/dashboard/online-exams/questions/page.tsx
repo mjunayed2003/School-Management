@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Modal, SafeHtml } from '@/components/ui';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 interface QuestionItem {
   id: string;
@@ -11,8 +12,9 @@ interface QuestionItem {
   language: 'BN' | 'EN';
   tags: string[];
   questionText: string;
+  questionTextEn?: string;
   defaultPoints: number;
-  options: Array<{ id: string; text: string }>;
+  options: Array<{ id: string; text: string; textEn?: string }>;
   answerKey: {
     correctOptionIds: string[];
     explanation?: string;
@@ -20,6 +22,7 @@ interface QuestionItem {
 }
 
 export default function QuestionBankManagerPage() {
+  const { locale, bi } = useDashboardI18n();
   const [filterSubject, setFilterSubject] = useState('All');
   const [filterDifficulty, setFilterDifficulty] = useState('All');
   const [filterType, setFilterType] = useState('All');
@@ -52,10 +55,11 @@ export default function QuestionBankManagerPage() {
       language: 'BN',
       tags: ['geometry', 'circles'],
       questionText: 'বৃত্তের পরিধি ও ব্যাসের অনুপাত একটি ধ্রুবক (π)।',
+      questionTextEn: 'The ratio of a circle’s circumference to its diameter is a constant (π).',
       defaultPoints: 1.0,
       options: [
-        { id: 'opt-true', text: 'সত্য' },
-        { id: 'opt-false', text: 'মিথ্যা' },
+        { id: 'opt-true', text: 'সত্য', textEn: 'True' },
+        { id: 'opt-false', text: 'মিথ্যা', textEn: 'False' },
       ],
       answerKey: {
         correctOptionIds: ['opt-true'],
@@ -125,54 +129,71 @@ export default function QuestionBankManagerPage() {
   };
 
   return (
-    <Can permission="question.manage" fallback={<div className="p-6 text-rose-600">অননুমোদিত অ্যাক্সেস। প্রশ্ন ব্যাংক ম্যানেজ করতে প্রশ্ন ম্যানেজমেন্ট পারমিশন প্রয়োজন।</div>}>
+    <Can
+      permission="question.manage"
+      fallback={
+        <div className="p-6 text-rose-600">
+          {bi(
+            'Unauthorized access. Question management permission is required to manage the question bank.',
+            'অননুমোদিত অ্যাক্সেস। প্রশ্ন ব্যাংক ম্যানেজ করতে প্রশ্ন ম্যানেজমেন্ট পারমিশন প্রয়োজন।',
+          )}
+        </div>
+      }
+    >
       <div className="space-y-6 p-6 max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">প্রশ্ন ব্যাংক ও অ্যাসেসমেন্ট আইটেম ম্যানেজার</h1>
-            <p className="text-sm text-slate-500">বিষয়ভিত্তিক প্রশ্ন ব্যাংক, ফিল্টারিং, বহুভাষিক সাপোর্ট এবং উত্তরপত্র ব্যবস্থাপনা</p>
+            <h1 className="text-2xl font-bold text-slate-900">
+              {bi('Question Bank & Assessment Item Manager', 'প্রশ্ন ব্যাংক ও অ্যাসেসমেন্ট আইটেম ম্যানেজার')}
+            </h1>
+            <p className="text-sm text-slate-500">
+              {bi(
+                'Subject-wise question bank, filtering, multilingual support, and answer key management',
+                'বিষয়ভিত্তিক প্রশ্ন ব্যাংক, ফিল্টারিং, বহুভাষিক সাপোর্ট এবং উত্তরপত্র ব্যবস্থাপনা',
+              )}
+            </p>
           </div>
           <Button variant="primary" onClick={() => setShowCreateModal(true)}>
-            + নতুন প্রশ্ন তৈরি করুন
+            {bi('+ Create New Question', '+ নতুন প্রশ্ন তৈরি করুন')}
           </Button>
         </div>
 
         {/* Filters */}
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
           <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold text-slate-600">কঠিনতা:</label>
+            <label className="text-xs font-semibold text-slate-600">{bi('Difficulty:', 'কঠিনতা:')}</label>
             <Select value={filterDifficulty} onChange={(e) => setFilterDifficulty(e.target.value)}>
-              <option value="All">সকল স্তর</option>
-              <option value="EASY">সহজ (Easy)</option>
-              <option value="MEDIUM">মাঝারি (Medium)</option>
-              <option value="HARD">কঠিন (Hard)</option>
+              <option value="All">{bi('All Levels', 'সকল স্তর')}</option>
+              <option value="EASY">{bi('Easy', 'সহজ (Easy)')}</option>
+              <option value="MEDIUM">{bi('Medium', 'মাঝারি (Medium)')}</option>
+              <option value="HARD">{bi('Hard', 'কঠিন (Hard)')}</option>
             </Select>
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold text-slate-600">প্রশ্নের ধরন:</label>
+            <label className="text-xs font-semibold text-slate-600">{bi('Question Type:', 'প্রশ্নের ধরন:')}</label>
             <Select value={filterType} onChange={(e) => setFilterType(e.target.value)}>
-              <option value="All">সকল ধরন</option>
-              <option value="MCQ">বহুনির্বাচনী (MCQ)</option>
-              <option value="MULTI_SELECT">মাল্টি-সিলেক্ট</option>
-              <option value="TRUE_FALSE">সত্য / মিথ্যা</option>
-              <option value="SHORT_ANSWER">সংক্ষিপ্ত উত্তর</option>
+              <option value="All">{bi('All Types', 'সকল ধরন')}</option>
+              <option value="MCQ">{bi('Multiple Choice (MCQ)', 'বহুনির্বাচনী (MCQ)')}</option>
+              <option value="MULTI_SELECT">{bi('Multi-Select', 'মাল্টি-সিলেক্ট')}</option>
+              <option value="TRUE_FALSE">{bi('True / False', 'সত্য / মিথ্যা')}</option>
+              <option value="SHORT_ANSWER">{bi('Short Answer', 'সংক্ষিপ্ত উত্তর')}</option>
             </Select>
           </div>
 
           <div className="flex items-center gap-2">
-            <label className="text-xs font-semibold text-slate-600">ভাষা:</label>
+            <label className="text-xs font-semibold text-slate-600">{bi('Language:', 'ভাষা:')}</label>
             <Select value={filterLanguage} onChange={(e) => setFilterLanguage(e.target.value)}>
-              <option value="All">উভয় ভাষা</option>
-              <option value="BN">বাংলা (Bangla)</option>
-              <option value="EN">ইংরেজি (English)</option>
+              <option value="All">{bi('Both Languages', 'উভয় ভাষা')}</option>
+              <option value="BN">{bi('Bangla', 'বাংলা (Bangla)')}</option>
+              <option value="EN">{bi('English', 'ইংরেজি (English)')}</option>
             </Select>
           </div>
 
           <div className="flex items-center gap-2 flex-1 min-w-[200px]">
             <Input
-              placeholder="ট্যাগ দিয়ে খুঁজুন (যেমন: algebra, geometry)..."
+              placeholder={bi('Search by tag (e.g., algebra, geometry)...', 'ট্যাগ দিয়ে খুঁজুন (যেমন: algebra, geometry)...')}
               value={searchTag}
               onChange={(e) => setSearchTag(e.target.value)}
             />
@@ -195,7 +216,7 @@ export default function QuestionBankManagerPage() {
                     {q.difficulty}
                   </span>
                   <span className="text-xs font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
-                    {q.language === 'BN' ? 'বাংলা' : 'English'}
+                    {q.language === 'BN' ? bi('Bangla', 'বাংলা') : 'English'}
                   </span>
                 </div>
                 <div className="flex gap-1">
@@ -208,7 +229,7 @@ export default function QuestionBankManagerPage() {
               </div>
 
               <div className="text-slate-900 font-medium">
-                <SafeHtml html={q.questionText} />
+                <SafeHtml html={locale === 'bn' ? q.questionText : (q.questionTextEn ?? q.questionText)} />
               </div>
 
               {q.options.length > 0 && (
@@ -222,10 +243,10 @@ export default function QuestionBankManagerPage() {
                           isCorrect ? 'border-emerald-300 bg-emerald-50/60 font-semibold text-emerald-900' : 'border-slate-200 bg-slate-50 text-slate-700'
                         }`}
                       >
-                        <span>{opt.text}</span>
+                        <span>{locale === 'bn' ? opt.text : (opt.textEn ?? opt.text)}</span>
                         {isCorrect && (
                           <span className="text-xs bg-emerald-600 text-white px-2 py-0.5 rounded-full">
-                            সঠিক উত্তর (Answer Key)
+                            {bi('Correct Answer (Answer Key)', 'সঠিক উত্তর (Answer Key)')}
                           </span>
                         )}
                       </div>
@@ -236,7 +257,7 @@ export default function QuestionBankManagerPage() {
 
               {q.answerKey.explanation && (
                 <div className="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                  <span className="font-semibold text-slate-700">ব্যাখ্যা / রুব্রিক: </span>
+                  <span className="font-semibold text-slate-700">{bi('Explanation / Rubric: ', 'ব্যাখ্যা / রুব্রিক: ')}</span>
                   {q.answerKey.explanation}
                 </div>
               )}
@@ -246,12 +267,21 @@ export default function QuestionBankManagerPage() {
 
         {/* Create Question Modal */}
         {showCreateModal && (
-          <Modal isOpen={showCreateModal} title="নতুন প্রশ্ন তৈরি করুন" onClose={() => setShowCreateModal(false)}>
+          <Modal
+            isOpen={showCreateModal}
+            title={bi('Create New Question', 'নতুন প্রশ্ন তৈরি করুন')}
+            onClose={() => setShowCreateModal(false)}
+          >
             <div className="space-y-4">
               <div>
-                <label className="text-sm font-semibold text-slate-700 block mb-1">প্রশ্নের মূল বিবরণ</label>
+                <label className="text-sm font-semibold text-slate-700 block mb-1">
+                  {bi('Question Stem', 'প্রশ্নের মূল বিবরণ')}
+                </label>
                 <Input
-                  placeholder="যেমন: What is the perimeter of a rectangle with length 10 and width 5?"
+                  placeholder={bi(
+                    'e.g., What is the perimeter of a rectangle with length 10 and width 5?',
+                    'যেমন: What is the perimeter of a rectangle with length 10 and width 5?',
+                  )}
                   value={newText}
                   onChange={(e) => setNewText(e.target.value)}
                 />
@@ -259,7 +289,7 @@ export default function QuestionBankManagerPage() {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-slate-600 block mb-1">ধরন</label>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">{bi('Type', 'ধরন')}</label>
                   <Select value={newType} onChange={(e) => setNewType(e.target.value as any)}>
                     <option value="MCQ">MCQ</option>
                     <option value="MULTI_SELECT">Multi-Select</option>
@@ -268,7 +298,7 @@ export default function QuestionBankManagerPage() {
                   </Select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600 block mb-1">কঠিনতা</label>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">{bi('Difficulty', 'কঠিনতা')}</label>
                   <Select value={newDifficulty} onChange={(e) => setNewDifficulty(e.target.value as any)}>
                     <option value="EASY">Easy</option>
                     <option value="MEDIUM">Medium</option>
@@ -276,16 +306,18 @@ export default function QuestionBankManagerPage() {
                   </Select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-600 block mb-1">ভাষা</label>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">{bi('Language', 'ভাষা')}</label>
                   <Select value={newLanguage} onChange={(e) => setNewLanguage(e.target.value as any)}>
-                    <option value="BN">বাংলা</option>
+                    <option value="BN">{bi('Bangla', 'বাংলা')}</option>
                     <option value="EN">English</option>
                   </Select>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-600 block mb-1">ট্যাগসমূহ (কমা দিয়ে লিখুন)</label>
+                <label className="text-xs font-semibold text-slate-600 block mb-1">
+                  {bi('Tags (comma-separated)', 'ট্যাগসমূহ (কমা দিয়ে লিখুন)')}
+                </label>
                 <Input
                   value={newTags}
                   onChange={(e) => setNewTags(e.target.value)}
@@ -294,9 +326,11 @@ export default function QuestionBankManagerPage() {
               </div>
 
               <div className="flex justify-end gap-2 pt-4">
-                <Button variant="outline" onClick={() => setShowCreateModal(false)}>বাতিল</Button>
+                <Button variant="outline" onClick={() => setShowCreateModal(false)}>
+                  {bi('Cancel', 'বাতিল')}
+                </Button>
                 <Button variant="primary" onClick={handleCreateQuestion} disabled={!newText.trim()}>
-                  সংরক্ষণ করুন
+                  {bi('Save', 'সংরক্ষণ করুন')}
                 </Button>
               </div>
             </div>

@@ -4,7 +4,8 @@ import React, { useEffect, useState, useTransition } from 'react';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
 import { apiClient, ApiClientError } from '@/lib/api-client';
-import { toBengaliDigits } from '@/lib/i18n/formatters';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { formatDigits } from '@/lib/i18n/formatters';
 
 interface BranchItem {
   id: string;
@@ -55,6 +56,7 @@ interface TransferRecord {
 
 export default function BranchesPage() {
   const { user } = useAuth();
+  const { locale, bi } = useDashboardI18n();
   const [activeTab, setActiveTab] = useState<'list' | 'consolidated' | 'transfer' | 'history'>('list');
 
   // Branch list state
@@ -68,7 +70,7 @@ export default function BranchesPage() {
     nameBn: '',
     nameEn: '',
     code: '',
-    city: 'ঢাকা',
+    city: bi('Dhaka', 'ঢাকা'),
     status: 'ACTIVE' as 'ACTIVE' | 'INACTIVE',
   });
   const [creatingBranch, setCreatingBranch] = useState(false);
@@ -106,7 +108,9 @@ export default function BranchesPage() {
       setBranches(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
       setBranchError(
-        err instanceof ApiClientError ? err.userMessage : 'শাখা তালিকা লোড করা যায়নি।',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to load branch list.', 'শাখা তালিকা লোড করা যায়নি।'),
       );
     } finally {
       setLoadingBranches(false);
@@ -134,7 +138,10 @@ export default function BranchesPage() {
       setConsolidatedError(
         err instanceof ApiClientError
           ? err.userMessage
-          : 'সমন্বিত ড্যাশবোর্ড মেট্রিক্স লোড করা যায়নি। আপনার পর্যাপ্ত অনুমতি নাও থাকতে পারে।',
+          : bi(
+              'Failed to load consolidated dashboard metrics. You may not have sufficient permissions.',
+              'সমন্বিত ড্যাশবোর্ড মেট্রিক্স লোড করা যায়নি। আপনার পর্যাপ্ত অনুমতি নাও থাকতে পারে।',
+            ),
       );
     } finally {
       setLoadingConsolidated(false);
@@ -157,11 +164,19 @@ export default function BranchesPage() {
       });
 
       setIsModalOpen(false);
-      setNewBranch({ nameBn: '', nameEn: '', code: '', city: 'ঢাকা', status: 'ACTIVE' });
+      setNewBranch({
+        nameBn: '',
+        nameEn: '',
+        code: '',
+        city: bi('Dhaka', 'ঢাকা'),
+        status: 'ACTIVE',
+      });
       await fetchBranches();
     } catch (err: unknown) {
       setCreateError(
-        err instanceof ApiClientError ? err.userMessage : 'শাখা তৈরি ব্যর্থ হয়েছে। তথ্য যাচাই করুন।',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to create branch. Please verify the details.', 'শাখা তৈরি ব্যর্থ হয়েছে। তথ্য যাচাই করুন।'),
       );
     } finally {
       setCreatingBranch(false);
@@ -195,8 +210,12 @@ export default function BranchesPage() {
           studentId: transferForm.studentId,
           fromBranchId: transferForm.fromBranchId,
           toBranchId: transferForm.toBranchId,
-          fromBranchName: fromB ? `${fromB.nameBn} (${fromB.code})` : 'পূর্ববর্তী শাখা',
-          toBranchName: toB ? `${toB.nameBn} (${toB.code})` : 'নতুন শাখা',
+          fromBranchName: fromB
+            ? `${locale === 'bn' ? fromB.nameBn : fromB.nameEn || fromB.nameBn} (${fromB.code})`
+            : bi('Previous Branch', 'পূর্ববর্তী শাখা'),
+          toBranchName: toB
+            ? `${locale === 'bn' ? toB.nameBn : toB.nameEn || toB.nameBn} (${toB.code})`
+            : bi('New Branch', 'নতুন শাখা'),
           reason: transferForm.reason,
           transferredAt: new Date().toISOString(),
           transferredBy: user?.name || 'Authorized Staff',
@@ -207,7 +226,7 @@ export default function BranchesPage() {
       setTransferError(
         err instanceof ApiClientError
           ? err.userMessage
-          : 'শিক্ষার্থী বদলি প্রক্রিয়া সম্পন্ন করা যায়নি।',
+          : bi('Could not complete the student transfer.', 'শিক্ষার্থী বদলি প্রক্রিয়া সম্পন্ন করা যায়নি।'),
       );
     } finally {
       setTransferring(false);
@@ -234,19 +253,22 @@ export default function BranchesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center space-x-2 rtl:space-x-reverse">
-            <span>মাল্টি-ক্যাম্পাস ও শাখা ব্যবস্থাপনা</span>
+            <span>{bi('Multi-Campus & Branch Management', 'মাল্টি-ক্যাম্পাস ও শাখা ব্যবস্থাপনা')}</span>
             {user?.isOrgWide ? (
               <span className="text-xs bg-indigo-100 text-indigo-800 font-semibold px-2 py-0.5 rounded-full">
-                সংগঠন-ব্যাপী পরিধি (Org-Wide)
+                {bi('Org-Wide Scope', 'সংগঠন-ব্যাপী পরিধি (Org-Wide)')}
               </span>
             ) : (
               <span className="text-xs bg-slate-100 text-slate-800 font-semibold px-2 py-0.5 rounded-full">
-                ক্যাম্পাস-নির্দিষ্ট স্কোপ (Branch-Scoped)
+                {bi('Branch-Scoped', 'ক্যাম্পাস-নির্দিষ্ট স্কোপ (Branch-Scoped)')}
               </span>
             )}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            প্রতিষ্ঠানের সকল ক্যাম্পাস, সমন্বিত পরিসংখ্যান এবং আন্তঃশাখা শিক্ষার্থী বদলি নিয়ন্ত্রণ কেন্দ্র।
+            {bi(
+              'Central control for all campuses, consolidated analytics, and cross-branch student transfers.',
+              'প্রতিষ্ঠানের সকল ক্যাম্পাস, সমন্বিত পরিসংখ্যান এবং আন্তঃশাখা শিক্ষার্থী বদলি নিয়ন্ত্রণ কেন্দ্র।',
+            )}
           </p>
         </div>
 
@@ -260,7 +282,7 @@ export default function BranchesPage() {
             }}
             className="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-brand-primary text-white text-sm font-semibold hover:bg-brand-primary/90 transition shadow-xs"
           >
-            + নতুন ক্যাম্পাস / শাখা যুক্ত করুন
+            {bi('+ Add Campus / Branch', '+ নতুন ক্যাম্পাস / শাখা যুক্ত করুন')}
           </button>
         </Can>
       </div>
@@ -277,7 +299,10 @@ export default function BranchesPage() {
               : 'border-transparent text-slate-500 hover:text-slate-700'
           }`}
         >
-          ক্যাম্পাস তালিকা ({toBengaliDigits(branches.length)})
+          {bi(
+            `Campus List (${formatDigits(branches.length, locale)})`,
+            `ক্যাম্পাস তালিকা (${formatDigits(branches.length, locale)})`,
+          )}
         </button>
 
         <Can permission="org.dashboard.read">
@@ -291,7 +316,7 @@ export default function BranchesPage() {
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            মালিকের সমন্বিত ড্যাশবোর্ড ও তুলনা
+            {bi('Owner Consolidated Dashboard & Comparison', 'মালিকের সমন্বিত ড্যাশবোর্ড ও তুলনা')}
           </button>
         </Can>
 
@@ -306,7 +331,7 @@ export default function BranchesPage() {
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            আন্তঃশাখা বদলি উইজার্ড
+            {bi('Cross-Branch Transfer Wizard', 'আন্তঃশাখা বদলি উইজার্ড')}
           </button>
         </Can>
 
@@ -321,7 +346,7 @@ export default function BranchesPage() {
                 : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
-            বদলি ইতিহাস
+            {bi('Transfer History', 'বদলি ইতিহাস')}
           </button>
         </Can>
       </div>
@@ -338,29 +363,33 @@ export default function BranchesPage() {
           )}
 
           {loadingBranches ? (
-            <div className="p-8 text-center text-slate-400 text-sm">শাখা তালিকা লোড হচ্ছে...</div>
+            <div className="p-8 text-center text-slate-400 text-sm">
+              {bi('Loading branch list...', 'শাখা তালিকা লোড হচ্ছে...')}
+            </div>
           ) : branches.length === 0 ? (
             <div className="p-8 text-center text-slate-500 bg-white border border-slate-200 rounded-xl">
-              কোনো শাখা পাওয়া যায়নি।
+              {bi('No branches found.', 'কোনো শাখা পাওয়া যায়নি।')}
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
               <table className="min-w-full divide-y divide-slate-200 text-left text-sm" data-testid="branches-table">
                 <thead className="bg-slate-50 text-slate-600 font-semibold">
                   <tr>
-                    <th className="py-3 px-4">ক্যাম্পাস / শাখা</th>
-                    <th className="py-3 px-4">কোড</th>
-                    <th className="py-3 px-4">ধরন / স্থিতি</th>
-                    <th className="py-3 px-4">ঠিকানা</th>
-                    <th className="py-3 px-4">স্ট্যাটাস</th>
+                    <th className="py-3 px-4">{bi('Campus / Branch', 'ক্যাম্পাস / শাখা')}</th>
+                    <th className="py-3 px-4">{bi('Code', 'কোড')}</th>
+                    <th className="py-3 px-4">{bi('Type / Designation', 'ধরন / স্থিতি')}</th>
+                    <th className="py-3 px-4">{bi('Address', 'ঠিকানা')}</th>
+                    <th className="py-3 px-4">{bi('Status', 'স্ট্যাটাস')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
                   {branches.map((b) => (
                     <tr key={b.id} className="hover:bg-slate-50/70 transition">
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-900">{b.nameBn}</div>
-                        <div className="text-xs text-slate-400">{b.nameEn}</div>
+                        <div className="font-semibold text-slate-900">
+                          {locale === 'bn' ? b.nameBn : b.nameEn || b.nameBn}
+                        </div>
+                        {locale === 'bn' && <div className="text-xs text-slate-400">{b.nameEn}</div>}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-xs text-slate-600 font-bold">
                         {b.code}
@@ -368,18 +397,18 @@ export default function BranchesPage() {
                       <td className="py-3.5 px-4">
                         {b.isDefault ? (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">
-                            ★ মূল ক্যাম্পাস (Default)
+                            {bi('★ Main Campus (Default)', '★ মূল ক্যাম্পাস (Default)')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600">
-                            শাখা ক্যাম্পাস
+                            {bi('Branch Campus', 'শাখা ক্যাম্পাস')}
                           </span>
                         )}
                       </td>
                       <td className="py-3.5 px-4 text-xs text-slate-500">
                         {typeof b.address === 'object' && b.address?.city
                           ? String(b.address.city)
-                          : 'ঢাকা'}
+                          : bi('Dhaka', 'ঢাকা')}
                       </td>
                       <td className="py-3.5 px-4">
                         <span
@@ -389,7 +418,7 @@ export default function BranchesPage() {
                               : 'bg-rose-50 text-rose-700 border border-rose-200'
                           }`}
                         >
-                          {b.status === 'ACTIVE' ? 'সক্রিয়' : 'নিষ্ক্রিয়'}
+                          {b.status === 'ACTIVE' ? bi('Active', 'সক্রিয়') : bi('Inactive', 'নিষ্ক্রিয়')}
                         </span>
                       </td>
                     </tr>
@@ -414,11 +443,14 @@ export default function BranchesPage() {
 
           {loadingConsolidated ? (
             <div className="p-8 text-center text-slate-400 text-sm">
-              সমন্বিত ড্যাশবোর্ড ও ব্রাঞ্চ তুলনামূলক মেট্রিক্স হিসাব করা হচ্ছে...
+              {bi(
+                'Calculating consolidated dashboard and branch comparison metrics...',
+                'সমন্বিত ড্যাশবোর্ড ও ব্রাঞ্চ তুলনামূলক মেট্রিক্স হিসাব করা হচ্ছে...',
+              )}
             </div>
           ) : !consolidatedData ? (
             <div className="p-8 text-center text-slate-500 bg-white border border-slate-200 rounded-xl">
-              তথ্য উপলব্ধ নয়।
+              {bi('No data available.', 'তথ্য উপলব্ধ নয়।')}
             </div>
           ) : (
             <>
@@ -426,47 +458,55 @@ export default function BranchesPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
                   <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    মোট ক্যাম্পাস
+                    {bi('Total Campuses', 'মোট ক্যাম্পাস')}
                   </div>
                   <div className="text-3xl font-extrabold text-slate-900 mt-2">
-                    {toBengaliDigits(consolidatedData.totalBranches)}
+                    {formatDigits(consolidatedData.totalBranches, locale)}
                   </div>
                   <div className="text-xs text-emerald-600 mt-1 font-medium">
-                    সকল শাখায় ডেটা আইসোলেশন সক্রিয়
+                    {bi('Data isolation active across all branches', 'সকল শাখায় ডেটা আইসোলেশন সক্রিয়')}
                   </div>
                 </div>
 
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
                   <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    মোট শিক্ষার্থী
+                    {bi('Total Students', 'মোট শিক্ষার্থী')}
                   </div>
                   <div className="text-3xl font-extrabold text-indigo-600 mt-2">
-                    {toBengaliDigits(consolidatedData.totalStudents)}
+                    {formatDigits(consolidatedData.totalStudents, locale)}
                   </div>
                   <div className="text-xs text-slate-400 mt-1">
-                    মোট সেকশন: {toBengaliDigits(consolidatedData.totalSections)}
+                    {bi(
+                      `Total Sections: ${formatDigits(consolidatedData.totalSections, locale)}`,
+                      `মোট সেকশন: ${formatDigits(consolidatedData.totalSections, locale)}`,
+                    )}
                   </div>
                 </div>
 
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
                   <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    মোট শিক্ষক ও স্টাফ
+                    {bi('Total Teachers & Staff', 'মোট শিক্ষক ও স্টাফ')}
                   </div>
                   <div className="text-3xl font-extrabold text-slate-900 mt-2">
-                    {toBengaliDigits(consolidatedData.totalTeachers)}
+                    {formatDigits(consolidatedData.totalTeachers, locale)}
                   </div>
-                  <div className="text-xs text-slate-500 mt-1">ক্যাম্পাস-ভিত্তিক নিয়োগপ্রাপ্ত</div>
+                  <div className="text-xs text-slate-500 mt-1">
+                    {bi('Assigned per campus', 'ক্যাম্পাস-ভিত্তিক নিয়োগপ্রাপ্ত')}
+                  </div>
                 </div>
 
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
                   <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    মোট ফি আদায় (BDT)
+                    {bi('Total Fees Collected (BDT)', 'মোট ফি আদায় (BDT)')}
                   </div>
                   <div className="text-3xl font-extrabold text-emerald-600 mt-2">
-                    ৳{toBengaliDigits(Math.round(consolidatedData.totalCollectedMinor / 100))}
+                    ৳{formatDigits(Math.round(consolidatedData.totalCollectedMinor / 100), locale)}
                   </div>
                   <div className="text-xs text-slate-400 mt-1">
-                    মোট ইনভয়েস: ৳{toBengaliDigits(Math.round(consolidatedData.totalInvoicedMinor / 100))}
+                    {bi(
+                      `Total Invoiced: ৳${formatDigits(Math.round(consolidatedData.totalInvoicedMinor / 100), locale)}`,
+                      `মোট ইনভয়েস: ৳${formatDigits(Math.round(consolidatedData.totalInvoicedMinor / 100), locale)}`,
+                    )}
                   </div>
                 </div>
               </div>
@@ -476,11 +516,15 @@ export default function BranchesPage() {
                 {/* 1. Student Count Comparison Chart */}
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <h2 className="font-bold text-slate-900 text-base">ক্যাম্পাস-ভিত্তিক শিক্ষার্থী বন্টন</h2>
-                    <span className="text-xs text-slate-400 font-mono">তুলনামূলক চার্ট</span>
+                    <h2 className="font-bold text-slate-900 text-base">
+                      {bi('Campus-Wise Student Distribution', 'ক্যাম্পাস-ভিত্তিক শিক্ষার্থী বন্টন')}
+                    </h2>
+                    <span className="text-xs text-slate-400 font-mono">
+                      {bi('Comparison Chart', 'তুলনামূলক চার্ট')}
+                    </span>
                   </div>
 
-                  <div className="space-y-3" role="region" aria-label="শিক্ষার্থী বন্টন চার্ট">
+                  <div className="space-y-3" role="region" aria-label={bi('Student distribution chart', 'শিক্ষার্থী বন্টন চার্ট')}>
                     {consolidatedData.branchBreakdown.map((b) => {
                       const pct =
                         consolidatedData.totalStudents > 0
@@ -490,10 +534,13 @@ export default function BranchesPage() {
                         <div key={b.branchId} className="space-y-1">
                           <div className="flex justify-between text-xs font-medium text-slate-700">
                             <span className="truncate">
-                              {b.nameBn} ({b.code})
+                              {locale === 'bn' ? b.nameBn : b.nameEn || b.nameBn} ({b.code})
                             </span>
                             <span className="font-mono">
-                              {toBengaliDigits(b.studentCount)} জন ({toBengaliDigits(pct)}%)
+                              {bi(
+                                `${formatDigits(b.studentCount, locale)} students (${formatDigits(pct, locale)}%)`,
+                                `${formatDigits(b.studentCount, locale)} জন (${formatDigits(pct, locale)}%)`,
+                              )}
                             </span>
                           </div>
                           <div className="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden">
@@ -514,11 +561,15 @@ export default function BranchesPage() {
                 {/* 2. Fee Collection vs Dues Comparison Chart */}
                 <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <h2 className="font-bold text-slate-900 text-base">ক্যাম্পাস-ভিত্তিক ফি আদায় হার</h2>
-                    <span className="text-xs text-slate-400 font-mono">আদায় শতকরা</span>
+                    <h2 className="font-bold text-slate-900 text-base">
+                      {bi('Campus-Wise Fee Collection Rate', 'ক্যাম্পাস-ভিত্তিক ফি আদায় হার')}
+                    </h2>
+                    <span className="text-xs text-slate-400 font-mono">
+                      {bi('Collection %', 'আদায় শতকরা')}
+                    </span>
                   </div>
 
-                  <div className="space-y-3" role="region" aria-label="ফি আদায় হার চার্ট">
+                  <div className="space-y-3" role="region" aria-label={bi('Fee collection rate chart', 'ফি আদায় হার চার্ট')}>
                     {consolidatedData.branchBreakdown.map((b) => {
                       const rate =
                         b.invoicedMinor > 0
@@ -528,10 +579,13 @@ export default function BranchesPage() {
                         <div key={b.branchId} className="space-y-1">
                           <div className="flex justify-between text-xs font-medium text-slate-700">
                             <span className="truncate">
-                              {b.nameBn} ({b.code})
+                              {locale === 'bn' ? b.nameBn : b.nameEn || b.nameBn} ({b.code})
                             </span>
                             <span className="font-mono text-emerald-700 font-bold">
-                              আদায়: {toBengaliDigits(rate)}%
+                              {bi(
+                                `Collected: ${formatDigits(rate, locale)}%`,
+                                `আদায়: ${formatDigits(rate, locale)}%`,
+                              )}
                             </span>
                           </div>
                           <div className="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden">
@@ -546,8 +600,18 @@ export default function BranchesPage() {
                             />
                           </div>
                           <div className="flex justify-between text-[11px] text-slate-400">
-                            <span>আদায়: ৳{toBengaliDigits(Math.round(b.collectedMinor / 100))}</span>
-                            <span>বকেয়া: ৳{toBengaliDigits(Math.max(0, Math.round((b.invoicedMinor - b.collectedMinor) / 100)))}</span>
+                            <span>
+                              {bi(
+                                `Collected: ৳${formatDigits(Math.round(b.collectedMinor / 100), locale)}`,
+                                `আদায়: ৳${formatDigits(Math.round(b.collectedMinor / 100), locale)}`,
+                              )}
+                            </span>
+                            <span>
+                              {bi(
+                                `Due: ৳${formatDigits(Math.max(0, Math.round((b.invoicedMinor - b.collectedMinor) / 100)), locale)}`,
+                                `বকেয়া: ৳${formatDigits(Math.max(0, Math.round((b.invoicedMinor - b.collectedMinor) / 100)), locale)}`,
+                              )}
+                            </span>
                           </div>
                         </div>
                       );
@@ -566,23 +630,38 @@ export default function BranchesPage() {
       {activeTab === 'transfer' && (
         <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs max-w-3xl mx-auto space-y-6" data-testid="transfer-wizard-container">
           <div className="border-b border-slate-100 pb-4">
-            <h2 className="text-lg font-bold text-slate-900">আন্তঃশাখা শিক্ষার্থী বদলি উইজার্ড</h2>
+            <h2 className="text-lg font-bold text-slate-900">
+              {bi('Cross-Branch Student Transfer Wizard', 'আন্তঃশাখা শিক্ষার্থী বদলি উইজার্ড')}
+            </h2>
             <p className="text-xs text-slate-500 mt-1">
-              এক শাখা থেকে অন্য শাখায় শিক্ষার্থী স্থানান্তর করুন। সকল বদলি অডিট লগে স্থায়ীভাবে সংরক্ষিত হয়।
+              {bi(
+                'Transfer a student from one branch to another. All transfers are permanently recorded in the audit log.',
+                'এক শাখা থেকে অন্য শাখায় শিক্ষার্থী স্থানান্তর করুন। সকল বদলি অডিট লগে স্থায়ীভাবে সংরক্ষিত হয়।',
+              )}
             </p>
           </div>
 
           {/* Stepper Progress */}
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500 px-4">
-            <span className={transferStep >= 1 ? 'text-brand-primary font-bold' : ''}>১. শিক্ষার্থী</span>
+            <span className={transferStep >= 1 ? 'text-brand-primary font-bold' : ''}>
+              {bi('1. Student', '১. শিক্ষার্থী')}
+            </span>
             <span>&gt;</span>
-            <span className={transferStep >= 2 ? 'text-brand-primary font-bold' : ''}>২. ক্যাম্পাস নির্বাচন</span>
+            <span className={transferStep >= 2 ? 'text-brand-primary font-bold' : ''}>
+              {bi('2. Select Campuses', '২. ক্যাম্পাস নির্বাচন')}
+            </span>
             <span>&gt;</span>
-            <span className={transferStep >= 3 ? 'text-brand-primary font-bold' : ''}>৩. কারণ</span>
+            <span className={transferStep >= 3 ? 'text-brand-primary font-bold' : ''}>
+              {bi('3. Reason', '৩. কারণ')}
+            </span>
             <span>&gt;</span>
-            <span className={transferStep >= 4 ? 'text-brand-primary font-bold' : ''}>৪. বকেয়া নীতি</span>
+            <span className={transferStep >= 4 ? 'text-brand-primary font-bold' : ''}>
+              {bi('4. Dues Policy', '৪. বকেয়া নীতি')}
+            </span>
             <span>&gt;</span>
-            <span className={transferStep === 5 ? 'text-brand-primary font-bold' : ''}>৫. নিশ্চিতকরণ</span>
+            <span className={transferStep === 5 ? 'text-brand-primary font-bold' : ''}>
+              {bi('5. Confirm', '৫. নিশ্চিতকরণ')}
+            </span>
           </div>
 
           {transferError && (
@@ -596,16 +675,21 @@ export default function BranchesPage() {
               <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-xl font-bold">
                 ✓
               </div>
-              <h3 className="text-base font-bold text-slate-900">শিক্ষার্থী বদলি সফলভাবে সম্পন্ন হয়েছে!</h3>
+              <h3 className="text-base font-bold text-slate-900">
+                {bi('Student transfer completed successfully!', 'শিক্ষার্থী বদলি সফলভাবে সম্পন্ন হয়েছে!')}
+              </h3>
               <p className="text-xs text-slate-600">
-                শিক্ষার্থীর শাখা পরিবর্তন করা হয়েছে এবং পূর্ববর্তী সেকশন অ্যাসাইনমেন্ট রিসেট করা হয়েছে।
+                {bi(
+                  "The student's branch has been updated and previous section assignment has been reset.",
+                  'শিক্ষার্থীর শাখা পরিবর্তন করা হয়েছে এবং পূর্ববর্তী সেকশন অ্যাসাইনমেন্ট রিসেট করা হয়েছে।',
+                )}
               </p>
               <button
                 type="button"
                 onClick={resetTransferWizard}
                 className="px-4 py-2 bg-brand-primary text-white text-xs font-semibold rounded-lg hover:bg-brand-primary/90"
               >
-                আরেকটি বদলি করুন
+                {bi('Transfer Another Student', 'আরেকটি বদলি করুন')}
               </button>
             </div>
           ) : (
@@ -614,7 +698,7 @@ export default function BranchesPage() {
               {transferStep === 1 && (
                 <div className="space-y-4">
                   <label htmlFor="transfer-student-id" className="block text-sm font-semibold text-slate-800">
-                    শিক্ষার্থী আইডি বা কোড (Student ID / UUID)
+                    {bi('Student ID or Code (Student ID / UUID)', 'শিক্ষার্থী আইডি বা কোড (Student ID / UUID)')}
                   </label>
                   <input
                     id="transfer-student-id"
@@ -626,7 +710,10 @@ export default function BranchesPage() {
                     className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-1 focus:ring-brand-primary"
                   />
                   <p className="text-xs text-slate-400">
-                    শিক্ষার্থীর অনন্য সিস্টেম আইডি বা কোড প্রদান করুন।
+                    {bi(
+                      "Enter the student's unique system ID or code.",
+                      'শিক্ষার্থীর অনন্য সিস্টেম আইডি বা কোড প্রদান করুন।',
+                    )}
                   </p>
                   <div className="flex justify-end pt-4">
                     <button
@@ -635,7 +722,7 @@ export default function BranchesPage() {
                       onClick={() => setTransferStep(2)}
                       className="px-4 py-2 bg-brand-primary text-white text-sm font-semibold rounded-lg disabled:opacity-50"
                     >
-                      পরবর্তী ধাপ &gt;
+                      {bi('Next Step >', 'পরবর্তী ধাপ >')}
                     </button>
                   </div>
                 </div>
@@ -647,7 +734,7 @@ export default function BranchesPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label htmlFor="transfer-from-branch" className="block text-sm font-semibold text-slate-800 mb-1">
-                        বর্তমান ক্যাম্পাস (From Branch)
+                        {bi('Current Campus (From Branch)', 'বর্তমান ক্যাম্পাস (From Branch)')}
                       </label>
                       <select
                         id="transfer-from-branch"
@@ -656,10 +743,10 @@ export default function BranchesPage() {
                         onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })}
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                       >
-                        <option value="">ক্যাম্পাস নির্বাচন করুন</option>
+                        <option value="">{bi('Select Campus', 'ক্যাম্পাস নির্বাচন করুন')}</option>
                         {branches.map((b) => (
                           <option key={b.id} value={b.id}>
-                            {b.nameBn} ({b.code})
+                            {locale === 'bn' ? b.nameBn : b.nameEn || b.nameBn} ({b.code})
                           </option>
                         ))}
                       </select>
@@ -667,7 +754,7 @@ export default function BranchesPage() {
 
                     <div>
                       <label htmlFor="transfer-to-branch" className="block text-sm font-semibold text-slate-800 mb-1">
-                        গন্তব্য ক্যাম্পাস (To Branch)
+                        {bi('Destination Campus (To Branch)', 'গন্তব্য ক্যাম্পাস (To Branch)')}
                       </label>
                       <select
                         id="transfer-to-branch"
@@ -676,10 +763,10 @@ export default function BranchesPage() {
                         onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })}
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                       >
-                        <option value="">ক্যাম্পাস নির্বাচন করুন</option>
+                        <option value="">{bi('Select Campus', 'ক্যাম্পাস নির্বাচন করুন')}</option>
                         {branches.map((b) => (
                           <option key={b.id} value={b.id}>
-                            {b.nameBn} ({b.code})
+                            {locale === 'bn' ? b.nameBn : b.nameEn || b.nameBn} ({b.code})
                           </option>
                         ))}
                       </select>
@@ -690,7 +777,10 @@ export default function BranchesPage() {
                     transferForm.toBranchId &&
                     transferForm.fromBranchId === transferForm.toBranchId && (
                       <p className="text-xs text-rose-600 font-semibold">
-                        বর্তমান শাখা ও গন্তব্য শাখা অভিন্ন হতে পারে না!
+                        {bi(
+                          'Current branch and destination branch cannot be identical!',
+                          'বর্তমান শাখা ও গন্তব্য শাখা অভিন্ন হতে পারে না!',
+                        )}
                       </p>
                     )}
 
@@ -700,7 +790,7 @@ export default function BranchesPage() {
                       onClick={() => setTransferStep(1)}
                       className="px-4 py-2 border border-slate-300 text-slate-700 text-sm font-semibold rounded-lg"
                     >
-                      &lt; পূর্ববর্তী
+                      {bi('< Previous', '< পূর্ববর্তী')}
                     </button>
                     <button
                       type="button"
@@ -712,7 +802,7 @@ export default function BranchesPage() {
                       onClick={() => setTransferStep(3)}
                       className="px-4 py-2 bg-brand-primary text-white text-sm font-semibold rounded-lg disabled:opacity-50"
                     >
-                      পরবর্তী ধাপ &gt;
+                      {bi('Next Step >', 'পরবর্তী ধাপ >')}
                     </button>
                   </div>
                 </div>
@@ -722,7 +812,7 @@ export default function BranchesPage() {
               {transferStep === 3 && (
                 <div className="space-y-4">
                   <label htmlFor="transfer-reason" className="block text-sm font-semibold text-slate-800">
-                    বদলির কারণ (Transfer Reason)
+                    {bi('Transfer Reason', 'বদলির কারণ (Transfer Reason)')}
                   </label>
                   <textarea
                     id="transfer-reason"
@@ -730,7 +820,10 @@ export default function BranchesPage() {
                     data-testid="transfer-reason-input"
                     value={transferForm.reason}
                     onChange={(e) => setTransferForm({ ...transferForm, reason: e.target.value })}
-                    placeholder="বদলির সুনির্দিষ্ট কারণ লিখুন (যেমন: পারিবারিক বাসস্থান স্থানান্তর)..."
+                    placeholder={bi(
+                      'Enter specific reason for transfer (e.g. family relocation)...',
+                      'বদলির সুনির্দিষ্ট কারণ লিখুন (যেমন: পারিবারিক বাসস্থান স্থানান্তর)...',
+                    )}
                     className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm focus:ring-1 focus:ring-brand-primary"
                   />
                   <div className="flex justify-between pt-4">
@@ -739,7 +832,7 @@ export default function BranchesPage() {
                       onClick={() => setTransferStep(2)}
                       className="px-4 py-2 border border-slate-300 text-slate-700 text-sm font-semibold rounded-lg"
                     >
-                      &lt; পূর্ববর্তী
+                      {bi('< Previous', '< পূর্ববর্তী')}
                     </button>
                     <button
                       type="button"
@@ -747,7 +840,7 @@ export default function BranchesPage() {
                       onClick={() => setTransferStep(4)}
                       className="px-4 py-2 bg-brand-primary text-white text-sm font-semibold rounded-lg disabled:opacity-50"
                     >
-                      পরবর্তী ধাপ &gt;
+                      {bi('Next Step >', 'পরবর্তী ধাপ >')}
                     </button>
                   </div>
                 </div>
@@ -769,10 +862,13 @@ export default function BranchesPage() {
                       />
                       <div>
                         <span className="text-sm font-bold text-slate-900 block">
-                          বকেয়া ফি নতুন শাখায় স্থানান্তর করুন (Carry Over Dues)
+                          {bi('Carry over due fees to new branch', 'বকেয়া ফি নতুন শাখায় স্থানান্তর করুন (Carry Over Dues)')}
                         </span>
                         <span className="text-xs text-slate-500 block mt-0.5">
-                          সক্রিয় থাকলে শিক্ষার্থীর পূর্ববর্তী ক্যাম্পাসের সকল অপরিশোধিত ইনভয়েস ও বকেয়া ফি স্বয়ংক্রিয়ভাবে নতুন ক্যাম্পাসের সাথে যুক্ত থাকবে।
+                          {bi(
+                            "When enabled, all unpaid invoices and dues from the student's previous campus will automatically remain linked at the new campus.",
+                            'সক্রিয় থাকলে শিক্ষার্থীর পূর্ববর্তী ক্যাম্পাসের সকল অপরিশোধিত ইনভয়েস ও বকেয়া ফি স্বয়ংক্রিয়ভাবে নতুন ক্যাম্পাসের সাথে যুক্ত থাকবে।',
+                          )}
                         </span>
                       </div>
                     </label>
@@ -784,14 +880,14 @@ export default function BranchesPage() {
                       onClick={() => setTransferStep(3)}
                       className="px-4 py-2 border border-slate-300 text-slate-700 text-sm font-semibold rounded-lg"
                     >
-                      &lt; পূর্ববর্তী
+                      {bi('< Previous', '< পূর্ববর্তী')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setTransferStep(5)}
                       className="px-4 py-2 bg-brand-primary text-white text-sm font-semibold rounded-lg"
                     >
-                      পরবর্তী ধাপ &gt;
+                      {bi('Next Step >', 'পরবর্তী ধাপ >')}
                     </button>
                   </div>
                 </div>
@@ -802,38 +898,57 @@ export default function BranchesPage() {
                 <div className="space-y-5">
                   <div className="bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-xl text-xs space-y-1">
                     <div className="font-bold flex items-center space-x-1">
-                      <span>⚠️ গুরুত্বপূর্ণ সতর্কতা:</span>
+                      <span>{bi('⚠️ Important Notice:', '⚠️ গুরুত্বপূর্ণ সতর্কতা:')}</span>
                     </div>
                     <div>
-                      বদলির পর শিক্ষার্থীর পূর্ববর্তী শাখার সেকশন অ্যাসাইনমেন্ট স্বয়ংক্রিয়ভাবে মুছে যাবে। নতুন ক্যাম্পাসের অ্যাডমিনকে শিক্ষার্থীকে উপযুক্ত সেকশনে যুক্ত করতে হবে।
+                      {bi(
+                        "After transfer, the student's previous branch section assignment will be automatically cleared. The new campus admin must assign the student to an appropriate section.",
+                        'বদলির পর শিক্ষার্থীর পূর্ববর্তী শাখার সেকশন অ্যাসাইনমেন্ট স্বয়ংক্রিয়ভাবে মুছে যাবে। নতুন ক্যাম্পাসের অ্যাডমিনকে শিক্ষার্থীকে উপযুক্ত সেকশনে যুক্ত করতে হবে।',
+                      )}
                     </div>
                   </div>
 
                   <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
                     <div className="flex justify-between">
-                      <span className="text-slate-500">শিক্ষার্থী আইডি:</span>
+                      <span className="text-slate-500">{bi('Student ID:', 'শিক্ষার্থী আইডি:')}</span>
                       <span className="font-mono font-semibold">{transferForm.studentId}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">বর্তমান ক্যাম্পাস:</span>
+                      <span className="text-slate-500">{bi('Current Campus:', 'বর্তমান ক্যাম্পাস:')}</span>
                       <span className="font-semibold">
-                        {branches.find((b) => b.id === transferForm.fromBranchId)?.nameBn || transferForm.fromBranchId}
+                        {(() => {
+                          const fb = branches.find((b) => b.id === transferForm.fromBranchId);
+                          return fb
+                            ? locale === 'bn'
+                              ? fb.nameBn
+                              : fb.nameEn || fb.nameBn
+                            : transferForm.fromBranchId;
+                        })()}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">গন্তব্য ক্যাম্পাস:</span>
+                      <span className="text-slate-500">{bi('Destination Campus:', 'গন্তব্য ক্যাম্পাস:')}</span>
                       <span className="font-semibold text-indigo-700">
-                        {branches.find((b) => b.id === transferForm.toBranchId)?.nameBn || transferForm.toBranchId}
+                        {(() => {
+                          const tb = branches.find((b) => b.id === transferForm.toBranchId);
+                          return tb
+                            ? locale === 'bn'
+                              ? tb.nameBn
+                              : tb.nameEn || tb.nameBn
+                            : transferForm.toBranchId;
+                        })()}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">কারণ:</span>
+                      <span className="text-slate-500">{bi('Reason:', 'কারণ:')}</span>
                       <span className="font-semibold">{transferForm.reason}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">বকেয়া স্থানান্তর:</span>
+                      <span className="text-slate-500">{bi('Dues Transfer:', 'বকেয়া স্থানান্তর:')}</span>
                       <span className="font-semibold">
-                        {transferForm.carryOverDues ? 'হ্যাঁ (বকেয়া বহন হবে)' : 'না'}
+                        {transferForm.carryOverDues
+                          ? bi('Yes (Carry over dues)', 'হ্যাঁ (বকেয়া বহন হবে)')
+                          : bi('No', 'না')}
                       </span>
                     </div>
                   </div>
@@ -845,7 +960,7 @@ export default function BranchesPage() {
                       onClick={() => setTransferStep(4)}
                       className="px-4 py-2 border border-slate-300 text-slate-700 text-sm font-semibold rounded-lg"
                     >
-                      &lt; পূর্ববর্তী
+                      {bi('< Previous', '< পূর্ববর্তী')}
                     </button>
                     <button
                       type="button"
@@ -854,7 +969,11 @@ export default function BranchesPage() {
                       onClick={handleTransferSubmit}
                       className="px-5 py-2.5 bg-brand-primary text-white text-sm font-bold rounded-lg shadow-xs hover:bg-brand-primary/90 disabled:opacity-50 flex items-center space-x-2"
                     >
-                      {transferring ? <span>বদলি প্রসেস হচ্ছে...</span> : <span>বদলি নিশ্চিত করুন</span>}
+                      {transferring ? (
+                        <span>{bi('Processing transfer...', 'বদলি প্রসেস হচ্ছে...')}</span>
+                      ) : (
+                        <span>{bi('Confirm Transfer', 'বদলি নিশ্চিত করুন')}</span>
+                      )}
                     </button>
                   </div>
                 </div>
@@ -870,23 +989,25 @@ export default function BranchesPage() {
       {activeTab === 'history' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs" data-testid="transfer-history-section">
           <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h2 className="font-bold text-slate-900 text-sm">সাম্প্রতিক শিক্ষার্থী বদলির রেকর্ড</h2>
-            <span className="text-xs text-slate-400">অডিট হিস্ট্রি</span>
+            <h2 className="font-bold text-slate-900 text-sm">
+              {bi('Recent Student Transfer Records', 'সাম্প্রতিক শিক্ষার্থী বদলির রেকর্ড')}
+            </h2>
+            <span className="text-xs text-slate-400">{bi('Audit History', 'অডিট হিস্ট্রি')}</span>
           </div>
 
           {historyList.length === 0 ? (
             <div className="p-8 text-center text-slate-500 text-xs">
-              এই সেশনে এখনও কোনো বদলি সম্পন্ন হয়নি।
+              {bi('No transfers completed in this session yet.', 'এই সেশনে এখনও কোনো বদলি সম্পন্ন হয়নি।')}
             </div>
           ) : (
             <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
               <thead className="bg-slate-50 text-slate-600 font-semibold">
                 <tr>
-                  <th className="py-2.5 px-3">শিক্ষার্থী</th>
-                  <th className="py-2.5 px-3">উৎপত্তি শাখা</th>
-                  <th className="py-2.5 px-3">গন্তব্য শাখা</th>
-                  <th className="py-2.5 px-3">কারণ</th>
-                  <th className="py-2.5 px-3">তারিখ</th>
+                  <th className="py-2.5 px-3">{bi('Student', 'শিক্ষার্থী')}</th>
+                  <th className="py-2.5 px-3">{bi('Source Branch', 'উৎপত্তি শাখা')}</th>
+                  <th className="py-2.5 px-3">{bi('Destination Branch', 'গন্তব্য শাখা')}</th>
+                  <th className="py-2.5 px-3">{bi('Reason', 'কারণ')}</th>
+                  <th className="py-2.5 px-3">{bi('Date', 'তারিখ')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -899,7 +1020,9 @@ export default function BranchesPage() {
                     </td>
                     <td className="py-3 px-3 text-slate-600">{rec.reason}</td>
                     <td className="py-3 px-3 text-slate-400">
-                      {new Date(rec.transferredAt).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' })}
+                      {new Date(rec.transferredAt).toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US', {
+                        timeZone: 'Asia/Dhaka',
+                      })}
                     </td>
                   </tr>
                 ))}
@@ -917,7 +1040,9 @@ export default function BranchesPage() {
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={() => setIsModalOpen(false)} />
           <div className="relative bg-white rounded-2xl shadow-xl max-w-md w-full p-6 z-10 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-base font-bold text-slate-900">নতুন ক্যাম্পাস / শাখা তৈরি</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                {bi('Create New Campus / Branch', 'নতুন ক্যাম্পাস / শাখা তৈরি')}
+              </h2>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -936,7 +1061,7 @@ export default function BranchesPage() {
             <form onSubmit={handleCreateBranch} className="space-y-4" data-testid="create-branch-form">
               <div>
                 <label htmlFor="create-branch-name-bn" className="block text-xs font-semibold text-slate-700 mb-1">
-                  শাখার নাম (বাংলা) *
+                  {bi('Branch Name (Bangla) *', 'শাখার নাম (বাংলা) *')}
                 </label>
                 <input
                   id="create-branch-name-bn"
@@ -945,14 +1070,14 @@ export default function BranchesPage() {
                   data-testid="branch-name-bn-input"
                   value={newBranch.nameBn}
                   onChange={(e) => setNewBranch({ ...newBranch, nameBn: e.target.value })}
-                  placeholder="যেমন: মিরপুর ক্যাম্পাস"
+                  placeholder={bi('e.g. Mirpur Campus (Bangla)', 'যেমন: মিরপুর ক্যাম্পাস')}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
 
               <div>
                 <label htmlFor="create-branch-name-en" className="block text-xs font-semibold text-slate-700 mb-1">
-                  শাখার নাম (ইংরেজি) *
+                  {bi('Branch Name (English) *', 'শাখার নাম (ইংরেজি) *')}
                 </label>
                 <input
                   id="create-branch-name-en"
@@ -968,7 +1093,7 @@ export default function BranchesPage() {
 
               <div>
                 <label htmlFor="create-branch-code" className="block text-xs font-semibold text-slate-700 mb-1">
-                  ক্যাম্পাস কোড (অনন্য কোড) *
+                  {bi('Campus Code (Unique Code) *', 'ক্যাম্পাস কোড (অনন্য কোড) *')}
                 </label>
                 <input
                   id="create-branch-code"
@@ -984,14 +1109,14 @@ export default function BranchesPage() {
 
               <div>
                 <label htmlFor="create-branch-city" className="block text-xs font-semibold text-slate-700 mb-1">
-                  অবস্থান / জেলা
+                  {bi('Location / District', 'অবস্থান / জেলা')}
                 </label>
                 <input
                   id="create-branch-city"
                   type="text"
                   value={newBranch.city}
                   onChange={(e) => setNewBranch({ ...newBranch, city: e.target.value })}
-                  placeholder="ঢাকা"
+                  placeholder={bi('Dhaka', 'ঢাকা')}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
@@ -1002,7 +1127,7 @@ export default function BranchesPage() {
                   onClick={() => setIsModalOpen(false)}
                   className="px-4 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg"
                 >
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </button>
                 <button
                   type="submit"
@@ -1010,7 +1135,9 @@ export default function BranchesPage() {
                   disabled={creatingBranch}
                   className="px-4 py-2 bg-brand-primary text-white text-xs font-semibold rounded-lg disabled:opacity-50"
                 >
-                  {creatingBranch ? 'সংরক্ষণ হচ্ছে...' : 'শাখা সংরক্ষণ করুন'}
+                  {creatingBranch
+                    ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
+                    : bi('Save Branch', 'শাখা সংরক্ষণ করুন')}
                 </button>
               </div>
             </form>

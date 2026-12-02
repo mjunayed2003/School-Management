@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, ConfirmDialog } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 type SetupTab = 'academic' | 'templates' | 'grading' | 'fees' | 'branding';
 type TemplateCode = 'SCHOOL' | 'MADRASA' | 'COLLEGE' | 'KG' | 'POLYTECHNIC';
@@ -20,6 +21,8 @@ interface AcademicYear {
 interface Level {
   id: string;
   name: string;
+  nameBn?: string;
+  nameEn?: string;
   code: string;
   sectionsCount: number;
 }
@@ -134,6 +137,9 @@ const getInitialSetupTab = (): SetupTab => {
 
 export default function SetupPage() {
   const { user } = useAuth();
+  const { locale, bi } = useDashboardI18n();
+  const getLevelName = (lvl: Pick<Level, 'name' | 'nameBn' | 'nameEn'>) =>
+    locale === 'bn' ? lvl.nameBn || lvl.name : lvl.nameEn || lvl.name;
   const [activeTab, setActiveTabState] = useState<SetupTab>(getInitialSetupTab);
 
   useEffect(() => {
@@ -200,6 +206,25 @@ export default function SetupPage() {
   const [showApplyTemplateDialog, setShowApplyTemplateDialog] = useState(false);
   const [isApplyingTemplate, setIsApplyingTemplate] = useState(false);
 
+  // Plan Upgrade / Access Request State
+  interface PlanUpgradeRequestItem {
+    id: string;
+    requestedPlan: string;
+    requestedType: TemplateCode;
+    currentPlan: string;
+    currentType: TemplateCode;
+    reason?: string | null;
+    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    reviewedAt?: string | null;
+    reviewNote?: string | null;
+    createdAt: string;
+  }
+  const [planRequests, setPlanRequests] = useState<PlanUpgradeRequestItem[]>([]);
+  const [isLoadingPlanRequests, setIsLoadingPlanRequests] = useState(false);
+  const [showPlanRequestModal, setShowPlanRequestModal] = useState(false);
+  const [planRequestReason, setPlanRequestReason] = useState('');
+  const [isSubmittingPlanRequest, setIsSubmittingPlanRequest] = useState(false);
+
   // Subject filtering and editing state
   const [selectedLevelFilter, setSelectedLevelFilter] = useState<string>('ALL');
   const [editingSubject, setEditingSubject] = useState<{
@@ -263,7 +288,7 @@ export default function SetupPage() {
         code: newLevelForm.code.trim().toUpperCase(),
         orderIndex: levels.length + 1,
       });
-      setSuccessMessage('নতুন শ্রেণি সফলভাবে যুক্ত করা হয়েছে।');
+      setSuccessMessage(bi('New class added successfully.', 'নতুন শ্রেণি সফলভাবে যুক্ত করা হয়েছে।'));
       setShowAddLevelModal(false);
       setNewLevelForm({ nameBn: '', name: '', code: '' });
       await loadAcademicData(true);
@@ -271,7 +296,7 @@ export default function SetupPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('নতুন শ্রেণি যোগ করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to add new class.', 'নতুন শ্রেণি যোগ করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsAddingLevel(false);
@@ -311,15 +336,15 @@ export default function SetupPage() {
       }
       setSuccessMessage(
         type === 'PRIMARY'
-          ? 'প্রাথমিক স্তর (১ম হতে ৫ম শ্রেণি) সফলভাবে যুক্ত হয়েছে।'
-          : 'মাধ্যমিক স্তর (৬ষ্ঠ হতে ১০ম শ্রেণি) সফলভাবে যুক্ত হয়েছে।',
+          ? bi('Primary level (Class 1 to Class 5) added successfully.', 'প্রাথমিক স্তর (১ম হতে ৫ম শ্রেণি) সফলভাবে যুক্ত হয়েছে।')
+          : bi('Secondary level (Class 6 to Class 10) added successfully.', 'মাধ্যমিক স্তর (৬ষ্ঠ হতে ১০ম শ্রেণি) সফলভাবে যুক্ত হয়েছে।'),
       );
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('শ্রেণি ব্যাচ যুক্ত করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to add class batch.', 'শ্রেণি ব্যাচ যুক্ত করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsAddingBatchLevels(false);
@@ -335,18 +360,23 @@ export default function SetupPage() {
     try {
       const currentYear = new Date().getFullYear();
       await apiClient.post('/api/academic-structure/years', {
-        name: `${currentYear} শিক্ষাবর্ষ`,
+        name: bi(`${currentYear} Academic Year`, `${currentYear} শিক্ষাবর্ষ`),
         startDate: `${currentYear}-01-01`,
         endDate: `${currentYear}-12-31`,
         status: 'ACTIVE',
       });
-      setSuccessMessage(`${currentYear} শিক্ষাবর্ষ সফলভাবে সক্রিয় করা হয়েছে।`);
+      setSuccessMessage(
+        bi(
+          `Academic year ${currentYear} activated successfully.`,
+          `${currentYear} শিক্ষাবর্ষ সফলভাবে সক্রিয় করা হয়েছে।`,
+        ),
+      );
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('শিক্ষাবর্ষ সক্রিয় করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to activate academic year.', 'শিক্ষাবর্ষ সক্রিয় করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsActivatingYear(false);
@@ -365,14 +395,14 @@ export default function SetupPage() {
         nameEn: editingSubject.nameEn,
         code: editingSubject.code.trim().toUpperCase(),
       });
-      setSuccessMessage('বিষয়ের তথ্য সফলভাবে আপডেট করা হয়েছে।');
+      setSuccessMessage(bi('Subject updated successfully.', 'বিষয়ের তথ্য সফলভাবে আপডেট করা হয়েছে।'));
       setEditingSubject(null);
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('বিষয় আপডেট করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to update subject.', 'বিষয় আপডেট করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsSavingSubject(false);
@@ -391,7 +421,7 @@ export default function SetupPage() {
         code: newSubjectForm.code.trim().toUpperCase(),
         type: 'THEORY',
       });
-      setSuccessMessage('নতুন বিষয় সফলভাবে যুক্ত করা হয়েছে।');
+      setSuccessMessage(bi('New subject added successfully.', 'নতুন বিষয় সফলভাবে যুক্ত করা হয়েছে।'));
       setShowAddSubjectModal(false);
       setNewSubjectForm({ nameBn: '', nameEn: '', code: '' });
       await loadAcademicData(true);
@@ -399,7 +429,7 @@ export default function SetupPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('নতুন বিষয় যুক্ত করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to add new subject.', 'নতুন বিষয় যুক্ত করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsAddingSubject(false);
@@ -412,14 +442,14 @@ export default function SetupPage() {
     setErrorMessage(null);
     try {
       await apiClient.delete(`/api/academic-structure/subjects/${deletingSubject.id}`);
-      setSuccessMessage('বিষয় সফলভাবে মুছে ফেলা হয়েছে।');
+      setSuccessMessage(bi('Subject deleted successfully.', 'বিষয় সফলভাবে মুছে ফেলা হয়েছে।'));
       setDeletingSubject(null);
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('বিষয়টি মুছে ফেলা সম্ভব হয়নি।');
+        setErrorMessage(bi('Failed to delete subject.', 'বিষয়টি মুছে ফেলা সম্ভব হয়নি।'));
       }
     } finally {
       setIsDeletingSubject(false);
@@ -437,14 +467,14 @@ export default function SetupPage() {
         nameBn: editingLevel.nameBn,
         code: editingLevel.code.trim().toUpperCase(),
       });
-      setSuccessMessage('শ্রেণির তথ্য সফলভাবে আপডেট করা হয়েছে।');
+      setSuccessMessage(bi('Class details updated successfully.', 'শ্রেণির তথ্য সফলভাবে আপডেট করা হয়েছে।'));
       setEditingLevel(null);
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('শ্রেণি আপডেট করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to update class.', 'শ্রেণি আপডেট করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsSavingLevel(false);
@@ -475,7 +505,7 @@ export default function SetupPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('সেকশন তালিকা লোড করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to load section list.', 'সেকশন তালিকা লোড করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsLoadingSections(false);
@@ -488,13 +518,18 @@ export default function SetupPage() {
 
     const sectionName = (customName || newSectionForm.name).trim();
     if (!sectionName) {
-      setErrorMessage('সেকশনের নাম প্রদান করুন');
+      setErrorMessage(bi('Please enter a section name.', 'সেকশনের নাম প্রদান করুন'));
       return;
     }
 
     const activeYear = academicYears.find((y) => y.isCurrent) || academicYears[0];
     if (!activeYear) {
-      setErrorMessage('কোনো সক্রিয় শিক্ষাবর্ষ পাওয়া যায়নি। অনুগ্রহ করে শিক্ষাবর্ষ সক্রিয় করুন।');
+      setErrorMessage(
+        bi(
+          'No active academic year found. Please activate an academic year.',
+          'কোনো সক্রিয় শিক্ষাবর্ষ পাওয়া যায়নি। অনুগ্রহ করে শিক্ষাবর্ষ সক্রিয় করুন।',
+        ),
+      );
       return;
     }
 
@@ -503,7 +538,7 @@ export default function SetupPage() {
     if (!shiftId) {
       try {
         const newShift = await apiClient.post<any>('/api/academic-structure/shifts', {
-          name: 'সকাল (Morning)',
+          name: bi('Morning', 'সকাল (Morning)'),
           startTime: '08:00',
           endTime: '13:00',
         });
@@ -517,7 +552,7 @@ export default function SetupPage() {
     }
 
     if (!shiftId) {
-      setErrorMessage('কোনো শিফট পাওয়া যায়নি। অনুগ্রহ করে শিফট নিশ্চিত করুন।');
+      setErrorMessage(bi('No shift found. Please ensure a shift exists.', 'কোনো শিফট পাওয়া যায়নি। অনুগ্রহ করে শিফট নিশ্চিত করুন।'));
       return;
     }
 
@@ -531,7 +566,12 @@ export default function SetupPage() {
         name: sectionName,
         capacity: newSectionForm.capacity || 40,
       });
-      setSuccessMessage(`"${sectionName}" শাখা সফলভাবে তৈরি করা হয়েছে।`);
+      setSuccessMessage(
+        bi(
+          `Section "${sectionName}" created successfully.`,
+          `"${sectionName}" শাখা সফলভাবে তৈরি করা হয়েছে।`,
+        ),
+      );
       setNewSectionForm((prev) => ({ ...prev, name: '' }));
 
       // Refresh sections
@@ -553,7 +593,7 @@ export default function SetupPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('শাখা বা সেকশন তৈরি করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to create section.', 'শাখা বা সেকশন তৈরি করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsAddingSection(false);
@@ -561,12 +601,22 @@ export default function SetupPage() {
   };
 
   const handleDeleteSection = async (sectionId: string, sectionName: string) => {
-    if (!confirm(`আপনি কি নিশ্চিতভাবে "${sectionName}" শাখাটি মুছে ফেলতে চান?`)) return;
+    if (
+      !confirm(
+        bi(
+          `Are you sure you want to delete section "${sectionName}"?`,
+          `আপনি কি নিশ্চিতভাবে "${sectionName}" শাখাটি মুছে ফেলতে চান?`,
+        ),
+      )
+    )
+      return;
     setDeletingSectionId(sectionId);
     setErrorMessage(null);
     try {
       await apiClient.delete(`/api/academic-structure/sections/${sectionId}`);
-      setSuccessMessage(`"${sectionName}" শাখা মুছে ফেলা হয়েছে।`);
+      setSuccessMessage(
+        bi(`Section "${sectionName}" deleted.`, `"${sectionName}" শাখা মুছে ফেলা হয়েছে।`),
+      );
       if (managingSectionLevel) {
         const activeYear = academicYears.find((y) => y.isCurrent) || academicYears[0];
         const res = await apiClient.get<SectionItem[]>(
@@ -587,7 +637,7 @@ export default function SetupPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('শাখাটি মুছে ফেলা সম্ভব হয়নি।');
+        setErrorMessage(bi('Failed to delete section.', 'শাখাটি মুছে ফেলা সম্ভব হয়নি।'));
       }
     } finally {
       setDeletingSectionId(null);
@@ -631,14 +681,19 @@ export default function SetupPage() {
           amount: String(amountPoisha),
         });
       }
-      setSuccessMessage(`${editingClassFeeLevel.name}-এর বেতন ও ফি সফলভাবে সংরক্ষণ করা হয়েছে।`);
+      setSuccessMessage(
+        bi(
+          `Tuition and fees for ${getLevelName(editingClassFeeLevel)} saved successfully.`,
+          `${editingClassFeeLevel.nameBn || editingClassFeeLevel.name}-এর বেতন ও ফি সফলভাবে সংরক্ষণ করা হয়েছে।`,
+        ),
+      );
       setEditingClassFeeLevel(null);
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('শ্রেণির ফি সংরক্ষণ করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to save class fees.', 'শ্রেণির ফি সংরক্ষণ করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsSavingClassFee(false);
@@ -657,14 +712,14 @@ export default function SetupPage() {
         nameEn: editingFeeHead.nameEn || editingFeeHead.name,
         frequency: editingFeeHead.frequency,
       });
-      setSuccessMessage('ফি খাতের তথ্য সফলভাবে আপডেট করা হয়েছে।');
+      setSuccessMessage(bi('Fee head updated successfully.', 'ফি খাতের তথ্য সফলভাবে আপডেট করা হয়েছে।'));
       setEditingFeeHead(null);
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('ফি খাতের তথ্য আপডেট করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to update fee head.', 'ফি খাতের তথ্য আপডেট করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsSavingFeeHead(false);
@@ -683,7 +738,7 @@ export default function SetupPage() {
   }) => {
     try {
       await apiClient.post('/api/fee-structure/heads', {
-        name: preset.nameBn,
+        name: locale === 'bn' ? preset.nameBn : preset.nameEn,
         nameBn: preset.nameBn,
         nameEn: preset.nameEn,
         code: preset.code,
@@ -691,13 +746,18 @@ export default function SetupPage() {
         frequency: preset.frequency,
         isRefundable: preset.isRefundable ?? false,
       });
-      setSuccessMessage(`"${preset.nameBn}" ফি খাত সফলভাবে যুক্ত করা হয়েছে।`);
+      setSuccessMessage(
+        bi(
+          `"${preset.nameEn}" fee head added successfully.`,
+          `"${preset.nameBn}" ফি খাত সফলভাবে যুক্ত করা হয়েছে।`,
+        ),
+      );
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('ফি খাত তৈরিতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to create fee head.', 'ফি খাত তৈরিতে সমস্যা হয়েছে।'));
       }
     }
   };
@@ -715,7 +775,7 @@ export default function SetupPage() {
         type: newFeeHeadForm.type,
         frequency: newFeeHeadForm.frequency,
       });
-      setSuccessMessage('নতুন ফি খাত সফলভাবে তৈরি করা হয়েছে।');
+      setSuccessMessage(bi('New fee head created successfully.', 'নতুন ফি খাত সফলভাবে তৈরি করা হয়েছে।'));
       setShowAddFeeHeadModal(false);
       setNewFeeHeadForm({
         name: '',
@@ -730,7 +790,7 @@ export default function SetupPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('নতুন ফি খাত তৈরিতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to create new fee head.', 'নতুন ফি খাত তৈরিতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsCreatingFeeHead(false);
@@ -738,16 +798,24 @@ export default function SetupPage() {
   };
 
   const handleDeleteFeeHead = async (id: string, name: string) => {
-    if (!confirm(`আপনি কি নিশ্চিতভাবে "${name}" ফি খাতটি মুছে ফেলতে চান?`)) return;
+    if (
+      !confirm(
+        bi(
+          `Are you sure you want to delete fee head "${name}"?`,
+          `আপনি কি নিশ্চিতভাবে "${name}" ফি খাতটি মুছে ফেলতে চান?`,
+        ),
+      )
+    )
+      return;
     try {
       await apiClient.delete(`/api/fee-structure/heads/${id}`);
-      setSuccessMessage('ফি খাত সফলভাবে মুছে ফেলা হয়েছে।');
+      setSuccessMessage(bi('Fee head deleted successfully.', 'ফি খাত সফলভাবে মুছে ফেলা হয়েছে।'));
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('ফি খাতটি মুছে ফেলা সম্ভব হয়নি।');
+        setErrorMessage(bi('Failed to delete fee head.', 'ফি খাতটি মুছে ফেলা সম্ভব হয়নি।'));
       }
     }
   };
@@ -757,13 +825,18 @@ export default function SetupPage() {
     setErrorMessage(null);
     try {
       await apiClient.post('/api/fee-structure/initialize-defaults', {});
-      setSuccessMessage('প্রমিত ফি ও বেতন কাঠামো সফলভাবে তৈরি করা হয়েছে।');
+      setSuccessMessage(
+        bi(
+          'Standard fee & tuition structure initialized successfully.',
+          'প্রমিত ফি ও বেতন কাঠামো সফলভাবে তৈরি করা হয়েছে।',
+        ),
+      );
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('ফি কাঠামো তৈরিতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to initialize fee structure.', 'ফি কাঠামো তৈরিতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsInitializingFees(false);
@@ -773,14 +846,24 @@ export default function SetupPage() {
   const handleSaveBranding = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!brandingForm.institutionNameBn.trim() || !brandingForm.institutionNameEn.trim()) {
-      setErrorMessage('প্রতিষ্ঠানের নাম (বাংলা এবং ইংরেজি) উভয়ই আবশ্যক।');
+      setErrorMessage(
+        bi(
+          'Institution name (both English and Bangla) is required.',
+          'প্রতিষ্ঠানের নাম (বাংলা এবং ইংরেজি) উভয়ই আবশ্যক।',
+        ),
+      );
       return;
     }
 
     if (brandingForm.email?.trim()) {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(brandingForm.email.trim())) {
-        setErrorMessage('অনুগ্রহ করে সঠিক ফরম্যাটের ইমেইল ঠিকানা প্রদান করুন।');
+        setErrorMessage(
+          bi(
+            'Please provide a valid email address.',
+            'অনুগ্রহ করে সঠিক ফরম্যাটের ইমেইল ঠিকানা প্রদান করুন।',
+          ),
+        );
         return;
       }
     }
@@ -790,11 +873,21 @@ export default function SetupPage() {
     const secondaryColor = (brandingForm.accentColor || '#0F766E').trim().toUpperCase();
 
     if (!hexRegex.test(primaryColor)) {
-      setErrorMessage('ব্র্যান্ড প্রাথমিক রঙ সঠিক হেক্স কোড হতে হবে (যেমন: #1E40AF)');
+      setErrorMessage(
+        bi(
+          'Brand primary color must be a valid hex code (e.g. #1E40AF).',
+          'ব্র্যান্ড প্রাথমিক রঙ সঠিক হেক্স কোড হতে হবে (যেমন: #1E40AF)',
+        ),
+      );
       return;
     }
     if (!hexRegex.test(secondaryColor)) {
-      setErrorMessage('অ্যাকসেন্ট রঙ সঠিক হেক্স কোড হতে হবে (যেমন: #0F766E)');
+      setErrorMessage(
+        bi(
+          'Accent color must be a valid hex code (e.g. #0F766E).',
+          'অ্যাকসেন্ট রঙ সঠিক হেক্স কোড হতে হবে (যেমন: #0F766E)',
+        ),
+      );
       return;
     }
 
@@ -813,7 +906,12 @@ export default function SetupPage() {
         eiin: brandingForm.eiin?.trim() || null,
       });
 
-      setSuccessMessage('ব্র্যান্ডিং ও প্রতিষ্ঠানের তথ্য সফলভাবে সংরক্ষণ করা হয়েছে।');
+      setSuccessMessage(
+        bi(
+          'Branding and institution details saved successfully.',
+          'ব্র্যান্ডিং ও প্রতিষ্ঠানের তথ্য সফলভাবে সংরক্ষণ করা হয়েছে।',
+        ),
+      );
       if (res && res.logoUrl) {
         setBrandingForm((prev) => ({ ...prev, logoUrl: res.logoUrl }));
       }
@@ -822,7 +920,7 @@ export default function SetupPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('ব্র্যান্ডিং তথ্য সংরক্ষণে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to save branding details.', 'ব্র্যান্ডিং তথ্য সংরক্ষণে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsSavingBranding(false);
@@ -834,12 +932,22 @@ export default function SetupPage() {
     if (!file) return;
 
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setErrorMessage('শুধুমাত্র PNG, JPEG বা WebP ফরম্যাটের ছবি আপলোড করা যাবে।');
+      setErrorMessage(
+        bi(
+          'Only PNG, JPEG, or WebP images can be uploaded.',
+          'শুধুমাত্র PNG, JPEG বা WebP ফরম্যাটের ছবি আপলোড করা যাবে।',
+        ),
+      );
       return;
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      setErrorMessage('ছবির সাইজ সর্বোচ্চ ২ মেগাবাইট (2MB) হতে পারবে।');
+      setErrorMessage(
+        bi(
+          'Image size must not exceed 2MB.',
+          'ছবির সাইজ সর্বোচ্চ ২ মেগাবাইট (2MB) হতে পারবে।',
+        ),
+      );
       return;
     }
 
@@ -859,13 +967,18 @@ export default function SetupPage() {
 
       if (res && res.logoUrl) {
         setBrandingForm((prev) => ({ ...prev, logoUrl: res.logoUrl }));
-        setSuccessMessage('প্রতিষ্ঠানের লোগো সফলভাবে আপলোড ও আপডেট করা হয়েছে।');
+        setSuccessMessage(
+          bi(
+            'Institution logo uploaded and updated successfully.',
+            'প্রতিষ্ঠানের লোগো সফলভাবে আপলোড ও আপডেট করা হয়েছে।',
+          ),
+        );
       }
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('লোগো আপলোড করতে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to upload logo.', 'লোগো আপলোড করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsUploadingLogo(false);
@@ -945,7 +1058,9 @@ export default function SetupPage() {
               : (lvl._count?.sections ?? (lvl.sections?.length || 1));
           return {
             id: lvl.id,
-            name: lvl.nameBn || lvl.name,
+            name: lvl.nameEn || lvl.name || lvl.nameBn,
+            nameBn: lvl.nameBn || lvl.name,
+            nameEn: lvl.nameEn || lvl.name,
             code: lvl.code,
             sectionsCount: calculatedCount,
           };
@@ -1078,7 +1193,10 @@ export default function SetupPage() {
         updateTenantType: true,
       });
       setSuccessMessage(
-        `"${selectedTemplate}" কারিকুলাম টেমপ্লেট সফলভাবে প্রয়োগ করা হয়েছে। ক্লাস, শিফট এবং বিষয়াবলি প্রস্তুত!`,
+        bi(
+          `"${selectedTemplate}" curriculum template applied successfully. Classes, shifts, and subjects are ready!`,
+          `"${selectedTemplate}" কারিকুলাম টেমপ্লেট সফলভাবে প্রয়োগ করা হয়েছে। ক্লাস, শিফট এবং বিষয়াবলি প্রস্তুত!`,
+        ),
       );
       await loadAcademicData(true);
       setActiveTab('academic');
@@ -1087,7 +1205,7 @@ export default function SetupPage() {
         setErrorMessage(err.userMessage);
         setErrorRequestId(err.requestId || null);
       } else {
-        setErrorMessage('টেমপ্লেট প্রয়োগে সমস্যা হয়েছে।');
+        setErrorMessage(bi('Failed to apply template.', 'টেমপ্লেট প্রয়োগে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsApplyingTemplate(false);
@@ -1095,15 +1213,75 @@ export default function SetupPage() {
     }
   };
 
+  const loadPlanRequests = useCallback(async () => {
+    setIsLoadingPlanRequests(true);
+    try {
+      const res = await apiClient.get<PlanUpgradeRequestItem[]>(
+        '/api/academic-structure/plan-requests/my',
+      );
+      if (Array.isArray(res)) {
+        setPlanRequests(res);
+      }
+    } catch (err) {
+      console.warn('Failed to load plan requests:', err);
+    } finally {
+      setIsLoadingPlanRequests(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPlanRequests();
+  }, [loadPlanRequests]);
+
+
+  const handleOpenPlanRequestModal = (templateId: TemplateCode) => {
+    setSelectedTemplate(templateId);
+    setPlanRequestReason('');
+    setShowPlanRequestModal(true);
+  };
+
+  const handleSubmitPlanRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmittingPlanRequest(true);
+    try {
+      await apiClient.post('/api/academic-structure/plan-requests', {
+        requestedType: selectedTemplate,
+        requestedPlan: 'STANDARD',
+        reason: planRequestReason.trim() || undefined,
+      });
+      setSuccessMessage(
+        bi(
+          'Your plan upgrade / access request has been sent to the Super Admin.',
+          'আপনার প্ল্যান আপগ্রেড / অ্যাক্সেস অনুরোধ সুপার অ্যাডমিনের কাছে সফলভাবে পাঠানো হয়েছে।',
+        ),
+      );
+      setShowPlanRequestModal(false);
+      setPlanRequestReason('');
+      await loadPlanRequests();
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+      } else {
+        setErrorMessage(bi('Failed to submit plan request.', 'প্ল্যান অনুরোধ পাঠাতে সমস্যা হয়েছে।'));
+      }
+    } finally {
+      setIsSubmittingPlanRequest(false);
+    }
+  };
+
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            অ্যাকাডেমিক সেটআপ ও কারিকুলাম কনফিগারেশন
+            {bi('Academic Setup & Curriculum Configuration', 'অ্যাকাডেমিক সেটআপ ও কারিকুলাম কনফিগারেশন')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            প্রতিষ্ঠান কারিকুলাম, ক্লাস-সেকশন, বিষয়, গ্রেডিং নীতি এবং ফি প্ল্যান পরিচালনা করুন
+            {bi(
+              'Manage institution curriculum, classes & sections, subjects, grading policy, and fee plans',
+              'প্রতিষ্ঠান কারিকুলাম, ক্লাস-সেকশন, বিষয়, গ্রেডিং নীতি এবং ফি প্ল্যান পরিচালনা করুন',
+            )}
           </p>
         </div>
       </div>
@@ -1116,7 +1294,7 @@ export default function SetupPage() {
           <p className="font-semibold">{errorMessage}</p>
           {errorRequestId && (
             <p className="text-[11px] font-mono text-rose-600">
-              অনুরোধ আইডি (Request ID): {errorRequestId}
+              {bi('Request ID:', 'অনুরোধ আইডি (Request ID):')} {errorRequestId}
             </p>
           )}
         </div>
@@ -1139,7 +1317,7 @@ export default function SetupPage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          অ্যাকাডেমিক বছর ও শ্রেণি
+          {bi('Academic Years & Classes', 'অ্যাকাডেমিক বছর ও শ্রেণি')}
         </button>
         <button
           type="button"
@@ -1150,7 +1328,7 @@ export default function SetupPage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          কারিকুলাম টেমপ্লেট
+          {bi('Curriculum Templates', 'কারিকুলাম টেমপ্লেট')}
         </button>
         <button
           type="button"
@@ -1161,7 +1339,7 @@ export default function SetupPage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          গ্রেডিং স্কেল ও নীতি
+          {bi('Grading Scale & Policy', 'গ্রেডিং স্কেল ও নীতি')}
         </button>
         <button
           type="button"
@@ -1172,7 +1350,7 @@ export default function SetupPage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          ফি হেড ও প্ল্যান
+          {bi('Fee Heads & Plans', 'ফি হেড ও প্ল্যান')}
         </button>
         <button
           type="button"
@@ -1183,7 +1361,7 @@ export default function SetupPage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          ব্র্যান্ডিং সেটিংস
+          {bi('Branding Settings', 'ব্র্যান্ডিং সেটিংস')}
         </button>
       </div>
 
@@ -1191,14 +1369,22 @@ export default function SetupPage() {
       {activeTab === 'academic' && (
         <Can
           permission="academic.manage"
-          fallback={<p className="text-slate-500 text-sm">এই অংশ দেখার অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to view this section.', 'এই অংশ দেখার অনুমতি নেই।')}
+            </p>
+          }
         >
           {/* Combined Campus Info Banner */}
           <div className="p-3.5 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl flex items-center justify-between gap-3 text-xs text-blue-900 shadow-xs">
             <div className="flex items-center gap-2.5">
               <span className="text-base">🏫</span>
               <span>
-                <strong>সমন্বিত প্রতিষ্ঠান (কেজি + স্কুল):</strong> একই অ্যাকাউন্টে প্রাক-প্রাথমিক (প্লে, নার্সারি, কেজি) এবং প্রাথমিক ও মাধ্যমিক (১ম-১০ম শ্রেণি) একসাথে পরিচালনা করতে পারবেন। নতুন ক্লাস যুক্ত করতে নিচের ব্যাচ বাটন ব্যবহার করুন।
+                <strong>{bi('Combined Institution (KG + School):', 'সমন্বিত প্রতিষ্ঠান (কেজি + স্কুল):')}</strong>{' '}
+                {bi(
+                  'You can manage pre-primary (Play, Nursery, KG) and primary/secondary (Class 1–10) together in the same account. Use the batch buttons below to add new classes.',
+                  'একই অ্যাকাউন্টে প্রাক-প্রাথমিক (প্লে, নার্সারি, কেজি) এবং প্রাথমিক ও মাধ্যমিক (১ম-১০ম শ্রেণি) একসাথে পরিচালনা করতে পারবেন। নতুন ক্লাস যুক্ত করতে নিচের ব্যাচ বাটন ব্যবহার করুন।',
+                )}
               </span>
             </div>
           </div>
@@ -1207,10 +1393,12 @@ export default function SetupPage() {
             {/* Academic Years Card */}
             <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-slate-900 text-sm sm:text-base">শিক্ষাবর্ষ তালিকা</h2>
+                <h2 className="font-bold text-slate-900 text-sm sm:text-base">
+                  {bi('Academic Years', 'শিক্ষাবর্ষ তালিকা')}
+                </h2>
                 {academicYears.some((y) => y.isCurrent) ? (
                   <span className="text-xs bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full font-medium">
-                    চলতি বছর সক্রিয়
+                    {bi('Current Year Active', 'চলতি বছর সক্রিয়')}
                   </span>
                 ) : (
                   <Button
@@ -1220,14 +1408,14 @@ export default function SetupPage() {
                     onClick={handleActivateCurrentYear}
                     isLoading={isActivatingYear}
                   >
-                    + ২০২৬ শিক্ষাবর্ষ চালু করুন
+                    {bi('+ Activate 2026 Academic Year', '+ ২০২৬ শিক্ষাবর্ষ চালু করুন')}
                   </Button>
                 )}
               </div>
               <div className="divide-y divide-slate-100">
                 {academicYears.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-400 space-y-3">
-                    <p>কোনো শিক্ষাবর্ষ সেট করা নেই।</p>
+                    <p>{bi('No academic year configured.', 'কোনো শিক্ষাবর্ষ সেট করা নেই।')}</p>
                     <Button
                       type="button"
                       variant="primary"
@@ -1235,7 +1423,7 @@ export default function SetupPage() {
                       onClick={handleActivateCurrentYear}
                       isLoading={isActivatingYear}
                     >
-                      + ২০২৬ শিক্ষাবর্ষ সক্রিয় করুন
+                      {bi('+ Activate 2026 Academic Year', '+ ২০২৬ শিক্ষাবর্ষ সক্রিয় করুন')}
                     </Button>
                   </div>
                 ) : (
@@ -1244,12 +1432,12 @@ export default function SetupPage() {
                       <div>
                         <p className="font-medium text-slate-800 text-sm">{ay.name}</p>
                         <p className="text-xs text-slate-500 font-mono">
-                          {ay.startDate} হতে {ay.endDate}
+                          {ay.startDate} {bi('to', 'হতে')} {ay.endDate}
                         </p>
                       </div>
                       {ay.isCurrent && (
                         <span className="text-[11px] bg-brand-primary/10 text-brand-primary font-semibold px-2 py-0.5 rounded">
-                          বর্তমান
+                          {bi('Current', 'বর্তমান')}
                         </span>
                       )}
                     </div>
@@ -1263,9 +1451,11 @@ export default function SetupPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
                   <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-                    শ্রেণি ও সেকশন বিন্যাস
+                    {bi('Classes & Sections Structure', 'শ্রেণি ও সেকশন বিন্যাস')}
                   </h2>
-                  <p className="text-xs text-slate-500">মোট {levels.length} টি শ্রেণি সক্রিয়</p>
+                  <p className="text-xs text-slate-500">
+                    {bi(`Total ${levels.length} active classes`, `মোট ${levels.length} টি শ্রেণি সক্রিয়`)}
+                  </p>
                 </div>
                 <div className="flex items-center space-x-1.5 flex-wrap gap-1">
                   <Button
@@ -1275,9 +1465,9 @@ export default function SetupPage() {
                     onClick={() => handleAddPresetLevels('PRIMARY')}
                     isLoading={isAddingBatchLevels}
                     className="text-xs"
-                    title="১ম হতে ৫ম শ্রেণি একসাথে যুক্ত করুন"
+                    title={bi('Add Class 1 to Class 5 together', '১ম হতে ৫ম শ্রেণি একসাথে যুক্ত করুন')}
                   >
-                    + ১ম-৫ম শ্রেণি
+                    {bi('+ Class 1–5', '+ ১ম-৫ম শ্রেণি')}
                   </Button>
                   <Button
                     type="button"
@@ -1286,9 +1476,9 @@ export default function SetupPage() {
                     onClick={() => handleAddPresetLevels('HIGH_SCHOOL')}
                     isLoading={isAddingBatchLevels}
                     className="text-xs"
-                    title="৬ষ্ঠ হতে ১০ম শ্রেণি একসাথে যুক্ত করুন"
+                    title={bi('Add Class 6 to Class 10 together', '৬ষ্ঠ হতে ১০ম শ্রেণি একসাথে যুক্ত করুন')}
                   >
-                    + ৬ষ্ঠ-১০ম শ্রেণি
+                    {bi('+ Class 6–10', '+ ৬ষ্ঠ-১০ম শ্রেণি')}
                   </Button>
                   <Button
                     type="button"
@@ -1297,54 +1487,60 @@ export default function SetupPage() {
                     onClick={() => setShowAddLevelModal(true)}
                     className="text-xs"
                   >
-                    + নতুন শ্রেণি
+                    {bi('+ New Class', '+ নতুন শ্রেণি')}
                   </Button>
                 </div>
               </div>
               <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                 {levels.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-400 space-y-2">
-                    <p>কোনো শ্রেণি বা ক্লাস তৈরি করা হয়নি।</p>
+                    <p>{bi('No classes or levels created yet.', 'কোনো শ্রেণি বা ক্লাস তৈরি করা হয়নি।')}</p>
                     <button
                       type="button"
                       onClick={() => setActiveTab('templates')}
                       className="text-amber-800 font-semibold underline text-xs"
                     >
-                      কারিকুলাম টেমপ্লেট প্রয়োগ করুন &rarr;
+                      {bi('Apply Curriculum Template', 'কারিকুলাম টেমপ্লেট প্রয়োগ করুন')} &rarr;
                     </button>
                   </div>
                 ) : (
                   levels.map((lvl) => (
                     <div key={lvl.id} className="py-3 flex items-center justify-between">
                       <div>
-                        <p className="font-medium text-slate-800 text-sm">{lvl.name}</p>
-                        <p className="text-xs text-slate-500">কোড: {lvl.code}</p>
+                        <p className="font-medium text-slate-800 text-sm">{getLevelName(lvl)}</p>
+                        <p className="text-xs text-slate-500">
+                          {bi('Code:', 'কোড:')} {lvl.code}
+                        </p>
                       </div>
                       <div className="flex items-center space-x-2">
                         <button
                           type="button"
                           onClick={() => handleOpenSectionModal(lvl)}
                           className="text-xs font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-md transition-colors flex items-center gap-1"
-                          title="শাখা বা সেকশন পরিচালনা করুন"
+                          title={bi('Manage sections', 'শাখা বা সেকশন পরিচালনা করুন')}
                         >
                           <span>🌿</span>
-                          <span>{lvl.sectionsCount} টি শাখা</span>
-                          <span className="text-[10px] text-emerald-600 underline ml-0.5">ম্যানেজ</span>
+                          <span>
+                            {bi(`${lvl.sectionsCount} sections`, `${lvl.sectionsCount} টি শাখা`)}
+                          </span>
+                          <span className="text-[10px] text-emerald-600 underline ml-0.5">
+                            {bi('Manage', 'ম্যানেজ')}
+                          </span>
                         </button>
                         <button
                           type="button"
                           onClick={() =>
                             setEditingLevel({
                               id: lvl.id,
-                              name: lvl.name,
-                              nameBn: lvl.name,
+                              name: lvl.nameEn || lvl.name,
+                              nameBn: lvl.nameBn || lvl.name,
                               code: lvl.code,
                             })
                           }
                           className="px-2 py-1 text-xs text-slate-600 hover:text-amber-800 hover:bg-slate-100 rounded transition-colors"
-                          title="শ্রেণি নাম সম্পাদনা করুন"
+                          title={bi('Edit class name', 'শ্রেণি নাম সম্পাদনা করুন')}
                         >
-                          ✏️ এডিট
+                          ✏️ {bi('Edit', 'এডিট')}
                         </button>
                       </div>
                     </div>
@@ -1358,10 +1554,13 @@ export default function SetupPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-                    বিষয় ও পাঠ্যবই তালিকা
+                    {bi('Subjects & Textbooks', 'বিষয় ও পাঠ্যবই তালিকা')}
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    প্রতিটি শ্রেণির জন্য আলাদা বই/বিষয় কনফিগার ও সম্পাদনা করুন
+                    {bi(
+                      'Configure and edit textbooks/subjects separately for each class',
+                      'প্রতিটি শ্রেণির জন্য আলাদা বই/বিষয় কনফিগার ও সম্পাদনা করুন',
+                    )}
                   </p>
                 </div>
                 <Button
@@ -1371,7 +1570,7 @@ export default function SetupPage() {
                   onClick={() => setShowAddSubjectModal(true)}
                   className="whitespace-nowrap"
                 >
-                  + নতুন বিষয় যুক্ত করুন
+                  {bi('+ Add New Subject', '+ নতুন বিষয় যুক্ত করুন')}
                 </Button>
               </div>
 
@@ -1386,7 +1585,7 @@ export default function SetupPage() {
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  সব বিষয় ({subjects.length})
+                  {bi(`All Subjects (${subjects.length})`, `সব বিষয় (${subjects.length})`)}
                 </button>
                 {levels.map((lvl) => {
                   const count = subjects.filter((s) => {
@@ -1406,7 +1605,7 @@ export default function SetupPage() {
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                       }`}
                     >
-                      {lvl.name} ({count})
+                      {getLevelName(lvl)} ({count})
                     </button>
                   );
                 })}
@@ -1416,20 +1615,27 @@ export default function SetupPage() {
                 <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
-                      <th className="py-2.5 px-4 font-semibold">বিষয় কোড</th>
-                      <th className="py-2.5 px-4 font-semibold">বিষয়ের নাম (বাংলা)</th>
-                      <th className="py-2.5 px-4 font-semibold">বিষয়ের নাম (ইংরেজি)</th>
-                      <th className="py-2.5 px-4 font-semibold text-right rtl:text-left">
-                        সর্বোচ্চ নম্বর
+                      <th className="py-2.5 px-4 font-semibold">{bi('Subject Code', 'বিষয় কোড')}</th>
+                      <th className="py-2.5 px-4 font-semibold">
+                        {bi('Subject Name (Bangla)', 'বিষয়ের নাম (বাংলা)')}
                       </th>
-                      <th className="py-2.5 px-4 font-semibold text-center">অ্যাকশন</th>
+                      <th className="py-2.5 px-4 font-semibold">
+                        {bi('Subject Name (English)', 'বিষয়ের নাম (ইংরেজি)')}
+                      </th>
+                      <th className="py-2.5 px-4 font-semibold text-right rtl:text-left">
+                        {bi('Max Marks', 'সর্বোচ্চ নম্বর')}
+                      </th>
+                      <th className="py-2.5 px-4 font-semibold text-center">{bi('Actions', 'অ্যাকশন')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {subjects.length === 0 ? (
                       <tr>
                         <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
-                          কোনো বিষয় এন্ট্রি করা নেই। টেমপ্লেট প্রয়োগ করলে স্বয়ংক্রিয়ভাবে বিষয়গুলো লোড হবে।
+                          {bi(
+                            'No subjects added yet. Subjects will load automatically when you apply a curriculum template.',
+                            'কোনো বিষয় এন্ট্রি করা নেই। টেমপ্লেট প্রয়োগ করলে স্বয়ংক্রিয়ভাবে বিষয়গুলো লোড হবে।',
+                          )}
                         </td>
                       </tr>
                     ) : (
@@ -1466,15 +1672,15 @@ export default function SetupPage() {
                                     })
                                   }
                                   className="px-2.5 py-1 text-xs rounded bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 font-semibold transition-all"
-                                  title="বই / বিষয়ের নাম পরিবর্তন করুন"
+                                  title={bi('Edit textbook / subject name', 'বই / বিষয়ের নাম পরিবর্তন করুন')}
                                 >
-                                  ✏️ এডিট
+                                  ✏️ {bi('Edit', 'এডিট')}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setDeletingSubject(sub)}
                                   className="px-2.5 py-1 text-xs rounded bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 font-semibold transition-all"
-                                  title="মুছে ফেলুন"
+                                  title={bi('Delete', 'মুছে ফেলুন')}
                                 >
                                   🗑️
                                 </button>
@@ -1495,32 +1701,42 @@ export default function SetupPage() {
       {activeTab === 'templates' && (
         <Can
           permission="academic.manage"
-          fallback={<p className="text-slate-500 text-sm">এই অংশ দেখার অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to view this section.', 'এই অংশ দেখার অনুমতি নেই।')}
+            </p>
+          }
         >
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                শিক্ষা প্রতিষ্ঠান ধরন অনুযায়ী কারিকুলাম টেমপ্লেট
+                {bi(
+                  'Curriculum Templates by Institution Type',
+                  'শিক্ষা প্রতিষ্ঠান ধরন অনুযায়ী কারিকুলাম টেমপ্লেট',
+                )}
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                হার্ডকোডেড শর্তাবলীর পরিবর্তে বাংলাদেশ শিক্ষা বোর্ড ও মাদ্রাসা বোর্ডের অনুমোদিত প্রমিত কাঠামো
+                {bi(
+                  'Standard structures approved by Bangladesh Education Board & Madrasah Board instead of hardcoded rules',
+                  'হার্ডকোডেড শর্তাবলীর পরিবর্তে বাংলাদেশ শিক্ষা বোর্ড ও মাদ্রাসা বোর্ডের অনুমোদিত প্রমিত কাঠামো',
+                )}
               </p>
             </div>
 
             {/* Active Multi-Curriculum / Combined Status Banner */}
             {(() => {
               const activeList = [
-                { id: 'KG' as TemplateCode, name: 'কিন্ডারগার্টেন (KG)' },
-                { id: 'SCHOOL' as TemplateCode, name: 'সাধারণ স্কুল (School)' },
-                { id: 'MADRASA' as TemplateCode, name: 'মাদ্রাসা (Madrasa)' },
-                { id: 'COLLEGE' as TemplateCode, name: 'কলেজ (College)' },
-                { id: 'POLYTECHNIC' as TemplateCode, name: 'পলিটেকনিক (Polytechnic)' },
+                { id: 'KG' as TemplateCode, name: bi('Kindergarten (KG)', 'কিন্ডারগার্টেন (KG)') },
+                { id: 'SCHOOL' as TemplateCode, name: bi('General School', 'সাধারণ স্কুল (School)') },
+                { id: 'MADRASA' as TemplateCode, name: bi('Madrasa', 'মাদ্রাসা (Madrasa)') },
+                { id: 'COLLEGE' as TemplateCode, name: bi('College', 'কলেজ (College)') },
+                { id: 'POLYTECHNIC' as TemplateCode, name: bi('Polytechnic', 'পলিটেকনিক (Polytechnic)') },
               ].filter((t) => {
                 if (t.id === 'KG') return levels.some((l) => ['PLAY', 'NURSERY', 'KG'].includes(l.code.toUpperCase())) || user?.institutionType === 'KG';
                 if (t.id === 'SCHOOL') return levels.some((l) => l.code.toUpperCase().startsWith('CLS-')) || user?.institutionType === 'SCHOOL';
-                if (t.id === 'MADRASA') return levels.some((l) => l.code.toUpperCase().startsWith('EBT-') || l.code.toUpperCase().startsWith('DAK-')) || user?.institutionType === 'MADRASA';
-                if (t.id === 'COLLEGE') return levels.some((l) => l.code.toUpperCase().startsWith('HSC-')) || user?.institutionType === 'COLLEGE';
-                if (t.id === 'POLYTECHNIC') return levels.some((l) => l.code.toUpperCase().startsWith('DIP-')) || user?.institutionType === 'POLYTECHNIC';
+                if (t.id === 'MADRASA') return levels.some((l) => l.code.toUpperCase().startsWith('IBT-') || l.code.toUpperCase().startsWith('DKH-') || l.code.toUpperCase().startsWith('ALM-') || l.code.toUpperCase().startsWith('EBT-') || l.code.toUpperCase().startsWith('DAK-')) || user?.institutionType === 'MADRASA';
+                if (t.id === 'COLLEGE') return levels.some((l) => l.code.toUpperCase().startsWith('HSC-') || l.code.toUpperCase().startsWith('DEG-') || l.code.toUpperCase().startsWith('HON-')) || user?.institutionType === 'COLLEGE';
+                if (t.id === 'POLYTECHNIC') return levels.some((l) => l.code.toUpperCase().startsWith('SEM-') || l.code.toUpperCase().startsWith('DIP-')) || user?.institutionType === 'POLYTECHNIC';
                 return false;
               });
 
@@ -1534,15 +1750,27 @@ export default function SetupPage() {
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="font-bold text-sm text-emerald-950">
-                            সমন্বিত ক্যাম্পাস (Combined Campus): {activeList.length}টি প্যাকেজ সক্রিয় রয়েছে
+                            {bi(
+                              `Combined Campus: ${activeList.length} packages active`,
+                              `সমন্বিত ক্যাম্পাস (Combined Campus): ${activeList.length}টি প্যাকেজ সক্রিয় রয়েছে`,
+                            )}
                           </h3>
                           <span className="px-2 py-0.5 rounded-full bg-emerald-200 text-emerald-900 text-[10px] font-bold">
-                            একসাথে পরিচালিত
+                            {bi('Managed Together', 'একসাথে পরিচালিত')}
                           </span>
                         </div>
                         <p className="text-xs text-emerald-800 mt-0.5">
-                          আপনার প্রতিষ্ঠানে বর্তমানে{' '}
-                          <strong>{activeList.map((t) => t.name).join(' ও ')}</strong> উভয়ের শ্রেণি ও বিষয়াবলি একই সাথে চালু রয়েছে।
+                          {locale === 'bn' ? (
+                            <>
+                              আপনার প্রতিষ্ঠানে বর্তমানে{' '}
+                              <strong>{activeList.map((t) => t.name).join(' ও ')}</strong> উভয়ের শ্রেণি ও বিষয়াবলি একই সাথে চালু রয়েছে।
+                            </>
+                          ) : (
+                            <>
+                              Classes and subjects for{' '}
+                              <strong>{activeList.map((t) => t.name).join(' & ')}</strong> are currently active together in your institution.
+                            </>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -1567,28 +1795,43 @@ export default function SetupPage() {
               {[
                 {
                   id: 'SCHOOL' as TemplateCode,
-                  name: 'সাধারণ স্কুল (General School)',
-                  desc: '১ম হতে ১০ম শ্রেণি, NCTB কারিকুলাম, বাংলা ও ইংরেজি',
+                  name: bi('General School', 'সাধারণ স্কুল (General School)'),
+                  desc: bi(
+                    'Class 1 to 10, NCTB Curriculum, Bangla & English',
+                    '১ম হতে ১০ম শ্রেণি, NCTB কারিকুলাম, বাংলা ও ইংরেজি',
+                  ),
                 },
                 {
                   id: 'MADRASA' as TemplateCode,
-                  name: 'মাদ্রাসা (Madrasa / Dakhil)',
-                  desc: 'ইবতেদায়ি ও দাখিল স্তর, আরবি ও ইসলামিক স্টাডিজ',
+                  name: bi('Madrasa / Dakhil', 'মাদ্রাসা (Madrasa / Dakhil)'),
+                  desc: bi(
+                    'Ebtedayee & Dakhil levels, Arabic & Islamic Studies',
+                    'ইবতেদায়ি ও দাখিল স্তর, আরবি ও ইসলামিক স্টাডিজ',
+                  ),
                 },
                 {
                   id: 'COLLEGE' as TemplateCode,
-                  name: 'উচ্চ মাধ্যমিক কলেজ (HSC College)',
-                  desc: 'একাদশ ও দ্বাদশ শ্রেণি, বিজ্ঞান/মানবিক/ব্যবসায়',
+                  name: bi('HSC College', 'উচ্চ মাধ্যমিক কলেজ (HSC College)'),
+                  desc: bi(
+                    'Class XI & XII, Science / Humanities / Business',
+                    'একাদশ ও দ্বাদশ শ্রেণি, বিজ্ঞান/মানবিক/ব্যবসায়',
+                  ),
                 },
                 {
                   id: 'KG' as TemplateCode,
-                  name: 'কিন্ডারগার্টেন (KG School)',
-                  desc: 'প্লে, নার্সারি ও কেজি ১-২ প্রাক-প্রাথমিক স্তর',
+                  name: bi('KG School', 'কিন্ডারগার্টেন (KG School)'),
+                  desc: bi(
+                    'Play, Nursery & KG 1–2 pre-primary levels',
+                    'প্লে, নার্সারি ও কেজি ১-২ প্রাক-প্রাথমিক স্তর',
+                  ),
                 },
                 {
                   id: 'POLYTECHNIC' as TemplateCode,
-                  name: 'কারিগরি / পলিটেকনিক (BTEB)',
-                  desc: 'ডিপ্লোমা ইন ইঞ্জিনিয়ারিং, কারিগরি বোর্ড ও সেমিস্টার',
+                  name: bi('Polytechnic (BTEB)', 'কারিগরি / পলিটেকনিক (BTEB)'),
+                  desc: bi(
+                    'Diploma in Engineering, Technical Board & Semesters',
+                    'ডিপ্লোমা ইন ইঞ্জিনিয়ারিং, কারিগরি বোর্ড ও সেমিস্টার',
+                  ),
                 },
               ].map((tpl) => {
                 let isActive = false;
@@ -1602,15 +1845,15 @@ export default function SetupPage() {
                   activeCount = scL.length;
                   isActive = scL.length > 0 || user?.institutionType === 'SCHOOL';
                 } else if (tpl.id === 'MADRASA') {
-                  const mdL = levels.filter((l) => l.code.toUpperCase().startsWith('EBT-') || l.code.toUpperCase().startsWith('DAK-'));
+                  const mdL = levels.filter((l) => l.code.toUpperCase().startsWith('IBT-') || l.code.toUpperCase().startsWith('DKH-') || l.code.toUpperCase().startsWith('ALM-') || l.code.toUpperCase().startsWith('EBT-') || l.code.toUpperCase().startsWith('DAK-'));
                   activeCount = mdL.length;
                   isActive = mdL.length > 0 || user?.institutionType === 'MADRASA';
                 } else if (tpl.id === 'COLLEGE') {
-                  const clL = levels.filter((l) => l.code.toUpperCase().startsWith('HSC-'));
+                  const clL = levels.filter((l) => l.code.toUpperCase().startsWith('HSC-') || l.code.toUpperCase().startsWith('DEG-') || l.code.toUpperCase().startsWith('HON-'));
                   activeCount = clL.length;
                   isActive = clL.length > 0 || user?.institutionType === 'COLLEGE';
                 } else if (tpl.id === 'POLYTECHNIC') {
-                  const ptL = levels.filter((l) => l.code.toUpperCase().startsWith('DIP-'));
+                  const ptL = levels.filter((l) => l.code.toUpperCase().startsWith('SEM-') || l.code.toUpperCase().startsWith('DIP-'));
                   activeCount = ptL.length;
                   isActive = ptL.length > 0 || user?.institutionType === 'POLYTECHNIC';
                 }
@@ -1646,14 +1889,43 @@ export default function SetupPage() {
                       {isActive ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                          সক্রিয় প্যাকেজ {activeCount > 0 ? `(${activeCount} শ্রেণি)` : ''}
+                          {bi('Active Package', 'সক্রিয় প্যাকেজ')}{' '}
+                          {activeCount > 0 ? bi(`(${activeCount} classes)`, `(${activeCount} শ্রেণি)`) : ''}
                         </span>
                       ) : (
-                        <span className="text-[10px] text-slate-400">নিষ্ক্রিয়</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[10px] text-slate-400 font-medium">
+                            {bi('Inactive', 'নিষ্ক্রিয়')}
+                          </span>
+                          {(() => {
+                            const pendingReq = planRequests.find(
+                              (r) => r.requestedType === tpl.id && r.status === 'PENDING',
+                            );
+                            if (pendingReq) {
+                              return (
+                                <span className="text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                  {bi('Request Pending', 'অনুরোধ অপেক্ষমান')}
+                                </span>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenPlanRequestModal(tpl.id as TemplateCode);
+                                }}
+                                className="text-[10px] font-bold text-brand-primary hover:text-brand-primary/80 bg-brand-primary/10 hover:bg-brand-primary/20 px-2 py-0.5 rounded transition-colors"
+                              >
+                                {bi('Request Access →', 'অনুরোধ পাঠান →')}
+                              </button>
+                            );
+                          })()}
+                        </div>
                       )}
                       {user?.institutionType === tpl.id && (
                         <span className="text-[9px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                          প্রাথমিক ধরন
+                          {bi('Primary Type', 'প্রাথমিক ধরন')}
                         </span>
                       )}
                     </div>
@@ -1666,18 +1938,147 @@ export default function SetupPage() {
             <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-2">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="text-xs text-emerald-900 leading-relaxed">
-                  <span className="font-bold">কেজি ও স্কুল একসাথে পরিচালনা:</span> আপনার প্রতিষ্ঠানে যদি প্রাক-প্রাথমিক (প্লে, নার্সারি, কেজি) এবং স্কুল (১ম-১০ম শ্রেণি) উভয়ই থাকে, তবে টেমপ্লেট প্রয়োগ করলেও আগের তৈরি করা কোনো শ্রেণি বা ডেটা মুছে যাবে না। নতুন নির্বাচিত কাঠামোর শ্রেণি ও বিষয়াবলি স্বয়ংক্রিয়ভাবে যুক্ত হবে।
+                  <span className="font-bold">
+                    {bi('Combined KG & School Management:', 'কেজি ও স্কুল একসাথে পরিচালনা:')}
+                  </span>{' '}
+                  {bi(
+                    'If your institution offers both pre-primary (Play, Nursery, KG) and school (Class 1–10), applying a template will never delete existing classes or data. Classes and subjects for the newly selected structure will be added automatically.',
+                    'আপনার প্রতিষ্ঠানে যদি প্রাক-প্রাথমিক (প্লে, নার্সারি, কেজি) এবং স্কুল (১ম-১০ম শ্রেণি) উভয়ই থাকে, তবে টেমপ্লেট প্রয়োগ করলেও আগের তৈরি করা কোনো শ্রেণি বা ডেটা মুছে যাবে না। নতুন নির্বাচিত কাঠামোর শ্রেণি ও বিষয়াবলি স্বয়ংক্রিয়ভাবে যুক্ত হবে।',
+                  )}
                 </div>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => setShowApplyTemplateDialog(true)}
-                  className="whitespace-nowrap shrink-0"
-                >
-                  টেমপ্লেট প্রিভিউ ও প্রয়োগ করুন
-                </Button>
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  {(() => {
+                    // Check if selected template is inactive and user wants access
+                    let isCurSelectedActive = false;
+                    if (selectedTemplate === 'KG') {
+                      isCurSelectedActive = levels.some((l) => ['PLAY', 'NURSERY', 'KG'].includes(l.code.toUpperCase())) || user?.institutionType === 'KG';
+                    } else if (selectedTemplate === 'SCHOOL') {
+                      isCurSelectedActive = levels.some((l) => l.code.toUpperCase().startsWith('CLS-')) || user?.institutionType === 'SCHOOL';
+                    } else if (selectedTemplate === 'MADRASA') {
+                      isCurSelectedActive = levels.some((l) => l.code.toUpperCase().startsWith('IBT-') || l.code.toUpperCase().startsWith('DKH-') || l.code.toUpperCase().startsWith('ALM-') || l.code.toUpperCase().startsWith('EBT-') || l.code.toUpperCase().startsWith('DAK-')) || user?.institutionType === 'MADRASA';
+                    } else if (selectedTemplate === 'COLLEGE') {
+                      isCurSelectedActive = levels.some((l) => l.code.toUpperCase().startsWith('HSC-') || l.code.toUpperCase().startsWith('DEG-') || l.code.toUpperCase().startsWith('HON-')) || user?.institutionType === 'COLLEGE';
+                    } else if (selectedTemplate === 'POLYTECHNIC') {
+                      isCurSelectedActive = levels.some((l) => l.code.toUpperCase().startsWith('SEM-') || l.code.toUpperCase().startsWith('DIP-')) || user?.institutionType === 'POLYTECHNIC';
+                    }
+
+                    const pendingReq = planRequests.find(
+                      (r) => r.requestedType === selectedTemplate && r.status === 'PENDING',
+                    );
+
+                    if (!isCurSelectedActive) {
+                      if (pendingReq) {
+                        return (
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-300 rounded-lg text-amber-900 text-xs font-semibold">
+                            <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+                            {bi(
+                              'Request in progress (Awaiting Super Admin approval)',
+                              'অনুরোধ প্রক্রিয়াধীন (সুপার অ্যাডমিনের অনুমোদনের অপেক্ষায়)',
+                            )}
+                          </div>
+                        );
+                      }
+                      return (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => handleOpenPlanRequestModal(selectedTemplate)}
+                          className="whitespace-nowrap shrink-0 border-indigo-300 text-indigo-700 hover:bg-indigo-50"
+                        >
+                          {bi(
+                            '🔒 Request Access to This Package',
+                            '🔒 এই প্যাকেজ অ্যাক্সেসের অনুরোধ পাঠান',
+                          )}
+                        </Button>
+                      );
+                    }
+
+                    return (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={() => setShowApplyTemplateDialog(true)}
+                        className="whitespace-nowrap shrink-0"
+                      >
+                        {bi('Preview & Apply Template', 'টেমপ্লেট প্রিভিউ ও প্রয়োগ করুন')}
+                      </Button>
+                    );
+                  })()}
+                </div>
               </div>
             </div>
+
+            {/* Plan Requests History for Principal */}
+            {planRequests.length > 0 && (
+              <div className="mt-6 border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
+                <h3 className="font-bold text-xs sm:text-sm text-slate-800 flex items-center justify-between">
+                  <span>{bi('Curriculum Plan Request History', 'কারিকুলাম প্ল্যান অনুরোধের ইতিহাস')}</span>
+                  <span className="text-[11px] text-slate-500 font-normal">
+                    {bi(`Total ${planRequests.length} requests`, `মোট ${planRequests.length}টি অনুরোধ`)}
+                  </span>
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-100/70 text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="py-2 px-3 font-semibold">
+                          {bi('Requested Package', 'অনুরোধকৃত প্যাকেজ')}
+                        </th>
+                        <th className="py-2 px-3 font-semibold">{bi('Date', 'তারিখ')}</th>
+                        <th className="py-2 px-3 font-semibold">{bi('Reason / Details', 'বিবরণ / কারণ')}</th>
+                        <th className="py-2 px-3 font-semibold">{bi('Status', 'অবস্থা')}</th>
+                        <th className="py-2 px-3 font-semibold">
+                          {bi('Super Admin Note', 'সুপার অ্যাডমিন মন্তব্য')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200/60 bg-white">
+                      {planRequests.map((req) => (
+                        <tr key={req.id} className="hover:bg-slate-50/50">
+                          <td className="py-2.5 px-3 font-bold text-slate-900">
+                            {req.requestedType} ({req.requestedPlan})
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                            {new Date(req.createdAt).toLocaleDateString(
+                              locale === 'bn' ? 'bn-BD' : 'en-US',
+                              {
+                                year: 'numeric',
+                                month: 'short',
+                                day: 'numeric',
+                              },
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700 max-w-xs truncate">
+                            {req.reason || '-'}
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            {req.status === 'APPROVED' && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300">
+                                {bi('✓ Approved', '✓ অনুমোদিত (Approved)')}
+                              </span>
+                            )}
+                            {req.status === 'PENDING' && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold border border-amber-300">
+                                {bi('⏳ Pending', '⏳ অপেক্ষমান (Pending)')}
+                              </span>
+                            )}
+                            {req.status === 'REJECTED' && (
+                              <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold border border-rose-300">
+                                {bi('✕ Rejected', '✕ বাতিল (Rejected)')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600 text-[11px]">
+                            {req.reviewNote || '-'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
           </div>
         </Can>
       )}
@@ -1686,20 +2087,30 @@ export default function SetupPage() {
       {activeTab === 'grading' && (
         <Can
           permission="grading.manage"
-          fallback={<p className="text-slate-500 text-sm">এই অংশ দেখার অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to view this section.', 'এই অংশ দেখার অনুমতি নেই।')}
+            </p>
+          }
         >
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  জাতীয় শিক্ষা বোর্ড গ্রেডিং স্কেল (GPA 5.0)
+                  {bi(
+                    'National Education Board Grading Scale (GPA 5.0)',
+                    'জাতীয় শিক্ষা বোর্ড গ্রেডিং স্কেল (GPA 5.0)',
+                  )}
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  ফলাফল গণনার জন্য লেটার গ্রেড এবং গ্রেড পয়েন্ট সীমা
+                  {bi(
+                    'Letter grades and grade point ranges for result calculation',
+                    'ফলাফল গণনার জন্য লেটার গ্রেড এবং গ্রেড পয়েন্ট সীমা',
+                  )}
                 </p>
               </div>
               <span className="text-xs bg-brand-primary/10 text-brand-primary font-bold px-3 py-1 rounded-full">
-                নীতি সংস্করণ v1.0
+                {bi('Policy Version v1.0', 'নীতি সংস্করণ v1.0')}
               </span>
             </div>
 
@@ -1707,10 +2118,12 @@ export default function SetupPage() {
               <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-4 font-semibold">লেটার গ্রেড</th>
-                    <th className="py-2.5 px-4 font-semibold">গ্রেড পয়েন্ট (GP)</th>
-                    <th className="py-2.5 px-4 font-semibold">নম্বর শতকরা সীমা (%)</th>
-                    <th className="py-2.5 px-4 font-semibold">মন্তব্য</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Letter Grade', 'লেটার গ্রেড')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Grade Point (GP)', 'গ্রেড পয়েন্ট (GP)')}</th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {bi('Marks Percentage Range (%)', 'নম্বর শতকরা সীমা (%)')}
+                    </th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Remarks', 'মন্তব্য')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1726,7 +2139,9 @@ export default function SetupPage() {
                         {scale.minPercentage}% - {scale.maxPercentage}%
                       </td>
                       <td className="py-2.5 px-4 text-xs text-slate-500">
-                        {scale.letter === 'F' ? 'অকৃতকার্য (Fail)' : 'উত্তীর্ণ (Passed)'}
+                        {scale.letter === 'F'
+                          ? bi('Fail', 'অকৃতকার্য (Fail)')
+                          : bi('Passed', 'উত্তীর্ণ (Passed)')}
                       </td>
                     </tr>
                   ))}
@@ -1741,15 +2156,27 @@ export default function SetupPage() {
       {activeTab === 'fees' && (
         <Can
           permission="feeconfig.manage"
-          fallback={<p className="text-slate-500 text-sm">এই অংশ দেখার অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to view this section.', 'এই অংশ দেখার অনুমতি নেই।')}
+            </p>
+          }
         >
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             {/* Header with Sub-tabs and Actions */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900">ফি কাঠামো ও শ্রেণিভিত্তিক বেতন তালিকা</h2>
+                <h2 className="text-base font-bold text-slate-900">
+                  {bi(
+                    'Fee Structure & Class-wise Tuition List',
+                    'ফি কাঠামো ও শ্রেণিভিত্তিক বেতন তালিকা',
+                  )}
+                </h2>
                 <p className="text-xs text-slate-500 mt-1">
-                  প্রতিটি ক্লাসের মাসিক বেতন, সেশন চার্জ এবং পরীক্ষার ফি আলাদাভাবে নির্ধারণ ও এডিট করুন
+                  {bi(
+                    'Set and edit monthly tuition, session charges, and exam fees separately for each class',
+                    'প্রতিটি ক্লাসের মাসিক বেতন, সেশন চার্জ এবং পরীক্ষার ফি আলাদাভাবে নির্ধারণ ও এডিট করুন',
+                  )}
                 </p>
               </div>
 
@@ -1764,7 +2191,7 @@ export default function SetupPage() {
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    🎓 শ্রেণিভিত্তিক বেতন ও ফি
+                    {bi('🎓 Class-wise Tuition & Fees', '🎓 শ্রেণিভিত্তিক বেতন ও ফি')}
                   </button>
                   <button
                     type="button"
@@ -1775,7 +2202,10 @@ export default function SetupPage() {
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    🏷️ ফি খাতের তালিকা ({dbFeeHeads.length})
+                    {bi(
+                      `🏷️ Fee Heads (${dbFeeHeads.length})`,
+                      `🏷️ ফি খাতের তালিকা (${dbFeeHeads.length})`,
+                    )}
                   </button>
                 </div>
 
@@ -1786,7 +2216,7 @@ export default function SetupPage() {
                     size="sm"
                     onClick={() => setShowAddFeeHeadModal(true)}
                   >
-                    + নতুন ফি খাত
+                    {bi('+ New Fee Head', '+ নতুন ফি খাত')}
                   </Button>
                 ) : (
                   dbFeePlans.length === 0 && (
@@ -1797,7 +2227,7 @@ export default function SetupPage() {
                       onClick={handleInitializeDefaultFees}
                       isLoading={isInitializingFees}
                     >
-                      + প্রমিত ফি চালু করুন
+                      {bi('+ Initialize Standard Fees', '+ প্রমিত ফি চালু করুন')}
                     </Button>
                   )
                 )}
@@ -1810,11 +2240,13 @@ export default function SetupPage() {
                 <div className="flex items-center gap-2">
                   <span className="text-base">📋</span>
                   <span>
-                    সক্রিয় প্ল্যান: <strong>{dbFeePlans[0]?.name}</strong> ({dbFeePlans[0]?.code}) • সংস্করণ: v1.0
+                    {bi('Active Plan:', 'সক্রিয় প্ল্যান:')}{' '}
+                    <strong>{dbFeePlans[0]?.name}</strong> ({dbFeePlans[0]?.code}) •{' '}
+                    {bi('Version: v1.0', 'সংস্করণ: v1.0')}
                   </span>
                 </div>
                 <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded font-semibold text-[10px]">
-                  ডাটাবেজে সংরক্ষিত
+                  {bi('Saved in Database', 'ডাটাবেজে সংরক্ষিত')}
                 </span>
               </div>
             )}
@@ -1824,20 +2256,33 @@ export default function SetupPage() {
               <div className="space-y-4">
                 {levels.length === 0 ? (
                   <div className="py-8 text-center text-slate-400 text-xs">
-                    কোনো শ্রেণি পাওয়া যায়নি। অনুগ্রহ করে প্রথমে অ্যাকাডেমিক ট্যাবে শ্রেণি তৈরি করুন।
+                    {bi(
+                      'No classes found. Please create classes in the Academic tab first.',
+                      'কোনো শ্রেণি পাওয়া যায়নি। অনুগ্রহ করে প্রথমে অ্যাকাডেমিক ট্যাবে শ্রেণি তৈরি করুন।',
+                    )}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs sm:text-sm text-left rtl:text-right border border-slate-200 rounded-xl overflow-hidden">
                       <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
                         <tr>
-                          <th className="py-3 px-4 font-bold">শ্রেণি / ক্লাস</th>
-                          <th className="py-3 px-4 font-bold text-center">মাসিক বেতন (Tuition)</th>
-                          <th className="py-3 px-4 font-bold text-center">ভর্তি ফি (Admission)</th>
-                          <th className="py-3 px-4 font-bold text-center">সেশন ও উন্নয়ন ফি</th>
-                          <th className="py-3 px-4 font-bold text-center">পরীক্ষার ফি</th>
-                          <th className="py-3 px-4 font-bold text-center">অন্যান্য বার্ষিক চার্জ</th>
-                          <th className="py-3 px-4 font-bold text-right">অ্যাকশন</th>
+                          <th className="py-3 px-4 font-bold">{bi('Class / Level', 'শ্রেণি / ক্লাস')}</th>
+                          <th className="py-3 px-4 font-bold text-center">
+                            {bi('Monthly Tuition', 'মাসিক বেতন (Tuition)')}
+                          </th>
+                          <th className="py-3 px-4 font-bold text-center">
+                            {bi('Admission Fee', 'ভর্তি ফি (Admission)')}
+                          </th>
+                          <th className="py-3 px-4 font-bold text-center">
+                            {bi('Session & Development Fee', 'সেশন ও উন্নয়ন ফি')}
+                          </th>
+                          <th className="py-3 px-4 font-bold text-center">
+                            {bi('Exam Fee', 'পরীক্ষার ফি')}
+                          </th>
+                          <th className="py-3 px-4 font-bold text-center">
+                            {bi('Other Annual Charges', 'অন্যান্য বার্ষিক চার্জ')}
+                          </th>
+                          <th className="py-3 px-4 font-bold text-right">{bi('Actions', 'অ্যাকশন')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 bg-white">
@@ -1874,38 +2319,40 @@ export default function SetupPage() {
                             }
                           }
 
+                          const numberLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
+
                           return (
                             <tr key={lvl.id} className="hover:bg-slate-50/70 transition-colors">
                               <td className="py-3.5 px-4 font-bold text-slate-900">
                                 <div className="flex items-center gap-2">
                                   <span className="w-2 h-2 rounded-full bg-brand-primary"></span>
-                                  <span>{lvl.name}</span>
+                                  <span>{getLevelName(lvl)}</span>
                                 </div>
                                 <span className="text-[10px] text-slate-400 font-mono ml-4">{lvl.code}</span>
                               </td>
                               <td className="py-3.5 px-4 text-center">
                                 <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md text-sm border border-emerald-200">
-                                  ৳ {tuition.toLocaleString('bn-BD')}
+                                  ৳ {tuition.toLocaleString(numberLocale)}
                                 </span>
                               </td>
                               <td className="py-3.5 px-4 text-center">
                                 <span className="font-mono font-semibold text-blue-800 bg-blue-50 px-2 py-1 rounded-md text-xs border border-blue-100">
-                                  ৳ {admission.toLocaleString('bn-BD')}
+                                  ৳ {admission.toLocaleString(numberLocale)}
                                 </span>
                               </td>
                               <td className="py-3.5 px-4 text-center">
                                 <span className="font-mono font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md text-xs">
-                                  ৳ {session.toLocaleString('bn-BD')}
+                                  ৳ {session.toLocaleString(numberLocale)}
                                 </span>
                               </td>
                               <td className="py-3.5 px-4 text-center">
                                 <span className="font-mono font-semibold text-slate-700 bg-slate-50 px-2 py-1 rounded-md text-xs">
-                                  ৳ {exam.toLocaleString('bn-BD')}
+                                  ৳ {exam.toLocaleString(numberLocale)}
                                 </span>
                               </td>
                               <td className="py-3.5 px-4 text-center">
                                 <span className="font-mono text-slate-700 bg-slate-100/70 px-2 py-1 rounded-md text-xs">
-                                  ৳ {otherAnnualSum.toLocaleString('bn-BD')}
+                                  ৳ {otherAnnualSum.toLocaleString(numberLocale)}
                                 </span>
                               </td>
                               <td className="py-3.5 px-4 text-right">
@@ -1916,7 +2363,7 @@ export default function SetupPage() {
                                   onClick={() => handleOpenEditClassFees(lvl)}
                                   className="text-xs whitespace-nowrap"
                                 >
-                                  ✏️ সকল ফি নির্ধারণ ও এডিট
+                                  {bi('✏️ Set & Edit All Fees', '✏️ সকল ফি নির্ধারণ ও এডিট')}
                                 </Button>
                               </td>
                             </tr>
@@ -1936,11 +2383,41 @@ export default function SetupPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {[
-                      { key: 'ALL', label: `সকল খাত (${dbFeeHeads.length})` },
-                      { key: 'MONTHLY', label: `মাসিক (${dbFeeHeads.filter((h) => h.frequency === 'MONTHLY').length})` },
-                      { key: 'YEARLY', label: `বার্ষিক (${dbFeeHeads.filter((h) => h.frequency === 'YEARLY').length})` },
-                      { key: 'TERM', label: `টার্ম / সাময়িক (${dbFeeHeads.filter((h) => h.frequency === 'TERM').length})` },
-                      { key: 'ONE_TIME', label: `এককালীন (${dbFeeHeads.filter((h) => h.frequency === 'ONE_TIME').length})` },
+                      {
+                        key: 'ALL',
+                        label: bi(
+                          `All Heads (${dbFeeHeads.length})`,
+                          `সকল খাত (${dbFeeHeads.length})`,
+                        ),
+                      },
+                      {
+                        key: 'MONTHLY',
+                        label: bi(
+                          `Monthly (${dbFeeHeads.filter((h) => h.frequency === 'MONTHLY').length})`,
+                          `মাসিক (${dbFeeHeads.filter((h) => h.frequency === 'MONTHLY').length})`,
+                        ),
+                      },
+                      {
+                        key: 'YEARLY',
+                        label: bi(
+                          `Yearly (${dbFeeHeads.filter((h) => h.frequency === 'YEARLY').length})`,
+                          `বার্ষিক (${dbFeeHeads.filter((h) => h.frequency === 'YEARLY').length})`,
+                        ),
+                      },
+                      {
+                        key: 'TERM',
+                        label: bi(
+                          `Term (${dbFeeHeads.filter((h) => h.frequency === 'TERM').length})`,
+                          `টার্ম / সাময়িক (${dbFeeHeads.filter((h) => h.frequency === 'TERM').length})`,
+                        ),
+                      },
+                      {
+                        key: 'ONE_TIME',
+                        label: bi(
+                          `One-Time (${dbFeeHeads.filter((h) => h.frequency === 'ONE_TIME').length})`,
+                          `এককালীন (${dbFeeHeads.filter((h) => h.frequency === 'ONE_TIME').length})`,
+                        ),
+                      },
                     ].map((f) => (
                       <button
                         key={f.key}
@@ -1958,7 +2435,10 @@ export default function SetupPage() {
                   </div>
 
                   <span className="text-xs text-slate-500">
-                    রসিদে ব্যবহারের জন্য মোট {dbFeeHeads.length} টি ফি খাত প্রস্তুত
+                    {bi(
+                      `Total ${dbFeeHeads.length} fee heads ready for receipts`,
+                      `রসিদে ব্যবহারের জন্য মোট ${dbFeeHeads.length} টি ফি খাত প্রস্তুত`,
+                    )}
                   </span>
                 </div>
 
@@ -1967,7 +2447,12 @@ export default function SetupPage() {
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs text-amber-950 flex items-center gap-1.5">
                       <span>⚡</span>
-                      <span>রসিদে বহুল ব্যবহৃত অন্যান্য ফি খাতসমূহ (এক ক্লিকে যুক্ত করুন):</span>
+                      <span>
+                        {bi(
+                          'Common Receipt Fee Heads (Add with one click):',
+                          'রসিদে বহুল ব্যবহৃত অন্যান্য ফি খাতসমূহ (এক ক্লিকে যুক্ত করুন):',
+                        )}
+                      </span>
                     </span>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
@@ -1987,7 +2472,7 @@ export default function SetupPage() {
                           onClick={() => handleAddPresetFeeHead(preset)}
                           className="px-2.5 py-1 text-xs font-semibold bg-white border border-amber-300 hover:border-amber-400 text-amber-900 rounded-lg shadow-2xs hover:bg-amber-100/50 transition-colors"
                         >
-                          + {preset.nameBn}
+                          + {locale === 'bn' ? preset.nameBn : preset.nameEn}
                         </button>
                       );
                     })}
@@ -1997,7 +2482,7 @@ export default function SetupPage() {
                 {/* Fee Heads List */}
                 {dbFeeHeads.length === 0 ? (
                   <div className="py-8 text-center text-slate-400 text-xs space-y-3">
-                    <p>কোনো ফি খাত তৈরি করা নেই।</p>
+                    <p>{bi('No fee heads created yet.', 'কোনো ফি খাত তৈরি করা নেই।')}</p>
                     <Button
                       type="button"
                       variant="primary"
@@ -2005,7 +2490,7 @@ export default function SetupPage() {
                       onClick={handleInitializeDefaultFees}
                       isLoading={isInitializingFees}
                     >
-                      + প্রমিত ফি খাতসমূহ প্রস্তুত করুন
+                      {bi('+ Initialize Standard Fee Heads', '+ প্রমিত ফি খাতসমূহ প্রস্তুত করুন')}
                     </Button>
                   </div>
                 ) : (
@@ -2020,11 +2505,11 @@ export default function SetupPage() {
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-slate-900 text-sm">
-                                {head.nameBn || head.name}
+                                {locale === 'bn' ? head.nameBn || head.name : head.nameEn || head.name}
                               </span>
-                              {head.nameEn && (
+                              {(locale === 'bn' ? head.nameEn : head.nameBn) && (
                                 <span className="text-xs text-slate-400 font-sans">
-                                  ({head.nameEn})
+                                  ({locale === 'bn' ? head.nameEn : head.nameBn})
                                 </span>
                               )}
                               <span className="font-mono text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
@@ -2032,25 +2517,25 @@ export default function SetupPage() {
                               </span>
                               {head.isRefundable && (
                                 <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                                  ফেরতযোগ্য (Refundable)
+                                  {bi('Refundable', 'ফেরতযোগ্য (Refundable)')}
                                 </span>
                               )}
                             </div>
                             <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
                               <span>
-                                ফ্রিকোয়েন্সি:{' '}
+                                {bi('Frequency:', 'ফ্রিকোয়েন্সি:')}{' '}
                                 <strong className="text-slate-700">
                                   {head.frequency === 'MONTHLY'
-                                    ? 'মাসিক'
+                                    ? bi('Monthly', 'মাসিক')
                                     : head.frequency === 'YEARLY'
-                                      ? 'বার্ষিক'
+                                      ? bi('Yearly', 'বার্ষিক')
                                       : head.frequency === 'TERM'
-                                        ? 'টার্ম / সাময়িক'
-                                        : 'এককালীন'}
+                                        ? bi('Term', 'টার্ম / সাময়িক')
+                                        : bi('One-Time', 'এককালীন')}
                                 </strong>
                               </span>
                               <span>•</span>
-                              <span>ধরন: {head.type}</span>
+                              <span>{bi('Type:', 'ধরন:')} {head.type}</span>
                             </div>
                           </div>
 
@@ -2062,13 +2547,18 @@ export default function SetupPage() {
                               onClick={() => setEditingFeeHead(head)}
                               className="text-xs"
                             >
-                              ✏️ এডিট
+                              ✏️ {bi('Edit', 'এডিট')}
                             </Button>
                             <Button
                               type="button"
                               variant="outline"
                               size="sm"
-                              onClick={() => handleDeleteFeeHead(head.id, head.nameBn || head.name)}
+                              onClick={() =>
+                                handleDeleteFeeHead(
+                                  head.id,
+                                  locale === 'bn' ? head.nameBn || head.name : head.nameEn || head.name,
+                                )
+                              }
                               className="text-xs text-red-600 hover:bg-red-50 hover:border-red-200"
                             >
                               🗑️
@@ -2088,13 +2578,25 @@ export default function SetupPage() {
       {activeTab === 'branding' && (
         <Can
           permission="branding.manage"
-          fallback={<p className="text-slate-500 text-sm">এই অংশ দেখার অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to view this section.', 'এই অংশ দেখার অনুমতি নেই।')}
+            </p>
+          }
         >
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 max-w-4xl space-y-6">
             <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-lg font-bold text-slate-900">প্রতিষ্ঠান ব্র্যান্ডিং ও পরিচিতি কনফিগারেশন</h2>
+              <h2 className="text-lg font-bold text-slate-900">
+                {bi(
+                  'Institution Branding & Identity Configuration',
+                  'প্রতিষ্ঠান ব্র্যান্ডিং ও পরিচিতি কনফিগারেশন',
+                )}
+              </h2>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                প্রতিষ্ঠানের প্রাতিষ্ঠানিক নাম, EIIN, যোগাযোগের তথ্য, ব্র্যান্ড কালার ও অফিশিয়াল লোগো পরিচালনা করুন।
+                {bi(
+                  'Manage institution name, EIIN, contact details, brand colors, and official logo.',
+                  'প্রতিষ্ঠানের প্রাতিষ্ঠানিক নাম, EIIN, যোগাযোগের তথ্য, ব্র্যান্ড কালার ও অফিশিয়াল লোগো পরিচালনা করুন।',
+                )}
               </p>
             </div>
 
@@ -2112,20 +2614,20 @@ export default function SetupPage() {
               <div className="space-y-4">
                 <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-brand-primary" />
-                  প্রাতিষ্ঠানিক নাম ও পরিচিতি
+                  {bi('Institution Name & Identity', 'প্রাতিষ্ঠানিক নাম ও পরিচিতি')}
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Input
-                    label="প্রতিষ্ঠানের নাম (বাংলা)"
+                    label={bi('Institution Name (Bangla)', 'প্রতিষ্ঠানের নাম (বাংলা)')}
                     value={brandingForm.institutionNameBn}
                     onChange={(e) =>
                       setBrandingForm({ ...brandingForm, institutionNameBn: e.target.value })
                     }
-                    placeholder="যেমন: স্মার্ট মডেল উচ্চ বিদ্যালয়"
+                    placeholder={bi('e.g. স্মার্ট মডেল উচ্চ বিদ্যালয়', 'যেমন: স্মার্ট মডেল উচ্চ বিদ্যালয়')}
                     required
                   />
                   <Input
-                    label="প্রতিষ্ঠানের নাম (English)"
+                    label={bi('Institution Name (English)', 'প্রতিষ্ঠানের নাম (English)')}
                     value={brandingForm.institutionNameEn}
                     onChange={(e) =>
                       setBrandingForm({ ...brandingForm, institutionNameEn: e.target.value })
@@ -2137,26 +2639,26 @@ export default function SetupPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Input
-                    label="EIIN নম্বর"
+                    label={bi('EIIN Number', 'EIIN নম্বর')}
                     value={brandingForm.eiin}
                     onChange={(e) =>
                       setBrandingForm({ ...brandingForm, eiin: e.target.value })
                     }
-                    placeholder="যেমন: ১৩০২৪৫"
+                    placeholder={bi('e.g. 130245', 'যেমন: ১৩০২৪৫')}
                   />
                   <Input
-                    label="হেল্পলাইন / ফোন নম্বর"
+                    label={bi('Helpline / Phone Number', 'হেল্পলাইন / ফোন নম্বর')}
                     value={brandingForm.phone}
                     onChange={(e) =>
                       setBrandingForm({ ...brandingForm, phone: e.target.value })
                     }
-                    placeholder="যেমন: ০১৭০০-০০০০০০"
+                    placeholder={bi('e.g. 01700-000000', 'যেমন: ০১৭০০-০০০০০০')}
                   />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Input
-                    label="অফিশিয়াল ইমেইল ঠিকানা"
+                    label={bi('Official Email Address', 'অফিশিয়াল ইমেইল ঠিকানা')}
                     type="email"
                     value={brandingForm.email}
                     onChange={(e) =>
@@ -2165,7 +2667,7 @@ export default function SetupPage() {
                     placeholder="info@school.edu.bd"
                   />
                   <Input
-                    label="ওয়েবসাইট লিংক"
+                    label={bi('Website URL', 'ওয়েবসাইট লিংক')}
                     value={brandingForm.website}
                     onChange={(e) =>
                       setBrandingForm({ ...brandingForm, website: e.target.value })
@@ -2175,12 +2677,15 @@ export default function SetupPage() {
                 </div>
 
                 <Input
-                  label="প্রতিষ্ঠানের পূর্ণাঙ্গ ঠিকানা"
+                  label={bi('Full Institution Address', 'প্রতিষ্ঠানের পূর্ণাঙ্গ ঠিকানা')}
                   value={brandingForm.address}
                   onChange={(e) =>
                     setBrandingForm({ ...brandingForm, address: e.target.value })
                   }
-                  placeholder="যেমন: বাড়ি #১২, রোড #৫, ধানমন্ডি, ঢাকা-১২০৫"
+                  placeholder={bi(
+                    'e.g. House #12, Road #5, Dhanmondi, Dhaka-1205',
+                    'যেমন: বাড়ি #১২, রোড #৫, ধানমন্ডি, ঢাকা-১২০৫',
+                  )}
                 />
               </div>
 
@@ -2188,7 +2693,7 @@ export default function SetupPage() {
               <div className="pt-4 border-t border-slate-100 space-y-3">
                 <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-brand-primary" />
-                  প্রাতিষ্ঠানিক লোগো (Logo)
+                  {bi('Institution Logo', 'প্রাতিষ্ঠানিক লোগো (Logo)')}
                 </h3>
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl border border-slate-200 bg-slate-50">
                   <div className="relative flex-shrink-0">
@@ -2209,10 +2714,15 @@ export default function SetupPage() {
                   </div>
                   <div className="space-y-1.5 flex-1">
                     <p className="text-sm font-semibold text-slate-900">
-                      {brandingForm.logoUrl ? 'বর্তমান লোগো সংরক্ষিত আছে' : 'কোনো লোগো আপলোড করা নেই'}
+                      {brandingForm.logoUrl
+                        ? bi('Current logo is saved', 'বর্তমান লোগো সংরক্ষিত আছে')
+                        : bi('No logo uploaded', 'কোনো লোগো আপলোড করা নেই')}
                     </p>
                     <p className="text-xs text-slate-500">
-                      সমর্থিত ফরম্যাট: PNG, JPEG বা WebP (সর্বোচ্চ ২ মেগাবাইট)। এটি শিক্ষার্থী আইডি কার্ড, ফি রসিদ ও প্রত্যয়নপত্রে স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।
+                      {bi(
+                        'Supported formats: PNG, JPEG or WebP (max 2MB). This will appear automatically on student ID cards, fee receipts, and certificates.',
+                        'সমর্থিত ফরম্যাট: PNG, JPEG বা WebP (সর্বোচ্চ ২ মেগাবাইট)। এটি শিক্ষার্থী আইডি কার্ড, ফি রসিদ ও প্রত্যয়নপত্রে স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।',
+                      )}
                     </p>
                     <div className="pt-1">
                       <Button
@@ -2224,7 +2734,10 @@ export default function SetupPage() {
                         onClick={() => logoFileInputRef.current?.click()}
                         className="text-xs"
                       >
-                        📁 {brandingForm.logoUrl ? 'নতুন লোগো পরিবর্তন করুন' : 'লোগো আপলোড করুন'}
+                        📁{' '}
+                        {brandingForm.logoUrl
+                          ? bi('Change Logo', 'নতুন লোগো পরিবর্তন করুন')
+                          : bi('Upload Logo', 'লোগো আপলোড করুন')}
                       </Button>
                     </div>
                   </div>
@@ -2235,24 +2748,27 @@ export default function SetupPage() {
               <div className="pt-4 border-t border-slate-100 space-y-4">
                 <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-brand-primary" />
-                  ব্র্যান্ড কালার স্কিম (Theme Colors)
+                  {bi('Brand Theme Colors', 'ব্র্যান্ড কালার স্কিম (Theme Colors)')}
                 </h3>
 
                 {/* Quick Presets */}
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-2">
-                    জনপ্রিয় কালার প্যালেট থেকে পছন্দ করুন:
+                    {bi(
+                      'Choose from popular color palettes:',
+                      'জনপ্রিয় কালার প্যালেট থেকে পছন্দ করুন:',
+                    )}
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {[
-                      { name: 'রয়্যাল নেভি', primary: '#1E40AF', accent: '#0F766E' },
-                      { name: 'গাঢ় পান্না সবুজ', primary: '#047857', accent: '#0284C7' },
-                      { name: 'মারুন ও রেড', primary: '#831843', accent: '#059669' },
-                      { name: 'রাজকীয় নীল', primary: '#4338CA', accent: '#D97706' },
-                      { name: 'ক্লাসিক চারকোল', primary: '#0F172A', accent: '#2563EB' },
+                      { name: bi('Royal Navy', 'রয়্যাল নেভি'), primary: '#1E40AF', accent: '#0F766E' },
+                      { name: bi('Deep Emerald', 'গাঢ় পান্না সবুজ'), primary: '#047857', accent: '#0284C7' },
+                      { name: bi('Maroon & Red', 'মারুন ও রেড'), primary: '#831843', accent: '#059669' },
+                      { name: bi('Royal Indigo', 'রাজকীয় নীল'), primary: '#4338CA', accent: '#D97706' },
+                      { name: bi('Classic Charcoal', 'ক্লাসিক চারকোল'), primary: '#0F172A', accent: '#2563EB' },
                     ].map((preset) => (
                       <button
-                        key={preset.name}
+                        key={preset.primary + preset.accent}
                         type="button"
                         onClick={() =>
                           setBrandingForm({
@@ -2280,7 +2796,7 @@ export default function SetupPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">
-                      ব্র্যান্ড প্রাথমিক রঙ (Primary Color)
+                      {bi('Brand Primary Color', 'ব্র্যান্ড প্রাথমিক রঙ (Primary Color)')}
                     </label>
                     <div className="flex items-center gap-2">
                       <input
@@ -2290,7 +2806,7 @@ export default function SetupPage() {
                           setBrandingForm({ ...brandingForm, primaryColor: e.target.value.toUpperCase() })
                         }
                         className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
-                        title="রঙ বাছাই করুন"
+                        title={bi('Pick color', 'রঙ বাছাই করুন')}
                       />
                       <Input
                         value={brandingForm.primaryColor}
@@ -2305,7 +2821,7 @@ export default function SetupPage() {
 
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">
-                      অ্যাকসেন্ট রঙ (Secondary Color)
+                      {bi('Accent Color (Secondary)', 'অ্যাকসেন্ট রঙ (Secondary Color)')}
                     </label>
                     <div className="flex items-center gap-2">
                       <input
@@ -2315,7 +2831,7 @@ export default function SetupPage() {
                           setBrandingForm({ ...brandingForm, accentColor: e.target.value.toUpperCase() })
                         }
                         className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
-                        title="রঙ বাছাই করুন"
+                        title={bi('Pick color', 'রঙ বাছাই করুন')}
                       />
                       <Input
                         value={brandingForm.accentColor}
@@ -2334,14 +2850,20 @@ export default function SetupPage() {
               <div className="pt-4 border-t border-slate-100 space-y-4">
                 <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-brand-primary" />
-                  রসিদ ও প্রত্যয়নপত্র লাইভ প্রিভিউ (Live Preview)
+                  {bi(
+                    'Receipt & Certificate Live Preview',
+                    'রসিদ ও প্রত্যয়নপত্র লাইভ প্রিভিউ (Live Preview)',
+                  )}
                 </h3>
 
                 {/* Printable Receipt Header Preview */}
                 <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-3">
                   <div className="flex items-center justify-between pb-2 border-b border-dashed border-slate-200">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      অফিশিয়াল ফি রসিদ ও প্রত্যয়নপত্র হেডার নমুনা
+                      {bi(
+                        'Official Fee Receipt & Certificate Header Sample',
+                        'অফিশিয়াল ফি রসিদ ও প্রত্যয়নপত্র হেডার নমুনা',
+                      )}
                     </span>
                     {brandingForm.eiin && (
                       <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
@@ -2369,16 +2891,16 @@ export default function SetupPage() {
                         className="text-base sm:text-lg font-bold truncate"
                         style={{ color: brandingForm.primaryColor || '#1E40AF' }}
                       >
-                        {brandingForm.institutionNameBn || 'প্রতিষ্ঠানের নাম (বাংলা)'}
+                        {brandingForm.institutionNameBn || bi('Institution Name (Bangla)', 'প্রতিষ্ঠানের নাম (বাংলা)')}
                       </h4>
                       <p className="text-xs font-medium text-slate-600 truncate">
                         {brandingForm.institutionNameEn || 'Institution Name (English)'}
                       </p>
                       <p className="text-[11px] text-slate-500 truncate">
                         {[
-                          brandingForm.address || 'প্রতিষ্ঠানের ঠিকানা',
-                          brandingForm.phone ? `ফোন: ${brandingForm.phone}` : null,
-                          brandingForm.email ? `ইমেইল: ${brandingForm.email}` : null,
+                          brandingForm.address || bi('Institution Address', 'প্রতিষ্ঠানের ঠিকানা'),
+                          brandingForm.phone ? `${bi('Phone:', 'ফোন:')} ${brandingForm.phone}` : null,
+                          brandingForm.email ? `${bi('Email:', 'ইমেইল:')} ${brandingForm.email}` : null,
                         ]
                           .filter(Boolean)
                           .join(' • ')}
@@ -2406,7 +2928,7 @@ export default function SetupPage() {
                     )}
                     <div>
                       <p className="text-xs font-bold leading-tight">
-                        {brandingForm.institutionNameBn || 'স্মার্ট ক্যাম্পাস পোর্টাল'}
+                        {brandingForm.institutionNameBn || bi('Smart Campus Portal', 'স্মার্ট ক্যাম্পাস পোর্টাল')}
                       </p>
                       <p className="text-[10px] text-white/80 leading-tight">
                         {brandingForm.institutionNameEn || 'Smart Campus Portal'}
@@ -2417,7 +2939,7 @@ export default function SetupPage() {
                     className="text-[10px] px-2 py-0.5 rounded-full font-semibold"
                     style={{ backgroundColor: brandingForm.accentColor || '#0F766E' }}
                   >
-                    সক্রিয় ক্যাম্পাস
+                    {bi('Active Campus', 'সক্রিয় ক্যাম্পাস')}
                   </span>
                 </div>
               </div>
@@ -2431,10 +2953,13 @@ export default function SetupPage() {
                   disabled={isSavingBranding || isUploadingLogo}
                   className="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold"
                 >
-                  💾 ব্র্যান্ডিং পরিবর্তন সংরক্ষণ করুন
+                  {bi('💾 Save Branding Changes', '💾 ব্র্যান্ডিং পরিবর্তন সংরক্ষণ করুন')}
                 </Button>
                 <p className="text-xs text-slate-500">
-                  সংরক্ষণ করার পর রসিদ, রিপোর্ট এবং সাইডবারে নতুন ব্র্যান্ডিং সক্রিয় হবে।
+                  {bi(
+                    'After saving, the updated branding will take effect across receipts, reports, and the sidebar.',
+                    'সংরক্ষণ করার পর রসিদ, রিপোর্ট এবং সাইডবারে নতুন ব্র্যান্ডিং সক্রিয় হবে।',
+                  )}
                 </p>
               </div>
             </form>
@@ -2449,49 +2974,142 @@ export default function SetupPage() {
         onConfirm={handleApplyTemplate}
         title={
           user?.institutionType && user.institutionType !== selectedTemplate
-            ? 'প্রতিষ্ঠান রূপান্তর ও কারিকুলাম প্রয়োগ'
-            : 'কারিকুলাম টেমপ্লেট প্রয়োগের নিশ্চিতকরণ'
+            ? bi('Institution Transition & Apply Curriculum', 'প্রতিষ্ঠান রূপান্তর ও কারিকুলাম প্রয়োগ')
+            : bi('Confirm Apply Curriculum Template', 'কারিকুলাম টেমপ্লেট প্রয়োগের নিশ্চিতকরণ')
         }
         message={
           user?.institutionType && user.institutionType !== selectedTemplate
-            ? `আপনার প্রতিষ্ঠান বর্তমানে "${user.institutionType}" হিসেবে নিবন্ধিত। আপনি কি ধরন আপডেট করে "${selectedTemplate}" কারিকুলাম প্রয়োগ করতে চান? পূর্ববর্তী ক্লাস ও ডেটা অপরিবর্তিত থাকবে এবং নতুন নির্বাচিত স্তরের শ্রেণি ও বিষয়াবলি যুক্ত হবে।`
-            : `আপনি কি নিশ্চিতভাবে "${selectedTemplate}" টেমপ্লেট প্রয়োগ করতে চান? এটি সংশ্লিষ্ট স্তরের ডিফল্ট ক্লাস এবং বিষয়াবলি সেট করবে।`
+            ? bi(
+                `Your institution is currently registered as "${user.institutionType}". Do you want to update the type and apply the "${selectedTemplate}" curriculum? Existing classes and data will remain intact, and classes and subjects for the newly selected level will be added.`,
+                `আপনার প্রতিষ্ঠান বর্তমানে "${user.institutionType}" হিসেবে নিবন্ধিত। আপনি কি ধরন আপডেট করে "${selectedTemplate}" কারিকুলাম প্রয়োগ করতে চান? পূর্ববর্তী ক্লাস ও ডেটা অপরিবর্তিত থাকবে এবং নতুন নির্বাচিত স্তরের শ্রেণি ও বিষয়াবলি যুক্ত হবে।`,
+              )
+            : bi(
+                `Are you sure you want to apply the "${selectedTemplate}" template? This will configure the default classes and subjects for that level.`,
+                `আপনি কি নিশ্চিতভাবে "${selectedTemplate}" টেমপ্লেট প্রয়োগ করতে চান? এটি সংশ্লিষ্ট স্তরের ডিফল্ট ক্লাস এবং বিষয়াবলি সেট করবে।`,
+              )
         }
-        confirmLabel="হ্যাঁ, প্রয়োগ করুন"
-        cancelLabel="বাতিল"
+        confirmLabel={bi('Yes, Apply', 'হ্যাঁ, প্রয়োগ করুন')}
+        cancelLabel={bi('Cancel', 'বাতিল')}
         isDestructive={false}
         isLoading={isApplyingTemplate}
       />
+
+      {/* Plan Upgrade / Access Request Modal */}
+      {showPlanRequestModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b pb-3">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">
+                  {bi('Plan / Curriculum Access Request', 'প্ল্যান / কারিকুলাম অ্যাক্সেস অনুরোধ')}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {bi(
+                    'This package will be activated after Super Admin approval',
+                    'সুপার অ্যাডমিনের অনুমোদনের পর এই প্যাকেজটি সক্রিয় হবে',
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPlanRequestModal(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleSubmitPlanRequest} className="space-y-4">
+              <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 space-y-1">
+                <p className="font-semibold">{bi('Requested Package:', 'অনুরোধকৃত প্যাকেজ:')}</p>
+                <p className="text-sm font-bold text-indigo-950">
+                  {selectedTemplate === 'MADRASA' &&
+                    bi('Madrasa / Dakhil Curriculum', 'মাদ্রাসা (Madrasa / Dakhil) কারিকুলাম')}
+                  {selectedTemplate === 'COLLEGE' &&
+                    bi('HSC College Curriculum', 'উচ্চ মাধ্যমিক কলেজ (HSC College) কারিকুলাম')}
+                  {selectedTemplate === 'KG' &&
+                    bi('Kindergarten (KG School) Curriculum', 'কিন্ডারগার্টেন (KG School) কারিকুলাম')}
+                  {selectedTemplate === 'POLYTECHNIC' &&
+                    bi('Polytechnic (BTEB) Curriculum', 'কারিগরি / পলিটেকনিক (BTEB) কারিকুলাম')}
+                  {selectedTemplate === 'SCHOOL' &&
+                    bi('General School Curriculum', 'সাধারণ স্কুল (General School) কারিকুলাম')}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi(
+                    'Reason / Institution Details (Optional)',
+                    'অনুরোধের কারণ / প্রতিষ্ঠানের বিবরণ (ঐচ্ছিক)',
+                  )}
+                </label>
+                <textarea
+                  value={planRequestReason}
+                  onChange={(e) => setPlanRequestReason(e.target.value)}
+                  placeholder={bi(
+                    'e.g. We would like to add a new Madrasa or College wing...',
+                    'যেমন: আমরা নতুন মাদ্রাসা শাখা বা কলেজ শাখা যুক্ত করতে চাই...',
+                  )}
+                  rows={3}
+                  className="w-full text-xs rounded-lg border border-slate-300 p-2.5 focus:ring-brand-primary focus:border-brand-primary"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowPlanRequestModal(false)}
+                  disabled={isSubmittingPlanRequest}
+                >
+                  {bi('Cancel', 'বাতিল')}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  isLoading={isSubmittingPlanRequest}
+                >
+                  {bi('Send Request', 'অনুরোধ পাঠান')}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
 
       {/* Edit Subject Modal */}
       {editingSubject && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 text-base">বই / বিষয় সম্পাদনা করুন</h3>
+              <h3 className="font-bold text-slate-900 text-base">
+                {bi('Edit Textbook / Subject', 'বই / বিষয় সম্পাদনা করুন')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setEditingSubject(null)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleSaveSubject} className="space-y-4">
               <Input
-                label="বিষয়ের নাম (বাংলা)"
+                label={bi('Subject Name (Bangla)', 'বিষয়ের নাম (বাংলা)')}
                 value={editingSubject.nameBn}
                 onChange={(e) => setEditingSubject({ ...editingSubject, nameBn: e.target.value })}
                 required
               />
               <Input
-                label="বিষয়ের নাম (English)"
+                label={bi('Subject Name (English)', 'বিষয়ের নাম (English)')}
                 value={editingSubject.nameEn}
                 onChange={(e) => setEditingSubject({ ...editingSubject, nameEn: e.target.value })}
                 required
               />
               <Input
-                label="বিষয় কোড"
+                label={bi('Subject Code', 'বিষয় কোড')}
                 value={editingSubject.code}
                 onChange={(e) => setEditingSubject({ ...editingSubject, code: e.target.value })}
                 required
@@ -2503,10 +3121,10 @@ export default function SetupPage() {
                   onClick={() => setEditingSubject(null)}
                   disabled={isSavingSubject}
                 >
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="submit" variant="primary" isLoading={isSavingSubject}>
-                  সংরক্ষণ করুন
+                  {bi('Save', 'সংরক্ষণ করুন')}
                 </Button>
               </div>
             </form>
@@ -2519,35 +3137,38 @@ export default function SetupPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 text-base">নতুন বিষয় বা বই যুক্ত করুন</h3>
+              <h3 className="font-bold text-slate-900 text-base">
+                {bi('Add New Subject or Textbook', 'নতুন বিষয় বা বই যুক্ত করুন')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowAddSubjectModal(false)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleCreateSubject} className="space-y-4">
               <Input
-                label="বিষয়ের নাম (বাংলা)"
+                label={bi('Subject Name (Bangla)', 'বিষয়ের নাম (বাংলা)')}
                 value={newSubjectForm.nameBn}
                 onChange={(e) => setNewSubjectForm({ ...newSubjectForm, nameBn: e.target.value })}
-                placeholder="যেমন: ছড়া ও ড্রয়িং"
+                placeholder={bi('e.g. ছড়া ও ড্রয়িং', 'যেমন: ছড়া ও ড্রয়িং')}
                 required
               />
               <Input
-                label="বিষয়ের নাম (English)"
+                label={bi('Subject Name (English)', 'বিষয়ের নাম (English)')}
                 value={newSubjectForm.nameEn}
                 onChange={(e) => setNewSubjectForm({ ...newSubjectForm, nameEn: e.target.value })}
-                placeholder="যেমন: Rhymes & Drawing"
+                placeholder={bi('e.g. Rhymes & Drawing', 'যেমন: Rhymes & Drawing')}
                 required
               />
               <Input
-                label="বিষয় কোড"
+                label={bi('Subject Code', 'বিষয় কোড')}
                 value={newSubjectForm.code}
                 onChange={(e) => setNewSubjectForm({ ...newSubjectForm, code: e.target.value })}
-                placeholder="যেমন: PLAY-RHY"
+                placeholder={bi('e.g. PLAY-RHY', 'যেমন: PLAY-RHY')}
                 required
               />
               <div className="flex justify-end space-x-2 pt-2">
@@ -2557,10 +3178,10 @@ export default function SetupPage() {
                   onClick={() => setShowAddSubjectModal(false)}
                   disabled={isAddingSubject}
                 >
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="submit" variant="primary" isLoading={isAddingSubject}>
-                  যোগ করুন
+                  {bi('Add', 'যোগ করুন')}
                 </Button>
               </div>
             </form>
@@ -2573,30 +3194,33 @@ export default function SetupPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 text-base">শ্রেণির নাম সম্পাদনা করুন</h3>
+              <h3 className="font-bold text-slate-900 text-base">
+                {bi('Edit Class Name', 'শ্রেণির নাম সম্পাদনা করুন')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setEditingLevel(null)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleSaveLevel} className="space-y-4">
               <Input
-                label="শ্রেণির নাম (বাংলা)"
+                label={bi('Class Name (Bangla)', 'শ্রেণির নাম (বাংলা)')}
                 value={editingLevel.nameBn}
                 onChange={(e) => setEditingLevel({ ...editingLevel, nameBn: e.target.value })}
                 required
               />
               <Input
-                label="শ্রেণির নাম (English)"
+                label={bi('Class Name (English)', 'শ্রেণির নাম (English)')}
                 value={editingLevel.name}
                 onChange={(e) => setEditingLevel({ ...editingLevel, name: e.target.value })}
                 required
               />
               <Input
-                label="শ্রেণি কোড"
+                label={bi('Class Code', 'শ্রেণি কোড')}
                 value={editingLevel.code}
                 onChange={(e) => setEditingLevel({ ...editingLevel, code: e.target.value })}
                 required
@@ -2608,10 +3232,10 @@ export default function SetupPage() {
                   onClick={() => setEditingLevel(null)}
                   disabled={isSavingLevel}
                 >
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="submit" variant="primary" isLoading={isSavingLevel}>
-                  সংরক্ষণ করুন
+                  {bi('Save', 'সংরক্ষণ করুন')}
                 </Button>
               </div>
             </form>
@@ -2624,35 +3248,38 @@ export default function SetupPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 text-base">নতুন শ্রেণি / ক্লাস যুক্ত করুন</h3>
+              <h3 className="font-bold text-slate-900 text-base">
+                {bi('Add New Class / Level', 'নতুন শ্রেণি / ক্লাস যুক্ত করুন')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowAddLevelModal(false)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleCreateLevel} className="space-y-4">
               <Input
-                label="শ্রেণির নাম (বাংলা)"
+                label={bi('Class Name (Bangla)', 'শ্রেণির নাম (বাংলা)')}
                 value={newLevelForm.nameBn}
                 onChange={(e) => setNewLevelForm({ ...newLevelForm, nameBn: e.target.value })}
-                placeholder="যেমন: ১ম শ্রেণি বা ৬ষ্ঠ শ্রেণি"
+                placeholder={bi('e.g. ১ম শ্রেণি or ৬ষ্ঠ শ্রেণি', 'যেমন: ১ম শ্রেণি বা ৬ষ্ঠ শ্রেণি')}
                 required
               />
               <Input
-                label="শ্রেণির নাম (English)"
+                label={bi('Class Name (English)', 'শ্রেণির নাম (English)')}
                 value={newLevelForm.name}
                 onChange={(e) => setNewLevelForm({ ...newLevelForm, name: e.target.value })}
-                placeholder="যেমন: Class 1 বা Class 6"
+                placeholder={bi('e.g. Class 1 or Class 6', 'যেমন: Class 1 বা Class 6')}
                 required
               />
               <Input
-                label="শ্রেণি কোড"
+                label={bi('Class Code', 'শ্রেণি কোড')}
                 value={newLevelForm.code}
                 onChange={(e) => setNewLevelForm({ ...newLevelForm, code: e.target.value })}
-                placeholder="যেমন: CLS-01 বা CLS-06"
+                placeholder={bi('e.g. CLS-01 or CLS-06', 'যেমন: CLS-01 বা CLS-06')}
                 required
               />
               <div className="flex justify-end space-x-2 pt-2">
@@ -2662,10 +3289,10 @@ export default function SetupPage() {
                   onClick={() => setShowAddLevelModal(false)}
                   disabled={isAddingLevel}
                 >
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="submit" variant="primary" isLoading={isAddingLevel}>
-                  যোগ করুন
+                  {bi('Add', 'যোগ করুন')}
                 </Button>
               </div>
             </form>
@@ -2678,10 +3305,13 @@ export default function SetupPage() {
         isOpen={Boolean(deletingSubject)}
         onCancel={() => setDeletingSubject(null)}
         onConfirm={handleDeleteSubject}
-        title="বিষয় মুছে ফেলার নিশ্চিতকরণ"
-        message={`আপনি কি নিশ্চিতভাবে "${deletingSubject?.nameBn || deletingSubject?.nameEn}" বিষয়টি মুছে ফেলতে চান?`}
-        confirmLabel="হ্যাঁ, মুছে ফেলুন"
-        cancelLabel="বাতিল"
+        title={bi('Confirm Delete Subject', 'বিষয় মুছে ফেলার নিশ্চিতকরণ')}
+        message={bi(
+          `Are you sure you want to delete "${deletingSubject?.nameEn || deletingSubject?.nameBn}"?`,
+          `আপনি কি নিশ্চিতভাবে "${deletingSubject?.nameBn || deletingSubject?.nameEn}" বিষয়টি মুছে ফেলতে চান?`,
+        )}
+        confirmLabel={bi('Yes, Delete', 'হ্যাঁ, মুছে ফেলুন')}
+        cancelLabel={bi('Cancel', 'বাতিল')}
         isDestructive={true}
         isLoading={isDeletingSubject}
       />
@@ -2693,16 +3323,25 @@ export default function SetupPage() {
             <div className="flex items-center justify-between border-b pb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                  <span>🌿 শাখা বা সেকশন পরিচালনা — {managingSectionLevel.name}</span>
+                  <span>
+                    {bi(
+                      `🌿 Manage Sections — ${getLevelName(managingSectionLevel)}`,
+                      `🌿 শাখা বা সেকশন পরিচালনা — ${managingSectionLevel.nameBn || managingSectionLevel.name}`,
+                    )}
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  কোড: {managingSectionLevel.code} • একটি ক্লাসের একাধিক শাখা (যেমন: ক, খ, গ অথবা A, B অথবা পদ্মা, মেঘনা) তৈরি ও পরিচালনা করুন
+                  {bi(
+                    `Code: ${managingSectionLevel.code} • Create and manage multiple sections for a class (e.g. A, B, C or Padma, Meghna)`,
+                    `কোড: ${managingSectionLevel.code} • একটি ক্লাসের একাধিক শাখা (যেমন: ক, খ, গ অথবা A, B অথবা পদ্মা, মেঘনা) তৈরি ও পরিচালনা করুন`,
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setManagingSectionLevel(null)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
               >
                 ✕
               </button>
@@ -2711,14 +3350,26 @@ export default function SetupPage() {
             {/* Current Sections List */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">বর্তমান শাখাসমূহ:</span>
-                <span className="text-xs text-slate-400">মোট {currentLevelSections.length} টি শাখা</span>
+                <span className="text-xs font-semibold text-slate-700">
+                  {bi('Current Sections:', 'বর্তমান শাখাসমূহ:')}
+                </span>
+                <span className="text-xs text-slate-400">
+                  {bi(
+                    `Total ${currentLevelSections.length} sections`,
+                    `মোট ${currentLevelSections.length} টি শাখা`,
+                  )}
+                </span>
               </div>
               {isLoadingSections ? (
-                <div className="p-6 text-center text-xs text-slate-500">শাখা তালিকা লোড হচ্ছে...</div>
+                <div className="p-6 text-center text-xs text-slate-500">
+                  {bi('Loading sections...', 'শাখা তালিকা লোড হচ্ছে...')}
+                </div>
               ) : currentLevelSections.length === 0 ? (
                 <div className="p-4 bg-amber-50 rounded-lg border border-amber-200 text-xs text-amber-800 text-center">
-                  এই শ্রেণিতে এখনও কোনো শাখা নেই। নিচের দ্রুত বাটন বা ফর্ম ব্যবহার করে শাখা যুক্ত করুন।
+                  {bi(
+                    'No sections in this class yet. Use the quick buttons or form below to add a section.',
+                    'এই শ্রেণিতে এখনও কোনো শাখা নেই। নিচের দ্রুত বাটন বা ফর্ম ব্যবহার করে শাখা যুক্ত করুন।',
+                  )}
                 </div>
               ) : (
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
@@ -2726,14 +3377,18 @@ export default function SetupPage() {
                     <div key={sec.id} className="p-3 bg-white flex items-center justify-between hover:bg-slate-50">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm text-slate-900">শাখা: {sec.name}</span>
+                          <span className="font-semibold text-sm text-slate-900">
+                            {bi('Section:', 'শাখা:')} {sec.name}
+                          </span>
                           {sec.shift && (
                             <span className="text-[10px] bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-medium">
                               {sec.shift.name}
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-500">ধারণক্ষমতা: {sec.capacity} জন শিক্ষার্থী</p>
+                        <p className="text-xs text-slate-500">
+                          {bi(`Capacity: ${sec.capacity} students`, `ধারণক্ষমতা: ${sec.capacity} জন শিক্ষার্থী`)}
+                        </p>
                       </div>
                       <div>
                         <Button
@@ -2744,7 +3399,9 @@ export default function SetupPage() {
                           disabled={deletingSectionId === sec.id}
                           className="text-xs text-rose-600 hover:bg-rose-50 border-rose-200 hover:border-rose-300"
                         >
-                          {deletingSectionId === sec.id ? 'মুছছে...' : '🗑️ মুছুন'}
+                          {deletingSectionId === sec.id
+                            ? bi('Deleting...', 'মুছছে...')
+                            : bi('🗑️ Delete', '🗑️ মুছুন')}
                         </Button>
                       </div>
                     </div>
@@ -2755,23 +3412,34 @@ export default function SetupPage() {
 
             {/* Quick Add Presets */}
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-              <span className="text-xs font-semibold text-slate-700">দ্রুত সাধারণ শাখা যুক্ত করুন:</span>
+              <span className="text-xs font-semibold text-slate-700">
+                {bi('Quick Add Common Sections:', 'দ্রুত সাধারণ শাখা যুক্ত করুন:')}
+              </span>
               <div className="flex items-center gap-1.5 flex-wrap">
-                {['ক', 'খ', 'গ', 'ঘ'].map((banglaLetter) => {
-                  const alreadyExists = currentLevelSections.some((s) => s.name === banglaLetter);
+                {[
+                  { en: 'Ka', bn: 'ক' },
+                  { en: 'Kha', bn: 'খ' },
+                  { en: 'Ga', bn: 'গ' },
+                  { en: 'Gha', bn: 'ঘ' },
+                ].map((bnSec) => {
+                  const secValue = locale === 'bn' ? bnSec.bn : bnSec.en;
+                  const alreadyExists = currentLevelSections.some(
+                    (s) => s.name === bnSec.bn || s.name === bnSec.en,
+                  );
                   return (
                     <button
-                      key={banglaLetter}
+                      key={bnSec.en}
                       type="button"
                       disabled={alreadyExists || isAddingSection}
-                      onClick={() => handleCreateSection(undefined, banglaLetter)}
+                      onClick={() => handleCreateSection(undefined, secValue)}
                       className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors ${
                         alreadyExists
                           ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
                           : 'bg-white text-emerald-700 border-emerald-300 hover:bg-emerald-50'
                       }`}
                     >
-                      + শাখা &quot;{banglaLetter}&quot; {alreadyExists ? '(যুক্ত আছে)' : ''}
+                      + {bi('Section', 'শাখা')} &quot;{secValue}&quot;{' '}
+                      {alreadyExists ? bi('(Added)', '(যুক্ত আছে)') : ''}
                     </button>
                   );
                 })}
@@ -2789,25 +3457,32 @@ export default function SetupPage() {
                           : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
                       }`}
                     >
-                      + Section &quot;{engLetter}&quot; {alreadyExists ? '(যুক্ত)' : ''}
+                      + Section &quot;{engLetter}&quot; {alreadyExists ? bi('(Added)', '(যুক্ত)') : ''}
                     </button>
                   );
                 })}
-                {['পদ্মা', 'মেঘনা', 'যমুনা'].map((riverName) => {
-                  const alreadyExists = currentLevelSections.some((s) => s.name === riverName);
+                {[
+                  { en: 'Padma', bn: 'পদ্মা' },
+                  { en: 'Meghna', bn: 'মেঘনা' },
+                  { en: 'Jamuna', bn: 'যমুনা' },
+                ].map((river) => {
+                  const riverLabel = locale === 'bn' ? river.bn : river.en;
+                  const alreadyExists = currentLevelSections.some(
+                    (s) => s.name === river.bn || s.name === river.en,
+                  );
                   return (
                     <button
-                      key={riverName}
+                      key={river.en}
                       type="button"
                       disabled={alreadyExists || isAddingSection}
-                      onClick={() => handleCreateSection(undefined, riverName)}
+                      onClick={() => handleCreateSection(undefined, riverLabel)}
                       className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-colors ${
                         alreadyExists
                           ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
                           : 'bg-white text-purple-700 border-purple-300 hover:bg-purple-50'
                       }`}
                     >
-                      + &quot;{riverName}&quot; {alreadyExists ? '(যুক্ত)' : ''}
+                      + &quot;{riverLabel}&quot; {alreadyExists ? bi('(Added)', '(যুক্ত)') : ''}
                     </button>
                   );
                 })}
@@ -2816,20 +3491,22 @@ export default function SetupPage() {
 
             {/* Custom Add Form */}
             <form onSubmit={handleCreateSection} className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
-              <span className="text-xs font-bold text-slate-800">পছন্দমতো নতুন শাখা তৈরি করুন:</span>
+              <span className="text-xs font-bold text-slate-800">
+                {bi('Create Custom Section:', 'পছন্দমতো নতুন শাখা তৈরি করুন:')}
+              </span>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-1">
                   <Input
-                    label="শাখার নাম *"
+                    label={bi('Section Name *', 'শাখার নাম *')}
                     value={newSectionForm.name}
                     onChange={(e) => setNewSectionForm({ ...newSectionForm, name: e.target.value })}
-                    placeholder="যেমন: শাপলা বা গোলাপ"
+                    placeholder={bi('e.g. Shapla or Golap', 'যেমন: শাপলা বা গোলাপ')}
                     required
                   />
                 </div>
                 <div className="sm:col-span-1">
                   <Input
-                    label="ধারণক্ষমতা (জন) *"
+                    label={bi('Capacity (Students) *', 'ধারণক্ষমতা (জন) *')}
                     type="number"
                     value={String(newSectionForm.capacity)}
                     onChange={(e) =>
@@ -2842,27 +3519,27 @@ export default function SetupPage() {
                 </div>
                 <div className="sm:col-span-1">
                   <Select
-                    label="শিফট *"
+                    label={bi('Shift *', 'শিফট *')}
                     value={newSectionForm.shiftId || (shifts[0]?.id || '')}
                     onChange={(e) => setNewSectionForm({ ...newSectionForm, shiftId: e.target.value })}
                     options={
                       shifts.length > 0
                         ? shifts.map((s) => ({ value: s.id, label: s.name }))
-                        : [{ value: '', label: 'সকাল (Morning)' }]
+                        : [{ value: '', label: bi('Morning', 'সকাল (Morning)') }]
                     }
                   />
                 </div>
               </div>
               <div className="flex justify-end pt-1">
                 <Button type="submit" variant="primary" size="sm" isLoading={isAddingSection}>
-                  + নতুন শাখা সংরক্ষণ করুন
+                  {bi('+ Save New Section', '+ নতুন শাখা সংরক্ষণ করুন')}
                 </Button>
               </div>
             </form>
 
             <div className="flex justify-end pt-2 border-t">
               <Button type="button" variant="outline" onClick={() => setManagingSectionLevel(null)}>
-                বন্ধ করুন
+                {bi('Close', 'বন্ধ করুন')}
               </Button>
             </div>
           </div>
@@ -2876,16 +3553,25 @@ export default function SetupPage() {
             <div className="flex items-center justify-between border-b pb-3">
               <div>
                 <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                  <span>বেতন ও রসিদ ফি নির্ধারণ - {editingClassFeeLevel.name}</span>
+                  <span>
+                    {bi(
+                      `Set Tuition & Receipt Fees - ${getLevelName(editingClassFeeLevel)}`,
+                      `বেতন ও রসিদ ফি নির্ধারণ - ${editingClassFeeLevel.nameBn || editingClassFeeLevel.name}`,
+                    )}
+                  </span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  কোড: {editingClassFeeLevel.code} • পরিমাণগুলো টাকায় (৳) লিখুন
+                  {bi(
+                    `Code: ${editingClassFeeLevel.code} • Enter amounts in Taka (৳)`,
+                    `কোড: ${editingClassFeeLevel.code} • পরিমাণগুলো টাকায় (৳) লিখুন`,
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingClassFeeLevel(null)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
               >
                 ✕
               </button>
@@ -2894,10 +3580,30 @@ export default function SetupPage() {
             <form onSubmit={handleSaveClassFees} className="space-y-5">
               {/* Grouped Fee Inputs */}
               {[
-                { title: '📅 মাসিক ফিসমূহ (Monthly Charges)', freq: 'MONTHLY', bg: 'bg-emerald-50/50', border: 'border-emerald-200' },
-                { title: '🏅 বাৎসরিক ও সেশন চার্জ (Annual Charges)', freq: 'YEARLY', bg: 'bg-amber-50/50', border: 'border-amber-200' },
-                { title: '📝 টার্ম ও পরীক্ষার ফি (Term Charges)', freq: 'TERM', bg: 'bg-indigo-50/50', border: 'border-indigo-200' },
-                { title: '🎓 ভর্তি ও এককালীন ফি (One-Time Charges)', freq: 'ONE_TIME', bg: 'bg-blue-50/50', border: 'border-blue-200' },
+                {
+                  title: bi('📅 Monthly Charges', '📅 মাসিক ফিসমূহ (Monthly Charges)'),
+                  freq: 'MONTHLY',
+                  bg: 'bg-emerald-50/50',
+                  border: 'border-emerald-200',
+                },
+                {
+                  title: bi('🏅 Annual & Session Charges', '🏅 বাৎসরিক ও সেশন চার্জ (Annual Charges)'),
+                  freq: 'YEARLY',
+                  bg: 'bg-amber-50/50',
+                  border: 'border-amber-200',
+                },
+                {
+                  title: bi('📝 Term & Exam Charges', '📝 টার্ম ও পরীক্ষার ফি (Term Charges)'),
+                  freq: 'TERM',
+                  bg: 'bg-indigo-50/50',
+                  border: 'border-indigo-200',
+                },
+                {
+                  title: bi('🎓 Admission & One-Time Charges', '🎓 ভর্তি ও এককালীন ফি (One-Time Charges)'),
+                  freq: 'ONE_TIME',
+                  bg: 'bg-blue-50/50',
+                  border: 'border-blue-200',
+                },
               ].map((grp) => {
                 const groupHeads = dbFeeHeads.filter((h) => h.frequency === grp.freq);
                 if (groupHeads.length === 0) return null;
@@ -2911,9 +3617,13 @@ export default function SetupPage() {
                           className="flex items-center justify-between gap-3 p-2 bg-white rounded-lg border border-slate-200 shadow-2xs"
                         >
                           <div className="flex-1">
-                            <p className="font-bold text-slate-900 text-xs">{head.nameBn || head.name}</p>
-                            {head.nameEn && (
-                              <p className="text-[10px] text-slate-400 font-sans">{head.nameEn}</p>
+                            <p className="font-bold text-slate-900 text-xs">
+                              {locale === 'bn' ? head.nameBn || head.name : head.nameEn || head.name}
+                            </p>
+                            {(locale === 'bn' ? head.nameEn : head.nameBn) && (
+                              <p className="text-[10px] text-slate-400 font-sans">
+                                {locale === 'bn' ? head.nameEn : head.nameBn}
+                              </p>
                             )}
                           </div>
                           <div className="flex items-center gap-1 w-32 shrink-0">
@@ -2950,17 +3660,24 @@ export default function SetupPage() {
                   else if (head.frequency === 'ONE_TIME') oneTimeSum += val;
                 }
                 const annualEstimated = monthlySum * 12 + yearlySum + termSum * 3 + oneTimeSum;
+                const numLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
 
                 return (
                   <div className="p-3 bg-slate-900 text-white rounded-xl flex items-center justify-between text-xs">
                     <div>
-                      <p className="font-semibold text-slate-300">মাসিক প্রদেয়: ৳ {monthlySum.toLocaleString('bn-BD')}</p>
-                      <p className="text-[11px] text-slate-400">বার্ষিক এককালীন: ৳ {yearlySum.toLocaleString('bn-BD')}</p>
+                      <p className="font-semibold text-slate-300">
+                        {bi('Monthly Payable:', 'মাসিক প্রদেয়:')} ৳ {monthlySum.toLocaleString(numLocale)}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {bi('Annual Charges:', 'বার্ষিক এককালীন:')} ৳ {yearlySum.toLocaleString(numLocale)}
+                      </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[11px] text-slate-400">আনুমানিক বাৎসরিক মোট:</p>
+                      <p className="text-[11px] text-slate-400">
+                        {bi('Estimated Annual Total:', 'আনুমানিক বাৎসরিক মোট:')}
+                      </p>
                       <p className="font-bold text-emerald-400 text-sm font-mono">
-                        ৳ {annualEstimated.toLocaleString('bn-BD')}
+                        ৳ {annualEstimated.toLocaleString(numLocale)}
                       </p>
                     </div>
                   </div>
@@ -2974,10 +3691,10 @@ export default function SetupPage() {
                   onClick={() => setEditingClassFeeLevel(null)}
                   disabled={isSavingClassFee}
                 >
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="submit" variant="primary" isLoading={isSavingClassFee}>
-                  সংরক্ষণ করুন
+                  {bi('Save', 'সংরক্ষণ করুন')}
                 </Button>
               </div>
             </form>
@@ -2990,18 +3707,21 @@ export default function SetupPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 text-base">ফি খাত সম্পাদনা করুন</h3>
+              <h3 className="font-bold text-slate-900 text-base">
+                {bi('Edit Fee Head', 'ফি খাত সম্পাদনা করুন')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setEditingFeeHead(null)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleSaveFeeHead} className="space-y-4">
               <Input
-                label="খাতের নাম (বাংলা)"
+                label={bi('Fee Head Name (Bangla)', 'খাতের নাম (বাংলা)')}
                 value={editingFeeHead.nameBn || editingFeeHead.name}
                 onChange={(e) =>
                   setEditingFeeHead({
@@ -3013,12 +3733,14 @@ export default function SetupPage() {
                 required
               />
               <Input
-                label="খাতের নাম (English)"
+                label={bi('Fee Head Name (English)', 'খাতের নাম (English)')}
                 value={editingFeeHead.nameEn || ''}
                 onChange={(e) => setEditingFeeHead({ ...editingFeeHead, nameEn: e.target.value })}
               />
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">ফ্রিকোয়েন্সি</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi('Frequency', 'ফ্রিকোয়েন্সি')}
+                </label>
                 <select
                   value={editingFeeHead.frequency}
                   onChange={(e) =>
@@ -3026,10 +3748,10 @@ export default function SetupPage() {
                   }
                   className="w-full text-sm rounded-lg border border-slate-300 p-2.5 focus:border-brand-primary focus:ring-1 focus:ring-brand-primary bg-white"
                 >
-                  <option value="MONTHLY">মাসিক (Monthly)</option>
-                  <option value="YEARLY">বার্ষিক (Yearly / Annual)</option>
-                  <option value="TERM">টার্ম / সাময়িক (Term)</option>
-                  <option value="ONE_TIME">এককালীন (One-Time)</option>
+                  <option value="MONTHLY">{bi('Monthly', 'মাসিক (Monthly)')}</option>
+                  <option value="YEARLY">{bi('Yearly / Annual', 'বার্ষিক (Yearly / Annual)')}</option>
+                  <option value="TERM">{bi('Term', 'টার্ম / সাময়িক (Term)')}</option>
+                  <option value="ONE_TIME">{bi('One-Time', 'এককালীন (One-Time)')}</option>
                 </select>
               </div>
               <div className="flex justify-end space-x-2 pt-2 border-t">
@@ -3039,10 +3761,10 @@ export default function SetupPage() {
                   onClick={() => setEditingFeeHead(null)}
                   disabled={isSavingFeeHead}
                 >
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="submit" variant="primary" isLoading={isSavingFeeHead}>
-                  সংরক্ষণ করুন
+                  {bi('Save', 'সংরক্ষণ করুন')}
                 </Button>
               </div>
             </form>
@@ -3055,58 +3777,65 @@ export default function SetupPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
-              <h3 className="font-bold text-slate-900 text-base">নতুন ফি খাত তৈরি করুন</h3>
+              <h3 className="font-bold text-slate-900 text-base">
+                {bi('Create New Fee Head', 'নতুন ফি খাত তৈরি করুন')}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowAddFeeHeadModal(false)}
                 className="text-slate-400 hover:text-slate-600 text-lg"
+                aria-label={bi('Close', 'বন্ধ করুন')}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleCreateFeeHead} className="space-y-4">
               <Input
-                label="খাতের নাম (বাংলা)"
+                label={bi('Fee Head Name (Bangla)', 'খাতের নাম (বাংলা)')}
                 value={newFeeHeadForm.nameBn}
                 onChange={(e) =>
                   setNewFeeHeadForm({ ...newFeeHeadForm, nameBn: e.target.value, name: e.target.value })
                 }
-                placeholder="যেমন: মডেল টেস্ট ফি বা পরিবহন ফি"
+                placeholder={bi('e.g. মডেল টেস্ট ফি বা পরিবহন ফি', 'যেমন: মডেল টেস্ট ফি বা পরিবহন ফি')}
                 required
               />
               <Input
-                label="খাতের নাম (English)"
+                label={bi('Fee Head Name (English)', 'খাতের নাম (English)')}
                 value={newFeeHeadForm.nameEn}
                 onChange={(e) => setNewFeeHeadForm({ ...newFeeHeadForm, nameEn: e.target.value })}
-                placeholder="যেমন: Model Test Fee বা Transport Fee"
+                placeholder={bi('e.g. Model Test Fee or Transport Fee', 'যেমন: Model Test Fee বা Transport Fee')}
                 required
               />
               <Input
-                label="খাত কোড"
+                label={bi('Head Code', 'খাত কোড')}
                 value={newFeeHeadForm.code}
                 onChange={(e) => setNewFeeHeadForm({ ...newFeeHeadForm, code: e.target.value })}
-                placeholder="যেমন: MODEL_TEST বা TRANSPORT"
+                placeholder={bi('e.g. MODEL_TEST or TRANSPORT', 'যেমন: MODEL_TEST বা TRANSPORT')}
                 required
               />
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">ধরন (Type)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {bi('Type', 'ধরন (Type)')}
+                  </label>
                   <select
                     value={newFeeHeadForm.type}
                     onChange={(e) => setNewFeeHeadForm({ ...newFeeHeadForm, type: e.target.value })}
                     className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:border-brand-primary bg-white"
                   >
-                    <option value="CUSTOM">কাস্টম ফি</option>
-                    <option value="TUITION">মাসিক বেতন</option>
-                    <option value="SESSION">সেশন চার্জ</option>
-                    <option value="EXAM">পরীক্ষার ফি</option>
-                    <option value="TRANSPORT">পরিবহন ফি</option>
-                    <option value="HOSTEL">হোস্টেল ফি</option>
-                    <option value="LABORATORY">ল্যাব ও আইসিটি</option>
+                    <option value="CUSTOM">{bi('Custom Fee', 'কাস্টম ফি')}</option>
+                    <option value="TUITION">{bi('Monthly Tuition', 'মাসিক বেতন')}</option>
+                    <option value="SESSION">{bi('Session Charge', 'সেশন চার্জ')}</option>
+                    <option value="EXAM">{bi('Exam Fee', 'পরীক্ষার ফি')}</option>
+                    <option value="TRANSPORT">{bi('Transport Fee', 'পরিবহন ফি')}</option>
+                    <option value="HOSTEL">{bi('Hostel Fee', 'হোস্টেল ফি')}</option>
+                    <option value="LABORATORY">{bi('Lab & ICT', 'ল্যাব ও আইসিটি')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">ফ্রিকোয়েন্সি</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {bi('Frequency', 'ফ্রিকোয়েন্সি')}
+                  </label>
                   <select
                     value={newFeeHeadForm.frequency}
                     onChange={(e) =>
@@ -3114,10 +3843,10 @@ export default function SetupPage() {
                     }
                     className="w-full text-xs rounded-lg border border-slate-300 p-2 focus:border-brand-primary bg-white"
                   >
-                    <option value="MONTHLY">মাসিক</option>
-                    <option value="YEARLY">বার্ষিক</option>
-                    <option value="TERM">টার্ম</option>
-                    <option value="ONE_TIME">এককালীন</option>
+                    <option value="MONTHLY">{bi('Monthly', 'মাসিক')}</option>
+                    <option value="YEARLY">{bi('Yearly', 'বার্ষিক')}</option>
+                    <option value="TERM">{bi('Term', 'টার্ম')}</option>
+                    <option value="ONE_TIME">{bi('One-Time', 'এককালীন')}</option>
                   </select>
                 </div>
               </div>
@@ -3129,10 +3858,10 @@ export default function SetupPage() {
                   onClick={() => setShowAddFeeHeadModal(false)}
                   disabled={isCreatingFeeHead}
                 >
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="submit" variant="primary" isLoading={isCreatingFeeHead}>
-                  যোগ করুন
+                  {bi('Add', 'যোগ করুন')}
                 </Button>
               </div>
             </form>

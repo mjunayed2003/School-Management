@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import clsx from 'clsx';
+import { useDashboardI18n, type DashboardLocale } from '../../lib/i18n/dashboard-i18n';
 
 export interface PasswordRule {
   id: string;
@@ -39,7 +40,11 @@ const COMMON_PASSWORDS = new Set([
   'changeme123',
 ]);
 
-export function evaluatePasswordStrength(password: string): PasswordStrengthResult {
+export function evaluatePasswordStrength(
+  password: string,
+  locale: DashboardLocale = 'bn',
+): PasswordStrengthResult {
+  const isBn = locale === 'bn';
   const trimmed = password || '';
   const lower = trimmed.toLowerCase();
   const isCommon = COMMON_PASSWORDS.has(lower);
@@ -47,27 +52,35 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
   const rules: PasswordRule[] = [
     {
       id: 'length',
-      label: 'কমপক্ষে ১০ অক্ষর (১২+ অক্ষর বাঞ্ছনীয়)',
+      label: isBn
+        ? 'কমপক্ষে ১০ অক্ষর (১২+ অক্ষর বাঞ্ছনীয়)'
+        : 'At least 10 characters (12+ recommended)',
       met: trimmed.length >= 10,
     },
     {
       id: 'uppercase',
-      label: 'কমপক্ষে একটি বড় হাতের অক্ষর (A-Z)',
+      label: isBn
+        ? 'কমপক্ষে একটি বড় হাতের অক্ষর (A-Z)'
+        : 'At least one uppercase letter (A-Z)',
       met: /[A-Z]/.test(trimmed),
     },
     {
       id: 'lowercase',
-      label: 'কমপক্ষে একটি ছোট হাতের অক্ষর (a-z)',
+      label: isBn
+        ? 'কমপক্ষে একটি ছোট হাতের অক্ষর (a-z)'
+        : 'At least one lowercase letter (a-z)',
       met: /[a-z]/.test(trimmed),
     },
     {
       id: 'number',
-      label: 'কমপক্ষে একটি সংখ্যা (০-৯)',
+      label: isBn ? 'কমপক্ষে একটি সংখ্যা (০-৯)' : 'At least one number (0-9)',
       met: /[0-9]/.test(trimmed),
     },
     {
       id: 'special',
-      label: 'কমপক্ষে একটি বিশেষ চিহ্ন (@, #, $, %, ইত্যাদি)',
+      label: isBn
+        ? 'কমপক্ষে একটি বিশেষ চিহ্ন (@, #, $, %, ইত্যাদি)'
+        : 'At least one special character (@, #, $, %, etc.)',
       met: /[^A-Za-z0-9]/.test(trimmed),
     },
   ];
@@ -90,11 +103,11 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
   }
 
   const levels: Array<{ level: 'weak' | 'fair' | 'good' | 'strong'; label: string }> = [
-    { level: 'weak', label: 'খুব দুর্বল' },
-    { level: 'weak', label: 'দুর্বল' },
-    { level: 'fair', label: 'মোটামুটি' },
-    { level: 'good', label: 'ভালো' },
-    { level: 'strong', label: 'অত্যন্ত শক্তিশালী' },
+    { level: 'weak', label: isBn ? 'খুব দুর্বল' : 'Very Weak' },
+    { level: 'weak', label: isBn ? 'দুর্বল' : 'Weak' },
+    { level: 'fair', label: isBn ? 'মোটামুটি' : 'Fair' },
+    { level: 'good', label: isBn ? 'ভালো' : 'Good' },
+    { level: 'strong', label: isBn ? 'অত্যন্ত শক্তিশালী' : 'Very Strong' },
   ];
 
   const currentLevel = levels[score] || levels[0]!;
@@ -110,15 +123,28 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
 }
 
 export function PasswordStrengthMeter({ password }: { password?: string }) {
-  const result = useMemo(() => evaluatePasswordStrength(password || ''), [password]);
+  const { locale, bi } = useDashboardI18n();
+  const result = useMemo(
+    () => evaluatePasswordStrength(password || '', locale),
+    [password, locale],
+  );
 
   if (!password) {
     return (
       <div className="text-xs text-slate-500 mt-2 space-y-1">
-        <p className="font-medium text-slate-700">পাসওয়ার্ডের নিরাপত্তা নির্দেশিকা:</p>
+        <p className="font-medium text-slate-700">
+          {bi('Password Security Guidelines:', 'পাসওয়ার্ডের নিরাপত্তা নির্দেশিকা:')}
+        </p>
         <ul className="list-disc list-inside space-y-0.5 text-slate-500">
-          <li>কমপক্ষে ১০ অক্ষর (১২+ অক্ষর সুপারিশকৃত)</li>
-          <li>বড় হাত, ছোট হাত, সংখ্যা ও বিশেষ চিহ্নের মিশ্রণ</li>
+          <li>
+            {bi('Minimum 10 characters (12+ recommended)', 'কমপক্ষে ১০ অক্ষর (১২+ অক্ষর সুপারিশকৃত)')}
+          </li>
+          <li>
+            {bi(
+              'Mix of uppercase, lowercase, numbers & special characters',
+              'বড় হাত, ছোট হাত, সংখ্যা ও বিশেষ চিহ্নের মিশ্রণ',
+            )}
+          </li>
         </ul>
       </div>
     );
@@ -137,7 +163,9 @@ export function PasswordStrengthMeter({ password }: { password?: string }) {
       {/* Strength Bar */}
       <div>
         <div className="flex items-center justify-between text-xs mb-1.5 font-medium">
-          <span className="text-slate-600">পাসওয়ার্ডের নিরাপত্তা মাত্রা:</span>
+          <span className="text-slate-600">
+            {bi('Password Strength:', 'পাসওয়ার্ডের নিরাপত্তা মাত্রা:')}
+          </span>
           <span
             className={clsx(
               'font-semibold',
@@ -165,7 +193,10 @@ export function PasswordStrengthMeter({ password }: { password?: string }) {
 
       {result.isCommon && (
         <div className="p-2 rounded bg-rose-100 text-rose-800 text-xs font-medium">
-          ⚠️ এই পাসওয়ার্ডটি অত্যন্ত প্রচলিত ও অনিরাপদ। অনুগ্রহ করে একটি ভিন্ন পাসওয়ার্ড তৈরি করুন।
+          {bi(
+            '⚠️ This password is too common and insecure. Please choose a different password.',
+            '⚠️ এই পাসওয়ার্ডটি অত্যন্ত প্রচলিত ও অনিরাপদ। অনুগ্রহ করে একটি ভিন্ন পাসওয়ার্ড তৈরি করুন।',
+          )}
         </div>
       )}
 

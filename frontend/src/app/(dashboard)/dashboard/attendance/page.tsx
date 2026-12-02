@@ -4,28 +4,35 @@ import React, { useState, useEffect } from 'react';
 import { Can } from '@/components/auth/can';
 import { Button, Select, ConfirmDialog, Modal } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { formatDigits } from '@/lib/i18n/formatters';
 
 type AttendanceTab = 'marking' | 'qr' | 'leave' | 'reports';
 type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'LEAVE';
 
 interface StudentAttendanceRow {
   studentId: string;
-  name: string;
+  nameEn: string;
+  nameBn: string;
   roll: number;
   status: AttendanceStatus;
 }
 
 interface LeaveRequestItem {
   id: string;
-  staffName: string;
-  leaveType: string;
+  staffNameEn: string;
+  staffNameBn: string;
+  leaveTypeEn: string;
+  leaveTypeBn: string;
   startDate: string;
   endDate: string;
-  reason: string;
+  reasonEn: string;
+  reasonBn: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
 export default function AttendancePage() {
+  const { locale, bi } = useDashboardI18n();
   const [activeTab, setActiveTab] = useState<AttendanceTab>('marking');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
@@ -38,11 +45,11 @@ export default function AttendancePage() {
 
   // Attendance Sheet State (Fast bulk UI, large tap targets)
   const [attendanceSheet, setAttendanceSheet] = useState<StudentAttendanceRow[]>([
-    { studentId: 'st-01', name: 'আব্দুর রহমান', roll: 1, status: 'PRESENT' },
-    { studentId: 'st-02', name: 'ফাতিমা আক্তার', roll: 2, status: 'PRESENT' },
-    { studentId: 'st-03', name: 'তানভীর হাসান', roll: 3, status: 'ABSENT' },
-    { studentId: 'st-04', name: 'নুসরাত জাহান', roll: 4, status: 'PRESENT' },
-    { studentId: 'st-05', name: 'সাকিব মাহমুদ', roll: 5, status: 'LATE' },
+    { studentId: 'st-01', nameEn: 'Abdur Rahman', nameBn: 'আব্দুর রহমান', roll: 1, status: 'PRESENT' },
+    { studentId: 'st-02', nameEn: 'Fatima Akter', nameBn: 'ফাতিমা আক্তার', roll: 2, status: 'PRESENT' },
+    { studentId: 'st-03', nameEn: 'Tanvir Hasan', nameBn: 'তানভীর হাসান', roll: 3, status: 'ABSENT' },
+    { studentId: 'st-04', nameEn: 'Nusrat Jahan', nameBn: 'নুসরাত জাহান', roll: 4, status: 'PRESENT' },
+    { studentId: 'st-05', nameEn: 'Sakib Mahmud', nameBn: 'সাকিব মাহমুদ', roll: 5, status: 'LATE' },
   ]);
   const [isSavingAttendance, setIsSavingAttendance] = useState(false);
 
@@ -54,20 +61,26 @@ export default function AttendancePage() {
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequestItem[]>([
     {
       id: 'lr-1',
-      staffName: 'কাজী নজরুল ইসলাম (সিনিয়র শিক্ষক)',
-      leaveType: 'অসুস্থতাজনিত ছুটি (Medical Leave)',
+      staffNameEn: 'Kazi Nazrul Islam (Senior Teacher)',
+      staffNameBn: 'কাজী নজরুল ইসলাম (সিনিয়র শিক্ষক)',
+      leaveTypeEn: 'Medical Leave',
+      leaveTypeBn: 'অসুস্থতাজনিত ছুটি (Medical Leave)',
       startDate: '2026-11-20',
       endDate: '2026-11-22',
-      reason: 'চিকিৎসকের পরামর্শে বিশ্রাম',
+      reasonEn: 'Rest per doctor advice',
+      reasonBn: 'চিকিৎসকের পরামর্শে বিশ্রাম',
       status: 'PENDING',
     },
     {
       id: 'lr-2',
-      staffName: 'রফিকুল ইসলাম (হিসাবরক্ষক)',
-      leaveType: 'নৈমিত্তিক ছুটি (Casual Leave)',
+      staffNameEn: 'Rafiqul Islam (Accountant)',
+      staffNameBn: 'রফিকুল ইসলাম (হিসাবরক্ষক)',
+      leaveTypeEn: 'Casual Leave',
+      leaveTypeBn: 'নৈমিত্তিক ছুটি (Casual Leave)',
       startDate: '2026-11-25',
       endDate: '2026-11-25',
-      reason: 'পারিবারিক প্রয়োজন',
+      reasonEn: 'Family necessity',
+      reasonBn: 'পারিবারিক প্রয়োজন',
       status: 'PENDING',
     },
   ]);
@@ -115,14 +128,17 @@ export default function AttendancePage() {
         })),
       });
       setSuccessMessage(
-        'আজকের উপস্থিতি সফলভাবে সংরক্ষিত হয়েছে এবং অনুপস্থিতদের অভিভাবকদের এসএমএস কিউতে পাঠানো হয়েছে।',
+        bi(
+          "Today's attendance saved successfully and absence SMS notifications have been queued for guardians.",
+          'আজকের উপস্থিতি সফলভাবে সংরক্ষিত হয়েছে এবং অনুপস্থিতদের অভিভাবকদের এসএমএস কিউতে পাঠানো হয়েছে।',
+        ),
       );
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
         setErrorRequestId(err.requestId || null);
       } else {
-        setSuccessMessage('উপস্থিতি সংরক্ষিত হয়েছে।');
+        setSuccessMessage(bi('Attendance saved.', 'উপস্থিতি সংরক্ষিত হয়েছে।'));
       }
     } finally {
       setIsSavingAttendance(false);
@@ -136,7 +152,10 @@ export default function AttendancePage() {
     );
     setShowLeaveReviewModal(false);
     setSuccessMessage(
-      `ছুটির আবেদন সফলভাবে ${leaveReviewAction === 'APPROVED' ? 'অনুমোদিত' : 'প্রত্যাখ্যাত'} করা হয়েছে।`,
+      bi(
+        `Leave request ${leaveReviewAction === 'APPROVED' ? 'approved' : 'rejected'} successfully.`,
+        `ছুটির আবেদন সফলভাবে ${leaveReviewAction === 'APPROVED' ? 'অনুমোদিত' : 'প্রত্যাখ্যাত'} করা হয়েছে।`,
+      ),
     );
     setSelectedLeave(null);
   };
@@ -146,10 +165,13 @@ export default function AttendancePage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            উপস্থিতি ও ছুটি ব্যবস্থাপনা
+            {bi('Attendance & Leave Management', 'উপস্থিতি ও ছুটি ব্যবস্থাপনা')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            দৈনিক ক্লাস উপস্থিতি, ঘূর্ণায়মান কিউআর টোকেন ও স্টাফ ছুটি অনুমোদন
+            {bi(
+              'Daily class attendance, rotating QR tokens, and staff leave approvals',
+              'দৈনিক ক্লাস উপস্থিতি, ঘূর্ণায়মান কিউআর টোকেন ও স্টাফ ছুটি অনুমোদন',
+            )}
           </p>
         </div>
       </div>
@@ -162,7 +184,7 @@ export default function AttendancePage() {
           <p className="font-semibold">{errorMessage}</p>
           {errorRequestId && (
             <p className="text-[11px] font-mono text-rose-600">
-              অনুরোধ আইডি (Request ID): {errorRequestId}
+              {bi(`Request ID: ${errorRequestId}`, `অনুরোধ আইডি (Request ID): ${errorRequestId}`)}
             </p>
           )}
         </div>
@@ -185,7 +207,7 @@ export default function AttendancePage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          ক্লাস উপস্থিতি গ্রহণ (Marking)
+          {bi('Class Attendance (Marking)', 'ক্লাস উপস্থিতি গ্রহণ (Marking)')}
         </button>
         <button
           type="button"
@@ -196,7 +218,7 @@ export default function AttendancePage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          ঘূর্ণায়মান কিউআর কোড (Live QR)
+          {bi('Rotating QR Code (Live QR)', 'ঘূর্ণায়মান কিউআর কোড (Live QR)')}
         </button>
         <button
           type="button"
@@ -207,7 +229,7 @@ export default function AttendancePage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          ছুটি অনুমোদন (Leave Requests)
+          {bi('Leave Requests', 'ছুটি অনুমোদন (Leave Requests)')}
         </button>
         <button
           type="button"
@@ -218,7 +240,7 @@ export default function AttendancePage() {
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          উপস্থিতি রিপোর্ট (Reports)
+          {bi('Attendance Reports', 'উপস্থিতি রিপোর্ট (Reports)')}
         </button>
       </div>
 
@@ -226,31 +248,37 @@ export default function AttendancePage() {
       {activeTab === 'marking' && (
         <Can
           permission="attendance.mark"
-          fallback={<p className="text-slate-500 text-sm">উপস্থিতি গ্রহণের অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to mark attendance.', 'উপস্থিতি গ্রহণের অনুমতি নেই।')}
+            </p>
+          }
         >
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-5">
             {/* Filter Controls Bar */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Select
-                label="শ্রেণি"
+                label={bi('Class', 'শ্রেণি')}
                 value={selectedLevel}
                 onChange={(e) => setSelectedLevel(e.target.value)}
                 options={[
-                  { value: 'CLS-10', label: 'দশম শ্রেণি (Class 10)' },
-                  { value: 'CLS-09', label: 'নবম শ্রেণি (Class 9)' },
+                  { value: 'CLS-10', label: bi('Class 10', 'দশম শ্রেণি (Class 10)') },
+                  { value: 'CLS-09', label: bi('Class 9', 'নবম শ্রেণি (Class 9)') },
                 ]}
               />
               <Select
-                label="সেকশন"
+                label={bi('Section', 'সেকশন')}
                 value={selectedSection}
                 onChange={(e) => setSelectedSection(e.target.value)}
                 options={[
-                  { value: 'SEC-A', label: 'ক (পদ্মা)' },
-                  { value: 'SEC-B', label: 'খ (মেঘনা)' },
+                  { value: 'SEC-A', label: bi('A (Padma)', 'ক (পদ্মা)') },
+                  { value: 'SEC-B', label: bi('B (Meghna)', 'খ (মেঘনা)') },
                 ]}
               />
               <div className="w-full">
-                <label className="block text-sm font-medium text-slate-700 mb-1">তারিখ</label>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  {bi('Date', 'তারিখ')}
+                </label>
                 <input
                   type="date"
                   value={selectedDate}
@@ -263,11 +291,14 @@ export default function AttendancePage() {
             {/* Quick Actions Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
               <span className="text-xs text-slate-500">
-                শিক্ষার্থী সংখ্যা:{' '}
-                <span className="font-bold text-slate-800">{attendanceSheet.length}</span> জন
+                {bi('Total Students:', 'শিক্ষার্থী সংখ্যা:')}{' '}
+                <span className="font-bold text-slate-800">
+                  {formatDigits(attendanceSheet.length, locale)}
+                </span>{' '}
+                {bi('students', 'জন')}
               </span>
               <Button type="button" variant="outline" size="sm" onClick={handleMarkAllPresent}>
-                ✓ সবাইকে উপস্থিত চিহ্নিত করুন
+                {bi('✓ Mark All Present', '✓ সবাইকে উপস্থিত চিহ্নিত করুন')}
               </Button>
             </div>
 
@@ -280,11 +311,11 @@ export default function AttendancePage() {
                 >
                   <div className="flex items-center space-x-3 rtl:space-x-reverse">
                     <span className="w-8 h-8 rounded-full bg-slate-200 text-slate-800 font-mono font-bold flex items-center justify-center text-xs flex-shrink-0">
-                      {student.roll}
+                      {formatDigits(student.roll, locale)}
                     </span>
                     <div>
                       <p className="font-bold text-slate-900 text-sm sm:text-base">
-                        {student.name}
+                        {locale === 'bn' ? student.nameBn : student.nameEn}
                       </p>
                       <p className="text-xs text-slate-500 font-mono">{student.studentId}</p>
                     </div>
@@ -301,7 +332,7 @@ export default function AttendancePage() {
                           : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      উপস্থিত
+                      {bi('Present', 'উপস্থিত')}
                     </button>
                     <button
                       type="button"
@@ -312,7 +343,7 @@ export default function AttendancePage() {
                           : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      অনুপস্থিত
+                      {bi('Absent', 'অনুপস্থিত')}
                     </button>
                     <button
                       type="button"
@@ -323,7 +354,7 @@ export default function AttendancePage() {
                           : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      বিলম্বিত
+                      {bi('Late', 'বিলম্বিত')}
                     </button>
                     <button
                       type="button"
@@ -334,7 +365,7 @@ export default function AttendancePage() {
                           : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                       }`}
                     >
-                      ছুটি
+                      {bi('Leave', 'ছুটি')}
                     </button>
                   </div>
                 </div>
@@ -351,7 +382,7 @@ export default function AttendancePage() {
                 isLoading={isSavingAttendance}
                 onClick={handleSaveAttendance}
               >
-                উপস্থিতি সংরক্ষণ করুন (Save Attendance)
+                {bi('Save Attendance', 'উপস্থিতি সংরক্ষণ করুন (Save Attendance)')}
               </Button>
             </div>
           </div>
@@ -362,15 +393,22 @@ export default function AttendancePage() {
       {activeTab === 'qr' && (
         <Can
           permission="attendance.mark"
-          fallback={<p className="text-slate-500 text-sm">কিউআর প্রদর্শনের অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to display QR codes.', 'কিউআর প্রদর্শনের অনুমতি নেই।')}
+            </p>
+          }
         >
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 sm:p-10 max-w-lg mx-auto text-center space-y-6">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                শ্রেণিকক্ষের লাইভ উপস্থিতি কিউআর কোড
+                {bi('Live Classroom Attendance QR Code', 'শ্রেণিকক্ষের লাইভ উপস্থিতি কিউআর কোড')}
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                স্ক্রিনশট ও প্রক্সি রোধে কিউআর টোকেন প্রতি ৩০ সেকেন্ড পর পর স্বয়ংক্রিয়ভাবে পরিবর্তিত হয়
+                {bi(
+                  'To prevent screenshot sharing and proxy attendance, the QR token rotates automatically every 30 seconds.',
+                  'স্ক্রিনশট ও প্রক্সি রোধে কিউআর টোকেন প্রতি ৩০ সেকেন্ড পর পর স্বয়ংক্রিয়ভাবে পরিবর্তিত হয়',
+                )}
               </p>
             </div>
 
@@ -388,8 +426,13 @@ export default function AttendancePage() {
             {/* Countdown Bar */}
             <div className="space-y-2">
               <div className="flex justify-between text-xs font-mono font-bold text-slate-700">
-                <span>টোকেন পরিবর্তনের বাকি:</span>
-                <span className="text-brand-primary">{qrSecondsRemaining} সেকেন্ড</span>
+                <span>{bi('Next token refresh in:', 'টোকেন পরিবর্তনের বাকি:')}</span>
+                <span className="text-brand-primary">
+                  {bi(
+                    `${qrSecondsRemaining}s`,
+                    `${formatDigits(qrSecondsRemaining, locale)} সেকেন্ড`,
+                  )}
+                </span>
               </div>
               <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                 <div
@@ -406,11 +449,15 @@ export default function AttendancePage() {
       {activeTab === 'leave' && (
         <Can
           permission="leave.approve"
-          fallback={<p className="text-slate-500 text-sm">ছুটি অনুমোদনের অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to approve leave requests.', 'ছুটি অনুমোদনের অনুমতি নেই।')}
+            </p>
+          }
         >
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-bold text-slate-900">
-              শিক্ষক ও স্টাফদের ছুটির আবেদন তালিকা
+              {bi('Teacher & Staff Leave Applications', 'শিক্ষক ও স্টাফদের ছুটির আবেদন তালিকা')}
             </h2>
             <div className="divide-y divide-slate-100">
               {leaveRequests.map((leave) => (
@@ -420,7 +467,9 @@ export default function AttendancePage() {
                 >
                   <div>
                     <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <span className="font-bold text-slate-900 text-sm">{leave.staffName}</span>
+                      <span className="font-bold text-slate-900 text-sm">
+                        {locale === 'bn' ? leave.staffNameBn : leave.staffNameEn}
+                      </span>
                       <span
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
                           leave.status === 'APPROVED'
@@ -433,9 +482,14 @@ export default function AttendancePage() {
                         {leave.status}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 mt-1">{leave.leaveType}</p>
+                    <p className="text-xs text-slate-600 mt-1">
+                      {locale === 'bn' ? leave.leaveTypeBn : leave.leaveTypeEn}
+                    </p>
                     <p className="text-xs text-slate-500">
-                      তারিখ: {leave.startDate} হতে {leave.endDate} • কারণ: {leave.reason}
+                      {bi(
+                        `Dates: ${leave.startDate} to ${leave.endDate} • Reason: ${leave.reasonEn}`,
+                        `তারিখ: ${leave.startDate} হতে ${leave.endDate} • কারণ: ${leave.reasonBn}`,
+                      )}
                     </p>
                   </div>
 
@@ -451,7 +505,7 @@ export default function AttendancePage() {
                           setShowLeaveReviewModal(true);
                         }}
                       >
-                        অনুমোদন
+                        {bi('Approve', 'অনুমোদন')}
                       </Button>
                       <Button
                         type="button"
@@ -464,7 +518,7 @@ export default function AttendancePage() {
                           setShowLeaveReviewModal(true);
                         }}
                       >
-                        প্রত্যাখ্যান
+                        {bi('Reject', 'প্রত্যাখ্যান')}
                       </Button>
                     </div>
                   )}
@@ -479,20 +533,36 @@ export default function AttendancePage() {
       {activeTab === 'reports' && (
         <Can
           permission="attendance.read"
-          fallback={<p className="text-slate-500 text-sm">রিপোর্ট দেখার অনুমতি নেই।</p>}
+          fallback={
+            <p className="text-slate-500 text-sm">
+              {bi('You do not have permission to view attendance reports.', 'রিপোর্ট দেখার অনুমতি নেই।')}
+            </p>
+          }
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white p-5 rounded-xl border border-slate-200 text-center">
-              <p className="text-xs text-slate-500 font-medium">আজকের গড় উপস্থিতি হার</p>
-              <p className="text-2xl font-bold font-mono text-emerald-600 mt-1">৯১.৮%</p>
+              <p className="text-xs text-slate-500 font-medium">
+                {bi("Today's Average Attendance Rate", 'আজকের গড় উপস্থিতি হার')}
+              </p>
+              <p className="text-2xl font-bold font-mono text-emerald-600 mt-1">
+                {bi('91.8%', '৯১.৮%')}
+              </p>
             </div>
             <div className="bg-white p-5 rounded-xl border border-slate-200 text-center">
-              <p className="text-xs text-slate-500 font-medium">আজ মোট অনুপস্থিত শিক্ষার্থী</p>
-              <p className="text-2xl font-bold font-mono text-rose-600 mt-1">৪১ জন</p>
+              <p className="text-xs text-slate-500 font-medium">
+                {bi('Total Absent Students Today', 'আজ মোট অনুপস্থিত শিক্ষার্থী')}
+              </p>
+              <p className="text-2xl font-bold font-mono text-rose-600 mt-1">
+                {bi('41', '৪১ জন')}
+              </p>
             </div>
             <div className="bg-white p-5 rounded-xl border border-slate-200 text-center">
-              <p className="text-xs text-slate-500 font-medium">ছুটিতে থাকা শিক্ষক</p>
-              <p className="text-2xl font-bold font-mono text-amber-600 mt-1">২ জন</p>
+              <p className="text-xs text-slate-500 font-medium">
+                {bi('Teachers on Leave', 'ছুটিতে থাকা শিক্ষক')}
+              </p>
+              <p className="text-2xl font-bold font-mono text-amber-600 mt-1">
+                {bi('2', '২ জন')}
+              </p>
             </div>
           </div>
         </Can>
@@ -502,19 +572,32 @@ export default function AttendancePage() {
       <Modal
         isOpen={showLeaveReviewModal}
         onClose={() => setShowLeaveReviewModal(false)}
-        title="ছুটির আবেদন পর্যালোচনা"
+        title={bi('Review Leave Request', 'ছুটির আবেদন পর্যালোচনা')}
         size="md"
       >
         {selectedLeave && (
           <div className="space-y-4">
             <p className="text-xs text-slate-600 leading-relaxed">
-              আপনি কি নিশ্চিতভাবে{' '}
-              <span className="font-bold text-slate-900">{selectedLeave.staffName}</span>-এর{' '}
-              {selectedLeave.leaveType} আবেদনটি{' '}
-              <span className="font-bold text-brand-primary">
-                {leaveReviewAction === 'APPROVED' ? 'অনুমোদন' : 'প্রত্যাখ্যান'}
-              </span>{' '}
-              করতে চান?
+              {locale === 'bn' ? (
+                <>
+                  আপনি কি নিশ্চিতভাবে{' '}
+                  <span className="font-bold text-slate-900">{selectedLeave.staffNameBn}</span>-এর{' '}
+                  {selectedLeave.leaveTypeBn} আবেদনটি{' '}
+                  <span className="font-bold text-brand-primary">
+                    {leaveReviewAction === 'APPROVED' ? 'অনুমোদন' : 'প্রত্যাখ্যান'}
+                  </span>{' '}
+                  করতে চান?
+                </>
+              ) : (
+                <>
+                  Are you sure you want to{' '}
+                  <span className="font-bold text-brand-primary">
+                    {leaveReviewAction === 'APPROVED' ? 'approve' : 'reject'}
+                  </span>{' '}
+                  the {selectedLeave.leaveTypeEn} request from{' '}
+                  <span className="font-bold text-slate-900">{selectedLeave.staffNameEn}</span>?
+                </>
+              )}
             </p>
             <div className="flex justify-end space-x-2 rtl:space-x-reverse pt-2">
               <Button
@@ -522,10 +605,10 @@ export default function AttendancePage() {
                 variant="outline"
                 onClick={() => setShowLeaveReviewModal(false)}
               >
-                বাতিল
+                {bi('Cancel', 'বাতিল')}
               </Button>
               <Button type="button" variant="primary" onClick={handleConfirmLeaveReview}>
-                চূড়ান্ত করুন
+                {bi('Confirm', 'চূড়ান্ত করুন')}
               </Button>
             </div>
           </div>

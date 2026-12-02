@@ -5,9 +5,11 @@ import { Button, ConfirmDialog } from '@/components/ui/index';
 import { useSessions, type ActiveSession } from '@/hooks/use-sessions';
 import { formatDhakaDate } from '@/lib/i18n/formatters';
 import { useToast } from '@/components/ui/toast';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export default function ActiveSessionsPage() {
   const toast = useToast();
+  const { locale, bi } = useDashboardI18n();
   const { sessions, isLoading, error, actionLoadingId, revokeSession, revokeAllOtherSessions } =
     useSessions();
 
@@ -20,10 +22,10 @@ export default function ActiveSessionsPage() {
     setIsProcessing(true);
     try {
       await revokeSession(sessionToRevoke.id);
-      toast.success('সেশনটি সফলভাবে বাতিল করা হয়েছে।');
+      toast.success(bi('Session revoked successfully.', 'সেশনটি সফলভাবে বাতিল করা হয়েছে।'));
       setSessionToRevoke(null);
     } catch {
-      toast.error('সেশন বাতিল করতে সমস্যা হয়েছে।');
+      toast.error(bi('Failed to revoke session.', 'সেশন বাতিল করতে সমস্যা হয়েছে।'));
     } finally {
       setIsProcessing(false);
     }
@@ -33,10 +35,12 @@ export default function ActiveSessionsPage() {
     setIsProcessing(true);
     try {
       await revokeAllOtherSessions();
-      toast.success('অন্যান্য সকল ডিভাইসের সেশন বন্ধ করা হয়েছে।');
+      toast.success(
+        bi('All other device sessions have been signed out.', 'অন্যান্য সকল ডিভাইসের সেশন বন্ধ করা হয়েছে।'),
+      );
       setShowRevokeAllConfirm(false);
     } catch {
-      toast.error('সেশন বাতিল করতে সমস্যা হয়েছে।');
+      toast.error(bi('Failed to revoke session.', 'সেশন বাতিল করতে সমস্যা হয়েছে।'));
     } finally {
       setIsProcessing(false);
     }
@@ -48,9 +52,12 @@ export default function ActiveSessionsPage() {
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">সক্রিয় সেশনসমূহ</h2>
+          <h2 className="text-xl font-bold text-slate-900">{bi('Active Sessions', 'সক্রিয় সেশনসমূহ')}</h2>
           <p className="text-xs text-slate-500 mt-1">
-            যেসব ডিভাইসে আপনার অ্যাকাউন্ট বর্তমানে লগইন রয়েছে সেগুলোর তালিকা
+            {bi(
+              'List of devices where your account is currently signed in',
+              'যেসব ডিভাইসে আপনার অ্যাকাউন্ট বর্তমানে লগইন রয়েছে সেগুলোর তালিকা',
+            )}
           </p>
         </div>
 
@@ -61,7 +68,10 @@ export default function ActiveSessionsPage() {
             onClick={() => setShowRevokeAllConfirm(true)}
             className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
           >
-            অন্যান্য সব সেশন বন্ধ করুন ({otherSessionsCount})
+            {bi(
+              `Revoke All Other Sessions (${otherSessionsCount})`,
+              `অন্যান্য সব সেশন বন্ধ করুন (${otherSessionsCount})`,
+            )}
           </Button>
         )}
       </div>
@@ -86,7 +96,9 @@ export default function ActiveSessionsPage() {
         </div>
       ) : sessions.length === 0 ? (
         <div className="bg-white p-12 rounded-2xl border border-dashed border-slate-200 text-center">
-          <p className="text-sm font-semibold text-slate-700">কোনো সক্রিয় সেশন পাওয়া যায়নি</p>
+          <p className="text-sm font-semibold text-slate-700">
+            {bi('No active sessions found', 'কোনো সক্রিয় সেশন পাওয়া যায়নি')}
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -102,28 +114,32 @@ export default function ActiveSessionsPage() {
                 <div>
                   <div className="flex items-center space-x-2 rtl:space-x-reverse">
                     <h3 className="text-sm font-bold text-slate-900">
-                      {session.device || 'অজানা ডিভাইস'}
+                      {session.device || bi('Unknown Device', 'অজানা ডিভাইস')}
                     </h3>
                     {session.isCurrent && (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        বর্তমান ডিভাইস
+                        {bi('Current Device', 'বর্তমান ডিভাইস')}
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    আইপি এড্রেস:{' '}
+                    {bi('IP Address:', 'আইপি এড্রেস:')}{' '}
                     <code className="font-mono text-slate-700">{session.ipAddress}</code>
                   </p>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    সর্বশেষ সক্রিয়:{' '}
+                    {bi('Last active:', 'সর্বশেষ সক্রিয়:')}{' '}
                     {session.lastActiveAt
-                      ? formatDhakaDate(session.lastActiveAt, {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : 'সম্প্রতি'}
+                      ? formatDhakaDate(
+                          session.lastActiveAt,
+                          {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          },
+                          locale,
+                        )
+                      : bi('Recently', 'সম্প্রতি')}
                   </p>
                 </div>
               </div>
@@ -136,7 +152,7 @@ export default function ActiveSessionsPage() {
                   isLoading={actionLoadingId === session.id}
                   className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 text-xs"
                 >
-                  সেশন বাতিল
+                  {bi('Revoke Session', 'সেশন বাতিল')}
                 </Button>
               )}
             </div>
@@ -147,10 +163,13 @@ export default function ActiveSessionsPage() {
       {/* Confirmation Dialog for single session revocation */}
       <ConfirmDialog
         isOpen={Boolean(sessionToRevoke)}
-        title="সেশন বাতিল নিশ্চিত করুন"
-        message={`আপনি কি নিশ্চিতভাবে "${sessionToRevoke?.device || 'এই ডিভাইস'}" এর সেশনটি বাতিল করতে চান? ব্যবহারকারীকে পুনরায় লগইন করতে হবে।`}
-        confirmLabel="হ্যাঁ, বাতিল করুন"
-        cancelLabel="না, রাখুন"
+        title={bi('Confirm Session Revocation', 'সেশন বাতিল নিশ্চিত করুন')}
+        message={bi(
+          `Are you sure you want to revoke the session for "${sessionToRevoke?.device || 'this device'}"? The user will need to sign in again.`,
+          `আপনি কি নিশ্চিতভাবে "${sessionToRevoke?.device || 'এই ডিভাইস'}" এর সেশনটি বাতিল করতে চান? ব্যবহারকারীকে পুনরায় লগইন করতে হবে।`,
+        )}
+        confirmLabel={bi('Yes, Revoke', 'হ্যাঁ, বাতিল করুন')}
+        cancelLabel={bi('No, Keep', 'না, রাখুন')}
         isDestructive={true}
         isLoading={isProcessing}
         onConfirm={handleConfirmRevokeOne}
@@ -160,10 +179,13 @@ export default function ActiveSessionsPage() {
       {/* Confirmation Dialog for all other sessions revocation */}
       <ConfirmDialog
         isOpen={showRevokeAllConfirm}
-        title="অন্যান্য সকল সেশন বাতিল নিশ্চিত করুন"
-        message="আপনি কি নিশ্চিতভাবে বর্তমান ডিভাইস ছাড়া অন্য সকল ডিভাইসের সেশন বাতিল করতে চান?"
-        confirmLabel="হ্যাঁ, সকল সেশন বন্ধ করুন"
-        cancelLabel="বাতিল"
+        title={bi('Confirm Revoking All Other Sessions', 'অন্যান্য সকল সেশন বাতিল নিশ্চিত করুন')}
+        message={bi(
+          'Are you sure you want to revoke all active sessions except your current device?',
+          'আপনি কি নিশ্চিতভাবে বর্তমান ডিভাইস ছাড়া অন্য সকল ডিভাইসের সেশন বাতিল করতে চান?',
+        )}
+        confirmLabel={bi('Yes, Revoke All', 'হ্যাঁ, সকল সেশন বন্ধ করুন')}
+        cancelLabel={bi('Cancel', 'বাতিল')}
         isDestructive={true}
         isLoading={isProcessing}
         onConfirm={handleConfirmRevokeAllOther}

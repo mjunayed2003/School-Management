@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Modal } from '@/components/ui/modal';
+import { apiClient } from '@/lib/api-client';
 
 export interface SubscriptionRow {
   id: string;
@@ -130,6 +131,82 @@ export default function PlatformSubscriptionsPage() {
   const [changeType, setChangeType] = useState<'UPGRADE' | 'DOWNGRADE'>('UPGRADE');
   const [notification, setNotification] = useState<string | null>(null);
 
+  // Real Plan Upgrade Requests from Institutions
+  interface LivePlanRequest {
+    id: string;
+    tenantId: string;
+    requestedPlan: string;
+    requestedType: string;
+    currentPlan: string;
+    currentType: string;
+    reason?: string | null;
+    status: 'PENDING' | 'APPROVED' | 'REJECTED';
+    createdAt: string;
+    tenant?: {
+      id: string;
+      name: string;
+      nameBn?: string;
+      subdomain: string;
+      institutionType: string;
+      plan: string;
+    };
+  }
+  const [livePlanRequests, setLivePlanRequests] = useState<LivePlanRequest[]>([]);
+  const [isLoadingRequests, setIsLoadingRequests] = useState(false);
+  const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
+
+  const fetchLivePlanRequests = useCallback(async () => {
+    setIsLoadingRequests(true);
+    try {
+      const res = await apiClient.get<LivePlanRequest[]>('/api/v1/platform/plan-requests');
+      if (Array.isArray(res)) {
+        setLivePlanRequests(res);
+      }
+    } catch (err) {
+      console.warn('Failed to load plan upgrade requests:', err);
+    } finally {
+      setIsLoadingRequests(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchLivePlanRequests();
+  }, [fetchLivePlanRequests]);
+
+  const handleApprovePlanRequest = async (reqId: string) => {
+    setProcessingRequestId(reqId);
+    try {
+      await apiClient.post(`/api/v1/platform/plan-requests/${reqId}/approve`, {
+        reviewNote: 'অনুমোদিত (Approved by Super Admin)',
+      });
+      setNotification('প্ল্যান ও কারিকুলাম আপগ্রেড অনুরোধ সফলভাবে অনুমোদিত হয়েছে। প্রতিষ্ঠানে অ্যাক্সেস চালু হয়েছে।');
+      await fetchLivePlanRequests();
+    } catch (err) {
+      console.error(err);
+      alert('অনুরোধ অনুমোদন করতে সমস্যা হয়েছে।');
+    } finally {
+      setProcessingRequestId(null);
+    }
+  };
+
+  const handleRejectPlanRequest = async (reqId: string) => {
+    const note = window.prompt('প্রত্যাখ্যানের কারণ লিখুন (ঐচ্ছিক):');
+    if (note === null) return;
+    setProcessingRequestId(reqId);
+    try {
+      await apiClient.post(`/api/v1/platform/plan-requests/${reqId}/reject`, {
+        reviewNote: note || 'প্রত্যাখ্যাত (Rejected by Super Admin)',
+      });
+      setNotification('অনুরোধ বাতিল করা হয়েছে।');
+      await fetchLivePlanRequests();
+    } catch (err) {
+      console.error(err);
+      alert('অনুরোধ বাতিল করতে সমস্যা হয়েছে।');
+    } finally {
+      setProcessingRequestId(null);
+    }
+  };
+
   const filteredSubscriptions = useMemo(() => {
     return subscriptions.filter((sub) => {
       const matchesStatus = statusFilter === 'ALL' || sub.status === statusFilter;
@@ -234,6 +311,135 @@ export default function PlatformSubscriptionsPage() {
           </span>
         </div>
       </div>
+
+      {/* Live Plan Upgrade Requests Section */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold">
+              <span>🔔</span>
+              <span>ইনস্টিটিউট আপগ্রেড অনুরোধ (Pending Plan Requests)</span>
+            </div>
+            <h3 className="text-lg font-bold text-slate-900 mt-1">
+              প্রতিষ্ঠানের প্ল্যান ও কারিকুলাম প্যাকেজ পরিবর্তনের অনুরোধ
+            </h3>
+            <p className="text-xs text-slate-500">
+              প্রিন্সিপাল বা শিক্ষা প্রতিষ্ঠান কর্তৃক অনুরোধকৃত প্যাকেজ অনুমোদন করলে তাদের পোর্টালে উক্ত কারিকুলাম সক্রিয় হবে
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={fetchLivePlanRequests}
+            className="text-xs rounded-xl"
+            disabled={isLoadingRequests}
+          >
+            🔄 রিফ্রেশ
+          </Button>
+        </div>
+
+        {livePlanRequests.length === 0 ? (
+          <div className="p-6 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
+            বর্তমানে কোনো পেন্ডিং বা পূর্বের প্ল্যান অনুরোধ নেই।
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/70">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 font-semibold">
+                <tr>
+                  <th className="py-3 px-4">প্রতিষ্ঠান</th>
+                  <th className="py-3 px-4">বর্তমান কাঠামো</th>
+                  <th className="py-3 px-4">অনুরোধকৃত কাঠামো</th>
+                  <th className="py-3 px-4">আবেদনের কারণ</th>
+                  <th className="py-3 px-4">তারিখ</th>
+                  <th className="py-3 px-4">অবস্থা</th>
+                  <th className="py-3 px-4 text-right">পদক্ষেপ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {livePlanRequests.map((req) => (
+                  <tr key={req.id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="py-3 px-4">
+                      <p className="font-bold text-slate-900">
+                        {req.tenant?.nameBn || req.tenant?.name || 'শিক্ষাপ্রতিষ্ঠান'}
+                      </p>
+                      <p className="text-[11px] text-slate-400 font-mono">
+                        {req.tenant?.subdomain}.localhost
+                      </p>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium">
+                        {req.currentType} ({req.currentPlan})
+                      </span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold">
+                        {req.requestedType} ({req.requestedPlan})
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 max-w-xs text-slate-700">
+                      {req.reason || 'কোনো বিবরণ প্রদান করা হয়নি'}
+                    </td>
+                    <td className="py-3 px-4 text-slate-500 whitespace-nowrap">
+                      {new Date(req.createdAt).toLocaleDateString('bn-BD', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      {req.status === 'PENDING' && (
+                        <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold border border-amber-300">
+                          ⏳ অপেক্ষমান (Pending)
+                        </span>
+                      )}
+                      {req.status === 'APPROVED' && (
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300">
+                          ✓ অনুমোদিত (Approved)
+                        </span>
+                      )}
+                      {req.status === 'REJECTED' && (
+                        <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold border border-rose-300">
+                          ✕ বাতিল (Rejected)
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      {req.status === 'PENDING' ? (
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            variant="primary"
+                            onClick={() => handleApprovePlanRequest(req.id)}
+                            disabled={processingRequestId === req.id}
+                            className="text-xs py-1 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold"
+                          >
+                            ✓ অনুমোদন দিন
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => handleRejectPlanRequest(req.id)}
+                            disabled={processingRequestId === req.id}
+                            className="text-xs py-1 px-2.5 text-rose-700 border-rose-300 hover:bg-rose-50 rounded-lg"
+                          >
+                            ✕ বাতিল
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-[11px] text-slate-400 font-medium">নিষ্পন্ন</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
 
       {/* Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export type HifzQuality = 'MUMTAZ' | 'JAYYID_JIDDAN' | 'JAYYID' | 'MAQBOOL' | 'DAIF';
 
@@ -43,13 +44,32 @@ export interface HifzDailyEntryModalProps {
   initialData?: Partial<DailyHifzData>;
 }
 
-const QUALITY_OPTIONS: Array<{ value: HifzQuality; label: string }> = [
-  { value: 'MUMTAZ', label: 'ممتاز - ممتاز (Mumtaz / চমৎকার)' },
-  { value: 'JAYYID_JIDDAN', label: 'جيد جداً - উত্তম (Jayyid Jiddan)' },
-  { value: 'JAYYID', label: 'جيد - ভালো (Jayyid)' },
-  { value: 'MAQBOOL', label: 'مقبول - গ্রহণযোগ্য (Maqbool)' },
-  { value: 'DAIF', label: 'ضعيف - দুর্বল (Daif / পুনরাবৃত্তি প্রয়োজন)' },
-];
+function getQualityOptions(
+  bi: (en: string, bn: string) => string,
+): Array<{ value: HifzQuality; label: string }> {
+  return [
+    {
+      value: 'MUMTAZ',
+      label: bi('ممتاز - Mumtaz (Excellent)', 'ممتاز - ممتاز (Mumtaz / চমৎকার)'),
+    },
+    {
+      value: 'JAYYID_JIDDAN',
+      label: bi('جيد جداً - Jayyid Jiddan (Very Good)', 'جيد جداً - উত্তম (Jayyid Jiddan)'),
+    },
+    {
+      value: 'JAYYID',
+      label: bi('جيد - Jayyid (Good)', 'جيد - ভালো (Jayyid)'),
+    },
+    {
+      value: 'MAQBOOL',
+      label: bi('مقبول - Maqbool (Acceptable)', 'مقبول - গ্রহণযোগ্য (Maqbool)'),
+    },
+    {
+      value: 'DAIF',
+      label: bi('ضعيف - Daif (Weak / Needs Revision)', 'ضعيف - দুর্বল (Daif / পুনরাবৃত্তি প্রয়োজন)'),
+    },
+  ];
+}
 
 export function HifzDailyEntryModal({
   isOpen,
@@ -57,15 +77,26 @@ export function HifzDailyEntryModal({
   onSubmit,
   studentId,
   studentName,
-  halaqaName = 'হিফজ হালকা ১ (উস্তাদ মাওলানা আব্দুর রহমান)',
+  halaqaName,
   initialData,
 }: HifzDailyEntryModalProps) {
+  const { bi } = useDashboardI18n();
+  const resolvedHalaqaName =
+    halaqaName ??
+    bi(
+      'Hifz Halaqa 1 (Ustad Maulana Abdur Rahman)',
+      'হিফজ হালকা ১ (উস্তাদ মাওলানা আব্দুর রহমান)',
+    );
+  const qualityOptions = getQualityOptions(bi);
+
   const [recordDate, setRecordDate] = useState(
     initialData?.recordDate || (new Date().toISOString().split('T')[0] ?? ''),
   );
   // Sabaq
   const [sabaqPara, setSabaqPara] = useState(initialData?.sabaqPara || 1);
-  const [sabaqSurah, setSabaqSurah] = useState(initialData?.sabaqSurah || 'আল-বাকারা');
+  const [sabaqSurah, setSabaqSurah] = useState(
+    () => initialData?.sabaqSurah || bi('Al-Baqarah', 'আল-বাকারা'),
+  );
   const [sabaqSurahAr, setSabaqSurahAr] = useState(initialData?.sabaqSurahAr || 'سورة البقرة');
   const [sabaqAyahStart, setSabaqAyahStart] = useState(initialData?.sabaqAyahStart || 1);
   const [sabaqAyahEnd, setSabaqAyahEnd] = useState(initialData?.sabaqAyahEnd || 15);
@@ -86,7 +117,12 @@ export function HifzDailyEntryModal({
 
   // Remarks
   const [remarksBn, setRemarksBn] = useState(
-    initialData?.remarksBn || 'মাখরাজ ও গুন্নাহ চমৎকার, তাজবীদ নিয়ম মেনে পড়েছে।',
+    () =>
+      initialData?.remarksBn ||
+      bi(
+        'Excellent Makhraj and Ghunnah; recited following Tajweed rules.',
+        'মাখরাজ ও গুন্নাহ চমৎকার, তাজবীদ নিয়ম মেনে পড়েছে।',
+      ),
   );
   const [remarksAr, setRemarksAr] = useState(
     initialData?.remarksAr || 'تلاوة ممتازة مع مراعاة قواعد التجويد',
@@ -120,7 +156,11 @@ export function HifzDailyEntryModal({
       });
       onClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'হিফজ দৈনিক রেকর্ড সংরক্ষণ ব্যর্থ হয়েছে।');
+      setError(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to save daily Hifz record.', 'হিফজ দৈনিক রেকর্ড সংরক্ষণ ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -130,8 +170,8 @@ export function HifzDailyEntryModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="দৈনিক হিফজ ও নাজেরা রেকর্ড (Daily Hifz Log)"
-      description={`${studentName} | ${halaqaName}`}
+      title={bi('Daily Hifz & Nazera Log', 'দৈনিক হিফজ ও নাজেরা রেকর্ড (Daily Hifz Log)')}
+      description={`${studentName} | ${resolvedHalaqaName}`}
       size="xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -145,16 +185,21 @@ export function HifzDailyEntryModal({
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-emerald-50 border border-emerald-200 p-3 rounded-lg text-xs">
           <div>
             <p className="font-bold text-emerald-900">
-              📖 ছবক, ছবকী ও মঞ্জিল নীতি (Daily Hifz Protocol):
+              {bi(
+                '📖 Sabaq, Sabqi & Manzil Protocol:',
+                '📖 ছবক, ছবকী ও মঞ্জিল নীতি (Daily Hifz Protocol):',
+              )}
             </p>
             <p className="text-emerald-800">
-              দৈনিক নতুন পড়া (ছবক), সাম্প্রতিক রিভিশন (ছবকী) এবং পূর্ববর্তী রিভিশন (মঞ্জিল) যথাযথভাবে
-              লিপিবদ্ধ করুন।
+              {bi(
+                'Accurately record daily new lesson (Sabaq), recent revision (Sabqi), and previous revision (Manzil).',
+                'দৈনিক নতুন পড়া (ছবক), সাম্প্রতিক রিভিশন (ছবকী) এবং পূর্ববর্তী রিভিশন (মঞ্জিল) যথাযথভাবে লিপিবদ্ধ করুন।',
+              )}
             </p>
           </div>
           <div className="w-full sm:w-44">
             <Input
-              label="তারিখ"
+              label={bi('Date', 'তারিখ')}
               type="date"
               value={recordDate}
               onChange={(e) => setRecordDate(e.target.value)}
@@ -169,7 +214,7 @@ export function HifzDailyEntryModal({
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
               <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                ১. ছবক / নতুন পড়া (Sabaq - New Lesson)
+                {bi('1. Sabaq (New Lesson)', '১. ছবক / নতুন পড়া (Sabaq - New Lesson)')}
               </h4>
             </div>
             <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
@@ -180,7 +225,7 @@ export function HifzDailyEntryModal({
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div>
               <Input
-                label="পারা নম্বর (Para)"
+                label={bi('Para Number', 'পারা নম্বর (Para)')}
                 type="number"
                 min="1"
                 max="30"
@@ -191,10 +236,10 @@ export function HifzDailyEntryModal({
             </div>
             <div>
               <Input
-                label="সূরার নাম (বাংলা)"
+                label={bi('Surah Name', 'সূরার নাম (বাংলা)')}
                 value={sabaqSurah}
                 onChange={(e) => setSabaqSurah(e.target.value)}
-                placeholder="আল-বাকারা"
+                placeholder={bi('Al-Baqarah', 'আল-বাকারা')}
                 required
               />
             </div>
@@ -213,7 +258,7 @@ export function HifzDailyEntryModal({
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               <Input
-                label="আয়াত শুরু"
+                label={bi('Ayah Start', 'আয়াত শুরু')}
                 type="number"
                 min="1"
                 value={sabaqAyahStart}
@@ -221,7 +266,7 @@ export function HifzDailyEntryModal({
                 required
               />
               <Input
-                label="আয়াত শেষ"
+                label={bi('Ayah End', 'আয়াত শেষ')}
                 type="number"
                 min="1"
                 value={sabaqAyahEnd}
@@ -233,10 +278,13 @@ export function HifzDailyEntryModal({
 
           <div>
             <Select
-              label="ছবকের মান ও তাজবীদ রেটিং (Sabaq Quality Rating)"
+              label={bi(
+                'Sabaq Quality & Tajweed Rating',
+                'ছবকের মান ও তাজবীদ রেটিং (Sabaq Quality Rating)',
+              )}
               value={sabaqRating}
               onChange={(e) => setSabaqRating(e.target.value as HifzQuality)}
-              options={QUALITY_OPTIONS}
+              options={qualityOptions}
               required
             />
           </div>
@@ -248,7 +296,7 @@ export function HifzDailyEntryModal({
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
               <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                ২. ছবকী / সাম্প্রতিক রিভিশন (Sabqi - Recent Revision)
+                {bi('2. Sabqi (Recent Revision)', '২. ছবকী / সাম্প্রতিক রিভিশন (Sabqi - Recent Revision)')}
               </h4>
             </div>
             <span className="text-[11px] font-mono text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
@@ -259,7 +307,7 @@ export function HifzDailyEntryModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <Input
-                label="পারা নম্বর (Para)"
+                label={bi('Para Number', 'পারা নম্বর (Para)')}
                 type="number"
                 min="1"
                 max="30"
@@ -270,7 +318,7 @@ export function HifzDailyEntryModal({
             </div>
             <div>
               <Input
-                label="পৃষ্ঠা সংখ্যা (Pages Reviewed)"
+                label={bi('Pages Reviewed', 'পৃষ্ঠা সংখ্যা (Pages Reviewed)')}
                 type="number"
                 min="1"
                 max="20"
@@ -281,10 +329,10 @@ export function HifzDailyEntryModal({
             </div>
             <div>
               <Select
-                label="ছবকী রেটিং (Sabqi Quality)"
+                label={bi('Sabqi Quality', 'ছবকী রেটিং (Sabqi Quality)')}
                 value={sabqiRating}
                 onChange={(e) => setSabqiRating(e.target.value as HifzQuality)}
-                options={QUALITY_OPTIONS}
+                options={qualityOptions}
                 required
               />
             </div>
@@ -297,7 +345,7 @@ export function HifzDailyEntryModal({
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
               <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                ৩. মঞ্জিল / পুরাতন দোর (Manzil - Old Revision)
+                {bi('3. Manzil (Old Revision)', '৩. মঞ্জিল / পুরাতন দোর (Manzil - Old Revision)')}
               </h4>
             </div>
             <span className="text-[11px] font-mono text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
@@ -308,7 +356,7 @@ export function HifzDailyEntryModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Input
-                label="মঞ্জিল পারা নম্বর (Para)"
+                label={bi('Manzil Para Number', 'মঞ্জিল পারা নম্বর (Para)')}
                 type="number"
                 min="1"
                 max="30"
@@ -319,25 +367,28 @@ export function HifzDailyEntryModal({
             </div>
             <div>
               <Select
-                label="মঞ্জিল রেটিং (Manzil Quality)"
+                label={bi('Manzil Quality', 'মঞ্জিল রেটিং (Manzil Quality)')}
                 value={manzilRating}
                 onChange={(e) => setManzilRating(e.target.value as HifzQuality)}
-                options={QUALITY_OPTIONS}
+                options={qualityOptions}
                 required
               />
             </div>
           </div>
         </div>
 
-        {/* 4. Bilingual Remarks (Bangla & Arabic with RTL) */}
+        {/* 4. Bilingual Remarks (English/Bangla & Arabic with RTL) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <Textarea
-              label="উস্তাদের মন্তব্য (বাংলা)"
+              label={bi("Ustad's Remarks", 'উস্তাদের মন্তব্য (বাংলা)')}
               value={remarksBn}
               onChange={(e) => setRemarksBn(e.target.value)}
               rows={2}
-              placeholder="তাজবীদ ও মাখরাজ সঠিক, মনোযোগ ভালো..."
+              placeholder={bi(
+                'Accurate Tajweed and Makhraj, good focus...',
+                'তাজবীদ ও মাখরাজ সঠিক, মনোযোগ ভালো...',
+              )}
             />
           </div>
           <div>
@@ -358,10 +409,10 @@ export function HifzDailyEntryModal({
         {/* Modal Buttons */}
         <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
           <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-            বাতিল
+            {bi('Cancel', 'বাতিল')}
           </Button>
           <Button type="submit" variant="primary" isLoading={isSubmitting}>
-            হিফজ রেকর্ড সংরক্ষণ করুন
+            {bi('Save Hifz Record', 'হিফজ রেকর্ড সংরক্ষণ করুন')}
           </Button>
         </div>
       </form>

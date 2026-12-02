@@ -27,6 +27,9 @@ export function Modal({
   const titleId = useId();
   const descId = useId();
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   // Manage focus and trap within modal
   useEffect(() => {
     if (!isOpen) return;
@@ -36,7 +39,7 @@ export function Modal({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -63,7 +66,7 @@ export function Modal({
 
     document.addEventListener('keydown', handleKeyDown);
 
-    // Initial focus on the modal container or first focusable element
+    // Initial focus on the modal container or first focusable element ONLY once when opened
     const timer = setTimeout(() => {
       if (modalRef.current) {
         const focusable = modalRef.current.querySelector<HTMLElement>(
@@ -78,7 +81,7 @@ export function Modal({
       document.removeEventListener('keydown', handleKeyDown);
       previousFocusRef.current?.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

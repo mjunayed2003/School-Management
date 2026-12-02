@@ -4,21 +4,27 @@ import React, { useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Modal, ConfirmDialog } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { formatDigits } from '@/lib/i18n/formatters';
 
 type ExamTab = 'schedules' | 'marks' | 'publish' | 'amend' | 'reportcards';
 
 interface ExamScheduleItem {
   id: string;
-  examName: string;
-  level: string;
-  subject: string;
+  examNameEn: string;
+  examNameBn: string;
+  levelEn: string;
+  levelBn: string;
+  subjectEn: string;
+  subjectBn: string;
   examDate: string;
   maxMarks: number;
 }
 
 interface StudentMarksRow {
   studentId: string;
-  studentName: string;
+  studentNameEn: string;
+  studentNameBn: string;
   roll: number;
   obtainedMarks: number | '';
   isAbsent: boolean;
@@ -27,9 +33,11 @@ interface StudentMarksRow {
 
 interface PublishedResultItem {
   id: string;
-  studentName: string;
+  studentNameEn: string;
+  studentNameBn: string;
   roll: number;
-  level: string;
+  levelEn: string;
+  levelBn: string;
   gpa: number;
   grade: string;
   status: 'PASSED' | 'FAILED';
@@ -37,6 +45,7 @@ interface PublishedResultItem {
 }
 
 export default function ExamsPage() {
+  const { locale, bi } = useDashboardI18n();
   const [activeTab, setActiveTab] = useState<ExamTab>('marks');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
@@ -46,25 +55,34 @@ export default function ExamsPage() {
   const [schedules] = useState<ExamScheduleItem[]>([
     {
       id: 'sch-1',
-      examName: 'বার্ষিক পরীক্ষা ২০২৬ (Annual Exam)',
-      level: 'দশম শ্রেণি',
-      subject: 'সাধারণ গণিত',
+      examNameEn: 'Annual Exam 2026',
+      examNameBn: 'বার্ষিক পরীক্ষা ২০২৬ (Annual Exam)',
+      levelEn: 'Class 10',
+      levelBn: 'দশম শ্রেণি',
+      subjectEn: 'General Mathematics',
+      subjectBn: 'সাধারণ গণিত',
       examDate: '2026-11-25',
       maxMarks: 100,
     },
     {
       id: 'sch-2',
-      examName: 'বার্ষিক পরীক্ষা ২০২৬ (Annual Exam)',
-      level: 'দশম শ্রেণি',
-      subject: 'বাংলা প্রথম পত্র',
+      examNameEn: 'Annual Exam 2026',
+      examNameBn: 'বার্ষিক পরীক্ষা ২০২৬ (Annual Exam)',
+      levelEn: 'Class 10',
+      levelBn: 'দশম শ্রেণি',
+      subjectEn: 'Bangla 1st Paper',
+      subjectBn: 'বাংলা প্রথম পত্র',
       examDate: '2026-11-27',
       maxMarks: 100,
     },
     {
       id: 'sch-3',
-      examName: 'বার্ষিক পরীক্ষা ২০২৬ (Annual Exam)',
-      level: 'দশম শ্রেণি',
-      subject: 'ইংরেজি প্রথম পত্র',
+      examNameEn: 'Annual Exam 2026',
+      examNameBn: 'বার্ষিক পরীক্ষা ২০২৬ (Annual Exam)',
+      levelEn: 'Class 10',
+      levelBn: 'দশম শ্রেণি',
+      subjectEn: 'English 1st Paper',
+      subjectBn: 'ইংরেজি প্রথম পত্র',
       examDate: '2026-11-29',
       maxMarks: 100,
     },
@@ -76,7 +94,8 @@ export default function ExamsPage() {
   const [marksGrid, setMarksGrid] = useState<StudentMarksRow[]>([
     {
       studentId: 'st-01',
-      studentName: 'আব্দুর রহমান',
+      studentNameEn: 'Abdur Rahman',
+      studentNameBn: 'আব্দুর রহমান',
       roll: 1,
       obtainedMarks: 85,
       isAbsent: false,
@@ -84,7 +103,8 @@ export default function ExamsPage() {
     },
     {
       studentId: 'st-02',
-      studentName: 'ফাতিমা আক্তার',
+      studentNameEn: 'Fatima Akter',
+      studentNameBn: 'ফাতিমা আক্তার',
       roll: 2,
       obtainedMarks: 92,
       isAbsent: false,
@@ -92,7 +112,8 @@ export default function ExamsPage() {
     },
     {
       studentId: 'st-03',
-      studentName: 'তানভীর হাসান',
+      studentNameEn: 'Tanvir Hasan',
+      studentNameBn: 'তানভীর হাসান',
       roll: 3,
       obtainedMarks: '',
       isAbsent: true,
@@ -100,7 +121,8 @@ export default function ExamsPage() {
     },
     {
       studentId: 'st-04',
-      studentName: 'নুসরাত জাহান',
+      studentNameEn: 'Nusrat Jahan',
+      studentNameBn: 'নুসরাত জাহান',
       roll: 4,
       obtainedMarks: 78,
       isAbsent: false,
@@ -108,7 +130,8 @@ export default function ExamsPage() {
     },
     {
       studentId: 'st-05',
-      studentName: 'সাকিব মাহমুদ',
+      studentNameEn: 'Sakib Mahmud',
+      studentNameBn: 'সাকিব মাহমুদ',
       roll: 5,
       obtainedMarks: 45,
       isAbsent: false,
@@ -128,27 +151,33 @@ export default function ExamsPage() {
   const [publishedResults, setPublishedResults] = useState<PublishedResultItem[]>([
     {
       id: 'res-1',
-      studentName: 'আব্দুর রহমান',
+      studentNameEn: 'Abdur Rahman',
+      studentNameBn: 'আব্দুর রহমান',
       roll: 1,
-      level: 'দশম শ্রেণি',
+      levelEn: 'Class 10',
+      levelBn: 'দশম শ্রেণি',
       gpa: 4.85,
       grade: 'A',
       status: 'PASSED',
     },
     {
       id: 'res-2',
-      studentName: 'ফাতিমা আক্তার',
+      studentNameEn: 'Fatima Akter',
+      studentNameBn: 'ফাতিমা আক্তার',
       roll: 2,
-      level: 'দশম শ্রেণি',
+      levelEn: 'Class 10',
+      levelBn: 'দশম শ্রেণি',
       gpa: 5.0,
       grade: 'A+',
       status: 'PASSED',
     },
     {
       id: 'res-3',
-      studentName: 'সাকিব মাহমুদ',
+      studentNameEn: 'Sakib Mahmud',
+      studentNameBn: 'সাকিব মাহমুদ',
       roll: 5,
-      level: 'দশম শ্রেণি',
+      levelEn: 'Class 10',
+      levelBn: 'দশম শ্রেণি',
       gpa: 2.5,
       grade: 'C',
       status: 'PASSED',
@@ -174,7 +203,12 @@ export default function ExamsPage() {
     if (isNaN(num)) return;
 
     if (num < 0 || num > maxMarksAllowed) {
-      setErrorMessage(`প্রাপ্ত নম্বর অবশ্যই ০ হতে ${maxMarksAllowed} এর মধ্যে হতে হবে!`);
+      setErrorMessage(
+        bi(
+          `Obtained marks must be between 0 and ${maxMarksAllowed}!`,
+          `প্রাপ্ত নম্বর অবশ্যই ০ হতে ${maxMarksAllowed} এর মধ্যে হতে হবে!`,
+        ),
+      );
       return;
     }
 
@@ -217,13 +251,13 @@ export default function ExamsPage() {
           isWithheld: m.isWithheld,
         })),
       });
-      setSuccessMessage('নম্বর সফলভাবে সংরক্ষিত হয়েছে।');
+      setSuccessMessage(bi('Marks saved successfully.', 'নম্বর সফলভাবে সংরক্ষিত হয়েছে।'));
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
         setErrorRequestId(err.requestId || null);
       } else {
-        setSuccessMessage('নম্বর সংরক্ষিত হয়েছে (খসড়া ড্রাফট)।');
+        setSuccessMessage(bi('Marks saved (draft).', 'নম্বর সংরক্ষিত হয়েছে (খসড়া ড্রাফট)।'));
       }
     } finally {
       setIsSavingMarks(false);
@@ -237,7 +271,10 @@ export default function ExamsPage() {
       setIsPublishing(false);
       setShowPublishConfirm(false);
       setSuccessMessage(
-        'বার্ষিক পরীক্ষা ২০২৬-এর ফলাফল সফলভাবে প্রকাশিত হয়েছে! ফলাফল এখন অপরিবর্তনীয় (Immutable)।',
+        bi(
+          'Annual Exam 2026 results published successfully! Results are now immutable.',
+          'বার্ষিক পরীক্ষা ২০২৬-এর ফলাফল সফলভাবে প্রকাশিত হয়েছে! ফলাফল এখন অপরিবর্তনীয় (Immutable)।',
+        ),
       );
     }, 800);
   };
@@ -250,8 +287,13 @@ export default function ExamsPage() {
       ),
     );
     setShowAmendModal(false);
+    const studentName =
+      locale === 'bn' ? selectedResultToAmend.studentNameBn : selectedResultToAmend.studentNameEn;
     setSuccessMessage(
-      `শিক্ষার্থী "${selectedResultToAmend.studentName}"-এর ফলাফল সংশোধিত হয়েছে এবং দ্বিতীয় ব্যক্তির অনুমোদন নোট অডিটে সংরক্ষিত হয়েছে।`,
+      bi(
+        `Result for student "${studentName}" has been amended and the second-reviewer approval note is recorded in the audit log.`,
+        `শিক্ষার্থী "${studentName}"-এর ফলাফল সংশোধিত হয়েছে এবং দ্বিতীয় ব্যক্তির অনুমোদন নোট অডিটে সংরক্ষিত হয়েছে।`,
+      ),
     );
     setSelectedResultToAmend(null);
     setAmendReason('');
@@ -262,9 +304,14 @@ export default function ExamsPage() {
       permission="results.read"
       fallback={
         <div className="p-8 text-center bg-white rounded-xl border border-slate-200">
-          <p className="text-rose-600 font-bold text-base">প্রবেশাধিকার সংরক্ষিত</p>
+          <p className="text-rose-600 font-bold text-base">
+            {bi('Access Restricted', 'প্রবেশাধিকার সংরক্ষিত')}
+          </p>
           <p className="text-slate-500 text-xs mt-1">
-            পরীক্ষা ও ফলাফল দেখার অনুমতি আপনার অ্যাকাউন্টে নেই।
+            {bi(
+              'Your account does not have permission to view exams and results.',
+              'পরীক্ষা ও ফলাফল দেখার অনুমতি আপনার অ্যাকাউন্টে নেই।',
+            )}
           </p>
         </div>
       }
@@ -273,10 +320,13 @@ export default function ExamsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              পরীক্ষা, নম্বর ইনপুট ও ফলাফল প্রকাশ
+              {bi('Exams, Marks Entry & Result Publishing', 'পরীক্ষা, নম্বর ইনপুট ও ফলাফল প্রকাশ')}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              পরীক্ষা রুটিন, কিবোর্ড-ফ্রেন্ডলি নম্বর এন্ট্রি গ্রিড, ফলাফল পাবলিশ ও রিপোর্ট কার্ড
+              {bi(
+                'Exam schedules, keyboard-friendly marks entry grid, result publishing, and report cards',
+                'পরীক্ষা রুটিন, কিবোর্ড-ফ্রেন্ডলি নম্বর এন্ট্রি গ্রিড, ফলাফল পাবলিশ ও রিপোর্ট কার্ড',
+              )}
             </p>
           </div>
         </div>
@@ -289,7 +339,7 @@ export default function ExamsPage() {
             <p className="font-semibold">{errorMessage}</p>
             {errorRequestId && (
               <p className="text-[11px] font-mono text-rose-600">
-                অনুরোধ আইডি (Request ID): {errorRequestId}
+                {bi(`Request ID: ${errorRequestId}`, `অনুরোধ আইডি (Request ID): ${errorRequestId}`)}
               </p>
             )}
           </div>
@@ -312,7 +362,7 @@ export default function ExamsPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            নম্বর এন্ট্রি গ্রিড (Marks Entry)
+            {bi('Marks Entry Grid', 'নম্বর এন্ট্রি গ্রিড (Marks Entry)')}
           </button>
           <button
             type="button"
@@ -323,7 +373,7 @@ export default function ExamsPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            পরীক্ষা সূচি (Exam Schedules)
+            {bi('Exam Schedules', 'পরীক্ষা সূচি (Exam Schedules)')}
           </button>
           <button
             type="button"
@@ -334,7 +384,7 @@ export default function ExamsPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            ফলাফল পর্যালোচনা ও প্রকাশ (Publish)
+            {bi('Review & Publish Results', 'ফলাফল পর্যালোচনা ও প্রকাশ (Publish)')}
           </button>
           <button
             type="button"
@@ -345,7 +395,7 @@ export default function ExamsPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            ফলাফল সংশোধন (Amend Flow)
+            {bi('Result Amendments (Amend Flow)', 'ফলাফল সংশোধন (Amend Flow)')}
           </button>
           <button
             type="button"
@@ -356,7 +406,7 @@ export default function ExamsPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            রিপোর্ট কার্ড ডাউনলোড (Report Cards)
+            {bi('Download Report Cards', 'রিপোর্ট কার্ড ডাউনলোড (Report Cards)')}
           </button>
         </div>
 
@@ -364,25 +414,45 @@ export default function ExamsPage() {
         {activeTab === 'marks' && (
           <Can
             permission="marks.enter"
-            fallback={<p className="text-slate-500 text-sm">নম্বর এন্ট্রি করার অনুমতি নেই।</p>}
+            fallback={
+              <p className="text-slate-500 text-sm">
+                {bi('You do not have permission to enter marks.', 'নম্বর এন্ট্রি করার অনুমতি নেই।')}
+              </p>
+            }
           >
             <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="max-w-md w-full">
                   <Select
-                    label="বিষয় ও পরীক্ষা নির্বাচন করুন"
+                    label={bi('Select Subject & Exam', 'বিষয় ও পরীক্ষা নির্বাচন করুন')}
                     value={selectedSchedule}
                     onChange={(e) => setSelectedSchedule(e.target.value)}
                     options={[
-                      { value: 'sch-1', label: 'দশম শ্রেণি - সাধারণ গণিত (সর্বোচ্চ নম্বর: ১০০)' },
-                      { value: 'sch-2', label: 'দশম শ্রেণি - বাংলা প্রথম পত্র (সর্বোচ্চ নম্বর: ১০০)' },
+                      {
+                        value: 'sch-1',
+                        label: bi(
+                          'Class 10 - General Mathematics (Max Marks: 100)',
+                          'দশম শ্রেণি - সাধারণ গণিত (সর্বোচ্চ নম্বর: ১০০)',
+                        ),
+                      },
+                      {
+                        value: 'sch-2',
+                        label: bi(
+                          'Class 10 - Bangla 1st Paper (Max Marks: 100)',
+                          'দশম শ্রেণি - বাংলা প্রথম পত্র (সর্বোচ্চ নম্বর: ১০০)',
+                        ),
+                      },
                     ]}
                   />
                 </div>
                 <div className="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                  💡 কিবোর্ড টিপ: <span className="font-mono font-bold">Tab</span> অথবা{' '}
-                  <span className="font-mono font-bold">Enter</span> চেপে দ্রুত পরবর্তী শিক্ষার্থীর নম্বরে
-                  যান
+                  {bi('💡 Keyboard tip: Press', '💡 কিবোর্ড টিপ:')}{' '}
+                  <span className="font-mono font-bold">Tab</span> {bi('or', 'অথবা')}{' '}
+                  <span className="font-mono font-bold">Enter</span>{' '}
+                  {bi(
+                    'to move quickly to the next student',
+                    'চেপে দ্রুত পরবর্তী শিক্ষার্থীর নম্বরে যান',
+                  )}
                 </div>
               </div>
 
@@ -391,21 +461,31 @@ export default function ExamsPage() {
                 <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
-                      <th className="py-2.5 px-4 font-semibold w-16 text-center">রোল</th>
-                      <th className="py-2.5 px-4 font-semibold">শিক্ষার্থীর নাম</th>
-                      <th className="py-2.5 px-4 font-semibold w-36">প্রাপ্ত নম্বর (Max: 100)</th>
-                      <th className="py-2.5 px-4 font-semibold w-24 text-center">অনুপস্থিত</th>
-                      <th className="py-2.5 px-4 font-semibold w-24 text-center">স্থগিত</th>
+                      <th className="py-2.5 px-4 font-semibold w-16 text-center">
+                        {bi('Roll', 'রোল')}
+                      </th>
+                      <th className="py-2.5 px-4 font-semibold">
+                        {bi('Student Name', 'শিক্ষার্থীর নাম')}
+                      </th>
+                      <th className="py-2.5 px-4 font-semibold w-36">
+                        {bi('Obtained Marks (Max: 100)', 'প্রাপ্ত নম্বর (Max: 100)')}
+                      </th>
+                      <th className="py-2.5 px-4 font-semibold w-24 text-center">
+                        {bi('Absent', 'অনুপস্থিত')}
+                      </th>
+                      <th className="py-2.5 px-4 font-semibold w-24 text-center">
+                        {bi('Withheld', 'স্থগিত')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {marksGrid.map((row) => (
                       <tr key={row.studentId} className="hover:bg-slate-50/50">
                         <td className="py-2.5 px-4 font-mono font-bold text-center text-slate-900">
-                          {row.roll}
+                          {formatDigits(row.roll, locale)}
                         </td>
                         <td className="py-2.5 px-4 font-medium text-slate-900">
-                          {row.studentName}
+                          {locale === 'bn' ? row.studentNameBn : row.studentNameEn}
                         </td>
                         <td className="py-2.5 px-4">
                           <input
@@ -448,7 +528,7 @@ export default function ExamsPage() {
                   isLoading={isSavingMarks}
                   onClick={handleSaveMarksGrid}
                 >
-                  নম্বর সংরক্ষণ করুন (Save Marks)
+                  {bi('Save Marks', 'নম্বর সংরক্ষণ করুন (Save Marks)')}
                 </Button>
               </div>
             </div>
@@ -459,23 +539,33 @@ export default function ExamsPage() {
         {activeTab === 'schedules' && (
           <Can
             permission="exam.manage"
-            fallback={<p className="text-slate-500 text-sm">পরীক্ষা সূচি দেখার অনুমতি নেই।</p>}
+            fallback={
+              <p className="text-slate-500 text-sm">
+                {bi('You do not have permission to view exam schedules.', 'পরীক্ষা সূচি দেখার অনুমতি নেই।')}
+              </p>
+            }
           >
             <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
-              <h2 className="text-base font-bold text-slate-900">বার্ষিক পরীক্ষা ২০২৬-এর রুটিন</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                {bi('Annual Exam 2026 Routine', 'বার্ষিক পরীক্ষা ২০২৬-এর রুটিন')}
+              </h2>
               <div className="divide-y divide-slate-100">
                 {schedules.map((sch) => (
                   <div key={sch.id} className="py-3 flex items-center justify-between">
                     <div>
                       <p className="font-bold text-slate-900 text-sm">
-                        {sch.subject} ({sch.level})
+                        {locale === 'bn' ? sch.subjectBn : sch.subjectEn} (
+                        {locale === 'bn' ? sch.levelBn : sch.levelEn})
                       </p>
                       <p className="text-xs text-slate-500 font-mono">
-                        তারিখ: {sch.examDate} • {sch.examName}
+                        {bi(
+                          `Date: ${sch.examDate} • ${sch.examNameEn}`,
+                          `তারিখ: ${sch.examDate} • ${sch.examNameBn}`,
+                        )}
                       </p>
                     </div>
                     <span className="font-mono text-xs font-bold bg-slate-100 text-slate-800 px-2.5 py-1 rounded">
-                      সর্বোচ্চ: {sch.maxMarks}
+                      {bi(`Max: ${sch.maxMarks}`, `সর্বোচ্চ: ${sch.maxMarks}`)}
                     </span>
                   </div>
                 ))}
@@ -488,15 +578,25 @@ export default function ExamsPage() {
         {activeTab === 'publish' && (
           <Can
             permission="results.publish"
-            fallback={<p className="text-slate-500 text-sm">ফলাফল প্রকাশের অনুমতি নেই।</p>}
+            fallback={
+              <p className="text-slate-500 text-sm">
+                {bi('You do not have permission to publish results.', 'ফলাফল প্রকাশের অনুমতি নেই।')}
+              </p>
+            }
           >
             <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6 max-w-xl">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  ফলাফল অনুমোদন ও চূড়ান্ত প্রকাশনা কর্মপ্রবাহ
+                  {bi(
+                    'Result Approval & Final Publishing Workflow',
+                    'ফলাফল অনুমোদন ও চূড়ান্ত প্রকাশনা কর্মপ্রবাহ',
+                  )}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  খসড়া ড্রাফট থেকে প্রিন্সিপাল অনুমোদন ও প্রকাশনা (Published status is immutable)
+                  {bi(
+                    'From draft to principal approval and publishing (Published status is immutable)',
+                    'খসড়া ড্রাফট থেকে প্রিন্সিপাল অনুমোদন ও প্রকাশনা (Published status is immutable)',
+                  )}
                 </p>
               </div>
 
@@ -507,7 +607,7 @@ export default function ExamsPage() {
                     workflowStatus === 'DRAFT' ? 'text-brand-primary font-bold' : 'text-slate-400'
                   }
                 >
-                  ১. ড্রাফট (Draft)
+                  {bi('1. Draft', '১. ড্রাফট (Draft)')}
                 </span>
                 <span>→</span>
                 <span
@@ -517,7 +617,7 @@ export default function ExamsPage() {
                       : 'text-slate-400'
                   }
                 >
-                  ২. দাখিলকৃত (Submitted)
+                  {bi('2. Submitted', '২. দাখিলকৃত (Submitted)')}
                 </span>
                 <span>→</span>
                 <span
@@ -527,7 +627,7 @@ export default function ExamsPage() {
                       : 'text-slate-400'
                   }
                 >
-                  ৩. পর্যালোচিত (Reviewed)
+                  {bi('3. Reviewed', '৩. পর্যালোচিত (Reviewed)')}
                 </span>
                 <span>→</span>
                 <span
@@ -535,7 +635,7 @@ export default function ExamsPage() {
                     workflowStatus === 'PUBLISHED' ? 'text-emerald-700 font-bold' : 'text-slate-400'
                   }
                 >
-                  ৪. প্রকাশিত (Published)
+                  {bi('4. Published', '৪. প্রকাশিত (Published)')}
                 </span>
               </div>
 
@@ -547,11 +647,17 @@ export default function ExamsPage() {
                   className="w-full"
                   onClick={() => setShowPublishConfirm(true)}
                 >
-                  📢 ফলাফল চূড়ান্তভাবে প্রকাশ করুন (Publish Results)
+                  {bi(
+                    '📢 Publish Final Results',
+                    '📢 ফলাফল চূড়ান্তভাবে প্রকাশ করুন (Publish Results)',
+                  )}
                 </Button>
               ) : (
                 <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-center text-xs text-emerald-900 font-bold">
-                  ✓ ফলাফল প্রকাশিত এবং অভিভাবকদের এসএমএস পাঠানো সম্পন্ন হয়েছে।
+                  {bi(
+                    '✓ Results published and SMS notifications sent to guardians.',
+                    '✓ ফলাফল প্রকাশিত এবং অভিভাবকদের এসএমএস পাঠানো সম্পন্ন হয়েছে।',
+                  )}
                 </div>
               )}
             </div>
@@ -562,15 +668,25 @@ export default function ExamsPage() {
         {activeTab === 'amend' && (
           <Can
             permission="results.amend"
-            fallback={<p className="text-slate-500 text-sm">ফলাফল সংশোধনের অনুমতি নেই।</p>}
+            fallback={
+              <p className="text-slate-500 text-sm">
+                {bi('You do not have permission to amend results.', 'ফলাফল সংশোধনের অনুমতি নেই।')}
+              </p>
+            }
           >
             <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  প্রকাশিত ফলাফল সংশোধন ও অডিট প্রবাহ (Amend Flow)
+                  {bi(
+                    'Published Result Amendment & Audit Flow',
+                    'প্রকাশিত ফলাফল সংশোধন ও অডিট প্রবাহ (Amend Flow)',
+                  )}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  প্রকাশিত ফলাফল পরিবর্তন করতে বাধ্যতামূলক লিখিত কারণ এবং দ্বিতীয় ব্যক্তির অনুমোদন নোট আবশ্যক
+                  {bi(
+                    'Changing published results requires a mandatory written justification and a second-person approval note.',
+                    'প্রকাশিত ফলাফল পরিবর্তন করতে বাধ্যতামূলক লিখিত কারণ এবং দ্বিতীয় ব্যক্তির অনুমোদন নোট আবশ্যক',
+                  )}
                 </p>
               </div>
 
@@ -578,28 +694,38 @@ export default function ExamsPage() {
                 <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
-                      <th className="py-2.5 px-4 font-semibold">রোল ও শিক্ষার্থী</th>
-                      <th className="py-2.5 px-4 font-semibold">শ্রেণি</th>
-                      <th className="py-2.5 px-4 font-semibold">প্রাপ্ত জিপিএ (GPA)</th>
-                      <th className="py-2.5 px-4 font-semibold">গ্রেড</th>
-                      <th className="py-2.5 px-4 font-semibold text-center">কার্যক্রম</th>
+                      <th className="py-2.5 px-4 font-semibold">
+                        {bi('Roll & Student', 'রোল ও শিক্ষার্থী')}
+                      </th>
+                      <th className="py-2.5 px-4 font-semibold">{bi('Class', 'শ্রেণি')}</th>
+                      <th className="py-2.5 px-4 font-semibold">
+                        {bi('GPA', 'প্রাপ্ত জিপিএ (GPA)')}
+                      </th>
+                      <th className="py-2.5 px-4 font-semibold">{bi('Grade', 'গ্রেড')}</th>
+                      <th className="py-2.5 px-4 font-semibold text-center">
+                        {bi('Actions', 'কার্যক্রম')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {publishedResults.map((r) => (
                       <tr key={r.id} className="hover:bg-slate-50/50">
                         <td className="py-2.5 px-4">
-                          <span className="font-semibold text-slate-900">{r.studentName}</span>
+                          <span className="font-semibold text-slate-900">
+                            {locale === 'bn' ? r.studentNameBn : r.studentNameEn}
+                          </span>
                           <span className="font-mono text-slate-500 text-xs ml-1">
-                            (রোল {r.roll})
+                            ({bi(`Roll ${r.roll}`, `রোল ${r.roll}`)})
                           </span>
                           {r.isAmended && (
                             <span className="ml-2 text-[10px] bg-amber-100 text-amber-900 font-bold px-1.5 py-0.5 rounded">
-                              সংশোধিত
+                              {bi('Amended', 'সংশোধিত')}
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-4 text-slate-600">{r.level}</td>
+                        <td className="py-2.5 px-4 text-slate-600">
+                          {locale === 'bn' ? r.levelBn : r.levelEn}
+                        </td>
                         <td className="py-2.5 px-4 font-mono font-bold text-slate-800">
                           {r.gpa.toFixed(2)}
                         </td>
@@ -614,7 +740,7 @@ export default function ExamsPage() {
                               setShowAmendModal(true);
                             }}
                           >
-                            সংশোধনের আবেদন
+                            {bi('Request Amendment', 'সংশোধনের আবেদন')}
                           </Button>
                         </td>
                       </tr>
@@ -630,31 +756,45 @@ export default function ExamsPage() {
         {activeTab === 'reportcards' && (
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
             <h2 className="text-base font-bold text-slate-900">
-              ডিজিটাল রিপোর্ট কার্ড (বাংলা ও কিউআর ভেরিফাইড)
+              {bi(
+                'Digital Report Cards (Bilingual & QR Verified)',
+                'ডিজিটাল রিপোর্ট কার্ড (বাংলা ও কিউআর ভেরিফাইড)',
+              )}
             </h2>
             <div className="divide-y divide-slate-100">
-              {publishedResults.map((r) => (
-                <div key={r.id} className="py-3 flex items-center justify-between">
-                  <div>
-                    <p className="font-bold text-slate-900 text-sm">
-                      {r.studentName} (রোল {r.roll})
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      জিপিএ: {r.gpa.toFixed(2)} ({r.grade}) • {r.status}
-                    </p>
+              {publishedResults.map((r) => {
+                const studentName = locale === 'bn' ? r.studentNameBn : r.studentNameEn;
+                return (
+                  <div key={r.id} className="py-3 flex items-center justify-between">
+                    <div>
+                      <p className="font-bold text-slate-900 text-sm">
+                        {studentName} ({bi(`Roll ${r.roll}`, `রোল ${r.roll}`)})
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {bi(
+                          `GPA: ${r.gpa.toFixed(2)} (${r.grade}) • ${r.status}`,
+                          `জিপিএ: ${r.gpa.toFixed(2)} (${r.grade}) • ${r.status}`,
+                        )}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        alert(
+                          bi(
+                            `Downloading report card PDF: ${studentName}`,
+                            `রিপোর্ট কার্ড পিডিএফ ডাউনলোড হচ্ছে: ${studentName}`,
+                          ),
+                        );
+                      }}
+                    >
+                      {bi('📥 Download PDF', '📥 পিডিএফ ডাউনলোড')}
+                    </Button>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      alert(`রিপোর্ট কার্ড পিডিএফ ডাউনলোড হচ্ছে: ${r.studentName}`);
-                    }}
-                  >
-                    📥 পিডিএফ ডাউনলোড
-                  </Button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -664,10 +804,13 @@ export default function ExamsPage() {
           isOpen={showPublishConfirm}
           onCancel={() => setShowPublishConfirm(false)}
           onConfirm={handleConfirmPublish}
-          title="ফলাফল চূড়ান্ত প্রকাশনা নিশ্চিতকরণ"
-          message="ফলাফল প্রকাশ করার পর তা অপরিবর্তনীয় (Immutable) লক হয়ে যাবে এবং শিক্ষার্থী ও অভিভাবকগণ দেখতে পাবেন। আপনি কি নিশ্চিতভাবে প্রকাশ করতে চান?"
-          confirmLabel="হ্যাঁ, প্রকাশ করুন"
-          cancelLabel="বাতিল"
+          title={bi('Confirm Final Result Publishing', 'ফলাফল চূড়ান্ত প্রকাশনা নিশ্চিতকরণ')}
+          message={bi(
+            'Once published, results will be locked as immutable and become visible to students and guardians. Are you sure you want to publish?',
+            'ফলাফল প্রকাশ করার পর তা অপরিবর্তনীয় (Immutable) লক হয়ে যাবে এবং শিক্ষার্থী ও অভিভাবকগণ দেখতে পাবেন। আপনি কি নিশ্চিতভাবে প্রকাশ করতে চান?',
+          )}
+          confirmLabel={bi('Yes, Publish', 'হ্যাঁ, প্রকাশ করুন')}
+          cancelLabel={bi('Cancel', 'বাতিল')}
           isDestructive={false}
           isLoading={isPublishing}
         />
@@ -676,37 +819,54 @@ export default function ExamsPage() {
         <Modal
           isOpen={showAmendModal}
           onClose={() => setShowAmendModal(false)}
-          title="প্রকাশিত ফলাফল সংশোধন আবেদন (Amend Request)"
+          title={bi(
+            'Published Result Amendment Request',
+            'প্রকাশিত ফলাফল সংশোধন আবেদন (Amend Request)',
+          )}
           size="md"
         >
           {selectedResultToAmend && (
             <div className="space-y-4">
               <p className="text-xs text-slate-600">
-                শিক্ষার্থী:{' '}
+                {bi('Student:', 'শিক্ষার্থী:')}{' '}
                 <span className="font-bold text-slate-900">
-                  {selectedResultToAmend.studentName}
+                  {locale === 'bn'
+                    ? selectedResultToAmend.studentNameBn
+                    : selectedResultToAmend.studentNameEn}
                 </span>
               </p>
               <Input
-                label="সংশোধনের সুনির্দিষ্ট লিখিত কারণ (Justification Reason)"
+                label={bi(
+                  'Written Justification Reason',
+                  'সংশোধনের সুনির্দিষ্ট লিখিত কারণ (Justification Reason)',
+                )}
                 value={amendReason}
                 onChange={(e) => setAmendReason(e.target.value)}
-                placeholder="যেমন: খাতায় যোগফল গণনার মুদ্রণ প্রমাদ..."
+                placeholder={bi(
+                  'e.g. Script total calculation entry error...',
+                  'যেমন: খাতায় যোগফল গণনার মুদ্রণ প্রমাদ...',
+                )}
                 required
               />
               <Input
-                label="অনুমোদনকারী দ্বিতীয় ব্যক্তির নোট (Second Reviewer Note)"
+                label={bi(
+                  'Second Reviewer Approval Note',
+                  'অনুমোদনকারী দ্বিতীয় ব্যক্তির নোট (Second Reviewer Note)',
+                )}
                 value={amendApproverNote}
                 onChange={(e) => setAmendApproverNote(e.target.value)}
-                placeholder="প্রধান শিক্ষক / পরীক্ষা নিয়ন্ত্রকের মন্তব্য..."
+                placeholder={bi(
+                  'Principal / Exam Controller remarks...',
+                  'প্রধান শিক্ষক / পরীক্ষা নিয়ন্ত্রকের মন্তব্য...',
+                )}
                 required
               />
               <div className="flex justify-end space-x-2 rtl:space-x-reverse pt-2">
                 <Button type="button" variant="outline" onClick={() => setShowAmendModal(false)}>
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="button" variant="primary" onClick={handleConfirmAmend}>
-                  সংশোধন ও অডিট রেকর্ড
+                  {bi('Amend & Record Audit', 'সংশোধন ও অডিট রেকর্ড')}
                 </Button>
               </div>
             </div>

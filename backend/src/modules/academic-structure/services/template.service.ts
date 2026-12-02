@@ -75,7 +75,7 @@ export class AcademicTemplateService {
       let createdSubjects = 0;
 
       // 1. Levels (idempotent on code)
-      const levelRecords: Array<{ id: string; name: string }> = [];
+      const levelRecords: Array<{ id: string; name: string; code: string }> = [];
       for (const lvl of template.levels) {
         let level = await tx.level.findFirst({
           where: { tenantId, code: lvl.code },
@@ -98,7 +98,7 @@ export class AcademicTemplateService {
           });
           createdLevels++;
         }
-        levelRecords.push({ id: level.id, name: level.name });
+        levelRecords.push({ id: level.id, name: level.name, code: level.code });
       }
 
       // 2. Shifts (idempotent on name)

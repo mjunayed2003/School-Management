@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Can } from '../../../../components/auth/can';
 import { Button, Input, Modal, SafeHtml, Select, Textarea } from '../../../../components/ui';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 interface NoticeRecord {
   id: string;
@@ -21,36 +22,71 @@ interface NoticeRecord {
 }
 
 export default function NoticesStaffPage() {
+  const { bi } = useDashboardI18n();
   const [activeTab, setActiveTab] = useState<'LIST' | 'COMPOSE'>('LIST');
 
-  const [notices, setNotices] = useState<NoticeRecord[]>([
-    {
-      id: 'not-01',
-      title: 'বার্ষিক পরীক্ষা ২০২৬ এর সংশোধিত সময়সূচি',
-      body: '<p>সকল শিক্ষার্থী ও অভিভাবকদের অবগতির জন্য জানানো যাচ্ছে যে, আগামী <strong>২৫ নভেম্বর ২০২৬</strong> হতে বার্ষিক পরীক্ষা শুরু হবে। বিস্তারিত রুটিন নিম্নে প্রদান করা হলো:</p><ul><li>প্রথম পত্র: বাংলা</li><li>দ্বিতীয় পত্র: ইংরেজি</li><li>তৃতীয় পত্র: সাধারণ গণিত</li></ul><p>পরীক্ষার পূর্বেই যাবতীয় ফি পরিশোধ করে প্রবেশপত্র সংগ্রহ করতে হবে।</p>',
-      category: 'EXAM',
-      audienceScope: 'ALL',
-      targetAudienceText: 'সমগ্র বিদ্যালয় (অভিভাবক ও শিক্ষার্থী)',
-      status: 'PUBLISHED',
-      authorName: 'অধ্যক্ষ মহোদয়',
-      sendSms: true,
-      smsCostPoisha: 24000, // 240.00 BDT
-      isPinned: true,
-      publishedAt: '২০২৬-১১-১৫',
-    },
-    {
-      id: 'not-02',
-      title: 'বিজ্ঞান ও গণিত অলিম্পিয়াডের প্রস্তুতিমূলক কর্মশালা',
-      body: '<p>নবম ও দশম শ্রেণির শিক্ষার্থীদের জন্য বিশেষ বিজ্ঞান কর্মশালা অনুষ্ঠিত হবে আগামী শনিবার সকাল ১০টায়। <em>উপস্থিতি বাধ্যতামূলক।</em></p>',
-      category: 'ACADEMIC',
-      audienceScope: 'LEVEL',
-      targetAudienceText: 'নবম ও দশম শ্রেণি (মাধ্যমিক)',
-      status: 'PENDING_APPROVAL',
-      authorName: 'মো. রফিকুল ইসলাম (সিনিয়র শিক্ষক)',
-      sendSms: false,
-      isPinned: false,
-    },
-  ]);
+  const defaultNotices = useMemo<NoticeRecord[]>(
+    () => [
+      {
+        id: 'not-01',
+        title: bi(
+          'Revised Schedule for Annual Exam 2026',
+          'বার্ষিক পরীক্ষা ২০২৬ এর সংশোধিত সময়সূচি',
+        ),
+        body: bi(
+          '<p>All students and guardians are hereby informed that the annual examinations will begin on <strong>25 November 2026</strong>. The detailed schedule is provided below:</p><ul><li>Paper 1: Bangla</li><li>Paper 2: English</li><li>Paper 3: General Mathematics</li></ul><p>Please clear all dues and collect admit cards before the examination.</p>',
+          '<p>সকল শিক্ষার্থী ও অভিভাবকদের অবগতির জন্য জানানো যাচ্ছে যে, আগামী <strong>২৫ নভেম্বর ২০২৬</strong> হতে বার্ষিক পরীক্ষা শুরু হবে। বিস্তারিত রুটিন নিম্নে প্রদান করা হলো:</p><ul><li>প্রথম পত্র: বাংলা</li><li>দ্বিতীয় পত্র: ইংরেজি</li><li>তৃতীয় পত্র: সাধারণ গণিত</li></ul><p>পরীক্ষার পূর্বেই যাবতীয় ফি পরিশোধ করে প্রবেশপত্র সংগ্রহ করতে হবে।</p>',
+        ),
+        category: 'EXAM',
+        audienceScope: 'ALL',
+        targetAudienceText: bi(
+          'Entire Institution (Guardians & Students)',
+          'সমগ্র বিদ্যালয় (অভিভাবক ও শিক্ষার্থী)',
+        ),
+        status: 'PUBLISHED',
+        authorName: bi('Principal', 'অধ্যক্ষ মহোদয়'),
+        sendSms: true,
+        smsCostPoisha: 24000, // 240.00 BDT
+        isPinned: true,
+        publishedAt: bi('2026-11-15', '২০২৬-১১-১৫'),
+      },
+      {
+        id: 'not-02',
+        title: bi(
+          'Preparatory Workshop for Science & Math Olympiad',
+          'বিজ্ঞান ও গণিত অলিম্পিয়াডের প্রস্তুতিমূলক কর্মশালা',
+        ),
+        body: bi(
+          '<p>A special science workshop for Class 9 and Class 10 students will be held next Saturday at 10:00 AM. <em>Attendance is mandatory.</em></p>',
+          '<p>নবম ও দশম শ্রেণির শিক্ষার্থীদের জন্য বিশেষ বিজ্ঞান কর্মশালা অনুষ্ঠিত হবে আগামী শনিবার সকাল ১০টায়। <em>উপস্থিতি বাধ্যতামূলক।</em></p>',
+        ),
+        category: 'ACADEMIC',
+        audienceScope: 'LEVEL',
+        targetAudienceText: bi('Class 9 & 10 (Secondary)', 'নবম ও দশম শ্রেণি (মাধ্যমিক)'),
+        status: 'PENDING_APPROVAL',
+        authorName: bi(
+          'Md. Rafiqul Islam (Senior Teacher)',
+          'মো. রফিকুল ইসলাম (সিনিয়র শিক্ষক)',
+        ),
+        sendSms: false,
+        isPinned: false,
+      },
+    ],
+    [bi],
+  );
+
+  const [customNotices, setCustomNotices] = useState<NoticeRecord[]>([]);
+  const [noticeOverrides, setNoticeOverrides] = useState<
+    Record<string, { status: NoticeRecord['status']; publishedAt?: string }>
+  >({});
+
+  const notices = useMemo(
+    () =>
+      [...customNotices, ...defaultNotices].map((n) =>
+        noticeOverrides[n.id] ? { ...n, ...noticeOverrides[n.id] } : n,
+      ),
+    [customNotices, defaultNotices, noticeOverrides],
+  );
 
   // Composer Form States
   const [title, setTitle] = useState('');
@@ -64,7 +100,11 @@ export default function NoticesStaffPage() {
   const [requiresApproval, setRequiresApproval] = useState(false);
 
   // Preview Modal
-  const [previewNotice, setPreviewNotice] = useState<NoticeRecord | null>(null);
+  const [previewNoticeId, setPreviewNoticeId] = useState<string | null>(null);
+  const previewNotice = useMemo(
+    () => notices.find((n) => n.id === previewNoticeId) ?? null,
+    [notices, previewNoticeId],
+  );
 
   // SMS Wallet & Cost Calculator Mock
   const walletBalanceBDT = 450.5; // 45,050 poisha
@@ -85,11 +125,17 @@ export default function NoticesStaffPage() {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
 
-    let audienceText = 'সমগ্র বিদ্যালয়';
+    let audienceText = bi('Entire Institution', 'সমগ্র বিদ্যালয়');
     if (audienceScope === 'ROLE') {
-      audienceText = `সুনির্দিষ্ট গ্রুপ: ${targetAudienceRole === 'GUARDIAN' ? 'অভিভাবকবৃন্দ' : targetAudienceRole === 'STUDENT' ? 'শিক্ষার্থীবৃন্দ' : 'শিক্ষক ও স্টাফ'}`;
+      audienceText = bi(
+        `Specific Group: ${targetAudienceRole === 'GUARDIAN' ? 'Guardians' : targetAudienceRole === 'STUDENT' ? 'Students' : 'Teachers & Staff'}`,
+        `সুনির্দিষ্ট গ্রুপ: ${targetAudienceRole === 'GUARDIAN' ? 'অভিভাবকবৃন্দ' : targetAudienceRole === 'STUDENT' ? 'শিক্ষার্থীবৃন্দ' : 'শিক্ষক ও স্টাফ'}`,
+      );
     } else if (audienceScope === 'LEVEL') {
-      audienceText = `স্তর: ${targetAudienceLevel === 'SECONDARY' ? 'মাধ্যমিক স্তর' : 'প্রাথমিক স্তর'}`;
+      audienceText = bi(
+        `Level: ${targetAudienceLevel === 'SECONDARY' ? 'Secondary Level' : 'Primary Level'}`,
+        `স্তর: ${targetAudienceLevel === 'SECONDARY' ? 'মাধ্যমিক স্তর' : 'প্রাথমিক স্তর'}`,
+      );
     }
 
     const created: NoticeRecord = {
@@ -100,14 +146,14 @@ export default function NoticesStaffPage() {
       audienceScope,
       targetAudienceText: audienceText,
       status: requiresApproval ? 'PENDING_APPROVAL' : 'PUBLISHED',
-      authorName: 'বর্তমান শিক্ষক / অ্যাডমিন',
+      authorName: bi('Current Teacher / Admin', 'বর্তমান শিক্ষক / অ্যাডমিন'),
       sendSms,
       smsCostPoisha: sendSms ? Math.round(Number(estimatedCostBDT) * 100) : undefined,
       isPinned,
       publishedAt: requiresApproval ? undefined : new Date().toISOString().slice(0, 10),
     };
 
-    setNotices([created, ...notices]);
+    setCustomNotices((prev) => [created, ...prev]);
     setActiveTab('LIST');
     setTitle('');
     setBody('');
@@ -115,17 +161,13 @@ export default function NoticesStaffPage() {
   };
 
   const handleApproveNotice = (id: string) => {
-    setNotices(
-      notices.map((n) =>
-        n.id === id
-          ? {
-              ...n,
-              status: 'PUBLISHED',
-              publishedAt: new Date().toISOString().slice(0, 10),
-            }
-          : n,
-      ),
-    );
+    setNoticeOverrides((prev) => ({
+      ...prev,
+      [id]: {
+        status: 'PUBLISHED',
+        publishedAt: new Date().toISOString().slice(0, 10),
+      },
+    }));
   };
 
   return (
@@ -134,10 +176,16 @@ export default function NoticesStaffPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            নোটিশ বোর্ড ও বার্তা প্রকাশনা (Notice Composer & Publishing)
+            {bi(
+              'Notice Board & Messaging (Notice Composer & Publishing)',
+              'নোটিশ বোর্ড ও বার্তা প্রকাশনা (Notice Composer & Publishing)',
+            )}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            অডিয়েন্স টার্গেটিং, এসএমএস ব্যালেন্স প্রাক্কলন ও প্রশাসনিক অনুমোদনসহ নোটিশ ব্যবস্থাপনা
+            {bi(
+              'Notice management with audience targeting, SMS balance estimation, and administrative approval',
+              'অডিয়েন্স টার্গেটিং, এসএমএস ব্যালেন্স প্রাক্কলন ও প্রশাসনিক অনুমোদনসহ নোটিশ ব্যবস্থাপনা',
+            )}
           </p>
         </div>
         <Can permission="notice.publish">
@@ -146,7 +194,9 @@ export default function NoticesStaffPage() {
             onClick={() => setActiveTab(activeTab === 'COMPOSE' ? 'LIST' : 'COMPOSE')}
             variant={activeTab === 'COMPOSE' ? 'outline' : 'primary'}
           >
-            {activeTab === 'COMPOSE' ? 'নোটিশ তালিকা' : '+ নতুন নোটিশ লিখুন'}
+            {activeTab === 'COMPOSE'
+              ? bi('Notice List', 'নোটিশ তালিকা')
+              : bi('+ Compose New Notice', '+ নতুন নোটিশ লিখুন')}
           </Button>
         </Can>
       </div>
@@ -162,14 +212,14 @@ export default function NoticesStaffPage() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          সকল নোটিশ ({notices.length})
+          {bi(`All Notices (${notices.length})`, `সকল নোটিশ (${notices.length})`)}
         </button>
         {activeTab === 'COMPOSE' && (
           <button
             type="button"
             className="py-2.5 px-4 text-xs font-semibold border-b-2 border-brand-primary text-brand-primary cursor-pointer"
           >
-            নোটিশ কম্পোজার
+            {bi('Notice Composer', 'নোটিশ কম্পোজার')}
           </button>
         )}
       </div>
@@ -182,34 +232,44 @@ export default function NoticesStaffPage() {
             className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-4xl"
           >
             <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">
-              নতুন প্রাতিষ্ঠানিক নোটিশ তৈরি ও অডিয়েন্স নির্বাচন
+              {bi(
+                'Create New Institutional Notice & Select Audience',
+                'নতুন প্রাতিষ্ঠানিক নোটিশ তৈরি ও অডিয়েন্স নির্বাচন',
+              )}
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="sm:col-span-2">
                 <Input
-                  label="নোটিশের শিরোনাম (Title)"
+                  label={bi('Notice Title', 'নোটিশের শিরোনাম (Title)')}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="উদাঃ শহীদ দিবস উপলক্ষে ছুটির ঘোষণা"
+                  placeholder={bi(
+                    'e.g., Holiday Announcement for Shaheed Day',
+                    'উদাঃ শহীদ দিবস উপলক্ষে ছুটির ঘোষণা',
+                  )}
                   required
                 />
               </div>
               <Select
-                label="ক্যাটেগরি"
+                label={bi('Category', 'ক্যাটেগরি')}
                 value={category}
                 onChange={(e) =>
                   setCategory(
                     e.target.value as
-                      'ACADEMIC' | 'EXAM' | 'HOLIDAY' | 'ADMINISTRATIVE' | 'EMERGENCY',
+                      | 'ACADEMIC'
+                      | 'EXAM'
+                      | 'HOLIDAY'
+                      | 'ADMINISTRATIVE'
+                      | 'EMERGENCY',
                   )
                 }
                 options={[
-                  { value: 'ACADEMIC', label: 'একাডেমিক' },
-                  { value: 'EXAM', label: 'পরীক্ষা সংক্রান্ত' },
-                  { value: 'HOLIDAY', label: 'ছুটির নোটিশ' },
-                  { value: 'ADMINISTRATIVE', label: 'প্রশাসনিক' },
-                  { value: 'EMERGENCY', label: 'জরুরি বিজ্ঞপ্তি' },
+                  { value: 'ACADEMIC', label: bi('Academic', 'একাডেমিক') },
+                  { value: 'EXAM', label: bi('Examination', 'পরীক্ষা সংক্রান্ত') },
+                  { value: 'HOLIDAY', label: bi('Holiday Notice', 'ছুটির নোটিশ') },
+                  { value: 'ADMINISTRATIVE', label: bi('Administrative', 'প্রশাসনিক') },
+                  { value: 'EMERGENCY', label: bi('Emergency Notice', 'জরুরি বিজ্ঞপ্তি') },
                 ]}
               />
             </div>
@@ -217,15 +277,15 @@ export default function NoticesStaffPage() {
             {/* Audience Targeting Matrix */}
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
               <label className="text-xs font-bold text-slate-700 block uppercase tracking-wider">
-                লক্ষ্যভিত্তিক প্রাপক (Audience Scope)
+                {bi('Target Recipients (Audience Scope)', 'লক্ষ্যভিত্তিক প্রাপক (Audience Scope)')}
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {[
-                  { id: 'ALL', label: 'সবাই (সকল)' },
-                  { id: 'ROLE', label: 'নির্দিষ্ট ভূমিকা' },
-                  { id: 'LEVEL', label: 'শ্রেণি স্তর' },
-                  { id: 'SECTION', label: 'নির্দিষ্ট শাখা' },
-                  { id: 'INDIVIDUAL', label: 'ব্যক্তিগত' },
+                  { id: 'ALL', label: bi('Everyone (All)', 'সবাই (সকল)') },
+                  { id: 'ROLE', label: bi('Specific Role', 'নির্দিষ্ট ভূমিকা') },
+                  { id: 'LEVEL', label: bi('Class Level', 'শ্রেণি স্তর') },
+                  { id: 'SECTION', label: bi('Specific Section', 'নির্দিষ্ট শাখা') },
+                  { id: 'INDIVIDUAL', label: bi('Individual', 'ব্যক্তিগত') },
                 ].map((scope) => (
                   <button
                     key={scope.id}
@@ -249,13 +309,22 @@ export default function NoticesStaffPage() {
               {audienceScope === 'ROLE' && (
                 <div className="pt-2 max-w-xs">
                   <Select
-                    label="নির্দিষ্ট ভূমিকা নির্বাচন"
+                    label={bi('Select Specific Role', 'নির্দিষ্ট ভূমিকা নির্বাচন')}
                     value={targetAudienceRole}
                     onChange={(e) => setTargetAudienceRole(e.target.value)}
                     options={[
-                      { value: 'GUARDIAN', label: 'শুধু অভিভাবকবৃন্দ (Guardians)' },
-                      { value: 'STUDENT', label: 'শুধু শিক্ষার্থীবৃন্দ (Students)' },
-                      { value: 'STAFF', label: 'শিক্ষক ও স্টাফবৃন্দ (Staff)' },
+                      {
+                        value: 'GUARDIAN',
+                        label: bi('Guardians Only', 'শুধু অভিভাবকবৃন্দ (Guardians)'),
+                      },
+                      {
+                        value: 'STUDENT',
+                        label: bi('Students Only', 'শুধু শিক্ষার্থীবৃন্দ (Students)'),
+                      },
+                      {
+                        value: 'STAFF',
+                        label: bi('Teachers & Staff', 'শিক্ষক ও স্টাফবৃন্দ (Staff)'),
+                      },
                     ]}
                   />
                 </div>
@@ -264,13 +333,22 @@ export default function NoticesStaffPage() {
               {audienceScope === 'LEVEL' && (
                 <div className="pt-2 max-w-xs">
                   <Select
-                    label="শ্রেণি স্তর নির্বাচন"
+                    label={bi('Select Class Level', 'শ্রেণি স্তর নির্বাচন')}
                     value={targetAudienceLevel}
                     onChange={(e) => setTargetAudienceLevel(e.target.value)}
                     options={[
-                      { value: 'PRIMARY', label: 'প্রাথমিক স্তর (১ম - ৫ম)' },
-                      { value: 'SECONDARY', label: 'মাধ্যমিক স্তর (৬ষ্ঠ - ১০ম)' },
-                      { value: 'COLLEGE', label: 'একাদশ ও দ্বাদশ শ্রেণি' },
+                      {
+                        value: 'PRIMARY',
+                        label: bi('Primary Level (Class 1 - 5)', 'প্রাথমিক স্তর (১ম - ৫ম)'),
+                      },
+                      {
+                        value: 'SECONDARY',
+                        label: bi('Secondary Level (Class 6 - 10)', 'মাধ্যমিক স্তর (৬ষ্ঠ - ১০ম)'),
+                      },
+                      {
+                        value: 'COLLEGE',
+                        label: bi('Class 11 & 12 (College)', 'একাদশ ও দ্বাদশ শ্রেণি'),
+                      },
                     ]}
                   />
                 </div>
@@ -280,16 +358,24 @@ export default function NoticesStaffPage() {
             {/* Notice Body */}
             <div>
               <Textarea
-                label="নোটিশের বিস্তারিত বক্তব্য (Rich/Sanitized Text)"
+                label={bi(
+                  'Notice Details (Rich/Sanitized Text)',
+                  'নোটিশের বিস্তারিত বক্তব্য (Rich/Sanitized Text)',
+                )}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
-                placeholder="<p>এখানে নোটিশের বিস্তারিত প্যারাগ্রাফ লিখুন...</p><ul><li>পয়েন্ট ১</li></ul>"
+                placeholder={bi(
+                  '<p>Write notice paragraphs here...</p><ul><li>Point 1</li></ul>',
+                  '<p>এখানে নোটিশের বিস্তারিত প্যারাগ্রাফ লিখুন...</p><ul><li>পয়েন্ট ১</li></ul>',
+                )}
                 rows={5}
                 required
               />
               <span className="text-[11px] text-slate-400 mt-1 block">
-                * এইচটিএমএল ট্যাগ স্বয়ংক্রিয়ভাবে স্যানিটাইজ করা হবে। স্ক্রিপ্ট ও অনিরাপদ ট্যাগ সম্পূর্ণ
-                নিষ্ক্রিয়।
+                {bi(
+                  '* HTML tags will be automatically sanitized. Scripts and unsafe tags are completely disabled.',
+                  '* এইচটিএমএল ট্যাগ স্বয়ংক্রিয়ভাবে স্যানিটাইজ করা হবে। স্ক্রিপ্ট ও অনিরাপদ ট্যাগ সম্পূর্ণ নিষ্ক্রিয়।',
+                )}
               </span>
             </div>
 
@@ -297,7 +383,7 @@ export default function NoticesStaffPage() {
             {body.trim() && (
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
-                  লাইভ প্রিভিউ (Safe Output Preview)
+                  {bi('Live Preview (Safe Output Preview)', 'লাইভ প্রিভিউ (Safe Output Preview)')}
                 </span>
                 <SafeHtml content={body} className="text-xs" />
               </div>
@@ -318,32 +404,50 @@ export default function NoticesStaffPage() {
                     htmlFor="sendSms"
                     className="text-xs font-bold text-slate-800 cursor-pointer"
                   >
-                    মোবাইল এসএমএস (SMS) নোটিফিকেশন পাঠাতে চান?
+                    {bi(
+                      'Send Mobile SMS Notification?',
+                      'মোবাইল এসএমএস (SMS) নোটিফিকেশন পাঠাতে চান?',
+                    )}
                   </label>
                 </div>
                 <span className="text-xs font-semibold text-slate-600">
-                  ওয়ালেট ব্যালেন্স: <strong>৳ {walletBalanceBDT.toFixed(2)}</strong>
+                  {bi('Wallet Balance:', 'ওয়ালেট ব্যালেন্স:')}{' '}
+                  <strong>৳ {walletBalanceBDT.toFixed(2)}</strong>
                 </span>
               </div>
 
               {sendSms && (
                 <div className="pt-2 border-t border-amber-200 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div>
-                    <span className="text-slate-500 block text-[11px]">প্রাপক সংখ্যা:</span>
-                    <strong className="text-slate-800">{recipientCount} জন</strong>
+                    <span className="text-slate-500 block text-[11px]">
+                      {bi('Recipients:', 'প্রাপক সংখ্যা:')}
+                    </span>
+                    <strong className="text-slate-800">
+                      {bi(`${recipientCount} recipients`, `${recipientCount} জন`)}
+                    </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[11px]">এসএমএস সেগমেন্ট:</span>
-                    <strong className="text-slate-800">{smsSegments} টি / বার্তা</strong>
+                    <span className="text-slate-500 block text-[11px]">
+                      {bi('SMS Segments:', 'এসএমএস সেগমেন্ট:')}
+                    </span>
+                    <strong className="text-slate-800">
+                      {bi(`${smsSegments} / msg`, `${smsSegments} টি / বার্তা`)}
+                    </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[11px]">আনুমানিক খরচ:</span>
+                    <span className="text-slate-500 block text-[11px]">
+                      {bi('Estimated Cost:', 'আনুমানিক খরচ:')}
+                    </span>
                     <strong className="text-rose-600">৳ {estimatedCostBDT}</strong>
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[11px]">ব্যালেন্স পর্যাপ্ত?</span>
+                    <span className="text-slate-500 block text-[11px]">
+                      {bi('Sufficient Balance?', 'ব্যালেন্স পর্যাপ্ত?')}
+                    </span>
                     <strong className={isWalletSufficient ? 'text-emerald-600' : 'text-rose-600'}>
-                      {isWalletSufficient ? '✓ হ্যাঁ' : '✗ অপর্যাপ্ত ব্যালেন্স'}
+                      {isWalletSufficient
+                        ? bi('✓ Yes', '✓ হ্যাঁ')
+                        : bi('✗ Insufficient Balance', '✗ অপর্যাপ্ত ব্যালেন্স')}
                     </strong>
                   </div>
                 </div>
@@ -360,7 +464,7 @@ export default function NoticesStaffPage() {
                     onChange={(e) => setIsPinned(e.target.checked)}
                     className="rounded text-brand-primary"
                   />
-                  <span>নোটিশ বোর্ডে পিন (Pin) করে রাখুন</span>
+                  <span>{bi('Pin to Notice Board', 'নোটিশ বোর্ডে পিন (Pin) করে রাখুন')}</span>
                 </label>
                 <label className="flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -369,16 +473,20 @@ export default function NoticesStaffPage() {
                     onChange={(e) => setRequiresApproval(e.target.checked)}
                     className="rounded text-brand-primary"
                   />
-                  <span>অধ্যক্ষের অনুমোদনের জন্য পাঠান</span>
+                  <span>
+                    {bi('Send for Principal Approval', 'অধ্যক্ষের অনুমোদনের জন্য পাঠান')}
+                  </span>
                 </label>
               </div>
 
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setActiveTab('LIST')}>
-                  বাতিল
+                  {bi('Cancel', 'বাতিল')}
                 </Button>
                 <Button type="submit">
-                  {requiresApproval ? 'অনুমোদনের জন্য জমা দিন' : 'তাৎক্ষণিক প্রকাশ করুন'}
+                  {requiresApproval
+                    ? bi('Submit for Approval', 'অনুমোদনের জন্য জমা দিন')
+                    : bi('Publish Immediately', 'তাৎক্ষণিক প্রকাশ করুন')}
                 </Button>
               </div>
             </div>
@@ -408,17 +516,19 @@ export default function NoticesStaffPage() {
                         }`}
                       >
                         {notice.status === 'PUBLISHED'
-                          ? '✓ প্রকাশিত'
+                          ? bi('✓ Published', '✓ প্রকাশিত')
                           : notice.status === 'PENDING_APPROVAL'
-                            ? '⏳ অনুমোদনের অপেক্ষায়'
-                            : 'খসড়া'}
+                            ? bi('⏳ Pending Approval', '⏳ অনুমোদনের অপেক্ষায়')
+                            : bi('Draft', 'খসড়া')}
                       </span>
                       {notice.isPinned && (
-                        <span className="text-brand-primary text-xs font-bold">📌 পিন করা</span>
+                        <span className="text-brand-primary text-xs font-bold">
+                          {bi('📌 Pinned', '📌 পিন করা')}
+                        </span>
                       )}
                     </div>
                     <span className="text-slate-400 text-[11px]">
-                      {notice.publishedAt || 'অপ্রকাশিত'}
+                      {notice.publishedAt || bi('Unpublished', 'অপ্রকাশিত')}
                     </span>
                   </div>
 
@@ -426,10 +536,12 @@ export default function NoticesStaffPage() {
 
                   <div className="mt-2 text-xs text-slate-500 flex items-center gap-3">
                     <span>
-                      প্রাপক: <strong>{notice.targetAudienceText}</strong>
+                      {bi('Recipients:', 'প্রাপক:')} <strong>{notice.targetAudienceText}</strong>
                     </span>
                     {notice.sendSms && (
-                      <span className="text-indigo-600 font-semibold">📱 এসএমএস প্রেরিত</span>
+                      <span className="text-indigo-600 font-semibold">
+                        {bi('📱 SMS Sent', '📱 এসএমএস প্রেরিত')}
+                      </span>
                     )}
                   </div>
 
@@ -439,15 +551,17 @@ export default function NoticesStaffPage() {
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-slate-400">লেখক: {notice.authorName}</span>
+                  <span className="text-slate-400">
+                    {bi('Author:', 'লেখক:')} {notice.authorName}
+                  </span>
                   <div className="flex items-center gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => setPreviewNotice(notice)}
+                      onClick={() => setPreviewNoticeId(notice.id)}
                     >
-                      সম্পূর্ণ দেখুন
+                      {bi('View Full', 'সম্পূর্ণ দেখুন')}
                     </Button>
                     {notice.status === 'PENDING_APPROVAL' && (
                       <Can permission="notice.approve">
@@ -456,7 +570,7 @@ export default function NoticesStaffPage() {
                           size="sm"
                           onClick={() => handleApproveNotice(notice.id)}
                         >
-                          অনুমোদন ও প্রকাশ
+                          {bi('Approve & Publish', 'অনুমোদন ও প্রকাশ')}
                         </Button>
                       </Can>
                     )}
@@ -472,13 +586,18 @@ export default function NoticesStaffPage() {
       {previewNotice && (
         <Modal
           isOpen={Boolean(previewNotice)}
-          onClose={() => setPreviewNotice(null)}
+          onClose={() => setPreviewNoticeId(null)}
           title={previewNotice.title}
         >
           <div className="space-y-4 text-xs">
             <div className="flex items-center justify-between text-slate-500 border-b border-slate-100 pb-2">
-              <span>প্রাপক: {previewNotice.targetAudienceText}</span>
-              <span>তারিখ: {previewNotice.publishedAt || 'অপ্রকাশিত'}</span>
+              <span>
+                {bi('Recipients:', 'প্রাপক:')} {previewNotice.targetAudienceText}
+              </span>
+              <span>
+                {bi('Date:', 'তারিখ:')}{' '}
+                {previewNotice.publishedAt || bi('Unpublished', 'অপ্রকাশিত')}
+              </span>
             </div>
 
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
@@ -486,8 +605,8 @@ export default function NoticesStaffPage() {
             </div>
 
             <div className="flex justify-end pt-2">
-              <Button type="button" variant="outline" onClick={() => setPreviewNotice(null)}>
-                বন্ধ করুন
+              <Button type="button" variant="outline" onClick={() => setPreviewNoticeId(null)}>
+                {bi('Close', 'বন্ধ করুন')}
               </Button>
             </div>
           </div>

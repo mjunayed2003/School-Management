@@ -4,6 +4,7 @@ import React, { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export interface BranchOption {
   id: string;
@@ -16,6 +17,7 @@ export interface BranchOption {
 
 export function BranchSwitcher() {
   const { user, setUser } = useAuth();
+  const { locale, bi } = useDashboardI18n();
   const router = useRouter();
   const [branches, setBranches] = useState<BranchOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,7 +80,10 @@ export function BranchSwitcher() {
       const msg =
         err instanceof ApiClientError
           ? err.userMessage
-          : 'শাখা পরিবর্তন করতে ব্যর্থ হয়েছে। আপনার পর্যাপ্ত অনুমতি নাও থাকতে পারে।';
+          : bi(
+              'Failed to switch branch. You may not have sufficient permissions.',
+              'শাখা পরিবর্তন করতে ব্যর্থ হয়েছে। আপনার পর্যাপ্ত অনুমতি নাও থাকতে পারে।',
+            );
       setErrorMsg(msg);
     } finally {
       setSwitching(false);
@@ -89,7 +94,7 @@ export function BranchSwitcher() {
     return (
       <div className="flex items-center space-x-2 text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded">
         <span className="w-2 h-2 rounded-full bg-slate-300 animate-pulse" />
-        <span>শাখা লোড হচ্ছে...</span>
+        <span>{bi('Loading branches...', 'শাখা লোড হচ্ছে...')}</span>
       </div>
     );
   }
@@ -103,7 +108,13 @@ export function BranchSwitcher() {
         className="flex items-center space-x-1.5 rtl:space-x-reverse bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-md text-xs font-medium"
       >
         <span className="w-2 h-2 rounded-full bg-emerald-500" />
-        <span className="font-semibold">{current ? current.nameBn || current.nameEn : 'প্রধান ক্যাম্পাস'}</span>
+        <span className="font-semibold">
+          {current
+            ? locale === 'bn'
+              ? current.nameBn || current.nameEn
+              : current.nameEn || current.nameBn
+            : bi('Main Campus', 'প্রধান ক্যাম্পাস')}
+        </span>
         {current?.code && (
           <span className="text-[10px] text-slate-500 bg-slate-200 px-1 rounded">
             {current.code}
@@ -131,7 +142,7 @@ export function BranchSwitcher() {
         </svg>
 
         <label htmlFor="header-branch-select" className="sr-only">
-          ক্যাম্পাস বা শাখা নির্বাচন করুন
+          {bi('Select campus or branch', 'ক্যাম্পাস বা শাখা নির্বাচন করুন')}
         </label>
         <select
           id="header-branch-select"
@@ -143,7 +154,8 @@ export function BranchSwitcher() {
         >
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
-              {b.nameBn || b.nameEn} ({b.code}) {b.isDefault ? '★' : ''}
+              {(locale === 'bn' ? b.nameBn || b.nameEn : b.nameEn || b.nameBn)} ({b.code}){' '}
+              {b.isDefault ? '★' : ''}
             </option>
           ))}
         </select>

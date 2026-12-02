@@ -776,6 +776,14 @@ export class AcademicStructureService {
           level: true,
           shift: true,
           academicYear: true,
+          classTeacher: {
+            select: {
+              id: true,
+              nameBn: true,
+              nameEn: true,
+              designation: true,
+            },
+          },
         },
         orderBy: { name: 'asc' },
       });
@@ -804,13 +812,31 @@ export class AcademicStructureService {
         );
       }
 
+      // If classTeacherId is provided, verify teacher exists in this tenant
+      let targetClassTeacherId: string | null | undefined = section.classTeacherId;
+      if (dto.classTeacherId !== undefined) {
+        if (dto.classTeacherId === null) {
+          targetClassTeacherId = null;
+        } else {
+          const teacherExists = await tx.teacher.findFirst({
+            where: { tenantId, id: dto.classTeacherId, deletedAt: null },
+            select: { id: true },
+          });
+          if (!teacherExists) {
+            throw new BadRequestException(
+              `Teacher with ID '${dto.classTeacherId}' not found in this institution`,
+            );
+          }
+          targetClassTeacherId = dto.classTeacherId;
+        }
+      }
+
       const updated = await tx.section.update({
         where: { tenantId_id: { tenantId, id } },
         data: {
           name: dto.name ?? section.name,
           capacity: dto.capacity ?? section.capacity,
-          classTeacherId:
-            dto.classTeacherId !== undefined ? dto.classTeacherId : section.classTeacherId,
+          classTeacherId: targetClassTeacherId,
           shiftId: dto.shiftId ?? section.shiftId,
         },
       });
@@ -1013,4 +1039,77 @@ export class AcademicStructureService {
       });
     });
   }
+
+  // ============================================================================
+  // PLAN UPGRADE REQUESTS (TENANT CONTEXT)
+  // ============================================================================
+
+  async createPlanUpgradeRequest(
+    tenantId: string,
+    actorId: string,
+    dto: { requestedType: any; requestedPlan: string; reason?: string | null },
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const tenant = await tx.tenant.findUnique({
+        where: { id: tenantId },
+        select: { plan: true, institutionType: true },
+      });
+
+      if (!tenant) {
+        throw new NotFoundException(`Tenant '${tenantId}' not found`);
+      }
+
+      // Check if there is already a pending request for this tenant
+      const existingPending = await tx.planUpgradeRequest.findFirst({
+        where: {
+          tenantId,
+          status: 'PENDING',
+        },
+      });
+
+      if (existingPending) {
+        throw new ConflictException(
+          'আপনার একটি প্ল্যান আপগ্রেড অনুরোধ ইতিমধ্যে প্রক্রিয়াধীন (Pending) রয়েছে। সুপার অ্যাডমিনের অনুমোদনের জন্য অপেক্ষা করুন।',
+        );
+      }
+
+      const request = await tx.planUpgradeRequest.create({
+        data: {
+          tenantId,
+          requestedPlan: dto.requestedPlan,
+          requestedType: dto.requestedType,
+          currentPlan: tenant.plan,
+          currentType: tenant.institutionType,
+          reason: dto.reason || null,
+          status: 'PENDING',
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: 'PLAN_UPGRADE_REQUEST_SUBMITTED',
+        entityType: 'PlanUpgradeRequest',
+        entityId: request.id,
+        newValues: {
+          requestedPlan: dto.requestedPlan,
+          requestedType: dto.requestedType,
+          reason: dto.reason,
+        },
+      });
+
+      return request;
+    });
+  }
+
+  async getMyPlanUpgradeRequests(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.planUpgradeRequest.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      });
+    });
+  }
 }
+

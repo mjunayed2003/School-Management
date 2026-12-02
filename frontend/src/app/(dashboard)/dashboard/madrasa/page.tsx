@@ -4,8 +4,11 @@ import React from 'react';
 import Link from 'next/link';
 import { Can } from '@/components/auth/can';
 import { HijriDateToggle } from '@/components/madrasa/hijri-date-toggle';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export default function MadrasaDashboardHubPage() {
+  const { bi } = useDashboardI18n();
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -14,7 +17,10 @@ export default function MadrasaDashboardHubPage() {
           <span className="text-3xl">🕌</span>
           <div>
             <h1 className="text-xl sm:text-2xl font-black">
-              মাদরাসা, হিফজ ও ছাত্রাবাস (Madrasa & Tahfeez)
+              {bi(
+                'Madrasa, Hifz & Student Hostel',
+                'মাদরাসা, হিফজ ও ছাত্রাবাস (Madrasa & Tahfeez)',
+              )}
             </h1>
             <p className="text-xs sm:text-sm text-emerald-200 mt-1 font-arabic" dir="rtl">
               إدارة حلقات تحفيظ القرآن الكريم والمهجع الطلابي
@@ -30,13 +36,21 @@ export default function MadrasaDashboardHubPage() {
       {/* Info notice banner */}
       <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-xl text-xs flex justify-between items-center">
         <div>
-          <p className="font-bold">দ্বিভাষিক আরবি/বাংলা ও হিজরি ক্যালেন্ডার সমর্থন:</p>
+          <p className="font-bold">
+            {bi(
+              'Bilingual Arabic/Bangla & Hijri Calendar Support:',
+              'দ্বিভাষিক আরবি/বাংলা ও হিজরি ক্যালেন্ডার সমর্থন:',
+            )}
+          </p>
           <p className="text-emerald-800 mt-0.5">
-            হিফজুল কুরআন ছবক, ছবকী ও মঞ্জিল ট্র্যাকিং, সনদপত্র এবং হোস্টেল আহার ও আউটপাস ব্যবস্থাপনা।
+            {bi(
+              'Hifzul Quran Sabaq, Sabqi & Manzil tracking, certificates, and hostel meal & outpass management.',
+              'হিফজুল কুরআন ছবক, ছবকী ও মঞ্জিল ট্র্যাকিং, সনদপত্র এবং হোস্টেল আহার ও আউটপাস ব্যবস্থাপনা।',
+            )}
           </p>
         </div>
         <span className="bg-emerald-200 text-emerald-950 px-2.5 py-1 rounded text-xs font-bold whitespace-nowrap">
-          মাদরাসা মডিউল
+          {bi('Madrasa Module', 'মাদরাসা মডিউল')}
         </span>
       </div>
 
@@ -52,14 +66,16 @@ export default function MadrasaDashboardHubPage() {
               📖
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-emerald-700 transition">
-              হিফজুল কুরআন ও হালকা (Hifz & Halaqat)
+              {bi('Hifzul Quran & Halaqat', 'হিফজুল কুরআন ও হালকা (Hifz & Halaqat)')}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              দৈনিক ছবক (নতুন পাঠ), ছবকী (নিকট রিভিশন), মঞ্জিল (দূর রিভিশন), তাজবীদ রেটিং ও প্রগ্রেস
-              চার্ট।
+              {bi(
+                'Daily Sabaq (new lesson), Sabqi (recent revision), Manzil (old revision), Tajweed ratings, and progress charts.',
+                'দৈনিক ছবক (নতুন পাঠ), ছবকী (নিকট রিভিশন), মঞ্জিল (দূর রিভিশন), তাজবীদ রেটিং ও প্রগ্রেস চার্ট।',
+              )}
             </p>
             <span className="inline-block mt-3 text-xs font-semibold text-emerald-700 group-hover:translate-x-1 transition">
-              হিফজ ম্যানেজমেন্টে প্রবেশ করুন →
+              {bi('Open Hifz Management →', 'হিফজ ম্যানেজমেন্টে প্রবেশ করুন →')}
             </span>
           </Link>
         </Can>
@@ -74,13 +90,16 @@ export default function MadrasaDashboardHubPage() {
               🛏️
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-teal-700 transition">
-              ছাত্রাবাস ও হোস্টেল (Hostel & Residency)
+              {bi('Hostel & Residency', 'ছাত্রাবাস ও হোস্টেল (Hostel & Residency)')}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              রুম ও বেড বণ্টন বোর্ড, আহার উপস্থিতি (সেহরি/ইফতার), অভিভাবক ভিজিটর লগ ও আউটপাস অনুমোদন।
+              {bi(
+                'Room & bed allocation board, meal attendance (Sehri/Iftar), guardian visitor log, and outpass approvals.',
+                'রুম ও বেড বণ্টন বোর্ড, আহার উপস্থিতি (সেহরি/ইফতার), অভিভাবক ভিজিটর লগ ও আউটপাস অনুমোদন।',
+              )}
             </p>
             <span className="inline-block mt-3 text-xs font-semibold text-teal-700 group-hover:translate-x-1 transition">
-              হোস্টেল ম্যানেজমেন্টে প্রবেশ করুন →
+              {bi('Open Hostel Management →', 'হোস্টেল ম্যানেজমেন্টে প্রবেশ করুন →')}
             </span>
           </Link>
         </Can>
@@ -94,14 +113,16 @@ export default function MadrasaDashboardHubPage() {
             🏛️
           </div>
           <h3 className="text-base font-bold text-slate-900 group-hover:text-slate-700 transition">
-            মাদরাসা স্তর ও কারিকুলাম (Madrasa Levels)
+            {bi('Madrasa Levels & Curriculum', 'মাদরাসা স্তর ও কারিকুলাম (Madrasa Levels)')}
           </h3>
           <p className="text-xs text-slate-500 mt-1">
-            ইবতেদায়ী, দাখিল, আলিম, ফাজিল ও কামিল স্তর এবং কিতাব বিভাগের বিষয় ও গ্রেডিং স্কেল
-            কনফিগারেশন।
+            {bi(
+              'Ebtedayee, Dakhil, Alim, Fazil & Kamil levels, Kitab department subjects, and grading scale configuration.',
+              'ইবতেদায়ী, দাখিল, আলিম, ফাজিল ও কামিল স্তর এবং কিতাব বিভাগের বিষয় ও গ্রেডিং স্কেল কনফিগারেশন।',
+            )}
           </p>
           <span className="inline-block mt-3 text-xs font-semibold text-slate-600 group-hover:translate-x-1 transition">
-            কারিকুলাম কনফিগারেশন দেখুন →
+            {bi('View Curriculum Setup →', 'কারিকুলাম কনফিগারেশন দেখুন →')}
           </span>
         </Link>
       </div>

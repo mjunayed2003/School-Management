@@ -84,3 +84,10 @@ export const platformLoginSchema = z.object({
 });
 
 export type PlatformLoginDto = z.infer<typeof platformLoginSchema>;
+
+export const reviewPlanRequestSchema = z.object({
+  reviewNote: z.string().trim().max(500).optional().nullable(),
+});
+
+export type ReviewPlanRequestDto = z.infer<typeof reviewPlanRequestSchema>;
+

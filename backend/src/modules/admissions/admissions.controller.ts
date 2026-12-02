@@ -6,6 +6,7 @@ import {
   Headers,
   Inject,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -31,11 +32,13 @@ import {
   publicApplySchema,
   statusCheckSchema,
   updateApplicationStatusSchema,
+  updateApplicationDetailsSchema,
   type EnrollApplicantDto,
   type EnterTestMarksDto,
   type PublicApplyDto,
   type StatusCheckDto,
   type UpdateApplicationStatusDto,
+  type UpdateApplicationDetailsDto,
 } from './dto/admission-application.dto.js';
 import {
   freezeMeritListSchema,
@@ -205,11 +208,10 @@ export class AdmissionsController {
   @RequireAdmissionPermission('read')
   async getApplications(
     @Req() req: RequestWithPrincipal,
-    @Query('cycleId') cycleId: string,
+    @Query('cycleId') cycleId?: string,
     @Query('status') status?: string,
   ) {
     const principal = req.user!;
-    if (!cycleId) throw new BadRequestException('cycleId query parameter is required');
     return this.admissionsService.getApplications(principal.tenantId, cycleId, status);
   }
 
@@ -219,6 +221,24 @@ export class AdmissionsController {
   async getApplicationById(@Req() req: RequestWithPrincipal, @Param('id') applicationId: string) {
     const principal = req.user!;
     return this.admissionsService.getApplicationById(principal.tenantId, applicationId);
+  }
+
+  @Patch('applications/:id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, AdmissionPermissionGuard)
+  @RequireAdmissionPermission('manage')
+  async updateApplicationDetails(
+    @Req() req: RequestWithPrincipal,
+    @Param('id') applicationId: string,
+    @Body() body: unknown,
+  ) {
+    const principal = req.user!;
+    const validated = updateApplicationDetailsSchema.parse(body) as UpdateApplicationDetailsDto;
+    return this.admissionsService.updateApplicationDetails(
+      principal.tenantId,
+      applicationId,
+      validated,
+      principal,
+    );
   }
 
   @Post('applications/:id/status')

@@ -25,6 +25,7 @@ export interface CurrentUser {
 export interface NavItem {
   id: string;
   titleKey: string;
+  titleEn?: string;
   href: string;
   icon?: string;
   permission?: string;

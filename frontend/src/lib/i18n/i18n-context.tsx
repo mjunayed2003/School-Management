@@ -30,7 +30,7 @@ interface I18nContextValue {
   formatCurrency: (minorUnits: number | bigint) => string;
 }
 
-const I18nContext = createContext<I18nContextValue | null>(null);
+export const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({
   children,
@@ -118,4 +118,8 @@ export function useI18n(): I18nContextValue {
     throw new Error('useI18n must be used within an I18nProvider');
   }
   return context;
+}
+
+export function useOptionalI18n(): I18nContextValue | null {
+  return useContext(I18nContext);
 }

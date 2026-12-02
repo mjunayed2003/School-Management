@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export interface HijriDateToggleProps {
   gregorianDate?: Date | string;
@@ -16,13 +17,30 @@ export function getTabularHijriDate(dateInput: Date | string = new Date()): {
   day: number;
   month: number;
   year: number;
+  monthNameEn: string;
   monthNameBn: string;
   monthNameAr: string;
+  formattedEn: string;
   formattedBn: string;
   formattedAr: string;
 } {
   const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
   const validDate = isNaN(d.getTime()) ? new Date() : d;
+
+  const HIJRI_MONTHS_EN = [
+    'Muharram',
+    'Safar',
+    "Rabi' al-Awwal",
+    "Rabi' al-Thani",
+    'Jumada al-Awwal',
+    'Jumada al-Thani',
+    'Rajab',
+    "Sha'ban",
+    'Ramadan',
+    'Shawwal',
+    "Dhu al-Qi'dah",
+    'Dhu al-Hijjah',
+  ];
 
   const HIJRI_MONTHS_BN = [
     'মুহাররম',
@@ -86,18 +104,21 @@ export function getTabularHijriDate(dateInput: Date | string = new Date()): {
   const hijriYear = 30 * n + j - 30;
 
   const monthIdx = Math.max(0, Math.min(11, hijriMonth - 1));
+  const monthNameEn = HIJRI_MONTHS_EN[monthIdx] || 'Muharram';
   const monthNameBn = HIJRI_MONTHS_BN[monthIdx] || 'মুহাররম';
   const monthNameAr = HIJRI_MONTHS_AR[monthIdx] || 'محرم';
 
   const toBnDigits = (num: number) =>
-    num.toString().replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[parseInt(d, 10)] || d);
+    num.toString().replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[parseInt(digit, 10)] || digit);
 
   return {
     day: hijriDay,
     month: hijriMonth,
     year: hijriYear,
+    monthNameEn,
     monthNameBn,
     monthNameAr,
+    formattedEn: `${hijriDay} ${monthNameEn}, ${hijriYear} AH`,
     formattedBn: `${toBnDigits(hijriDay)} ${monthNameBn}, ${toBnDigits(hijriYear)} হিজরি`,
     formattedAr: `${hijriDay} ${monthNameAr} ${hijriYear} هـ`,
   };
@@ -108,13 +129,15 @@ export function HijriDateToggle({
   className = '',
   showToggle = true,
 }: HijriDateToggleProps) {
+  const { locale, bi } = useDashboardI18n();
   const [viewMode, setViewMode] = useState<'both' | 'hijri' | 'gregorian'>('both');
 
   const dateObj = typeof gregorianDate === 'string' ? new Date(gregorianDate) : gregorianDate;
   const hijri = getTabularHijriDate(dateObj);
+  const formattedHijri = locale === 'bn' ? hijri.formattedBn : hijri.formattedEn;
 
   const formattedGregorian = !isNaN(dateObj.getTime())
-    ? dateObj.toLocaleDateString('bn-BD', {
+    ? dateObj.toLocaleDateString(locale === 'bn' ? 'bn-BD' : 'en-US', {
         year: 'numeric',
         month: 'long',
         day: 'numeric',
@@ -128,16 +151,18 @@ export function HijriDateToggle({
       <span className="text-emerald-800 font-medium flex items-center gap-1.5">
         <span className="text-sm">🌙</span>
         {viewMode === 'gregorian' && (
-          <span title="গ্রেগোরিয়ান তারিখ">{formattedGregorian} (ইংরেজি)</span>
+          <span title={bi('Gregorian Date', 'গ্রেগোরিয়ান তারিখ')}>
+            {formattedGregorian} {bi('(Gregorian)', '(ইংরেজি)')}
+          </span>
         )}
         {viewMode === 'hijri' && (
-          <span title="হিজরি তারিখ" className="font-semibold text-emerald-900">
-            {hijri.formattedBn}
+          <span title={bi('Hijri Date', 'হিজরি তারিখ')} className="font-semibold text-emerald-900">
+            {formattedHijri}
           </span>
         )}
         {viewMode === 'both' && (
           <span className="flex items-center gap-1.5">
-            <strong className="text-emerald-900">{hijri.formattedBn}</strong>
+            <strong className="text-emerald-900">{formattedHijri}</strong>
             <span className="text-slate-400">|</span>
             <span className="text-slate-600">{formattedGregorian}</span>
           </span>
@@ -153,9 +178,13 @@ export function HijriDateToggle({
             )
           }
           className="text-[10px] bg-white border border-emerald-300 text-emerald-800 px-2 py-0.5 rounded shadow-xs hover:bg-emerald-100 transition"
-          title="ক্যালেন্ডার প্রদর্শন পরিবর্তন করুন"
+          title={bi('Switch calendar view', 'ক্যালেন্ডার প্রদর্শন পরিবর্তন করুন')}
         >
-          {viewMode === 'both' ? 'হিজরি শুধু' : viewMode === 'hijri' ? 'ইংরেজি শুধু' : 'উভয় তারিখ'}
+          {viewMode === 'both'
+            ? bi('Hijri Only', 'হিজরি শুধু')
+            : viewMode === 'hijri'
+              ? bi('Gregorian Only', 'ইংরেজি শুধু')
+              : bi('Both Dates', 'উভয় তারিখ')}
         </button>
       )}
     </div>

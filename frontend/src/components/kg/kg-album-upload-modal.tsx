@@ -5,6 +5,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export interface ChildWithConsent {
   id: string;
@@ -33,19 +34,39 @@ export function KgAlbumUploadModal({
   isOpen,
   onClose,
   onSubmit,
-  students = [
+  students,
+}: KgAlbumUploadModalProps) {
+  const { bi } = useDashboardI18n();
+
+  const resolvedStudents: ChildWithConsent[] = students ?? [
     {
       id: 'stu-1',
-      name: 'আফরিন জাহান মেহজাবিন',
+      name: bi('Afrin Jahan Mehjabin', 'আফরিন জাহান মেহজাবিন'),
       roll: 1,
       hasConsent: true,
       consentDate: '2025-01-10',
     },
-    { id: 'stu-2', name: 'তাহমিদ হাসান আরহাম', roll: 2, hasConsent: false }, // NO CONSENT -> BLOCKED
-    { id: 'stu-3', name: 'সুমাইয়া আক্তার', roll: 3, hasConsent: true, consentDate: '2025-01-12' },
-    { id: 'stu-4', name: 'জুনাইদ ইসলাম সিয়াম', roll: 4, hasConsent: false }, // NO CONSENT -> BLOCKED
-  ],
-}: KgAlbumUploadModalProps) {
+    {
+      id: 'stu-2',
+      name: bi('Tahmid Hasan Arham', 'তাহমিদ হাসান আরহাম'),
+      roll: 2,
+      hasConsent: false,
+    }, // NO CONSENT -> BLOCKED
+    {
+      id: 'stu-3',
+      name: bi('Sumaiya Akter', 'সুমাইয়া আক্তার'),
+      roll: 3,
+      hasConsent: true,
+      consentDate: '2025-01-12',
+    },
+    {
+      id: 'stu-4',
+      name: bi('Junaid Islam Siam', 'জুনাইদ ইসলাম সিয়াম'),
+      roll: 4,
+      hasConsent: false,
+    }, // NO CONSENT -> BLOCKED
+  ];
+
   const [title, setTitle] = useState('');
   const [caption, setCaption] = useState('');
   const [mediaDate, setMediaDate] = useState(new Date().toISOString().split('T')[0] ?? '');
@@ -66,7 +87,12 @@ export function KgAlbumUploadModal({
     // Security validation: file size limit 25MB
     const MAX_SIZE_BYTES = 25 * 1024 * 1024;
     if (file.size > MAX_SIZE_BYTES) {
-      setFileError('ফাইলের আকার সর্বোচ্চ ২৫ মেগাবাইটের মধ্যে হতে হবে।');
+      setFileError(
+        bi(
+          'File size must be within 25 MB.',
+          'ফাইলের আকার সর্বোচ্চ ২৫ মেগাবাইটের মধ্যে হতে হবে।',
+        ),
+      );
       setSelectedFile(null);
       return;
     }
@@ -74,7 +100,12 @@ export function KgAlbumUploadModal({
     // Allowed mime types
     const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4'];
     if (!allowedMimes.includes(file.type)) {
-      setFileError('শুধুমাত্র JPEG, PNG, WEBP ছবি অথবা MP4 ভিডিও আপলোড করা যাবে।');
+      setFileError(
+        bi(
+          'Only JPEG, PNG, WEBP images or MP4 videos can be uploaded.',
+          'শুধুমাত্র JPEG, PNG, WEBP ছবি অথবা MP4 ভিডিও আপলোড করা যাবে।',
+        ),
+      );
       setSelectedFile(null);
       return;
     }
@@ -86,7 +117,10 @@ export function KgAlbumUploadModal({
     // ENFORCE STRICT CONSENT BLOCK
     if (!student.hasConsent) {
       alert(
-        `নিরাপত্তা সতর্কতা: ${student.name}-এর অভিভাবক ছবি প্রকাশের সম্মতি দেননি। এই শিশুকে ট্যাগ করা সম্পূর্ণ নিষিদ্ধ।`,
+        bi(
+          `Security Alert: ${student.name}'s guardian has not granted media sharing consent. Tagging this child is strictly prohibited.`,
+          `নিরাপত্তা সতর্কতা: ${student.name}-এর অভিভাবক ছবি প্রকাশের সম্মতি দেননি। এই শিশুকে ট্যাগ করা সম্পূর্ণ নিষিদ্ধ।`,
+        ),
       );
       return;
     }
@@ -101,23 +135,38 @@ export function KgAlbumUploadModal({
     setSubmitError(null);
 
     if (!selectedFile) {
-      setFileError('অনুগ্রহ করে একটি ছবি বা ভিডিও ফাইল নির্বাচন করুন।');
+      setFileError(
+        bi(
+          'Please select a photo or video file.',
+          'অনুগ্রহ করে একটি ছবি বা ভিডিও ফাইল নির্বাচন করুন।',
+        ),
+      );
       return;
     }
 
     if (selectedStudentIds.length === 0) {
-      setSubmitError('অনুগ্রহ করে ছবিতে উপস্থিত অন্তত একজন শিশুকে ট্যাগ করুন (যাদের সম্মতি রয়েছে)।');
+      setSubmitError(
+        bi(
+          'Please tag at least one child present in the photo (with consent).',
+          'অনুগ্রহ করে ছবিতে উপস্থিত অন্তত একজন শিশুকে ট্যাগ করুন (যাদের সম্মতি রয়েছে)।',
+        ),
+      );
       return;
     }
 
     // Extra sanity check: ensure no non-consented student is present
     const nonConsentedFound = selectedStudentIds.find((id) => {
-      const s = students.find((item) => item.id === id);
+      const s = resolvedStudents.find((item) => item.id === id);
       return s && !s.hasConsent;
     });
 
     if (nonConsentedFound) {
-      setSubmitError('অসম্মতিপ্রাপ্ত শিক্ষার্থীকে ট্যাগ করা হয়েছে। দয়া করে তালিকা সংশোধন করুন।');
+      setSubmitError(
+        bi(
+          'A student without consent was tagged. Please update the selection.',
+          'অসম্মতিপ্রাপ্ত শিক্ষার্থীকে ট্যাগ করা হয়েছে। দয়া করে তালিকা সংশোধন করুন।',
+        ),
+      );
       return;
     }
 
@@ -132,7 +181,11 @@ export function KgAlbumUploadModal({
       });
       onClose();
     } catch (err: unknown) {
-      setSubmitError(err instanceof Error ? err.message : 'অ্যালবাম আপলোড করতে ব্যর্থ হয়েছে।');
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to upload album.', 'অ্যালবাম আপলোড করতে ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -142,8 +195,14 @@ export function KgAlbumUploadModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="ক্লাস অ্যালবাম ছবি আপলোড ও সম্মতি যাচাই (Media Upload & Consent)"
-      description="কেজি শিক্ষার্থীদের ছবি শেয়ারিংয়ে গোপনীয়তা সর্বোচ্চ অগ্রাধিকার। সম্মতিহীন শিক্ষার্থীকে ট্যাগ করা নিষিদ্ধ।"
+      title={bi(
+        'Class Album Media Upload & Consent Verification',
+        'ক্লাস অ্যালবাম ছবি আপলোড ও সম্মতি যাচাই (Media Upload & Consent)',
+      )}
+      description={bi(
+        'Privacy is top priority when sharing KG student photos. Tagging non-consented students is strictly prohibited.',
+        'কেজি শিক্ষার্থীদের ছবি শেয়ারিংয়ে গোপনীয়তা সর্বোচ্চ অগ্রাধিকার। সম্মতিহীন শিক্ষার্থীকে ট্যাগ করা নিষিদ্ধ।',
+      )}
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -156,14 +215,29 @@ export function KgAlbumUploadModal({
         {/* Strict Media Privacy Notice */}
         <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3 rounded-lg text-xs space-y-1">
           <p className="font-bold flex items-center gap-1">
-            🔒 শিশু মিডিয়া সুরক্ষা নীতিমালা (Child Privacy & Consent Enforcement):
+            {bi(
+              '🔒 Child Privacy & Consent Enforcement Policy:',
+              '🔒 শিশু মিডিয়া সুরক্ষা নীতিমালা (Child Privacy & Consent Enforcement):',
+            )}
           </p>
           <ul className="list-disc list-inside space-y-0.5 text-amber-800">
-            <li>অভিভাবকের লিখিত/ডিজিটাল সম্মতি ছাড়া কোনো শিশুর ছবি সিস্টেমে ট্যাগ করা যাবে না।</li>
-            <li>যেসব শিশুর অভিভাবক সম্মতি দেননি, তাদের লাল চিহ্নিত ও ট্যাগিং ব্লক করা হয়েছে।</li>
             <li>
-              অভিভাবক কেবলমাত্র নিজের ট্যাগকৃত সন্তানের ছবিই দেখতে পারবেন (স্বাক্ষরিত সাময়িক ইউআরএল
-              দ্বারা)।
+              {bi(
+                'No child photo may be tagged without written or digital guardian consent.',
+                'অভিভাবকের লিখিত/ডিজিটাল সম্মতি ছাড়া কোনো শিশুর ছবি সিস্টেমে ট্যাগ করা যাবে না।',
+              )}
+            </li>
+            <li>
+              {bi(
+                'Children without guardian consent are marked in red and blocked from tagging.',
+                'যেসব শিশুর অভিভাবক সম্মতি দেননি, তাদের লাল চিহ্নিত ও ট্যাগিং ব্লক করা হয়েছে।',
+              )}
+            </li>
+            <li>
+              {bi(
+                'Guardians can only view tagged photos of their own child (via temporary signed URLs).',
+                'অভিভাবক কেবলমাত্র নিজের ট্যাগকৃত সন্তানের ছবিই দেখতে পারবেন (স্বাক্ষরিত সাময়িক ইউআরএল দ্বারা)।',
+              )}
             </li>
           </ul>
         </div>
@@ -172,16 +246,19 @@ export function KgAlbumUploadModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <Input
-              label="অ্যালবামের শিরোনাম / ইভেন্ট"
+              label={bi('Album Title / Event', 'অ্যালবামের শিরোনাম / ইভেন্ট')}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="যেমন: প্লে-গ্রুপের ফল উৎসব ও বর্ণমালার মেলা"
+              placeholder={bi(
+                'e.g., Playgroup Fruit Festival & Alphabet Fair',
+                'যেমন: প্লে-গ্রুপের ফল উৎসব ও বর্ণমালার মেলা',
+              )}
               required
             />
           </div>
           <div>
             <Input
-              label="তারিখ"
+              label={bi('Date', 'তারিখ')}
               type="date"
               value={mediaDate}
               onChange={(e) => setMediaDate(e.target.value)}
@@ -193,7 +270,7 @@ export function KgAlbumUploadModal({
         {/* File selection with client security validation */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1">
-            ছবি বা ভিডিও ফাইল (সর্বোচ্চ ২৫ এমবি)
+            {bi('Photo or Video File (Max 25 MB)', 'ছবি বা ভিডিও ফাইল (সর্বোচ্চ ২৫ এমবি)')}
           </label>
           <input
             type="file"
@@ -205,8 +282,8 @@ export function KgAlbumUploadModal({
           {fileError && <p className="text-rose-600 text-xs mt-1 font-medium">{fileError}</p>}
           {selectedFile && !fileError && (
             <p className="text-emerald-700 text-xs mt-1 font-medium">
-              ✓ নির্বাচিত ফাইল: {selectedFile.name} ({(selectedFile.size / 1024 / 1024).toFixed(2)}{' '}
-              MB)
+              {bi('✓ Selected file:', '✓ নির্বাচিত ফাইল:')} {selectedFile.name} (
+              {(selectedFile.size / 1024 / 1024).toFixed(2)} MB)
             </p>
           )}
         </div>
@@ -214,11 +291,14 @@ export function KgAlbumUploadModal({
         {/* Caption */}
         <div>
           <Textarea
-            label="ক্যাপশন / বিবরণ (ঐচ্ছিক)"
+            label={bi('Caption / Description (Optional)', 'ক্যাপশন / বিবরণ (ঐচ্ছিক)')}
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
             rows={2}
-            placeholder="শিশুরা রঙের মাধ্যমে আনন্দের সাথে বর্ণমালা ও ফলের পরিচয় শিখছে..."
+            placeholder={bi(
+              'Children are happily learning alphabets and fruits through colors...',
+              'শিশুরা রঙের মাধ্যমে আনন্দের সাথে বর্ণমালা ও ফলের পরিচয় শিখছে...',
+            )}
           />
         </div>
 
@@ -226,15 +306,21 @@ export function KgAlbumUploadModal({
         <div>
           <div className="flex justify-between items-center mb-1.5">
             <label className="text-xs font-bold text-slate-800">
-              ছবিতে উপস্থিত শিক্ষার্থী ট্যাগ করুন (Tag Children With Consent):
+              {bi(
+                'Tag Children Present in Photo (With Consent):',
+                'ছবিতে উপস্থিত শিক্ষার্থী ট্যাগ করুন (Tag Children With Consent):',
+              )}
             </label>
             <span className="text-[11px] text-slate-500">
-              নির্বাচিত: {selectedStudentIds.length} জন
+              {bi(
+                `Selected: ${selectedStudentIds.length}`,
+                `নির্বাচিত: ${selectedStudentIds.length} জন`,
+              )}
             </span>
           </div>
 
           <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100 bg-white">
-            {students.map((student) => {
+            {resolvedStudents.map((student) => {
               const isChecked = selectedStudentIds.includes(student.id);
               return (
                 <div
@@ -263,18 +349,24 @@ export function KgAlbumUploadModal({
                     />
                     <div>
                       <p className="text-xs font-semibold text-slate-800">
-                        রোল {student.roll} - {student.name}
+                        {bi(`Roll ${student.roll}`, `রোল ${student.roll}`)} - {student.name}
                       </p>
                       {student.hasConsent ? (
                         <p className="text-[11px] text-emerald-700 font-medium">
-                          ✓ অভিভাবক সম্মতি দিয়েছেন ({student.consentDate || 'সক্রিয়'})
+                          {bi(
+                            `✓ Guardian consented (${student.consentDate || 'Active'})`,
+                            `✓ অভিভাবক সম্মতি দিয়েছেন (${student.consentDate || 'সক্রিয়'})`,
+                          )}
                         </p>
                       ) : (
                         <p
                           data-testid={`consent-blocked-${student.id}`}
                           className="text-[11px] text-rose-700 font-bold"
                         >
-                          ⛔ ছবি প্রকাশের সম্মতি নেই (অভিভাবক অসম্মতি) — ট্যাগিং নিষিদ্ধ
+                          {bi(
+                            '⛔ No photo sharing consent (Guardian Declined) — Tagging Prohibited',
+                            '⛔ ছবি প্রকাশের সম্মতি নেই (অভিভাবক অসম্মতি) — ট্যাগিং নিষিদ্ধ',
+                          )}
                         </p>
                       )}
                     </div>
@@ -283,11 +375,11 @@ export function KgAlbumUploadModal({
                   <div>
                     {student.hasConsent ? (
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 text-emerald-800">
-                        সম্মতি সক্রিয়
+                        {bi('Consent Active', 'সম্মতি সক্রিয়')}
                       </span>
                     ) : (
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-rose-200 text-rose-900 border border-rose-300">
-                        ট্যাগ ব্লকড
+                        {bi('Tag Blocked', 'ট্যাগ ব্লকড')}
                       </span>
                     )}
                   </div>
@@ -300,10 +392,10 @@ export function KgAlbumUploadModal({
         {/* Modal Buttons */}
         <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
           <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-            বাতিল
+            {bi('Cancel', 'বাতিল')}
           </Button>
           <Button type="submit" variant="primary" isLoading={isSubmitting}>
-            অ্যালবাম আপলোড সম্পন্ন করুন
+            {bi('Complete Album Upload', 'অ্যালবাম আপলোড সম্পন্ন করুন')}
           </Button>
         </div>
       </form>

@@ -1,6 +1,7 @@
 import React from 'react';
 import clsx from 'clsx';
 import { Button } from './button';
+import { useDashboardI18n } from '../../lib/i18n/dashboard-i18n';
 
 export interface ErrorStateProps {
   title?: string;
@@ -11,12 +12,17 @@ export interface ErrorStateProps {
 }
 
 export function ErrorState({
-  title = 'একটি সমস্যা হয়েছে',
-  message = 'তথ্য লোড করতে সমস্যা হচ্ছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।',
+  title,
+  message,
   requestId,
   onRetry,
   className,
 }: ErrorStateProps) {
+  const { bi } = useDashboardI18n();
+  const resolvedTitle = title ?? bi('An error occurred', 'একটি সমস্যা হয়েছে');
+  const resolvedMessage =
+    message ?? bi('Unable to load data. Please try again.', 'তথ্য লোড করতে সমস্যা হচ্ছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
+
   return (
     <div
       role="alert"
@@ -35,8 +41,8 @@ export function ErrorState({
           />
         </svg>
       </div>
-      <h3 className="text-sm font-semibold text-rose-900">{title}</h3>
-      <p className="mt-1 text-xs text-rose-700 max-w-sm">{message}</p>
+      <h3 className="text-sm font-semibold text-rose-900">{resolvedTitle}</h3>
+      <p className="mt-1 text-xs text-rose-700 max-w-sm">{resolvedMessage}</p>
 
       {requestId && (
         <div className="mt-3 px-2.5 py-1 bg-rose-100/70 rounded text-[11px] font-mono text-rose-800">
@@ -47,7 +53,7 @@ export function ErrorState({
       {onRetry && (
         <div className="mt-4">
           <Button variant="outline" size="sm" onClick={onRetry}>
-            আবার চেষ্টা করুন
+            {bi('Try Again', 'আবার চেষ্টা করুন')}
           </Button>
         </div>
       )}

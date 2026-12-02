@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export interface TicketItem {
   id: string;
@@ -26,80 +27,138 @@ export interface TicketItem {
   }>;
 }
 
-const INITIAL_TENANT_TICKETS: TicketItem[] = [
-  {
-    id: 'tkt-1',
-    ticketNumber: 'TKT-2026-04521',
-    subject: 'গ্রেডিং পলিসি সেকশন সি এর ফলাফল গণনায় অমিল',
-    category: 'ACADEMIC',
-    priority: 'HIGH',
-    status: 'IN_PROGRESS',
-    createdAt: '2026-11-22T08:15:00Z',
-    lastReplyAt: '2026-11-22T08:30:00Z',
-    messages: [
-      {
-        id: 'm-1',
-        sender: 'আবু বকর (অধ্যক্ষ)',
-        role: 'TENANT',
-        body: 'আমাদের নবম শ্রেণির মানবিক শাখার হিসাববিজ্ঞান বিষয়ের মোট জিপিএ গণনায় ২ জন শিক্ষার্থীর জন্য অমিল দেখাচ্ছে। অনুগ্রহ করে যাচাই করুন।',
-        sentAt: '2026-11-22T08:15:00Z',
-      },
-      {
-        id: 'm-2',
-        sender: 'শরীফুল হাসান (সাপোর্ট স্পেশালিস্ট)',
-        role: 'SUPPORT_AGENT',
-        body: 'আপনার টিকিটটি গ্রহণ করা হয়েছে। আমরা আপনার কনফিগারেশন নিরীক্ষা করছি। শীঘ্রই আপডেট জানানো হবে।',
-        sentAt: '2026-11-22T08:30:00Z',
-      },
-    ],
-  },
-  {
-    id: 'tkt-2',
-    ticketNumber: 'TKT-2026-04102',
-    subject: 'নতুন শিক্ষক আমন্ত্রণ লিংক রিসেট',
-    category: 'TECHNICAL',
-    priority: 'LOW',
-    status: 'RESOLVED',
-    createdAt: '2026-11-18T10:00:00Z',
-    lastReplyAt: '2026-11-18T11:20:00Z',
-    rating: 5,
-    messages: [
-      {
-        id: 'm-3',
-        sender: 'আবু বকর (অধ্যক্ষ)',
-        role: 'TENANT',
-        body: 'আমাদের ইংরেজি প্রভাষক মহোদয়ের আমন্ত্রণ লিংকটির মেয়াদ শেষ হয়ে গেছে।',
-        sentAt: '2026-11-18T10:00:00Z',
-      },
-      {
-        id: 'm-4',
-        sender: 'তানিয়া সুলতানা (সাপোর্ট)',
-        role: 'SUPPORT_AGENT',
-        body: 'নতুন অ্যাক্টিভেশন লিংক ইমেইলে পুনঃপ্রেরণ করা হয়েছে।',
-        sentAt: '2026-11-18T11:20:00Z',
-      },
-    ],
-  },
-];
-
 export default function TenantSupportPage() {
-  const [tickets, setTickets] = useState<TicketItem[]>(INITIAL_TENANT_TICKETS);
+  const { locale, bi } = useDashboardI18n();
+
+  const defaultTickets = useMemo<TicketItem[]>(
+    () => [
+      {
+        id: 'tkt-1',
+        ticketNumber: 'TKT-2026-04521',
+        subject: bi(
+          'Result calculation mismatch in Grading Policy Section C',
+          'গ্রেডিং পলিসি সেকশন সি এর ফলাফল গণনায় অমিল',
+        ),
+        category: 'ACADEMIC',
+        priority: 'HIGH',
+        status: 'IN_PROGRESS',
+        createdAt: '2026-11-22T08:15:00Z',
+        lastReplyAt: '2026-11-22T08:30:00Z',
+        messages: [
+          {
+            id: 'm-1',
+            sender: bi('Abu Bakr (Principal)', 'আবু বকর (অধ্যক্ষ)'),
+            role: 'TENANT',
+            body: bi(
+              'Total GPA calculation for Accounting in Class 9 Humanities shows a mismatch for 2 students. Please verify.',
+              'আমাদের নবম শ্রেণির মানবিক শাখার হিসাববিজ্ঞান বিষয়ের মোট জিপিএ গণনায় ২ জন শিক্ষার্থীর জন্য অমিল দেখাচ্ছে। অনুগ্রহ করে যাচাই করুন।',
+            ),
+            sentAt: '2026-11-22T08:15:00Z',
+          },
+          {
+            id: 'm-2',
+            sender: bi(
+              'Shariful Hasan (Support Specialist)',
+              'শরীফুল হাসান (সাপোর্ট স্পেশালিস্ট)',
+            ),
+            role: 'SUPPORT_AGENT',
+            body: bi(
+              'Your ticket has been received. We are auditing your configuration and will provide an update shortly.',
+              'আপনার টিকিটটি গ্রহণ করা হয়েছে। আমরা আপনার কনফিগারেশন নিরীক্ষা করছি। শীঘ্রই আপডেট জানানো হবে।',
+            ),
+            sentAt: '2026-11-22T08:30:00Z',
+          },
+        ],
+      },
+      {
+        id: 'tkt-2',
+        ticketNumber: 'TKT-2026-04102',
+        subject: bi('New teacher invitation link reset', 'নতুন শিক্ষক আমন্ত্রণ লিংক রিসেট'),
+        category: 'TECHNICAL',
+        priority: 'LOW',
+        status: 'RESOLVED',
+        createdAt: '2026-11-18T10:00:00Z',
+        lastReplyAt: '2026-11-18T11:20:00Z',
+        rating: 5,
+        messages: [
+          {
+            id: 'm-3',
+            sender: bi('Abu Bakr (Principal)', 'আবু বকর (অধ্যক্ষ)'),
+            role: 'TENANT',
+            body: bi(
+              'The invitation link for our English lecturer has expired.',
+              'আমাদের ইংরেজি প্রভাষক মহোদয়ের আমন্ত্রণ লিংকটির মেয়াদ শেষ হয়ে গেছে।',
+            ),
+            sentAt: '2026-11-18T10:00:00Z',
+          },
+          {
+            id: 'm-4',
+            sender: bi('Tania Sultana (Support)', 'তানিয়া সুলতানা (সাপোর্ট)'),
+            role: 'SUPPORT_AGENT',
+            body: bi(
+              'A new activation link has been resent to the email address.',
+              'নতুন অ্যাক্টিভেশন লিংক ইমেইলে পুনঃপ্রেরণ করা হয়েছে।',
+            ),
+            sentAt: '2026-11-18T11:20:00Z',
+          },
+        ],
+      },
+    ],
+    [bi],
+  );
+
+  const [customTickets, setCustomTickets] = useState<TicketItem[]>([]);
+  const [ticketOverrides, setTicketOverrides] = useState<
+    Record<
+      string,
+      {
+        status?: TicketItem['status'];
+        lastReplyAt?: string;
+        rating?: number;
+        addedMessages?: TicketItem['messages'];
+      }
+    >
+  >({});
+
+  const tickets = useMemo(
+    () =>
+      [...customTickets, ...defaultTickets].map((t) => {
+        const ov = ticketOverrides[t.id];
+        if (!ov) return t;
+        return {
+          ...t,
+          status: ov.status ?? t.status,
+          lastReplyAt: ov.lastReplyAt ?? t.lastReplyAt,
+          ...(ov.rating !== undefined ? { rating: ov.rating } : {}),
+          messages: [...t.messages, ...(ov.addedMessages ?? [])],
+        };
+      }),
+    [customTickets, defaultTickets, ticketOverrides],
+  );
+
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+  const selectedTicket = useMemo(
+    () => tickets.find((t) => t.id === selectedTicketId) ?? null,
+    [tickets, selectedTicketId],
+  );
   const [replyText, setReplyText] = useState('');
-  const [notification, setNotification] = useState<string | null>(null);
+  const [notification, setNotification] = useState<{ en: string; bn: string } | null>(null);
 
   // New ticket form state
   const [formSubject, setFormSubject] = useState('');
-  const [formCategory, setFormCategory] = useState<'BILLING' | 'ACADEMIC' | 'TECHNICAL' | 'ATTENDANCE' | 'SECURITY'>('TECHNICAL');
+  const [formCategory, setFormCategory] = useState<
+    'BILLING' | 'ACADEMIC' | 'TECHNICAL' | 'ATTENDANCE' | 'SECURITY'
+  >('TECHNICAL');
   const [formPriority, setFormPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>('MEDIUM');
-  const [formModule, setFormModule] = useState('grading');
   const [formDescription, setFormDescription] = useState('');
 
   // Rating modal state
   const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingFeedback, setRatingFeedback] = useState('');
+
+  const dateLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
 
   const handleCreateTicket = (e: React.FormEvent) => {
     e.preventDefault();
@@ -117,7 +176,7 @@ export default function TenantSupportPage() {
       messages: [
         {
           id: `m-${Date.now()}`,
-          sender: 'আপনি (অধ্যক্ষ / অ্যাডমিন)',
+          sender: bi('You (Principal / Admin)', 'আপনি (অধ্যক্ষ / অ্যাডমিন)'),
           role: 'TENANT',
           body: formDescription.trim(),
           sentAt: new Date().toISOString(),
@@ -125,43 +184,51 @@ export default function TenantSupportPage() {
       ],
     };
 
-    setTickets((prev) => [newTicket, ...prev]);
+    setCustomTickets((prev) => [newTicket, ...prev]);
     setIsCreateModalOpen(false);
     // Reset form
     setFormSubject('');
     setFormDescription('');
-    setNotification(
-      `টিকিট #${newTicket.ticketNumber} সফলভাবে খোলা হয়েছে। আমাদের সাপোর্ট টিম দ্রুত যোগাযোগ করবে।`,
-    );
+    setNotification({
+      en: `Ticket #${newTicket.ticketNumber} has been opened successfully. Our support team will contact you soon.`,
+      bn: `টিকিট #${newTicket.ticketNumber} সফলভাবে খোলা হয়েছে। আমাদের সাপোর্ট টিম দ্রুত যোগাযোগ করবে।`,
+    });
   };
 
   const handleSendReply = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTicket || !replyText.trim()) return;
 
+    const nowIso = new Date().toISOString();
     const newMsg = {
       id: `m-${Date.now()}`,
-      sender: 'আপনি (অধ্যক্ষ / অ্যাডমিন)',
+      sender: bi('You (Principal / Admin)', 'আপনি (অধ্যক্ষ / অ্যাডমিন)'),
       role: 'TENANT' as const,
       body: replyText.trim(),
-      sentAt: new Date().toISOString(),
+      sentAt: nowIso,
     };
 
-    const updated = {
-      ...selectedTicket,
-      lastReplyAt: new Date().toISOString(),
-      status: 'IN_PROGRESS' as const,
-      messages: [...selectedTicket.messages, newMsg],
-    };
-
-    setTickets((prev) => prev.map((t) => (t.id === selectedTicket.id ? updated : t)));
-    setSelectedTicket(updated);
+    setTicketOverrides((prev) => {
+      const existing = prev[selectedTicket.id] ?? {};
+      return {
+        ...prev,
+        [selectedTicket.id]: {
+          ...existing,
+          lastReplyAt: nowIso,
+          status: 'IN_PROGRESS',
+          addedMessages: [...(existing.addedMessages ?? []), newMsg],
+        },
+      };
+    });
     setReplyText('');
-    setNotification('সাপোর্ট টিমের উদ্দেশ্যে আপনার বার্তা সফলভাবে পাঠানো হয়েছে।');
+    setNotification({
+      en: 'Your message has been sent to the support team successfully.',
+      bn: 'সাপোর্ট টিমের উদ্দেশ্যে আপনার বার্তা সফলভাবে পাঠানো হয়েছে।',
+    });
   };
 
   const handleOpenRating = (ticket: TicketItem) => {
-    setSelectedTicket(ticket);
+    setSelectedTicketId(ticket.id);
     setRatingStars(5);
     setRatingFeedback('');
     setIsRatingModalOpen(true);
@@ -171,11 +238,18 @@ export default function TenantSupportPage() {
     e.preventDefault();
     if (!selectedTicket) return;
 
-    setTickets((prev) =>
-      prev.map((t) => (t.id === selectedTicket.id ? { ...t, rating: ratingStars } : t)),
-    );
+    setTicketOverrides((prev) => ({
+      ...prev,
+      [selectedTicket.id]: {
+        ...(prev[selectedTicket.id] ?? {}),
+        rating: ratingStars,
+      },
+    }));
     setIsRatingModalOpen(false);
-    setNotification('আপনার মূল্যবান মূল্যায়নের জন্য ধন্যবাদ!');
+    setNotification({
+      en: 'Thank you for your valuable rating!',
+      bn: 'আপনার মূল্যবান মূল্যায়নের জন্য ধন্যবাদ!',
+    });
   };
 
   return (
@@ -183,9 +257,14 @@ export default function TenantSupportPage() {
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">সাপোর্ট টিকিট ও প্রযুক্তিগত সহায়তা</h2>
+          <h2 className="text-xl font-bold text-slate-900">
+            {bi('Support Tickets & Technical Assistance', 'সাপোর্ট টিকিট ও প্রযুক্তিগত সহায়তা')}
+          </h2>
           <p className="text-xs text-slate-500 mt-1">
-            সফটওয়্যার ব্যবহার, বিলিং বা একাডেমিক কনফিগারেশনে যেকোনো সহায়তার জন্য টিকিট তৈরি করুন
+            {bi(
+              'Create a ticket for any help with software usage, billing, or academic configuration',
+              'সফটওয়্যার ব্যবহার, বিলিং বা একাডেমিক কনফিগারেশনে যেকোনো সহায়তার জন্য টিকিট তৈরি করুন',
+            )}
           </p>
         </div>
         <div>
@@ -194,7 +273,7 @@ export default function TenantSupportPage() {
             onClick={() => setIsCreateModalOpen(true)}
             className="bg-brand-primary text-white font-semibold text-xs"
           >
-            + নতুন সাপোর্ট টিকিট
+            {bi('+ New Support Ticket', '+ নতুন সাপোর্ট টিকিট')}
           </Button>
         </div>
       </div>
@@ -204,19 +283,23 @@ export default function TenantSupportPage() {
         <span className="text-lg leading-none">⚠️</span>
         <div>
           <span className="font-bold block text-amber-950">
-            গোপনীয়তা ও ব্যক্তিগত ডাটা সুরক্ষা সতর্কতা (Strict Privacy Notice):
+            {bi(
+              'Privacy & Personal Data Protection Warning (Strict Privacy Notice):',
+              'গোপনীয়তা ও ব্যক্তিগত ডাটা সুরক্ষা সতর্কতা (Strict Privacy Notice):',
+            )}
           </span>
           <p className="mt-0.5 leading-relaxed text-amber-800">
-            শিক্ষার্থী বা অভিভাবকের কোনো সংবেদনশীল ব্যক্তিগত তথ্য (যেমন: জাতীয় পরিচয়পত্র নম্বর,
-            জন্ম নিবন্ধন নম্বর, ব্যক্তিগত মোবাইল নম্বর বা স্বাস্থ্য তথ্য) টিকিটের বর্ণনায় উল্লেখ করবেন না।
-            সমস্যা প্রদর্শনের জন্য শুধুমাত্র ক্লাস, রোল ও সেকশন উল্লেখ করুন।
+            {bi(
+              'Do not include any sensitive personal information of students or guardians (such as National ID number, Birth Registration number, personal mobile number, or health information) in the ticket description. Mention only class, roll, and section to demonstrate the issue.',
+              'শিক্ষার্থী বা অভিভাবকের কোনো সংবেদনশীল ব্যক্তিগত তথ্য (যেমন: জাতীয় পরিচয়পত্র নম্বর, জন্ম নিবন্ধন নম্বর, ব্যক্তিগত মোবাইল নম্বর বা স্বাস্থ্য তথ্য) টিকিটের বর্ণনায় উল্লেখ করবেন না। সমস্যা প্রদর্শনের জন্য শুধুমাত্র ক্লাস, রোল ও সেকশন উল্লেখ করুন।',
+            )}
           </p>
         </div>
       </div>
 
       {notification && (
         <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center justify-between">
-          <span>{notification}</span>
+          <span>{bi(notification.en, notification.bn)}</span>
           <button
             type="button"
             onClick={() => setNotification(null)}
@@ -230,21 +313,25 @@ export default function TenantSupportPage() {
       {/* Tickets List */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">আপনার খোলা টিকিটসমূহ</h3>
-          <span className="text-xs text-slate-500 font-mono">মোট {tickets.length}টি</span>
+          <h3 className="text-sm font-bold text-slate-900">
+            {bi('Your Open Tickets', 'আপনার খোলা টিকিটসমূহ')}
+          </h3>
+          <span className="text-xs text-slate-500 font-mono">
+            {bi(`Total ${tickets.length}`, `মোট ${tickets.length}টি`)}
+          </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
             <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
               <tr>
-                <th className="px-4 py-3">টিকিট নম্বর</th>
-                <th className="px-4 py-3">বিষয়</th>
-                <th className="px-4 py-3">ক্যাটাগরি</th>
-                <th className="px-4 py-3">অগ্রাধিকার</th>
-                <th className="px-4 py-3">অবস্থা</th>
-                <th className="px-4 py-3">সর্বশেষ উত্তর</th>
-                <th className="px-4 py-3 text-right">অ্যাকশন</th>
+                <th className="px-4 py-3">{bi('Ticket Number', 'টিকিট নম্বর')}</th>
+                <th className="px-4 py-3">{bi('Subject', 'বিষয়')}</th>
+                <th className="px-4 py-3">{bi('Category', 'ক্যাটাগরি')}</th>
+                <th className="px-4 py-3">{bi('Priority', 'অগ্রাধিকার')}</th>
+                <th className="px-4 py-3">{bi('Status', 'অবস্থা')}</th>
+                <th className="px-4 py-3">{bi('Last Reply', 'সর্বশেষ উত্তর')}</th>
+                <th className="px-4 py-3 text-right">{bi('Action', 'অ্যাকশন')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -275,22 +362,22 @@ export default function TenantSupportPage() {
                   <td className="px-4 py-3">
                     {tkt.status === 'RESOLVED' && (
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        মীমাংসিত (Resolved)
+                        {bi('Resolved', 'মীমাংসিত (Resolved)')}
                       </span>
                     )}
                     {tkt.status === 'IN_PROGRESS' && (
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        চলমান (In Progress)
+                        {bi('In Progress', 'চলমান (In Progress)')}
                       </span>
                     )}
                     {tkt.status === 'OPEN' && (
                       <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                        নতুন (Open)
+                        {bi('Open', 'নতুন (Open)')}
                       </span>
                     )}
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-500">
-                    {new Date(tkt.lastReplyAt).toLocaleString('bn-BD', {
+                    {new Date(tkt.lastReplyAt).toLocaleString(dateLocale, {
                       timeZone: 'Asia/Dhaka',
                     })}
                   </td>
@@ -299,10 +386,10 @@ export default function TenantSupportPage() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => setSelectedTicket(tkt)}
+                      onClick={() => setSelectedTicketId(tkt.id)}
                       className="text-[11px] h-7 border-slate-300"
                     >
-                      কথোপকথন
+                      {bi('Conversation', 'কথোপকথন')}
                     </Button>
 
                     {tkt.status === 'RESOLVED' && !tkt.rating && (
@@ -312,7 +399,7 @@ export default function TenantSupportPage() {
                         onClick={() => handleOpenRating(tkt)}
                         className="bg-amber-500 hover:bg-amber-600 text-slate-900 text-[11px] h-7 font-bold"
                       >
-                        রেটিং দিন ⭐
+                        {bi('Rate ⭐', 'রেটিং দিন ⭐')}
                       </Button>
                     )}
 
@@ -333,46 +420,58 @@ export default function TenantSupportPage() {
       <Modal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        title="নতুন সাপোর্ট টিকিট তৈরি করুন"
+        title={bi('Create New Support Ticket', 'নতুন সাপোর্ট টিকিট তৈরি করুন')}
         size="md"
       >
         <form onSubmit={handleCreateTicket} className="space-y-4 text-xs">
           <Input
             id="ticketSubject"
-            label="সমস্যার বিষয় / শিরোনাম"
+            label={bi('Issue Subject / Title', 'সমস্যার বিষয় / শিরোনাম')}
             required
             value={formSubject}
             onChange={(e) => setFormSubject(e.target.value)}
-            placeholder="যেমন: হিসাববিজ্ঞান বিষয়ের গ্রেডিং স্কেলে অমিল"
+            placeholder={bi(
+              'e.g., Mismatch in Accounting grading scale',
+              'যেমন: হিসাববিজ্ঞান বিষয়ের গ্রেডিং স্কেলে অমিল',
+            )}
             className="text-xs"
           />
 
           <div className="grid grid-cols-2 gap-4">
             <Select
               id="ticketCat"
-              label="ক্যাটাগরি"
+              label={bi('Category', 'ক্যাটাগরি')}
               value={formCategory}
               onChange={(e) => setFormCategory(e.target.value as any)}
               options={[
-                { value: 'ACADEMIC', label: 'একাডেমিক ও গ্রেডিং' },
-                { value: 'BILLING', label: 'সাবস্ক্রিপশন ও বিলিং' },
-                { value: 'TECHNICAL', label: 'কারিগরি ও সিস্টেম বাগ' },
-                { value: 'ATTENDANCE', label: 'উপস্থিতি ও ডিভাইস' },
-                { value: 'SECURITY', label: 'নিরাপত্তা ও ২এফএ' },
+                { value: 'ACADEMIC', label: bi('Academic & Grading', 'একাডেমিক ও গ্রেডিং') },
+                {
+                  value: 'BILLING',
+                  label: bi('Subscription & Billing', 'সাবস্ক্রিপশন ও বিলিং'),
+                },
+                {
+                  value: 'TECHNICAL',
+                  label: bi('Technical & System Bug', 'কারিগরি ও সিস্টেম বাগ'),
+                },
+                {
+                  value: 'ATTENDANCE',
+                  label: bi('Attendance & Devices', 'উপস্থিতি ও ডিভাইস'),
+                },
+                { value: 'SECURITY', label: bi('Security & 2FA', 'নিরাপত্তা ও ২এফএ') },
               ]}
               className="text-xs"
             />
 
             <Select
               id="ticketPriority"
-              label="অগ্রাধিকার"
+              label={bi('Priority', 'অগ্রাধিকার')}
               value={formPriority}
               onChange={(e) => setFormPriority(e.target.value as any)}
               options={[
-                { value: 'LOW', label: 'সাধারণ (Low)' },
-                { value: 'MEDIUM', label: 'মধ্যম (Medium)' },
-                { value: 'HIGH', label: 'উচ্চ (High)' },
-                { value: 'URGENT', label: 'জরুরি (Urgent)' },
+                { value: 'LOW', label: bi('Low', 'সাধারণ (Low)') },
+                { value: 'MEDIUM', label: bi('Medium', 'মধ্যম (Medium)') },
+                { value: 'HIGH', label: bi('High', 'উচ্চ (High)') },
+                { value: 'URGENT', label: bi('Urgent', 'জরুরি (Urgent)') },
               ]}
               className="text-xs"
             />
@@ -380,10 +479,14 @@ export default function TenantSupportPage() {
 
           <div>
             <label className="block text-slate-700 mb-1 font-medium">
-              সমস্যার বিস্তারিত বিবরণ <span className="text-rose-500">*</span>
+              {bi('Detailed Problem Description', 'সমস্যার বিস্তারিত বিবরণ')}{' '}
+              <span className="text-rose-500">*</span>
             </label>
             <Textarea
-              placeholder="সমস্যার নির্ভুল বিবরণ লিখুন (অনুগ্রহ করে কোনো ব্যক্তিগত তথ্য লিখবেন না)..."
+              placeholder={bi(
+                'Describe the issue accurately (please do not include personal data)...',
+                'সমস্যার নির্ভুল বিবরণ লিখুন (অনুগ্রহ করে কোনো ব্যক্তিগত তথ্য লিখবেন না)...',
+              )}
               value={formDescription}
               onChange={(e) => setFormDescription(e.target.value)}
               rows={4}
@@ -392,7 +495,9 @@ export default function TenantSupportPage() {
           </div>
 
           <div>
-            <label className="block text-slate-700 mb-1 font-medium">স্ক্রিনশট বা সংযুক্তি (ঐচ্ছিক)</label>
+            <label className="block text-slate-700 mb-1 font-medium">
+              {bi('Screenshot or Attachment (Optional)', 'স্ক্রিনশট বা সংযুক্তি (ঐচ্ছিক)')}
+            </label>
             <Input type="file" accept="image/*,application/pdf" className="text-xs" />
           </div>
 
@@ -403,10 +508,10 @@ export default function TenantSupportPage() {
               onClick={() => setIsCreateModalOpen(false)}
               className="text-slate-600 border-slate-300 text-xs"
             >
-              বাতিল
+              {bi('Cancel', 'বাতিল')}
             </Button>
             <Button type="submit" className="bg-brand-primary text-white font-semibold text-xs">
-              টিকিট দাখিল করুন
+              {bi('Submit Ticket', 'টিকিট দাখিল করুন')}
             </Button>
           </div>
         </form>
@@ -416,8 +521,11 @@ export default function TenantSupportPage() {
       {selectedTicket && !isRatingModalOpen && (
         <Modal
           isOpen={Boolean(selectedTicket)}
-          onClose={() => setSelectedTicket(null)}
-          title={`টিকিট #${selectedTicket.ticketNumber} - ${selectedTicket.subject}`}
+          onClose={() => setSelectedTicketId(null)}
+          title={bi(
+            `Ticket #${selectedTicket.ticketNumber} - ${selectedTicket.subject}`,
+            `টিকিট #${selectedTicket.ticketNumber} - ${selectedTicket.subject}`,
+          )}
           size="lg"
         >
           <div className="space-y-4 text-xs">
@@ -434,7 +542,7 @@ export default function TenantSupportPage() {
                   <div className="flex justify-between items-center text-[10px]">
                     <span className="font-bold">{msg.sender}</span>
                     <span className="font-mono text-slate-400">
-                      {new Date(msg.sentAt).toLocaleTimeString('bn-BD')}
+                      {new Date(msg.sentAt).toLocaleTimeString(dateLocale)}
                     </span>
                   </div>
                   <p className="text-xs leading-relaxed">{msg.body}</p>
@@ -445,7 +553,10 @@ export default function TenantSupportPage() {
             {selectedTicket.status !== 'RESOLVED' && selectedTicket.status !== 'CLOSED' && (
               <form onSubmit={handleSendReply} className="space-y-3 pt-2 border-t border-slate-200">
                 <Textarea
-                  placeholder="সাপোর্ট এজেন্টের বার্তার উত্তর লিখুন..."
+                  placeholder={bi(
+                    'Write a reply to the support agent...',
+                    'সাপোর্ট এজেন্টের বার্তার উত্তর লিখুন...',
+                  )}
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
                   rows={3}
@@ -455,13 +566,13 @@ export default function TenantSupportPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setSelectedTicket(null)}
+                    onClick={() => setSelectedTicketId(null)}
                     className="text-slate-600 border-slate-300 text-xs"
                   >
-                    বন্ধ করুন
+                    {bi('Close', 'বন্ধ করুন')}
                   </Button>
                   <Button type="submit" className="bg-brand-primary text-white font-semibold text-xs">
-                    উত্তর পাঠান
+                    {bi('Send Reply', 'উত্তর পাঠান')}
                   </Button>
                 </div>
               </form>
@@ -475,11 +586,17 @@ export default function TenantSupportPage() {
         <Modal
           isOpen={isRatingModalOpen}
           onClose={() => setIsRatingModalOpen(false)}
-          title={`সাপোর্ট সন্তুষ্টি মূল্যায়ন - ${selectedTicket.ticketNumber}`}
+          title={bi(
+            `Support Satisfaction Rating - ${selectedTicket.ticketNumber}`,
+            `সাপোর্ট সন্তুষ্টি মূল্যায়ন - ${selectedTicket.ticketNumber}`,
+          )}
         >
           <form onSubmit={handleSubmitRating} className="space-y-4 text-xs">
             <p className="text-slate-700 leading-relaxed text-center">
-              আমাদের সাপোর্ট টিমের প্রদত্ত সেবায় আপনি কতটা সন্তুষ্ট?
+              {bi(
+                'How satisfied are you with the service provided by our support team?',
+                'আমাদের সাপোর্ট টিমের প্রদত্ত সেবায় আপনি কতটা সন্তুষ্ট?',
+              )}
             </p>
 
             <div className="flex justify-center space-x-2 text-2xl py-2">
@@ -498,7 +615,10 @@ export default function TenantSupportPage() {
             </div>
 
             <Textarea
-              placeholder="আপনার মূল্যবান মতামত বা পরামর্শ লিখুন (ঐচ্ছিক)..."
+              placeholder={bi(
+                'Write your valuable feedback or suggestions (optional)...',
+                'আপনার মূল্যবান মতামত বা পরামর্শ লিখুন (ঐচ্ছিক)...',
+              )}
               value={ratingFeedback}
               onChange={(e) => setRatingFeedback(e.target.value)}
               rows={3}
@@ -511,13 +631,13 @@ export default function TenantSupportPage() {
                 onClick={() => setIsRatingModalOpen(false)}
                 className="text-slate-600 border-slate-300 text-xs"
               >
-                বাতিল
+                {bi('Cancel', 'বাতিল')}
               </Button>
               <Button
                 type="submit"
                 className="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs"
               >
-                রেটিং দাখিল করুন
+                {bi('Submit Rating', 'রেটিং দাখিল করুন')}
               </Button>
             </div>
           </form>

@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import Head from 'next/head';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 type AccountingTab =
   | 'coa'
@@ -54,6 +55,8 @@ interface BudgetRecord {
 
 export default function AccountingDashboardPage() {
   const { user } = useAuth();
+  const { locale, bi } = useDashboardI18n();
+  const numberLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
   const [activeTab, setActiveTab] = useState<AccountingTab>('voucher');
 
   // Period Status
@@ -65,35 +68,53 @@ export default function AccountingDashboardPage() {
   const [voucherDate, setVoucherDate] = useState('2026-11-20');
   const [voucherType, setVoucherType] = useState('PAYMENT');
   const [narration, setNarration] = useState('');
-  const [voucherLines, setVoucherLines] = useState<VoucherLine[]>([
-    { id: '1', accountCode: '1010', description: 'অফিস স্টেশনারি ক্রয়', debit: '5000', credit: '0' },
-    { id: '2', accountCode: '1001', description: 'পেটি ক্যাশ প্রদান', debit: '0', credit: '5000' },
+  const [voucherLines, setVoucherLines] = useState<VoucherLine[]>(() => [
+    {
+      id: '1',
+      accountCode: '1010',
+      description: bi('Office stationery purchase', 'অফিস স্টেশনারি ক্রয়'),
+      debit: '5000',
+      credit: '0',
+    },
+    {
+      id: '2',
+      accountCode: '1001',
+      description: bi('Petty cash disbursement', 'পেটি ক্যাশ প্রদান'),
+      debit: '0',
+      credit: '5000',
+    },
   ]);
-  const [voucherFeedback, setVoucherFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [voucherFeedback, setVoucherFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
   // Maker-Checker Approval State
-  const [pendingVouchers, setPendingVouchers] = useState<PendingVoucher[]>([
+  const [voucherStatuses, setVoucherStatuses] = useState<Record<string, PendingVoucher['status']>>(
+    {},
+  );
+  const pendingVouchers: PendingVoucher[] = [
     {
       id: 'vch-101',
       voucherNo: 'VCH-2026-0045',
       date: '2026-11-19',
-      narration: 'বিজ্ঞানের ল্যাব যন্ত্রপাতি মেরামত',
+      narration: bi('Science lab equipment repair', 'বিজ্ঞানের ল্যাব যন্ত্রপাতি মেরামত'),
       totalMinorUnits: 2500000n, // 25,000 BDT
       preparerId: 'usr-admin-1', // Set to current admin user to test maker-checker separation
-      preparerName: 'এডমিন ইউজার',
-      status: 'PENDING',
+      preparerName: bi('Admin User', 'এডমিন ইউজার'),
+      status: voucherStatuses['vch-101'] ?? 'PENDING',
     },
     {
       id: 'vch-102',
       voucherNo: 'VCH-2026-0046',
       date: '2026-11-20',
-      narration: 'লাইব্রেরি বই ক্রয় ও বাঁধাই',
+      narration: bi('Library books purchase & binding', 'লাইব্রেরি বই ক্রয় ও বাঁধাই'),
       totalMinorUnits: 1500000n, // 15,000 BDT
       preparerId: 'usr-accountant-2',
-      preparerName: 'সহকারী হিসাবরক্ষক',
-      status: 'PENDING',
+      preparerName: bi('Assistant Accountant', 'সহকারী হিসাবরক্ষক'),
+      status: voucherStatuses['vch-102'] ?? 'PENDING',
     },
-  ]);
+  ];
 
   // Live Debit & Credit balance calculation (Strict integer parsing)
   const { totalDebit, totalCredit, isBalanced, difference } = useMemo(() => {
@@ -116,35 +137,119 @@ export default function AccountingDashboardPage() {
 
   // Chart of Accounts Data
   const accounts: AccountNode[] = [
-    { code: '1001', name: 'Cash on Hand (পেটি ক্যাশ)', type: 'ASSET', balanceMinorUnits: 12500000n, isDebitNormal: true },
-    { code: '1010', name: 'Dutch-Bangla Bank (সঞ্চয়ী হিসাব)', type: 'ASSET', balanceMinorUnits: 85400000n, isDebitNormal: true },
-    { code: '2001', name: 'Accounts Payable (সরবরাহকারী দেনা)', type: 'LIABILITY', balanceMinorUnits: 3400000n, isDebitNormal: false },
-    { code: '3001', name: 'General Institutional Fund (তহবিল)', type: 'EQUITY', balanceMinorUnits: 75000000n, isDebitNormal: false },
-    { code: '4001', name: 'Tuition Fee Income (শিক্ষার্থী ফি আয়)', type: 'INCOME', balanceMinorUnits: 98000000n, isDebitNormal: false },
-    { code: '5001', name: 'Staff Salaries & Allowances (বেতন ব্যয়)', type: 'EXPENSE', balanceMinorUnits: 45000000n, isDebitNormal: true },
+    {
+      code: '1001',
+      name: bi('Cash on Hand (Petty Cash)', 'Cash on Hand (পেটি ক্যাশ)'),
+      type: 'ASSET',
+      balanceMinorUnits: 12500000n,
+      isDebitNormal: true,
+    },
+    {
+      code: '1010',
+      name: bi('Dutch-Bangla Bank (Savings Account)', 'Dutch-Bangla Bank (সঞ্চয়ী হিসাব)'),
+      type: 'ASSET',
+      balanceMinorUnits: 85400000n,
+      isDebitNormal: true,
+    },
+    {
+      code: '2001',
+      name: bi('Accounts Payable (Supplier Dues)', 'Accounts Payable (সরবরাহকারী দেনা)'),
+      type: 'LIABILITY',
+      balanceMinorUnits: 3400000n,
+      isDebitNormal: false,
+    },
+    {
+      code: '3001',
+      name: bi('General Institutional Fund', 'General Institutional Fund (তহবিল)'),
+      type: 'EQUITY',
+      balanceMinorUnits: 75000000n,
+      isDebitNormal: false,
+    },
+    {
+      code: '4001',
+      name: bi('Tuition Fee Income', 'Tuition Fee Income (শিক্ষার্থী ফি আয়)'),
+      type: 'INCOME',
+      balanceMinorUnits: 98000000n,
+      isDebitNormal: false,
+    },
+    {
+      code: '5001',
+      name: bi('Staff Salaries & Allowances', 'Staff Salaries & Allowances (বেতন ব্যয়)'),
+      type: 'EXPENSE',
+      balanceMinorUnits: 45000000n,
+      isDebitNormal: true,
+    },
   ];
 
   // Budgets Data
   const budgets: BudgetRecord[] = [
-    { department: 'বিজ্ঞান অনুষদ', accountName: 'ল্যাব ও রাসায়নিক সামগ্রী', allocatedMinorUnits: 50000000n, spentMinorUnits: 32000000n },
-    { department: 'আইটি শাখা', accountName: 'সার্ভার ও সফটওয়্যার লাইসেন্স', allocatedMinorUnits: 20000000n, spentMinorUnits: 18500000n }, // 92.5% warning
-    { department: 'প্রশাসন', accountName: 'আপ্যায়ন ও অফিস পরিচালনা', allocatedMinorUnits: 15000000n, spentMinorUnits: 16200000n }, // 108% overspent
+    {
+      department: bi('Science Faculty', 'বিজ্ঞান অনুষদ'),
+      accountName: bi('Lab & Chemical Supplies', 'ল্যাব ও রাসায়নিক সামগ্রী'),
+      allocatedMinorUnits: 50000000n,
+      spentMinorUnits: 32000000n,
+    },
+    {
+      department: bi('IT Branch', 'আইটি শাখা'),
+      accountName: bi('Server & Software Licenses', 'সার্ভার ও সফটওয়্যার লাইসেন্স'),
+      allocatedMinorUnits: 20000000n,
+      spentMinorUnits: 18500000n,
+    }, // 92.5% warning
+    {
+      department: bi('Administration', 'প্রশাসন'),
+      accountName: bi('Hospitality & Office Operations', 'আপ্যায়ন ও অফিস পরিচালনা'),
+      allocatedMinorUnits: 15000000n,
+      spentMinorUnits: 16200000n,
+    }, // 108% overspent
   ];
 
   // Funds Data
   const funds = [
-    { name: 'যাকাত তহবিল (Zakat Fund)', balanceMinorUnits: 45000000n, category: 'RESTRICTED', description: 'কেবল গরীব ও এতিম শিক্ষার্থীদের বৃত্তি ও খাদ্য সহায়তায় ব্যয়যোগ্য' },
-    { name: 'সদকা ও দান (Sadaqah Fund)', balanceMinorUnits: 28000000n, category: 'RESTRICTED', description: 'মসজিদ সংস্কার ও জরুরি চিকিৎসা সহায়তা' },
-    { name: 'ওয়াকফ ও স্থাবর দান (Waqf)', balanceMinorUnits: 120000000n, category: 'ENDOWMENT', description: 'ক্যাম্পাস ভবন ও জমি উন্নয়ন' },
-    { name: 'সাধারণ ফান্ড (General Fund)', balanceMinorUnits: 85000000n, category: 'UNRESTRICTED', description: 'নিয়মিত প্রাতিষ্ঠানিক ব্যয় ও শিক্ষক বেতন' },
+    {
+      name: bi('Zakat Fund', 'যাকাত তহবিল (Zakat Fund)'),
+      balanceMinorUnits: 45000000n,
+      category: 'RESTRICTED',
+      description: bi(
+        'Expendable strictly for scholarships and food support of poor and orphan students',
+        'কেবল গরীব ও এতিম শিক্ষার্থীদের বৃত্তি ও খাদ্য সহায়তায় ব্যয়যোগ্য',
+      ),
+    },
+    {
+      name: bi('Sadaqah & Donation Fund', 'সদকা ও দান (Sadaqah Fund)'),
+      balanceMinorUnits: 28000000n,
+      category: 'RESTRICTED',
+      description: bi(
+        'Mosque maintenance and emergency medical assistance',
+        'মসজিদ সংস্কার ও জরুরি চিকিৎসা সহায়তা',
+      ),
+    },
+    {
+      name: bi('Waqf & Endowment Fund', 'ওয়াকফ ও স্থাবর দান (Waqf)'),
+      balanceMinorUnits: 120000000n,
+      category: 'ENDOWMENT',
+      description: bi('Campus building and land development', 'ক্যাম্পাস ভবন ও জমি উন্নয়ন'),
+    },
+    {
+      name: bi('General Fund', 'সাধারণ ফান্ড (General Fund)'),
+      balanceMinorUnits: 85000000n,
+      category: 'UNRESTRICTED',
+      description: bi(
+        'Regular institutional expenses and teacher salaries',
+        'নিয়মিত প্রাতিষ্ঠানিক ব্যয় ও শিক্ষক বেতন',
+      ),
+    },
   ];
 
   // Donation State
   const [donorName, setDonorName] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [donationAmount, setDonationAmount] = useState('10000');
-  const [donationFund, setDonationFund] = useState('যাকাত তহবিল');
-  const [generatedReceipt, setGeneratedReceipt] = useState<{ receiptNo: string; amount: string; date: string } | null>(null);
+  const [donationFund, setDonationFund] = useState('ZAKAT');
+  const [generatedReceipt, setGeneratedReceipt] = useState<{
+    receiptNo: string;
+    amount: string;
+    date: string;
+  } | null>(null);
 
   const addVoucherLine = () => {
     setVoucherLines((prev) => [
@@ -172,7 +277,10 @@ export default function AccountingDashboardPage() {
     if (isPeriodLocked) {
       setVoucherFeedback({
         type: 'error',
-        message: 'অ্যাকাউন্টিং পিরিয়ড বন্ধ রয়েছে - লেনদেন পোস্টিং নিষিদ্ধ (Accounting Period Closed)',
+        message: bi(
+          'Accounting Period Closed - Posting transactions is prohibited',
+          'অ্যাকাউন্টিং পিরিয়ড বন্ধ রয়েছে - লেনদেন পোস্টিং নিষিদ্ধ (Accounting Period Closed)',
+        ),
       });
       return;
     }
@@ -181,15 +289,22 @@ export default function AccountingDashboardPage() {
     if (!isBalanced) {
       setVoucherFeedback({
         type: 'error',
-        message: `ভাউচার ভারসাম্যহীন! ডেবিট (৳${totalDebit}) এবং ক্রেডিট (৳${totalCredit}) সমান হতে হবে। পার্থক্য: ৳${difference}`,
+        message: bi(
+          `Voucher is unbalanced! Debit (৳${totalDebit}) and Credit (৳${totalCredit}) must match. Difference: ৳${difference}`,
+          `ভাউচার ভারসাম্যহীন! ডেবিট (৳${totalDebit}) এবং ক্রেডিট (৳${totalCredit}) সমান হতে হবে। পার্থক্য: ৳${difference}`,
+        ),
       });
       return;
     }
 
     // Success simulation
+    const draftNo = `VCH-2026-${Math.floor(1000 + Math.random() * 9000)}`;
     setVoucherFeedback({
       type: 'success',
-      message: `ভাউচার সফলভাবে খসড়া হিসেবে জমা দেওয়া হয়েছে (VCH-2026-${Math.floor(1000 + Math.random() * 9000)})`,
+      message: bi(
+        `Voucher submitted successfully as draft (${draftNo})`,
+        `ভাউচার সফলভাবে খসড়া হিসেবে জমা দেওয়া হয়েছে (${draftNo})`,
+      ),
     });
     setNarration('');
   };
@@ -197,13 +312,16 @@ export default function AccountingDashboardPage() {
   const handleApproveVoucher = (voucher: PendingVoucher) => {
     // Separation of Duties check
     if (user?.id && voucher.preparerId === user.id) {
-      alert('আবেদনকারী নিজে অনুমোদন করতে পারবেন না (Separation of Duties Violation)');
+      alert(
+        bi(
+          'Preparer cannot approve their own voucher (Separation of Duties Violation)',
+          'আবেদনকারী নিজে অনুমোদন করতে পারবেন না (Separation of Duties Violation)',
+        ),
+      );
       return;
     }
 
-    setPendingVouchers((prev) =>
-      prev.map((v) => (v.id === voucher.id ? { ...v, status: 'APPROVED' } : v)),
-    );
+    setVoucherStatuses((prev) => ({ ...prev, [voucher.id]: 'APPROVED' }));
   };
 
   const handleCreateDonation = (e: React.FormEvent) => {
@@ -219,7 +337,12 @@ export default function AccountingDashboardPage() {
   return (
     <div className="space-y-6">
       <Head>
-        <title>স্মার্ট ক্যাম্পাস - অ্যাকাউন্টিং ও সাধারণ খতিয়ান</title>
+        <title>
+          {bi(
+            'Smart Campus - Accounting & General Ledger',
+            'স্মার্ট ক্যাম্পাস - অ্যাকাউন্টিং ও সাধারণ খতিয়ান',
+          )}
+        </title>
       </Head>
 
       {/* Header Banner */}
@@ -227,20 +350,26 @@ export default function AccountingDashboardPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              সাধারণ খতিয়ান ও তহবিল অ্যাকাউন্টিং (General Ledger & Funds)
+              {bi(
+                'General Ledger & Fund Accounting',
+                'সাধারণ খতিয়ান ও তহবিল অ্যাকাউন্টিং (General Ledger & Funds)',
+              )}
             </h1>
             <p className="text-sm text-slate-500 mt-1">
-              দ্বৈত-দাখিলা হিসাব, ভারসাম্যপূর্ণ ভাউচার এন্ট্রি, বাজেট নিয়ন্ত্রণ, যাকাত/সদকা ও স্কলারশিপ
+              {bi(
+                'Double-entry accounting, balanced voucher entry, budget control, Zakat/Sadaqah & scholarships',
+                'দ্বৈত-দাখিলা হিসাব, ভারসাম্যপূর্ণ ভাউচার এন্ট্রি, বাজেট নিয়ন্ত্রণ, যাকাত/সদকা ও স্কলারশিপ',
+              )}
             </p>
           </div>
           <div className="flex items-center gap-2">
             {isPeriodLocked ? (
               <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-rose-100 text-rose-800">
-                🔒 পিরিয়ড লকড (Closed)
+                {bi('🔒 Period Locked (Closed)', '🔒 পিরিয়ড লকড (Closed)')}
               </span>
             ) : (
               <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                ✓ পিরিয়ড উন্মুক্ত (Open)
+                {bi('✓ Period Open', '✓ পিরিয়ড উন্মুক্ত (Open)')}
               </span>
             )}
           </div>
@@ -249,16 +378,48 @@ export default function AccountingDashboardPage() {
         {/* Tab Navigation */}
         <div className="flex overflow-x-auto gap-2 border-b border-slate-200 mt-6 pt-2">
           {[
-            { id: 'voucher', label: 'ভাউচার এন্ট্রি', perm: 'accounting.voucher.create' },
-            { id: 'approval', label: 'অনুমোদন কিউ (Maker-Checker)', perm: 'accounting.voucher.approve' },
-            { id: 'coa', label: 'চার্ট অব অ্যাকাউন্টস', perm: 'accounting.coa.read' },
-            { id: 'budgets', label: 'বিভাগীয় বাজেট ও ব্যবহার', perm: 'accounting.budget.manage' },
-            { id: 'reconciliation', label: 'ব্যাংক সমন্বয় (Reconciliation)', perm: 'accounting.bank.reconcile' },
-            { id: 'period', label: 'পিরিয়ড ক্লোজ ও লক', perm: 'accounting.period.manage' },
-            { id: 'reports', label: 'আর্থিক বিবরণী ও এক্সপোর্ট', perm: 'accounting.report.read' },
-            { id: 'funds', label: 'যাকাত ও সদকা তহবিল', perm: 'accounting.fund.manage' },
-            { id: 'donations', label: 'দান ও রসিদ প্রস্তুত', perm: 'donation.manage' },
-            { id: 'scholarships', label: 'বৃত্তি ও ডিসবার্সমেন্ট', perm: 'scholarship.manage' },
+            { id: 'voucher', label: bi('Voucher Entry', 'ভাউচার এন্ট্রি'), perm: 'accounting.voucher.create' },
+            {
+              id: 'approval',
+              label: bi('Approval Queue (Maker-Checker)', 'অনুমোদন কিউ (Maker-Checker)'),
+              perm: 'accounting.voucher.approve',
+            },
+            { id: 'coa', label: bi('Chart of Accounts', 'চার্ট অব অ্যাকাউন্টস'), perm: 'accounting.coa.read' },
+            {
+              id: 'budgets',
+              label: bi('Department Budgets & Usage', 'বিভাগীয় বাজেট ও ব্যবহার'),
+              perm: 'accounting.budget.manage',
+            },
+            {
+              id: 'reconciliation',
+              label: bi('Bank Reconciliation', 'ব্যাংক সমন্বয় (Reconciliation)'),
+              perm: 'accounting.bank.reconcile',
+            },
+            {
+              id: 'period',
+              label: bi('Period Close & Lock', 'পিরিয়ড ক্লোজ ও লক'),
+              perm: 'accounting.period.manage',
+            },
+            {
+              id: 'reports',
+              label: bi('Financial Statements & Export', 'আর্থিক বিবরণী ও এক্সপোর্ট'),
+              perm: 'accounting.report.read',
+            },
+            {
+              id: 'funds',
+              label: bi('Zakat & Sadaqah Funds', 'যাকাত ও সদকা তহবিল'),
+              perm: 'accounting.fund.manage',
+            },
+            {
+              id: 'donations',
+              label: bi('Donations & Receipts', 'দান ও রসিদ প্রস্তুত'),
+              perm: 'donation.manage',
+            },
+            {
+              id: 'scholarships',
+              label: bi('Scholarships & Disbursements', 'বৃত্তি ও ডিসবার্সমেন্ট'),
+              perm: 'scholarship.manage',
+            },
           ].map((tab) => (
             <Can key={tab.id} permission={tab.perm}>
               <button
@@ -283,9 +444,14 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">নতুন জার্নাল ভাউচার দাখিলা</h3>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi('New Journal Voucher Entry', 'নতুন জার্নাল ভাউচার দাখিলা')}
+                </h3>
                 <p className="text-xs text-slate-500">
-                  প্রতিটি ভাউচারে ডেবিট এবং ক্রেডিট সমান হতে হবে। অসম ভাউচার পোস্টিং স্বয়ংক্রিয়ভাবে ব্লক করা হবে।
+                  {bi(
+                    'Debit and credit must be equal for every voucher. Unbalanced voucher posting will be blocked automatically.',
+                    'প্রতিটি ভাউচারে ডেবিট এবং ক্রেডিট সমান হতে হবে। অসম ভাউচার পোস্টিং স্বয়ংক্রিয়ভাবে ব্লক করা হবে।',
+                  )}
                 </p>
               </div>
             </div>
@@ -297,7 +463,12 @@ export default function AccountingDashboardPage() {
                 className="p-4 bg-rose-50 border border-rose-300 rounded-xl text-rose-900 text-sm font-medium flex items-center gap-2"
               >
                 <span className="text-xl">⚠️</span>
-                <span>অ্যাকাউন্টিং পিরিয়ড বন্ধ রয়েছে - লেনদেন পোস্টিং নিষিদ্ধ (Accounting Period Closed)</span>
+                <span>
+                  {bi(
+                    'Accounting Period Closed - Posting transactions is prohibited',
+                    'অ্যাকাউন্টিং পিরিয়ড বন্ধ রয়েছে - লেনদেন পোস্টিং নিষিদ্ধ (Accounting Period Closed)',
+                  )}
+                </span>
               </div>
             )}
 
@@ -318,7 +489,9 @@ export default function AccountingDashboardPage() {
             <form onSubmit={handleSubmitVoucher} className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">ভাউচারের তারিখ *</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    {bi('Voucher Date *', 'ভাউচারের তারিখ *')}
+                  </label>
                   <input
                     type="date"
                     required
@@ -328,24 +501,33 @@ export default function AccountingDashboardPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">ভাউচারের ধরন *</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    {bi('Voucher Type *', 'ভাউচারের ধরন *')}
+                  </label>
                   <select
                     value={voucherType}
                     onChange={(e) => setVoucherType(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   >
-                    <option value="PAYMENT">পেমেন্ট ভাউচার (Payment)</option>
-                    <option value="RECEIPT">রসিদ ভাউচার (Receipt)</option>
-                    <option value="JOURNAL">সাধারণ সমন্বয় জার্নাল (Journal)</option>
-                    <option value="CONTRA">কন্ট্রা ভাউচার (Contra)</option>
+                    <option value="PAYMENT">{bi('Payment Voucher', 'পেমেন্ট ভাউচার (Payment)')}</option>
+                    <option value="RECEIPT">{bi('Receipt Voucher', 'রসিদ ভাউচার (Receipt)')}</option>
+                    <option value="JOURNAL">
+                      {bi('General Adjustment Journal', 'সাধারণ সমন্বয় জার্নাল (Journal)')}
+                    </option>
+                    <option value="CONTRA">{bi('Contra Voucher', 'কন্ট্রা ভাউচার (Contra)')}</option>
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">বিবরণ / Narration *</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    {bi('Description / Narration *', 'বিবরণ / Narration *')}
+                  </label>
                   <input
                     type="text"
                     required
-                    placeholder="যেমন: মাসিক অফিস স্টেশনারি ও কাগজ ক্রয়"
+                    placeholder={bi(
+                      'e.g., Monthly office stationery and paper purchase',
+                      'যেমন: মাসিক অফিস স্টেশনারি ও কাগজ ক্রয়',
+                    )}
                     value={narration}
                     onChange={(e) => setNarration(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
@@ -356,13 +538,15 @@ export default function AccountingDashboardPage() {
               {/* Lines Grid */}
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
-                  <h4 className="text-sm font-bold text-slate-800">খতিয়ান হিসাব লাইনসমূহ</h4>
+                  <h4 className="text-sm font-bold text-slate-800">
+                    {bi('Ledger Account Lines', 'খতিয়ান হিসাব লাইনসমূহ')}
+                  </h4>
                   <button
                     type="button"
                     onClick={addVoucherLine}
                     className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg"
                   >
-                    + নতুন লাইন যুক্ত করুন
+                    {bi('+ Add New Line', '+ নতুন লাইন যুক্ত করুন')}
                   </button>
                 </div>
 
@@ -370,10 +554,16 @@ export default function AccountingDashboardPage() {
                   <table className="w-full text-left text-sm text-slate-600">
                     <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
                       <tr>
-                        <th className="py-2 px-3 w-1/4">হিসাব কোড ও নাম</th>
-                        <th className="py-2 px-3 w-1/3">বিবরণ</th>
-                        <th className="py-2 px-3 w-1/6 text-right">ডেবিট (টাকা)</th>
-                        <th className="py-2 px-3 w-1/6 text-right">ক্রেডিট (টাকা)</th>
+                        <th className="py-2 px-3 w-1/4">
+                          {bi('Account Code & Name', 'হিসাব কোড ও নাম')}
+                        </th>
+                        <th className="py-2 px-3 w-1/3">{bi('Description', 'বিবরণ')}</th>
+                        <th className="py-2 px-3 w-1/6 text-right">
+                          {bi('Debit (BDT)', 'ডেবিট (টাকা)')}
+                        </th>
+                        <th className="py-2 px-3 w-1/6 text-right">
+                          {bi('Credit (BDT)', 'ক্রেডিট (টাকা)')}
+                        </th>
                         <th className="py-2 px-3 text-center w-12">#</th>
                       </tr>
                     </thead>
@@ -383,7 +573,9 @@ export default function AccountingDashboardPage() {
                           <td className="py-2 px-3">
                             <select
                               value={line.accountCode}
-                              onChange={(e) => updateVoucherLine(line.id, 'accountCode', e.target.value)}
+                              onChange={(e) =>
+                                updateVoucherLine(line.id, 'accountCode', e.target.value)
+                              }
                               className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs"
                             >
                               {accounts.map((acc) => (
@@ -397,8 +589,10 @@ export default function AccountingDashboardPage() {
                             <input
                               type="text"
                               value={line.description}
-                              onChange={(e) => updateVoucherLine(line.id, 'description', e.target.value)}
-                              placeholder="লাইনের সংক্ষিপ্ত বর্ণনা..."
+                              onChange={(e) =>
+                                updateVoucherLine(line.id, 'description', e.target.value)
+                              }
+                              placeholder={bi('Brief line description...', 'লাইনের সংক্ষিপ্ত বর্ণনা...')}
                               className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs"
                             />
                           </td>
@@ -427,6 +621,7 @@ export default function AccountingDashboardPage() {
                               type="button"
                               onClick={() => removeVoucherLine(line.id)}
                               disabled={voucherLines.length <= 2}
+                              aria-label={bi('Remove line', 'লাইন মুছুন')}
                               className="text-rose-500 hover:text-rose-700 disabled:opacity-30 text-xs font-bold"
                             >
                               ✕
@@ -449,21 +644,31 @@ export default function AccountingDashboardPage() {
                 >
                   <div className="flex items-center gap-4">
                     <span>
-                      মোট ডেবিট: <strong className="font-mono text-base">৳ {totalDebit.toLocaleString()}</strong>
+                      {bi('Total Debit:', 'মোট ডেবিট:')}{' '}
+                      <strong className="font-mono text-base">
+                        ৳ {totalDebit.toLocaleString(numberLocale)}
+                      </strong>
                     </span>
                     <span>
-                      মোট ক্রেডিট: <strong className="font-mono text-base">৳ {totalCredit.toLocaleString()}</strong>
+                      {bi('Total Credit:', 'মোট ক্রেডিট:')}{' '}
+                      <strong className="font-mono text-base">
+                        ৳ {totalCredit.toLocaleString(numberLocale)}
+                      </strong>
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3">
                     {isBalanced ? (
                       <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-200 text-emerald-900">
-                        ✓ ভাউচার সম্পূর্ণ ভারসাম্যপূর্ণ (Balanced)
+                        {bi(
+                          '✓ Voucher is Fully Balanced',
+                          '✓ ভাউচার সম্পূর্ণ ভারসাম্যপূর্ণ (Balanced)',
+                        )}
                       </span>
                     ) : (
                       <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-rose-200 text-rose-900">
-                        ⚠️ ভারসাম্যহীন! অমিল: ৳ {difference.toLocaleString()}
+                        {bi('⚠️ Unbalanced! Difference:', '⚠️ ভারসাম্যহীন! অমিল:')} ৳{' '}
+                        {difference.toLocaleString(numberLocale)}
                       </span>
                     )}
                   </div>
@@ -476,7 +681,7 @@ export default function AccountingDashboardPage() {
                   disabled={!isBalanced || isPeriodLocked}
                   className="px-6 py-2.5 bg-brand-primary text-white text-sm font-bold rounded-lg hover:bg-brand-primary/90 disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors"
                 >
-                  ভাউচার পোস্ট করুন
+                  {bi('Post Voucher', 'ভাউচার পোস্ট করুন')}
                 </button>
               </div>
             </form>
@@ -490,9 +695,17 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">ভাউচার অনুমোদন কিউ (Maker-Checker)</h3>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi(
+                    'Voucher Approval Queue (Maker-Checker)',
+                    'ভাউচার অনুমোদন কিউ (Maker-Checker)',
+                  )}
+                </h3>
                 <p className="text-xs text-slate-500">
-                  আবেদনকারী ও অনুমোদনকারী আলাদা ব্যক্তি হতে হবে (Segregation of Duties)।
+                  {bi(
+                    'Preparer and approver must be different individuals (Segregation of Duties).',
+                    'আবেদনকারী ও অনুমোদনকারী আলাদা ব্যক্তি হতে হবে (Segregation of Duties)।',
+                  )}
                 </p>
               </div>
             </div>
@@ -501,13 +714,13 @@ export default function AccountingDashboardPage() {
               <table className="w-full text-left text-sm text-slate-600">
                 <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
-                    <th className="py-3 px-4">ভাউচার নম্বর</th>
-                    <th className="py-3 px-4">তারিখ</th>
-                    <th className="py-3 px-4">বিবরণ</th>
-                    <th className="py-3 px-4 text-right">মোট টাকা</th>
-                    <th className="py-3 px-4">প্রস্তুতকারী (Maker)</th>
-                    <th className="py-3 px-4">স্ট্যাটাস</th>
-                    <th className="py-3 px-4 text-right">অনুমোদন</th>
+                    <th className="py-3 px-4">{bi('Voucher No.', 'ভাউচার নম্বর')}</th>
+                    <th className="py-3 px-4">{bi('Date', 'তারিখ')}</th>
+                    <th className="py-3 px-4">{bi('Narration', 'বিবরণ')}</th>
+                    <th className="py-3 px-4 text-right">{bi('Total Amount', 'মোট টাকা')}</th>
+                    <th className="py-3 px-4">{bi('Preparer (Maker)', 'প্রস্তুতকারী (Maker)')}</th>
+                    <th className="py-3 px-4">{bi('Status', 'স্ট্যাটাস')}</th>
+                    <th className="py-3 px-4 text-right">{bi('Approval', 'অনুমোদন')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -515,26 +728,30 @@ export default function AccountingDashboardPage() {
                     const isSelfPreparer = user?.id && vch.preparerId === user.id;
                     return (
                       <tr key={vch.id}>
-                        <td className="py-3 px-4 font-mono font-bold text-slate-900">{vch.voucherNo}</td>
+                        <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                          {vch.voucherNo}
+                        </td>
                         <td className="py-3 px-4">{vch.date}</td>
                         <td className="py-3 px-4 text-xs max-w-xs">{vch.narration}</td>
                         <td className="py-3 px-4 text-right font-mono font-bold">
-                          ৳ {(Number(vch.totalMinorUnits) / 100).toLocaleString()}
+                          ৳ {(Number(vch.totalMinorUnits) / 100).toLocaleString(numberLocale)}
                         </td>
                         <td className="py-3 px-4">
                           <span className="font-medium text-slate-800">{vch.preparerName}</span>
                           {isSelfPreparer && (
                             <span className="block text-[10px] text-amber-700 font-bold">
-                              (আপনি প্রস্তুত করেছেন)
+                              {bi('(Prepared by you)', '(আপনি প্রস্তুত করেছেন)')}
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-4">
-                          <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                            vch.status === 'APPROVED'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}>
+                          <span
+                            className={`px-2 py-0.5 rounded text-xs font-semibold ${
+                              vch.status === 'APPROVED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
                             {vch.status}
                           </span>
                         </td>
@@ -544,10 +761,13 @@ export default function AccountingDashboardPage() {
                               <button
                                 type="button"
                                 disabled
-                                title="প্রস্তুতকারী নিজে অনুমোদন করতে পারবেন না"
+                                title={bi(
+                                  'Preparer cannot approve their own voucher',
+                                  'প্রস্তুতকারী নিজে অনুমোদন করতে পারবেন না',
+                                )}
                                 className="px-3 py-1 bg-slate-200 text-slate-500 text-xs font-semibold rounded-lg cursor-not-allowed"
                               >
-                                স্ব-অনুমোদন নিষিদ্ধ
+                                {bi('Self-Approval Prohibited', 'স্ব-অনুমোদন নিষিদ্ধ')}
                               </button>
                             ) : (
                               <button
@@ -555,11 +775,13 @@ export default function AccountingDashboardPage() {
                                 onClick={() => handleApproveVoucher(vch)}
                                 className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-2xs"
                               >
-                                অনুমোদন করুন
+                                {bi('Approve', 'অনুমোদন করুন')}
                               </button>
                             )
                           ) : (
-                            <span className="text-xs text-emerald-700 font-semibold">✓ অনুমোদিত</span>
+                            <span className="text-xs text-emerald-700 font-semibold">
+                              {bi('✓ Approved', '✓ অনুমোদিত')}
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -578,8 +800,18 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">হিসাব বিন্যাস ও কোড তালিকা (Chart of Accounts)</h3>
-                <p className="text-xs text-slate-500">সম্পদ, দায়, ইকুইটি, আয় এবং ব্যয়ের কাঠামো</p>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi(
+                    'Chart of Accounts',
+                    'হিসাব বিন্যাস ও কোড তালিকা (Chart of Accounts)',
+                  )}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {bi(
+                    'Structure of Assets, Liabilities, Equity, Income & Expenses',
+                    'সম্পদ, দায়, ইকুইটি, আয় এবং ব্যয়ের কাঠামো',
+                  )}
+                </p>
               </div>
             </div>
 
@@ -587,11 +819,13 @@ export default function AccountingDashboardPage() {
               <table className="w-full text-left text-sm text-slate-600">
                 <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
-                    <th className="py-3 px-4">কোড</th>
-                    <th className="py-3 px-4">হিসাবের নাম</th>
-                    <th className="py-3 px-4">শ্রেণী (Class)</th>
-                    <th className="py-3 px-4">স্বাভাবিক ব্যালেন্স</th>
-                    <th className="py-3 px-4 text-right">বর্তমান ব্যালেন্স</th>
+                    <th className="py-3 px-4">{bi('Code', 'কোড')}</th>
+                    <th className="py-3 px-4">{bi('Account Name', 'হিসাবের নাম')}</th>
+                    <th className="py-3 px-4">{bi('Class', 'শ্রেণী (Class)')}</th>
+                    <th className="py-3 px-4">{bi('Normal Balance', 'স্বাভাবিক ব্যালেন্স')}</th>
+                    <th className="py-3 px-4 text-right">
+                      {bi('Current Balance', 'বর্তমান ব্যালেন্স')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -608,7 +842,7 @@ export default function AccountingDashboardPage() {
                         {acc.isDebitNormal ? 'DEBIT' : 'CREDIT'}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                        ৳ {(Number(acc.balanceMinorUnits) / 100).toLocaleString()}
+                        ৳ {(Number(acc.balanceMinorUnits) / 100).toLocaleString(numberLocale)}
                       </td>
                     </tr>
                   ))}
@@ -625,9 +859,14 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">বিভাগীয় বাজেট ও ব্যয় পর্যবেক্ষণ</h3>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi('Department Budgets & Expense Monitoring', 'বিভাগীয় বাজেট ও ব্যয় পর্যবেক্ষণ')}
+                </h3>
                 <p className="text-xs text-slate-500">
-                  বরাদ্দকৃত বাজেট অতিক্রম করলে লাল সংকেত এবং অতিরিক্ত ব্যয়ে ব্লক করা হবে
+                  {bi(
+                    'Red alert is triggered when allocated budget is exceeded and overspending is blocked',
+                    'বরাদ্দকৃত বাজেট অতিক্রম করলে লাল সংকেত এবং অতিরিক্ত ব্যয়ে ব্লক করা হবে',
+                  )}
                 </p>
               </div>
             </div>
@@ -641,16 +880,26 @@ export default function AccountingDashboardPage() {
                 const isWarning = percent > 85 && !isOverspent;
 
                 return (
-                  <div key={idx} className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                  <div
+                    key={idx}
+                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
+                  >
                     <div className="flex justify-between items-center text-sm">
                       <div>
                         <span className="font-bold text-slate-900">{b.department}</span>
                         <span className="text-slate-500 text-xs ml-2">({b.accountName})</span>
                       </div>
                       <div className="text-right">
-                        <span className="font-mono font-bold text-slate-900">৳ {spent.toLocaleString()}</span>
-                        <span className="text-slate-500 text-xs font-mono"> / ৳ {allocated.toLocaleString()}</span>
-                        <span className={`ml-2 text-xs font-bold ${isOverspent ? 'text-rose-600' : isWarning ? 'text-amber-600' : 'text-emerald-600'}`}>
+                        <span className="font-mono font-bold text-slate-900">
+                          ৳ {spent.toLocaleString(numberLocale)}
+                        </span>
+                        <span className="text-slate-500 text-xs font-mono">
+                          {' '}
+                          / ৳ {allocated.toLocaleString(numberLocale)}
+                        </span>
+                        <span
+                          className={`ml-2 text-xs font-bold ${isOverspent ? 'text-rose-600' : isWarning ? 'text-amber-600' : 'text-emerald-600'}`}
+                        >
                           ({percent}%)
                         </span>
                       </div>
@@ -660,7 +909,11 @@ export default function AccountingDashboardPage() {
                     <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
                       <div
                         className={`h-full transition-all duration-300 ${
-                          isOverspent ? 'bg-rose-500' : isWarning ? 'bg-amber-500' : 'bg-emerald-500'
+                          isOverspent
+                            ? 'bg-rose-500'
+                            : isWarning
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
                         }`}
                         style={{ width: `${Math.min(percent, 100)}%` }}
                       />
@@ -668,7 +921,10 @@ export default function AccountingDashboardPage() {
 
                     {isOverspent && (
                       <p className="text-xs text-rose-700 font-semibold mt-1">
-                        ⚠️ বাজেট অতিক্রম করেছে! অনুমোদন ব্যতীত পরবর্তী ব্যয় নিষিদ্ধ।
+                        {bi(
+                          '⚠️ Budget exceeded! Further spending is prohibited without approval.',
+                          '⚠️ বাজেট অতিক্রম করেছে! অনুমোদন ব্যতীত পরবর্তী ব্যয় নিষিদ্ধ।',
+                        )}
                       </p>
                     )}
                   </div>
@@ -685,23 +941,45 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">ব্যাংক বিবরণী ও খতিয়ান সমন্বয় (Bank Reconciliation)</h3>
-                <p className="text-xs text-slate-500">ব্যাংক স্টেটমেন্ট ও লেজারের মধ্যে গরমিল চিহ্নিতকরণ</p>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi(
+                    'Bank Statement & Ledger Reconciliation',
+                    'ব্যাংক বিবরণী ও খতিয়ান সমন্বয় (Bank Reconciliation)',
+                  )}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {bi(
+                    'Identify discrepancies between bank statements and general ledger',
+                    'ব্যাংক স্টেটমেন্ট ও লেজারের মধ্যে গরমিল চিহ্নিতকরণ',
+                  )}
+                </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-xs text-slate-500 block">ব্যাংক বিবরণী ব্যালেন্স</span>
-                <span className="text-xl font-bold font-mono text-slate-900">৳ ৮৫,৪০০,০০</span>
+                <span className="text-xs text-slate-500 block">
+                  {bi('Bank Statement Balance', 'ব্যাংক বিবরণী ব্যালেন্স')}
+                </span>
+                <span className="text-xl font-bold font-mono text-slate-900">
+                  {bi('৳ 85,400.00', '৳ ৮৫,৪০০,০০')}
+                </span>
               </div>
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-xs text-slate-500 block">লেজার খতিয়ান ব্যালেন্স</span>
-                <span className="text-xl font-bold font-mono text-slate-900">৳ ৮৫,৪০০,০০</span>
+                <span className="text-xs text-slate-500 block">
+                  {bi('Ledger Balance', 'লেজার খতিয়ান ব্যালেন্স')}
+                </span>
+                <span className="text-xl font-bold font-mono text-slate-900">
+                  {bi('৳ 85,400.00', '৳ ৮৫,৪০০,০০')}
+                </span>
               </div>
               <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200">
-                <span className="text-xs text-emerald-700 block">অসমন্বিত গরমিল (Variance)</span>
-                <span className="text-xl font-bold font-mono text-emerald-800">৳ ০.০০</span>
+                <span className="text-xs text-emerald-700 block">
+                  {bi('Unreconciled Variance', 'অসমন্বিত গরমিল (Variance)')}
+                </span>
+                <span className="text-xl font-bold font-mono text-emerald-800">
+                  {bi('৳ 0.00', '৳ ০.০০')}
+                </span>
               </div>
             </div>
           </div>
@@ -714,20 +992,29 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">আর্থিক পিরিয়ড নিয়ন্ত্রণ (Period Locking)</h3>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi('Financial Period Control (Period Locking)', 'আর্থিক পিরিয়ড নিয়ন্ত্রণ (Period Locking)')}
+                </h3>
                 <p className="text-xs text-slate-500">
-                  পিরিয়ড ক্লোজ করার পর কোনো নতুন লেনদেন পোস্ট বা সংশোধন করা যায় না।
+                  {bi(
+                    'After closing a period, no new transactions can be posted or modified.',
+                    'পিরিয়ড ক্লোজ করার পর কোনো নতুন লেনদেন পোস্ট বা সংশোধন করা যায় না।',
+                  )}
                 </p>
               </div>
             </div>
 
             <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div>
-                <h4 className="font-bold text-slate-900 text-sm">চলতি পিরিয়ড: নভেম্বর ২০২৬</h4>
+                <h4 className="font-bold text-slate-900 text-sm">
+                  {bi('Current Period: November 2026', 'চলতি পিরিয়ড: নভেম্বর ২০২৬')}
+                </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  বর্তমান স্ট্যাটাস:{' '}
+                  {bi('Current Status:', 'বর্তমান স্ট্যাটাস:')}{' '}
                   <span className={`font-bold ${isPeriodLocked ? 'text-rose-600' : 'text-emerald-600'}`}>
-                    {isPeriodLocked ? 'লক করা (Closed)' : 'উন্মুক্ত (Open)'}
+                    {isPeriodLocked
+                      ? bi('Locked (Closed)', 'লক করা (Closed)')
+                      : bi('Open', 'উন্মুক্ত (Open)')}
                   </span>
                 </p>
               </div>
@@ -739,7 +1026,7 @@ export default function AccountingDashboardPage() {
                     onClick={() => setShowReopenModal(true)}
                     className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg shadow-2xs"
                   >
-                    পিরিয়ড পুনরায় খুলুন (কারণ আবশ্যক)
+                    {bi('Reopen Period (Reason Required)', 'পিরিয়ড পুনরায় খুলুন (কারণ আবশ্যক)')}
                   </button>
                 ) : (
                   <button
@@ -747,7 +1034,7 @@ export default function AccountingDashboardPage() {
                     onClick={() => setIsPeriodLocked(true)}
                     className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-2xs"
                   >
-                    পিরিয়ড লক ও বন্ধ করুন
+                    {bi('Lock & Close Period', 'পিরিয়ড লক ও বন্ধ করুন')}
                   </button>
                 )}
               </div>
@@ -757,17 +1044,27 @@ export default function AccountingDashboardPage() {
             {showReopenModal && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
                 <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
-                  <h4 className="font-bold text-slate-900 text-base">পিরিয়ড পুনরায় খোলার অনুমতি</h4>
+                  <h4 className="font-bold text-slate-900 text-base">
+                    {bi('Permission to Reopen Period', 'পিরিয়ড পুনরায় খোলার অনুমতি')}
+                  </h4>
                   <p className="text-xs text-slate-600">
-                    বন্ধ পিরিয়ড খোলার জন্য বাধ্যতামূলক যৌক্তিক কারণ অডিট লগে সংরক্ষণ করা হবে।
+                    {bi(
+                      'A mandatory valid reason for reopening a closed period will be recorded in the audit log.',
+                      'বন্ধ পিরিয়ড খোলার জন্য বাধ্যতামূলক যৌক্তিক কারণ অডিট লগে সংরক্ষণ করা হবে।',
+                    )}
                   </p>
                   <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">পুনরায় খোলার কারণ *</label>
+                    <label className="text-xs font-semibold text-slate-700 block mb-1">
+                      {bi('Reason for Reopening *', 'পুনরায় খোলার কারণ *')}
+                    </label>
                     <textarea
                       required
                       value={reopenReason}
                       onChange={(e) => setReopenReason(e.target.value)}
-                      placeholder="যেমন: নিরীক্ষক কর্তৃক চিহ্নিত ভুল সংশোধনের নিমিত্তে..."
+                      placeholder={bi(
+                        'e.g., To correct an error identified by the auditor...',
+                        'যেমন: নিরীক্ষক কর্তৃক চিহ্নিত ভুল সংশোধনের নিমিত্তে...',
+                      )}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
                       rows={3}
                     />
@@ -778,7 +1075,7 @@ export default function AccountingDashboardPage() {
                       onClick={() => setShowReopenModal(false)}
                       className="px-4 py-1.5 bg-slate-100 text-slate-700 text-xs font-semibold rounded-lg"
                     >
-                      বাতিল
+                      {bi('Cancel', 'বাতিল')}
                     </button>
                     <button
                       type="button"
@@ -790,7 +1087,7 @@ export default function AccountingDashboardPage() {
                       }}
                       className="px-4 py-1.5 bg-brand-primary text-white text-xs font-semibold rounded-lg disabled:opacity-40"
                     >
-                      নিশ্চিত করুন ও খুলুন
+                      {bi('Confirm & Reopen', 'নিশ্চিত করুন ও খুলুন')}
                     </button>
                   </div>
                 </div>
@@ -806,20 +1103,34 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">আর্থিক প্রতিবেদন ও বিবরণী</h3>
-                <p className="text-xs text-slate-500">রেওয়ামিল, লাভ-ক্ষতি ও উদ্বৃত্তপত্র এক্সপোর্ট করুন</p>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi('Financial Reports & Statements', 'আর্থিক প্রতিবেদন ও বিবরণী')}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {bi(
+                    'Export Trial Balance, Profit & Loss, and Balance Sheet',
+                    'রেওয়ামিল, লাভ-ক্ষতি ও উদ্বৃত্তপত্র এক্সপোর্ট করুন',
+                  )}
+                </p>
               </div>
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => alert('CSV এক্সপোর্ট শুরু হয়েছে')}
+                  onClick={() => alert(bi('CSV export started', 'CSV এক্সপোর্ট শুরু হয়েছে'))}
                   className="px-3 py-1.5 border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50"
                 >
                   📥 CSV Export
                 </button>
                 <button
                   type="button"
-                  onClick={() => alert('PDF প্রিন্ট প্রিভিউ প্রস্তুত হচ্ছে')}
+                  onClick={() =>
+                    alert(
+                      bi(
+                        'Preparing PDF print preview',
+                        'PDF প্রিন্ট প্রিভিউ প্রস্তুত হচ্ছে',
+                      ),
+                    )
+                  }
                   className="px-3 py-1.5 bg-brand-primary text-white rounded-lg text-xs font-semibold hover:bg-brand-primary/90"
                 >
                   🖨️ Print PDF
@@ -829,16 +1140,37 @@ export default function AccountingDashboardPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50">
-                <h4 className="font-bold text-sm text-slate-900">রেওয়ামিল (Trial Balance)</h4>
-                <p className="text-xs text-slate-500 mt-1">সকল ডেবিট ও ক্রেডিট খতিয়ানের মোট যোগফল ও যাচাইকরণ।</p>
+                <h4 className="font-bold text-sm text-slate-900">
+                  {bi('Trial Balance', 'রেওয়ামিল (Trial Balance)')}
+                </h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  {bi(
+                    'Total sum and verification of all debit and credit ledgers.',
+                    'সকল ডেবিট ও ক্রেডিট খতিয়ানের মোট যোগফল ও যাচাইকরণ।',
+                  )}
+                </p>
               </div>
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50">
-                <h4 className="font-bold text-sm text-slate-900">আয়-ব্যয় বিবরণী (Profit & Loss)</h4>
-                <p className="text-xs text-slate-500 mt-1">শিক্ষার্থী ফি, দান এবং বেতনসহ মোট পরিচালন ব্যয়।</p>
+                <h4 className="font-bold text-sm text-slate-900">
+                  {bi('Income & Expenditure Statement (Profit & Loss)', 'আয়-ব্যয় বিবরণী (Profit & Loss)')}
+                </h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  {bi(
+                    'Student fees, donations, and total operating expenses including salaries.',
+                    'শিক্ষার্থী ফি, দান এবং বেতনসহ মোট পরিচালন ব্যয়।',
+                  )}
+                </p>
               </div>
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50">
-                <h4 className="font-bold text-sm text-slate-900">উদ্বৃত্তপত্র (Balance Sheet)</h4>
-                <p className="text-xs text-slate-500 mt-1">স্থাবর সম্পদ, ব্যাংক জমা ও তহবিলের সারসংক্ষেপ।</p>
+                <h4 className="font-bold text-sm text-slate-900">
+                  {bi('Balance Sheet', 'উদ্বৃত্তপত্র (Balance Sheet)')}
+                </h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  {bi(
+                    'Summary of fixed assets, bank deposits, and funds.',
+                    'স্থাবর সম্পদ, ব্যাংক জমা ও তহবিলের সারসংক্ষেপ।',
+                  )}
+                </p>
               </div>
             </div>
           </div>
@@ -851,14 +1183,24 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">তহবিল ব্যবস্থাপনা ড্যাশবোর্ড (Fund Balances)</h3>
-                <p className="text-xs text-slate-500">যাকাত, সদকা, ওয়াকফ ও সাধারণ তহবিলের হিসাব</p>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi('Fund Management Dashboard (Fund Balances)', 'তহবিল ব্যবস্থাপনা ড্যাশবোর্ড (Fund Balances)')}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {bi(
+                    'Accounts for Zakat, Sadaqah, Waqf & General funds',
+                    'যাকাত, সদকা, ওয়াকফ ও সাধারণ তহবিলের হিসাব',
+                  )}
+                </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {funds.map((f, i) => (
-                <div key={i} className="p-5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+                <div
+                  key={i}
+                  className="p-5 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3"
+                >
                   <div className="flex justify-between items-start">
                     <h4 className="font-bold text-slate-900 text-sm">{f.name}</h4>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800">
@@ -867,9 +1209,11 @@ export default function AccountingDashboardPage() {
                   </div>
                   <p className="text-xs text-slate-600">{f.description}</p>
                   <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
-                    <span className="text-xs text-slate-500">বর্তমান জমা:</span>
+                    <span className="text-xs text-slate-500">
+                      {bi('Current Balance:', 'বর্তমান জমা:')}
+                    </span>
                     <span className="text-lg font-bold font-mono text-emerald-700">
-                      ৳ {(Number(f.balanceMinorUnits) / 100).toLocaleString()}
+                      ৳ {(Number(f.balanceMinorUnits) / 100).toLocaleString(numberLocale)}
                     </span>
                   </div>
                 </div>
@@ -885,22 +1229,49 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">দান গ্রহণ ও ট্যাক্স এক্সেমশন রসিদ</h3>
-                <p className="text-xs text-slate-500">নামযুক্ত অথবা অজ্ঞাত (Anonymous) অনুদান সংগ্রহ</p>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi('Donation Collection & Tax Exemption Receipt', 'দান গ্রহণ ও ট্যাক্স এক্সেমশন রসিদ')}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {bi(
+                    'Collect named or anonymous donations',
+                    'নামযুক্ত অথবা অজ্ঞাত (Anonymous) অনুদান সংগ্রহ',
+                  )}
+                </p>
               </div>
             </div>
 
             {generatedReceipt && (
               <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-950 space-y-2">
-                <h4 className="font-bold text-sm">✓ দান সফলভাবে গৃহীত ও রসিদ তৈরি হয়েছে!</h4>
-                <p className="text-xs">রসিদ নম্বর: <strong className="font-mono">{generatedReceipt.receiptNo}</strong></p>
-                <p className="text-xs">পরিমাণ: <strong className="font-mono">৳ {Number(generatedReceipt.amount).toLocaleString()}</strong></p>
+                <h4 className="font-bold text-sm">
+                  {bi(
+                    '✓ Donation received and receipt generated successfully!',
+                    '✓ দান সফলভাবে গৃহীত ও রসিদ তৈরি হয়েছে!',
+                  )}
+                </h4>
+                <p className="text-xs">
+                  {bi('Receipt Number:', 'রসিদ নম্বর:')}{' '}
+                  <strong className="font-mono">{generatedReceipt.receiptNo}</strong>
+                </p>
+                <p className="text-xs">
+                  {bi('Amount:', 'পরিমাণ:')}{' '}
+                  <strong className="font-mono">
+                    ৳ {Number(generatedReceipt.amount).toLocaleString(numberLocale)}
+                  </strong>
+                </p>
                 <button
                   type="button"
-                  onClick={() => alert(`রসিদ ${generatedReceipt.receiptNo} প্রিন্ট প্রিভিউ খোলা হয়েছে`)}
+                  onClick={() =>
+                    alert(
+                      bi(
+                        `Print preview opened for receipt ${generatedReceipt.receiptNo}`,
+                        `রসিদ ${generatedReceipt.receiptNo} প্রিন্ট প্রিভিউ খোলা হয়েছে`,
+                      ),
+                    )
+                  }
                   className="mt-2 px-3 py-1 bg-emerald-700 text-white rounded text-xs font-semibold hover:bg-emerald-800"
                 >
-                  রসিদ ডাউনলোড / প্রিন্ট 🖨️
+                  {bi('Download / Print Receipt 🖨️', 'রসিদ ডাউনলোড / প্রিন্ট 🖨️')}
                 </button>
               </div>
             )}
@@ -915,19 +1286,24 @@ export default function AccountingDashboardPage() {
                   className="rounded text-brand-primary"
                 />
                 <label htmlFor="anonCheck" className="text-xs font-semibold text-slate-700">
-                  অজ্ঞাত দাতা (Anonymous Donation - নাম প্রকাশে অনিচ্ছুক)
+                  {bi(
+                    'Anonymous Donation (Name withheld)',
+                    'অজ্ঞাত দাতা (Anonymous Donation - নাম প্রকাশে অনিচ্ছুক)',
+                  )}
                 </label>
               </div>
 
               {!isAnonymous && (
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">দাতার পূর্ণ নাম *</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    {bi("Donor's Full Name *", 'দাতার পূর্ণ নাম *')}
+                  </label>
                   <input
                     type="text"
                     required
                     value={donorName}
                     onChange={(e) => setDonorName(e.target.value)}
-                    placeholder="যেমন: হাজী আব্দুল করিম"
+                    placeholder={bi('e.g., Haji Abdul Karim', 'যেমন: হাজী আব্দুল করিম')}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   />
                 </div>
@@ -935,7 +1311,9 @@ export default function AccountingDashboardPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">দানের পরিমাণ (টাকা) *</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    {bi('Donation Amount (BDT) *', 'দানের পরিমাণ (টাকা) *')}
+                  </label>
                   <input
                     type="number"
                     min="1"
@@ -946,15 +1324,17 @@ export default function AccountingDashboardPage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">তহবিল নির্ধারণ *</label>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    {bi('Select Fund *', 'তহবিল নির্ধারণ *')}
+                  </label>
                   <select
                     value={donationFund}
                     onChange={(e) => setDonationFund(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   >
-                    <option value="যাকাত তহবিল">যাকাত তহবিল</option>
-                    <option value="সদকা তহবিল">সদকা তহবিল</option>
-                    <option value="সাধারণ অনুদান">সাধারণ অনুদান</option>
+                    <option value="ZAKAT">{bi('Zakat Fund', 'যাকাত তহবিল')}</option>
+                    <option value="SADAQAH">{bi('Sadaqah Fund', 'সদকা তহবিল')}</option>
+                    <option value="GENERAL">{bi('General Donation', 'সাধারণ অনুদান')}</option>
                   </select>
                 </div>
               </div>
@@ -964,7 +1344,7 @@ export default function AccountingDashboardPage() {
                   type="submit"
                   className="px-5 py-2 bg-brand-primary text-white text-xs font-bold rounded-lg hover:bg-brand-primary/90 shadow-2xs"
                 >
-                  দান গ্রহণ ও রসিদ তৈরি
+                  {bi('Receive Donation & Issue Receipt', 'দান গ্রহণ ও রসিদ তৈরি')}
                 </button>
               </div>
             </form>
@@ -978,13 +1358,30 @@ export default function AccountingDashboardPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">মেধাবৃত্তি ও যাকাত সহায়তার আবেদন</h3>
-                <p className="text-xs text-slate-500">দরিদ্র ও মেধাবী শিক্ষার্থীদের মাসিক ফি ছাড় অনুমোদন</p>
+                <h3 className="text-lg font-bold text-slate-900">
+                  {bi(
+                    'Merit Scholarship & Zakat Assistance Applications',
+                    'মেধাবৃত্তি ও যাকাত সহায়তার আবেদন',
+                  )}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {bi(
+                    'Approve monthly fee waivers for needy and meritorious students',
+                    'দরিদ্র ও মেধাবী শিক্ষার্থীদের মাসিক ফি ছাড় অনুমোদন',
+                  )}
+                </p>
               </div>
             </div>
 
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600">
-              <p>চলতি শিক্ষাবর্ষে মোট <strong>২৪ জন</strong> শিক্ষার্থীকে যাকাত তহবিল হতে পূর্ণ বৃত্তি প্রদান করা হয়েছে।</p>
+              <p>
+                {bi('In the current academic year, a total of ', 'চলতি শিক্ষাবর্ষে মোট ')}
+                <strong>{bi('24 students', '২৪ জন')}</strong>
+                {bi(
+                  ' have been awarded full scholarships from the Zakat fund.',
+                  ' শিক্ষার্থীকে যাকাত তহবিল হতে পূর্ণ বৃত্তি প্রদান করা হয়েছে।',
+                )}
+              </p>
             </div>
           </div>
         </Can>

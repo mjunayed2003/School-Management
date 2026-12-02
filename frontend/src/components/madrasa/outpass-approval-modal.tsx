@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export interface OutpassRecord {
   id: string;
@@ -46,6 +47,7 @@ export function OutpassApprovalModal({
   onReject,
   onGateCheck,
 }: OutpassApprovalModalProps) {
+  const { bi } = useDashboardI18n();
   const [staffNotes, setStaffNotes] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -60,7 +62,11 @@ export function OutpassApprovalModal({
       await onApprove(outpass.id, staffNotes);
       onClose();
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'আউটপাস অনুমোদন ব্যর্থ হয়েছে।');
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to approve outpass.', 'আউটপাস অনুমোদন ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -68,7 +74,7 @@ export function OutpassApprovalModal({
 
   const handleReject = async () => {
     if (!staffNotes.trim()) {
-      setErrorMessage('প্রত্যাখ্যানের কারণ লিখুন।');
+      setErrorMessage(bi('Please enter a reason for rejection.', 'প্রত্যাখ্যানের কারণ লিখুন।'));
       return;
     }
     setErrorMessage(null);
@@ -77,7 +83,11 @@ export function OutpassApprovalModal({
       await onReject(outpass.id, staffNotes);
       onClose();
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'আউটপাস প্রত্যাখ্যান ব্যর্থ হয়েছে।');
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to reject outpass.', 'আউটপাস প্রত্যাখ্যান ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -90,7 +100,11 @@ export function OutpassApprovalModal({
       await onGateCheck(outpass.id, type);
       onClose();
     } catch (err: unknown) {
-      setErrorMessage(err instanceof Error ? err.message : 'গেইট এন্ট্রি রেকর্ড ব্যর্থ হয়েছে।');
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to record gate entry.', 'গেইট এন্ট্রি রেকর্ড ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsProcessing(false);
     }
@@ -100,8 +114,14 @@ export function OutpassApprovalModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="হোস্টেল আউটপাস অনুমোদন ও গেইট পাস (Hostel Outpass Approval)"
-      description={`${outpass.studentName} (রোল ${outpass.studentRoll}) এর বাইরে যাওয়ার অনুমতি`}
+      title={bi(
+        'Hostel Outpass Approval & Gate Pass',
+        'হোস্টেল আউটপাস অনুমোদন ও গেইট পাস (Hostel Outpass Approval)',
+      )}
+      description={bi(
+        `Exit permission for ${outpass.studentName} (Roll ${outpass.studentRoll})`,
+        `${outpass.studentName} (রোল ${outpass.studentRoll}) এর বাইরে যাওয়ার অনুমতি`,
+      )}
       size="lg"
     >
       <div className="space-y-4">
@@ -125,13 +145,25 @@ export function OutpassApprovalModal({
             <div>
               <p className="text-xs font-bold">
                 {outpass.isGuardianConfirmed
-                  ? 'অভিভাবক কর্তৃক সমর্থিত ও নিশ্চিতকৃত (Guardian Confirmed)'
-                  : 'অভিভাবকের সম্মতি এখনও অপেক্ষমাণ (Awaiting Guardian Confirmation)'}
+                  ? bi(
+                      'Guardian Confirmed',
+                      'অভিভাবক কর্তৃক সমর্থিত ও নিশ্চিতকৃত (Guardian Confirmed)',
+                    )
+                  : bi(
+                      'Awaiting Guardian Confirmation',
+                      'অভিভাবকের সম্মতি এখনও অপেক্ষমাণ (Awaiting Guardian Confirmation)',
+                    )}
               </p>
               <p className="text-[11px] opacity-90">
                 {outpass.isGuardianConfirmed
-                  ? `নিশ্চিতকরণের সময়: ${outpass.guardianConfirmedAt || 'আজ'}`
-                  : 'নিরাপত্তা নীতি: অভিভাবকের সম্মতি ব্যতিরেকে হোস্টেল সুপার আউটপাস অনুমোদন করতে পারবেন না।'}
+                  ? bi(
+                      `Confirmed at: ${outpass.guardianConfirmedAt || 'Today'}`,
+                      `নিশ্চিতকরণের সময়: ${outpass.guardianConfirmedAt || 'আজ'}`,
+                    )
+                  : bi(
+                      'Security Policy: Hostel super cannot approve an outpass without guardian confirmation.',
+                      'নিরাপত্তা নীতি: অভিভাবকের সম্মতি ব্যতিরেকে হোস্টেল সুপার আউটপাস অনুমোদন করতে পারবেন না।',
+                    )}
               </p>
             </div>
           </div>
@@ -148,19 +180,27 @@ export function OutpassApprovalModal({
         {/* Details Grid */}
         <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 grid grid-cols-2 gap-3 text-xs">
           <div>
-            <span className="text-slate-500 font-medium">বাইরে যাওয়ার কারণ:</span>
+            <span className="text-slate-500 font-medium">
+              {bi('Reason for Leaving:', 'বাইরে যাওয়ার কারণ:')}
+            </span>
             <p className="font-bold text-slate-800 mt-0.5">{outpass.reason}</p>
           </div>
           <div>
-            <span className="text-slate-500 font-medium">গন্তব্যস্থল:</span>
+            <span className="text-slate-500 font-medium">
+              {bi('Destination:', 'গন্তব্যস্থল:')}
+            </span>
             <p className="font-bold text-slate-800 mt-0.5">{outpass.destination}</p>
           </div>
           <div>
-            <span className="text-slate-500 font-medium">প্রস্থান সময় (নির্ধারিত):</span>
+            <span className="text-slate-500 font-medium">
+              {bi('Scheduled Departure:', 'প্রস্থান সময় (নির্ধারিত):')}
+            </span>
             <p className="font-bold text-slate-800 mt-0.5">{outpass.outTime}</p>
           </div>
           <div>
-            <span className="text-slate-500 font-medium">প্রত্যাশিত ফেরার সময়:</span>
+            <span className="text-slate-500 font-medium">
+              {bi('Expected Return:', 'প্রত্যাশিত ফেরার সময়:')}
+            </span>
             <p className="font-bold text-slate-800 mt-0.5">{outpass.expectedReturnTime}</p>
           </div>
         </div>
@@ -169,7 +209,7 @@ export function OutpassApprovalModal({
         {outpass.status === 'APPROVED' && onGateCheck && (
           <div className="bg-blue-50 border border-blue-200 p-3 rounded-xl flex items-center justify-between">
             <span className="text-xs text-blue-900 font-bold">
-              গেইট চেকিং অপশন (নিরাপত্তা প্রহরী):
+              {bi('Gate Check Option (Security Guard):', 'গেইট চেকিং অপশন (নিরাপত্তা প্রহরী):')}
             </span>
             <Button
               type="button"
@@ -178,14 +218,16 @@ export function OutpassApprovalModal({
               onClick={() => handleGateAction('OUT')}
               isLoading={isProcessing}
             >
-              🚪 গেইট প্রস্থান রেকর্ড করুন (Check-Out)
+              {bi('🚪 Record Gate Check-Out', '🚪 গেইট প্রস্থান রেকর্ড করুন (Check-Out)')}
             </Button>
           </div>
         )}
 
         {outpass.status === 'CHECKED_OUT' && onGateCheck && (
           <div className="bg-indigo-50 border border-indigo-200 p-3 rounded-xl flex items-center justify-between">
-            <span className="text-xs text-indigo-900 font-bold">শিক্ষার্থী ক্যাম্পাসে ফিরেছে:</span>
+            <span className="text-xs text-indigo-900 font-bold">
+              {bi('Student returned to campus:', 'শিক্ষার্থী ক্যাম্পাসে ফিরেছে:')}
+            </span>
             <Button
               type="button"
               variant="primary"
@@ -194,7 +236,7 @@ export function OutpassApprovalModal({
               onClick={() => handleGateAction('IN')}
               isLoading={isProcessing}
             >
-              🏠 গেইট প্রত্যাবর্তন রেকর্ড করুন (Check-In)
+              {bi('🏠 Record Gate Check-In', '🏠 গেইট প্রত্যাবর্তন রেকর্ড করুন (Check-In)')}
             </Button>
           </div>
         )}
@@ -202,23 +244,29 @@ export function OutpassApprovalModal({
         {/* Staff remarks / reject reason */}
         <div>
           <Textarea
-            label="সুপার বা দায়িত্বপ্রাপ্ত কর্মকর্তার মন্তব্য"
+            label={bi(
+              'Remarks by Super or Authorized Officer',
+              'সুপার বা দায়িত্বপ্রাপ্ত কর্মকর্তার মন্তব্য',
+            )}
             value={staffNotes}
             onChange={(e) => setStaffNotes(e.target.value)}
             rows={2}
-            placeholder="প্রয়োজনীয় নির্দেশনা বা প্রত্যাখ্যাত হলে তার কারণ লিখুন..."
+            placeholder={bi(
+              'Enter necessary instructions or reason if rejected...',
+              'প্রয়োজনীয় নির্দেশনা বা প্রত্যাখ্যাত হলে তার কারণ লিখুন...',
+            )}
           />
         </div>
 
         {/* Modal Buttons */}
         <div className="flex justify-between items-center pt-2 border-t border-slate-200">
           <Button type="button" variant="danger" onClick={handleReject} disabled={isProcessing}>
-            প্রত্যাখ্যান করুন (Reject)
+            {bi('Reject', 'প্রত্যাখ্যান করুন (Reject)')}
           </Button>
 
           <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={isProcessing}>
-              বন্ধ করুন
+              {bi('Close', 'বন্ধ করুন')}
             </Button>
             <Button
               type="button"
@@ -228,10 +276,20 @@ export function OutpassApprovalModal({
               disabled={!canApprove || isProcessing}
               isLoading={isProcessing}
               title={
-                !canApprove ? 'অভিভাবকের সম্মতি ছাড়া আউটপাস অনুমোদন করা যাবে না' : 'আউটপাস অনুমোদন করুন'
+                !canApprove
+                  ? bi(
+                      'Outpass cannot be approved without guardian confirmation',
+                      'অভিভাবকের সম্মতি ছাড়া আউটপাস অনুমোদন করা যাবে না',
+                    )
+                  : bi('Approve Outpass', 'আউটপাস অনুমোদন করুন')
               }
             >
-              {canApprove ? '✓ আউটপাস অনুমোদন করুন (Approve)' : '🔒 অভিভাবক সম্মতি ছাড়া নিষিদ্ধ'}
+              {canApprove
+                ? bi('✓ Approve Outpass', '✓ আউটপাস অনুমোদন করুন (Approve)')
+                : bi(
+                    '🔒 Prohibited Without Guardian Consent',
+                    '🔒 অভিভাবক সম্মতি ছাড়া নিষিদ্ধ',
+                  )}
             </Button>
           </div>
         </div>

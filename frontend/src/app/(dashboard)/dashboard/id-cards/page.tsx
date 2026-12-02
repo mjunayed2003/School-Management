@@ -1,15 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { Button, Select } from '@/components/ui/index';
 import { useBranding } from '@/lib/branding/branding-context';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 interface IdCardPreviewItem {
   id: string;
   studentId: string;
-  nameBn: string;
-  nameEn: string;
+  primaryName: string;
+  secondaryName: string | null;
   roll: number;
   level: string;
   section: string;
@@ -20,72 +21,74 @@ interface IdCardPreviewItem {
 
 export default function IdCardsPage() {
   const { branding } = useBranding();
+  const { locale, bi } = useDashboardI18n();
   const [selectedLevel, setSelectedLevel] = useState('class-10');
   const [selectedSection, setSelectedSection] = useState('sec-a');
   const [cardLayout, setCardLayout] = useState<'PORTRAIT' | 'LANDSCAPE'>('PORTRAIT');
   const [codeType, setCodeType] = useState<'QR' | 'BARCODE'>('QR');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
+  const [downloadCount, setDownloadCount] = useState<number | null>(null);
 
-  const previewStudents: IdCardPreviewItem[] = [
-    {
-      id: 'id-01',
-      studentId: 'ST-2026-1001',
-      nameBn: 'তাহমিদ ইসলাম',
-      nameEn: 'Tahmid Islam',
-      roll: 1,
-      level: 'দশম শ্রেণি (Class 10)',
-      section: 'শাখা A',
-      bloodGroup: 'B+',
-      emergencyPhone: '01711-000000',
-      cardBarcode: '20261001',
-    },
-    {
-      id: 'id-02',
-      studentId: 'ST-2026-1002',
-      nameBn: 'ফারজানা ইয়াসমিন',
-      nameEn: 'Farzana Yasmin',
-      roll: 2,
-      level: 'দশম শ্রেণি (Class 10)',
-      section: 'শাখা A',
-      bloodGroup: 'O+',
-      emergencyPhone: '01812-111111',
-      cardBarcode: '20261002',
-    },
-    {
-      id: 'id-03',
-      studentId: 'ST-2026-1003',
-      nameBn: 'মাহমুদুল হাসান',
-      nameEn: 'Mahmudul Hasan',
-      roll: 3,
-      level: 'দশম শ্রেণি (Class 10)',
-      section: 'শাখা A',
-      bloodGroup: 'A+',
-      emergencyPhone: '01913-222222',
-      cardBarcode: '20261003',
-    },
-    {
-      id: 'id-04',
-      studentId: 'ST-2026-1004',
-      nameBn: 'নুসরাত জাহান',
-      nameEn: 'Nusrat Jahan',
-      roll: 4,
-      level: 'দশম শ্রেণি (Class 10)',
-      section: 'শাখা A',
-      bloodGroup: 'AB+',
-      emergencyPhone: '01714-333333',
-      cardBarcode: '20261004',
-    },
-  ];
+  const previewStudents = useMemo<IdCardPreviewItem[]>(
+    () => [
+      {
+        id: 'id-01',
+        studentId: 'ST-2026-1001',
+        primaryName: bi('Tahmid Islam', 'তাহমিদ ইসলাম'),
+        secondaryName: locale === 'bn' ? 'Tahmid Islam' : null,
+        roll: 1,
+        level: bi('Class 10', 'দশম শ্রেণি (Class 10)'),
+        section: bi('Section A', 'শাখা A'),
+        bloodGroup: 'B+',
+        emergencyPhone: '01711-000000',
+        cardBarcode: '20261001',
+      },
+      {
+        id: 'id-02',
+        studentId: 'ST-2026-1002',
+        primaryName: bi('Farzana Yasmin', 'ফারজানা ইয়াসমিন'),
+        secondaryName: locale === 'bn' ? 'Farzana Yasmin' : null,
+        roll: 2,
+        level: bi('Class 10', 'দশম শ্রেণি (Class 10)'),
+        section: bi('Section A', 'শাখা A'),
+        bloodGroup: 'O+',
+        emergencyPhone: '01812-111111',
+        cardBarcode: '20261002',
+      },
+      {
+        id: 'id-03',
+        studentId: 'ST-2026-1003',
+        primaryName: bi('Mahmudul Hasan', 'মাহমুদুল হাসান'),
+        secondaryName: locale === 'bn' ? 'Mahmudul Hasan' : null,
+        roll: 3,
+        level: bi('Class 10', 'দশম শ্রেণি (Class 10)'),
+        section: bi('Section A', 'শাখা A'),
+        bloodGroup: 'A+',
+        emergencyPhone: '01913-222222',
+        cardBarcode: '20261003',
+      },
+      {
+        id: 'id-04',
+        studentId: 'ST-2026-1004',
+        primaryName: bi('Nusrat Jahan', 'নুসরাত জাহান'),
+        secondaryName: locale === 'bn' ? 'Nusrat Jahan' : null,
+        roll: 4,
+        level: bi('Class 10', 'দশম শ্রেণি (Class 10)'),
+        section: bi('Section A', 'শাখা A'),
+        bloodGroup: 'AB+',
+        emergencyPhone: '01714-333333',
+        cardBarcode: '20261004',
+      },
+    ],
+    [locale, bi],
+  );
 
   const handleGenerateBatch = async () => {
     setIsGenerating(true);
-    setDownloadSuccess(null);
+    setDownloadCount(null);
     try {
       await new Promise((resolve) => setTimeout(resolve, 800));
-      setDownloadSuccess(
-        `সফলভাবে ${previewStudents.length} টি আইডি কার্ডযুক্ত A4 প্রিন্ট-রেডি পিডিএফ তৈরি হয়েছে!`,
-      );
+      setDownloadCount(previewStudents.length);
     } finally {
       setIsGenerating(false);
     }
@@ -97,10 +100,16 @@ export default function IdCardsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            শিক্ষার্থী ও স্টাফ আইডি কার্ড জেনারেশন (ID Card Generator)
+            {bi(
+              'Student & Staff ID Card Generator',
+              'শিক্ষার্থী ও স্টাফ আইডি কার্ড জেনারেশন (ID Card Generator)',
+            )}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            বারকোড বা কিউআর কোডসহ ব্যাচভিত্তিক প্রিন্ট-রেডি আইডি কার্ড প্রিভিউ ও পিডিএফ এক্সপোর্ট।
+            {bi(
+              'Batch print-ready ID card preview and PDF export with barcode or QR code.',
+              'বারকোড বা কিউআর কোডসহ ব্যাচভিত্তিক প্রিন্ট-রেডি আইডি কার্ড প্রিভিউ ও পিডিএফ এক্সপোর্ট।',
+            )}
           </p>
         </div>
         <Can permission="idcard.generate">
@@ -110,57 +119,66 @@ export default function IdCardsPage() {
             disabled={isGenerating}
             className="flex items-center gap-2"
           >
-            {isGenerating ? 'পিডিএফ প্রস্তুত হচ্ছে...' : '🖨️ ব্যাচ প্রিন্ট পিডিএফ ডাউনলোড'}
+            {isGenerating
+              ? bi('Preparing PDF...', 'পিডিএফ প্রস্তুত হচ্ছে...')
+              : bi('🖨️ Download Batch Print PDF', '🖨️ ব্যাচ প্রিন্ট পিডিএফ ডাউনলোড')}
           </Button>
         </Can>
       </div>
 
-      {downloadSuccess && (
+      {downloadCount !== null && (
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
-          ✅ {downloadSuccess}
+          ✅{' '}
+          {bi(
+            `Successfully generated A4 print-ready PDF with ${downloadCount} ID cards!`,
+            `সফলভাবে ${downloadCount} টি আইডি কার্ডযুক্ত A4 প্রিন্ট-রেডি পিডিএফ তৈরি হয়েছে!`,
+          )}
         </div>
       )}
 
       {/* Filter and Template Selector */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
         <h2 className="text-base font-semibold text-slate-900 border-b border-slate-100 pb-2">
-          আইডি কার্ড ফিল্টার ও লেআউট নির্ধারণ
+          {bi('ID Card Filter & Layout Configuration', 'আইডি কার্ড ফিল্টার ও লেআউট নির্ধারণ')}
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Select
-            label="শ্রেণি নির্বাচন"
+            label={bi('Select Class', 'শ্রেণি নির্বাচন')}
             value={selectedLevel}
             onChange={(e) => setSelectedLevel(e.target.value)}
             options={[
-              { label: 'দশম শ্রেণি (Class 10)', value: 'class-10' },
-              { label: 'নবম শ্রেণি (Class 9)', value: 'class-9' },
+              { label: bi('Class 10', 'দশম শ্রেণি (Class 10)'), value: 'class-10' },
+              { label: bi('Class 9', 'নবম শ্রেণি (Class 9)'), value: 'class-9' },
             ]}
           />
           <Select
-            label="শাখা নির্বাচন"
+            label={bi('Select Section', 'শাখা নির্বাচন')}
             value={selectedSection}
             onChange={(e) => setSelectedSection(e.target.value)}
             options={[
-              { label: 'শাখা A', value: 'sec-a' },
-              { label: 'শাখা B', value: 'sec-b' },
+              { label: bi('Section A', 'শাখা A'), value: 'sec-a' },
+              { label: bi('Section B', 'শাখা B'), value: 'sec-b' },
             ]}
           />
           <Select
-            label="কার্ড অরিয়েন্টেশন"
+            label={bi('Card Orientation', 'কার্ড অরিয়েন্টেশন')}
             value={cardLayout}
             onChange={(e) => setCardLayout(e.target.value as any)}
             options={[
-              { label: 'লম্বালম্বি (Portrait)', value: 'PORTRAIT' },
-              { label: 'আড়াআড়ি (Landscape)', value: 'LANDSCAPE' },
+              { label: bi('Portrait', 'লম্বালম্বি (Portrait)'), value: 'PORTRAIT' },
+              { label: bi('Landscape', 'আড়াআড়ি (Landscape)'), value: 'LANDSCAPE' },
             ]}
           />
           <Select
-            label="বারকোড / কিউআর কোড টাইপ"
+            label={bi('Barcode / QR Code Type', 'বারকোড / কিউআর কোড টাইপ')}
             value={codeType}
             onChange={(e) => setCodeType(e.target.value as any)}
             options={[
-              { label: 'নিরাপদ কিউআর কোড (QR Code)', value: 'QR' },
-              { label: 'স্ট্যান্ডার্ড বারকোড (Code 128)', value: 'BARCODE' },
+              { label: bi('Secure QR Code', 'নিরাপদ কিউআর কোড (QR Code)'), value: 'QR' },
+              {
+                label: bi('Standard Barcode (Code 128)', 'স্ট্যান্ডার্ড বারকোড (Code 128)'),
+                value: 'BARCODE',
+              },
             ]}
           />
         </div>
@@ -171,15 +189,20 @@ export default function IdCardsPage() {
         <div className="flex justify-between items-center border-b border-slate-100 pb-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              লাইভ প্রিন্ট প্রিভিউ (Preview Grid)
+              {bi('Live Print Preview (Preview Grid)', 'লাইভ প্রিন্ট প্রিভিউ (Preview Grid)')}
             </h2>
             <p className="text-xs text-slate-500">
-              নির্বাচিত শাখার শিক্ষার্থীদের জন্য আইডি কার্ড লেআউট। প্রতি A4 পাতায় ৮টি কার্ড স্বয়ংক্রিয়ভাবে
-              সাজানো হবে।
+              {bi(
+                'ID card layout for students in the selected section. 8 cards are automatically arranged per A4 page.',
+                'নির্বাচিত শাখার শিক্ষার্থীদের জন্য আইডি কার্ড লেআউট। প্রতি A4 পাতায় ৮টি কার্ড স্বয়ংক্রিয়ভাবে সাজানো হবে।',
+              )}
             </p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full">
-            মোট কার্ড: {previewStudents.length} টি
+            {bi(
+              `Total Cards: ${previewStudents.length}`,
+              `মোট কার্ড: ${previewStudents.length} টি`,
+            )}
           </span>
         </div>
 
@@ -196,7 +219,9 @@ export default function IdCardsPage() {
                 <p className="font-bold text-xs uppercase tracking-wide truncate">
                   {branding.name}
                 </p>
-                <p className="text-[10px] text-white/80">STUDENT IDENTITY CARD • ২০২৬</p>
+                <p className="text-[10px] text-white/80">
+                  {bi('STUDENT IDENTITY CARD • 2026', 'STUDENT IDENTITY CARD • ২০২৬')}
+                </p>
               </div>
 
               {/* Card Body */}
@@ -206,26 +231,30 @@ export default function IdCardsPage() {
                   👤
                 </div>
 
-                <h3 className="font-bold text-sm text-slate-900">{st.nameBn}</h3>
-                <p className="text-[11px] text-slate-500 font-medium">{st.nameEn}</p>
+                <h3 className="font-bold text-sm text-slate-900">{st.primaryName}</h3>
+                {st.secondaryName && (
+                  <p className="text-[11px] text-slate-500 font-medium">{st.secondaryName}</p>
+                )}
 
                 <div className="mt-2 text-xs space-y-0.5 text-slate-700 w-full bg-slate-50 p-2 rounded-lg border border-slate-100">
                   <div className="flex justify-between">
-                    <span className="text-slate-500">আইডি:</span>
+                    <span className="text-slate-500">{bi('ID:', 'আইডি:')}</span>
                     <span className="font-mono font-bold text-slate-900">{st.studentId}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">শ্রেণি ও শাখা:</span>
+                    <span className="text-slate-500">
+                      {bi('Class & Section:', 'শ্রেণি ও শাখা:')}
+                    </span>
                     <span>
                       {st.level}, {st.section}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">রোল:</span>
+                    <span className="text-slate-500">{bi('Roll:', 'রোল:')}</span>
                     <span className="font-bold text-brand-primary">#{st.roll}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-500">রক্তের গ্রুপ:</span>
+                    <span className="text-slate-500">{bi('Blood Group:', 'রক্তের গ্রুপ:')}</span>
                     <span className="font-semibold text-rose-600">{st.bloodGroup}</span>
                   </div>
                 </div>
@@ -236,7 +265,9 @@ export default function IdCardsPage() {
                 <div className="flex items-center gap-1 font-mono">
                   {codeType === 'QR' ? '⬛ QR' : '||| BAR'} {st.cardBarcode}
                 </div>
-                <span>জরুরি: {st.emergencyPhone}</span>
+                <span>
+                  {bi('Emergency:', 'জরুরি:')} {st.emergencyPhone}
+                </span>
               </div>
             </div>
           ))}

@@ -23,6 +23,8 @@ import {
   applyTemplateSchema,
   type AssignSectionTeacherDto,
   assignSectionTeacherSchema,
+  createPlanUpgradeRequestSchema,
+  type CreatePlanUpgradeRequestDto,
   type CreateAcademicYearDto,
   createAcademicYearSchema,
   type CreateDepartmentDto,
@@ -105,6 +107,31 @@ export class AcademicStructureController {
       dto.updateTenantType ?? false,
     );
   }
+
+  // ============================================================================
+  // PLAN UPGRADE / ACCESS REQUESTS
+  // ============================================================================
+
+  @Post('plan-requests')
+  @RequireAcademicPermission('manage')
+  @HttpCode(HttpStatus.CREATED)
+  @RateLimit({ max: 10, ttlMs: 60000 })
+  async submitPlanRequest(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const dto = createPlanUpgradeRequestSchema.parse(body);
+    return this.academicService.createPlanUpgradeRequest(
+      req.user!.tenantId,
+      req.user!.userId,
+      dto,
+    );
+  }
+
+  @Get('plan-requests/my')
+  @RequireAcademicPermission('read')
+  @RateLimit({ max: 60, ttlMs: 60000 })
+  async getMyPlanRequests(@Req() req: RequestWithPrincipal) {
+    return this.academicService.getMyPlanUpgradeRequests(req.user!.tenantId);
+  }
+
 
   // ============================================================================
   // ACADEMIC YEARS

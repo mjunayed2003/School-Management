@@ -3,6 +3,7 @@
 import React, { useRef, useEffect } from 'react';
 import { Modal } from './modal';
 import { Button } from './button';
+import { useDashboardI18n } from '../../lib/i18n/dashboard-i18n';
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -20,13 +21,16 @@ export function ConfirmDialog({
   isOpen,
   title,
   message,
-  confirmLabel = 'নিশ্চিত করুন',
-  cancelLabel = 'বাতিল',
+  confirmLabel,
+  cancelLabel,
   isDestructive = true,
   isLoading = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { bi } = useDashboardI18n();
+  const resolvedConfirmLabel = confirmLabel ?? bi('Confirm', 'নিশ্চিত করুন');
+  const resolvedCancelLabel = cancelLabel ?? bi('Cancel', 'বাতিল');
   const cancelBtnRef = useRef<HTMLButtonElement>(null);
 
   // Focus cancel button by default when opened to prevent accidental destruction
@@ -65,7 +69,7 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={isLoading}
           >
-            {cancelLabel}
+            {resolvedCancelLabel}
           </Button>
           <Button
             variant={isDestructive ? 'danger' : 'primary'}
@@ -73,7 +77,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             isLoading={isLoading}
           >
-            {confirmLabel}
+            {resolvedConfirmLabel}
           </Button>
         </div>
       </div>

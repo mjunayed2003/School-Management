@@ -7,22 +7,47 @@ import { Can } from '@/components/auth/can';
 import { HostelAllocationBoard } from '@/components/madrasa/hostel-allocation-board';
 import { OutpassApprovalModal, OutpassRecord } from '@/components/madrasa/outpass-approval-modal';
 import { HijriDateToggle } from '@/components/madrasa/hijri-date-toggle';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+
+interface BilingualOutpass extends OutpassRecord {
+  studentNameBn?: string;
+  reasonBn?: string;
+  destinationBn?: string;
+}
+
+interface VisitorLogItem {
+  id: string;
+  visitorName: string;
+  visitorNameBn?: string;
+  relation: string;
+  relationBn?: string;
+  studentName: string;
+  studentNameBn?: string;
+  inTime: string;
+  outTime?: string | undefined;
+  approvedBy: string;
+  approvedByBn?: string;
+}
 
 export default function MadrasaHostelPage() {
+  const { locale, bi } = useDashboardI18n();
   const [activeTab, setActiveTab] = useState<
     'allocation' | 'outpass' | 'meals' | 'visitors' | 'night'
   >('allocation');
   const [selectedOutpass, setSelectedOutpass] = useState<OutpassRecord | null>(null);
 
   // Outpass list with Guardian Confirmation status
-  const [outpasses, setOutpasses] = useState<OutpassRecord[]>([
+  const [outpasses, setOutpasses] = useState<BilingualOutpass[]>([
     {
       id: 'out-1',
       studentId: 'stu-m1',
-      studentName: 'মুহাম্মদ আব্দুল্লাহ',
+      studentName: 'Muhammad Abdullah',
+      studentNameBn: 'মুহাম্মদ আব্দুল্লাহ',
       studentRoll: 101,
-      reason: 'পারিবারিক জরুরি অনুষ্ঠান ও ছুটির আবেদন',
-      destination: 'নারায়ণগঞ্জ নিজ বাড়ি',
+      reason: 'Urgent family event and leave request',
+      reasonBn: 'পারিবারিক জরুরি অনুষ্ঠান ও ছুটির আবেদন',
+      destination: 'Narayanganj Home',
+      destinationBn: 'নারায়ণগঞ্জ নিজ বাড়ি',
       outTime: '2025-01-16 10:00 AM',
       expectedReturnTime: '2025-01-18 05:00 PM',
       isGuardianConfirmed: true, // GUARDIAN HAS CONFIRMED -> CAN BE APPROVED
@@ -32,10 +57,13 @@ export default function MadrasaHostelPage() {
     {
       id: 'out-2',
       studentId: 'stu-m2',
-      studentName: 'আহমেদ জুবায়ের',
+      studentName: 'Ahmed Zubair',
+      studentNameBn: 'আহমেদ জুবায়ের',
       studentRoll: 102,
-      reason: 'ডাক্তারের অ্যাপয়েন্টমেন্ট ও চিকিৎসা',
-      destination: 'ঢাকা মেডিকেল কলেজ হাসপাতাল',
+      reason: 'Doctor appointment and medical checkup',
+      reasonBn: 'ডাক্তারের অ্যাপয়েন্টমেন্ট ও চিকিৎসা',
+      destination: 'Dhaka Medical College Hospital',
+      destinationBn: 'ঢাকা মেডিকেল কলেজ হাসপাতাল',
       outTime: '2025-01-16 02:00 PM',
       expectedReturnTime: '2025-01-16 08:00 PM',
       isGuardianConfirmed: false, // NOT CONFIRMED -> APPROVE MUST BE BLOCKED
@@ -43,26 +71,19 @@ export default function MadrasaHostelPage() {
     },
   ]);
 
-  // Visitor logs
-  interface VisitorLogItem {
-    id: string;
-    visitorName: string;
-    relation: string;
-    studentName: string;
-    inTime: string;
-    outTime?: string | undefined;
-    approvedBy: string;
-  }
-
   const [visitors, setVisitors] = useState<VisitorLogItem[]>([
     {
       id: 'vis-1',
-      visitorName: 'মাওলানা আব্দুল কুদ্দুস',
-      relation: 'পিতা (Father)',
-      studentName: 'মুহাম্মদ আব্দুল্লাহ (রোল ১০১)',
+      visitorName: 'Maulana Abdul Quddus',
+      visitorNameBn: 'মাওলানা আব্দুল কুদ্দুস',
+      relation: 'Father',
+      relationBn: 'পিতা (Father)',
+      studentName: 'Muhammad Abdullah (Roll 101)',
+      studentNameBn: 'মুহাম্মদ আব্দুল্লাহ (রোল ১০১)',
       inTime: '2025-01-15 04:15 PM',
       outTime: '2025-01-15 05:30 PM',
-      approvedBy: 'হোস্টেল সুপার মাওলানা আসাদ',
+      approvedBy: 'Hostel Super Maulana Asad',
+      approvedByBn: 'হোস্টেল সুপার মাওলানা আসাদ',
     },
   ]);
 
@@ -74,7 +95,10 @@ export default function MadrasaHostelPage() {
           ? {
               ...o,
               status: 'APPROVED',
-              approvedByStaffName: 'হোস্টেল সুপার মাওলানা আসাদুল্লাহ',
+              approvedByStaffName: bi(
+                'Hostel Super Maulana Asadullah',
+                'হোস্টেল সুপার মাওলানা আসাদুল্লাহ',
+              ),
             }
           : o,
       ),
@@ -95,6 +119,7 @@ export default function MadrasaHostelPage() {
   };
 
   const handleGateCheck = async (outpassId: string, type: 'OUT' | 'IN') => {
+    const timeStr = new Date().toLocaleTimeString(locale === 'bn' ? 'bn-BD' : 'en-US');
     setOutpasses((prev) =>
       prev.map((o) => {
         if (o.id !== outpassId) return o;
@@ -102,18 +127,21 @@ export default function MadrasaHostelPage() {
           return {
             ...o,
             status: 'CHECKED_OUT',
-            gateCheckedOutAt: new Date().toLocaleTimeString('bn-BD'),
+            gateCheckedOutAt: timeStr,
           };
         } else {
           return {
             ...o,
             status: 'RETURNED',
-            gateCheckedInAt: new Date().toLocaleTimeString('bn-BD'),
+            gateCheckedInAt: timeStr,
           };
         }
       }),
     );
   };
+
+  const resolveField = (enVal: string, bnVal?: string) =>
+    locale === 'bn' ? (bnVal ?? enVal) : enVal;
 
   return (
     <div className="space-y-6">
@@ -122,15 +150,21 @@ export default function MadrasaHostelPage() {
         <div>
           <div className="flex items-center gap-2">
             <Link href="/dashboard/madrasa" className="text-slate-400 hover:text-slate-600 text-sm">
-              মাদরাসা ড্যাশবোর্ড
+              {bi('Madrasa Dashboard', 'মাদরাসা ড্যাশবোর্ড')}
             </Link>
             <span className="text-slate-300">/</span>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-              ছাত্রাবাস ও হোস্টেল ব্যবস্থাপনা (Hostel & Residency)
+              {bi(
+                'Hostel & Residency Management',
+                'ছাত্রাবাস ও হোস্টেল ব্যবস্থাপনা (Hostel & Residency)',
+              )}
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            রুম ও বেড বণ্টন, আহার উপস্থিতি (সেহরি/ইফতার), অভিভাবক সাক্ষাতকার ও আউটপাস প্রটোকল।
+            {bi(
+              'Room & bed allocation, meal attendance (Sehri/Iftar), guardian visits, and outpass protocol.',
+              'রুম ও বেড বণ্টন, আহার উপস্থিতি (সেহরি/ইফতার), অভিভাবক সাক্ষাতকার ও আউটপাস প্রটোকল।',
+            )}
           </p>
         </div>
 
@@ -149,7 +183,7 @@ export default function MadrasaHostelPage() {
               : 'border-transparent text-slate-500 hover:text-slate-700'
           }`}
         >
-          🛏️ রুম ও বেড বণ্টন বোর্ড
+          {bi('🛏️ Room & Bed Allocation Board', '🛏️ রুম ও বেড বণ্টন বোর্ড')}
         </button>
         <button
           onClick={() => setActiveTab('outpass')}
@@ -159,7 +193,10 @@ export default function MadrasaHostelPage() {
               : 'border-transparent text-slate-500 hover:text-slate-700'
           }`}
         >
-          🚪 আউটপাস অনুমোদন ও গেইট পাস ({outpasses.length})
+          {bi(
+            `🚪 Outpass Approval & Gate Pass (${outpasses.length})`,
+            `🚪 আউটপাস অনুমোদন ও গেইট পাস (${outpasses.length})`,
+          )}
         </button>
         <button
           onClick={() => setActiveTab('meals')}
@@ -169,7 +206,7 @@ export default function MadrasaHostelPage() {
               : 'border-transparent text-slate-500 hover:text-slate-700'
           }`}
         >
-          🍲 আহার ও খাবার মিল হাজিরা
+          {bi('🍲 Meal & Dining Attendance', '🍲 আহার ও খাবার মিল হাজিরা')}
         </button>
         <button
           onClick={() => setActiveTab('visitors')}
@@ -179,7 +216,7 @@ export default function MadrasaHostelPage() {
               : 'border-transparent text-slate-500 hover:text-slate-700'
           }`}
         >
-          👥 অভিভাবক ভিজিটর লগ
+          {bi('👥 Guardian Visitor Log', '👥 অভিভাবক ভিজিটর লগ')}
         </button>
       </div>
 
@@ -187,13 +224,28 @@ export default function MadrasaHostelPage() {
       {activeTab === 'allocation' && (
         <HostelAllocationBoard
           onAllocateBed={async (bedId, stuId) => {
-            alert(`বেড (${bedId}) সফলভাবে শিক্ষার্থীকে (${stuId}) বরাদ্দ দেওয়া হয়েছে।`);
+            alert(
+              bi(
+                `Bed (${bedId}) successfully allocated to student (${stuId}).`,
+                `বেড (${bedId}) সফলভাবে শিক্ষার্থীকে (${stuId}) বরাদ্দ দেওয়া হয়েছে।`,
+              ),
+            );
           }}
           onTransferBed={async (current, target, reason) => {
-            alert(`বেড সফলভাবে স্থানান্তরিত হয়েছে (${current} -> ${target}): ${reason}`);
+            alert(
+              bi(
+                `Bed transferred successfully (${current} -> ${target}): ${reason}`,
+                `বেড সফলভাবে স্থানান্তরিত হয়েছে (${current} -> ${target}): ${reason}`,
+              ),
+            );
           }}
           onVacateBed={async (bedId, reason) => {
-            alert(`বেড (${bedId}) সফলভাবে খালি করা হয়েছে: ${reason}`);
+            alert(
+              bi(
+                `Bed (${bedId}) vacated successfully: ${reason}`,
+                `বেড (${bedId}) সফলভাবে খালি করা হয়েছে: ${reason}`,
+              ),
+            );
           }}
         />
       )}
@@ -203,11 +255,16 @@ export default function MadrasaHostelPage() {
         <div className="space-y-4">
           <div className="bg-amber-50 border border-amber-200 text-amber-900 p-3.5 rounded-xl text-xs space-y-1">
             <p className="font-bold">
-              🔒 কঠোর নিরাপত্তা নিয়মাবলী: অভিভাবক নিশ্চিতকরণ প্রটোকল (Guardian Confirmation Required):
+              {bi(
+                '🔒 Strict Security Rule: Guardian Confirmation Required:',
+                '🔒 কঠোর নিরাপত্তা নিয়মাবলী: অভিভাবক নিশ্চিতকরণ প্রটোকল (Guardian Confirmation Required):',
+              )}
             </p>
             <p className="text-amber-800">
-              অভিভাবক তাঁর নিজস্ব পোর্টাল বা এসএমএস ওটিপি দ্বারা আউটপাস অনুরোধ নিশ্চিত না করা পর্যন্ত কোনো
-              ছাত্রকে বাইরে যাওয়ার অনুমতি অনুমোদন করা যাবে না।
+              {bi(
+                'No student may be approved to leave campus until the guardian confirms the outpass request via their portal or SMS OTP.',
+                'অভিভাবক তাঁর নিজস্ব পোর্টাল বা এসএমএস ওটিপি দ্বারা আউটপাস অনুরোধ নিশ্চিত না করা পর্যন্ত কোনো ছাত্রকে বাইরে যাওয়ার অনুমতি অনুমোদন করা যাবে না।',
+              )}
             </p>
           </div>
 
@@ -215,57 +272,87 @@ export default function MadrasaHostelPage() {
             <table className="w-full text-left text-xs text-slate-700">
               <thead className="bg-slate-50 text-slate-700 uppercase tracking-wider font-semibold border-b border-slate-200">
                 <tr>
-                  <th className="p-3">শিক্ষার্থী</th>
-                  <th className="p-3">কারণ ও গন্তব্য</th>
-                  <th className="p-3">প্রস্থান ও প্রত্যাশিত ফেরা</th>
-                  <th className="p-3">অভিভাবকের সম্মতি স্ট্যাটাস</th>
-                  <th className="p-3">আউটপাস অবস্থা</th>
-                  <th className="p-3 text-right">পদক্ষেপ</th>
+                  <th className="p-3">{bi('Student', 'শিক্ষার্থী')}</th>
+                  <th className="p-3">{bi('Reason & Destination', 'কারণ ও গন্তব্য')}</th>
+                  <th className="p-3">
+                    {bi('Departure & Expected Return', 'প্রস্থান ও প্রত্যাশিত ফেরা')}
+                  </th>
+                  <th className="p-3">
+                    {bi('Guardian Confirmation Status', 'অভিভাবকের সম্মতি স্ট্যাটাস')}
+                  </th>
+                  <th className="p-3">{bi('Outpass Status', 'আউটপাস অবস্থা')}</th>
+                  <th className="p-3 text-right">{bi('Actions', 'পদক্ষেপ')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {outpasses.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/70 transition">
-                    <td className="p-3 font-bold text-slate-900">
-                      {item.studentName} (রোল {item.studentRoll})
-                    </td>
-                    <td className="p-3">
-                      <p className="font-semibold text-slate-800">{item.reason}</p>
-                      <p className="text-[11px] text-slate-500">{item.destination}</p>
-                    </td>
-                    <td className="p-3">
-                      <p className="text-slate-800">বের: {item.outTime}</p>
-                      <p className="text-slate-500">ফেরা: {item.expectedReturnTime}</p>
-                    </td>
-                    <td className="p-3">
-                      {item.isGuardianConfirmed ? (
-                        <span className="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded">
-                          ✓ নিশ্চিতকৃত ({item.guardianConfirmedAt})
-                        </span>
-                      ) : (
-                        <span className="bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded">
-                          ⏳ অভিভাবকের সম্মতি অপেক্ষমাণ
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-3">
-                      <span className="font-semibold text-slate-700">{item.status}</span>
-                    </td>
-                    <td className="p-3 text-right">
-                      <Can permission="hostel.read">
-                        <Button
-                          type="button"
-                          variant="primary"
-                          size="sm"
-                          onClick={() => setSelectedOutpass(item)}
-                          className="text-xs bg-slate-800 hover:bg-slate-900 text-white"
-                        >
-                          পর্যালোচনা ও অনুমোদন
-                        </Button>
-                      </Can>
-                    </td>
-                  </tr>
-                ))}
+                {outpasses.map((item) => {
+                  const displayStudentName = resolveField(item.studentName, item.studentNameBn);
+                  const displayReason = resolveField(item.reason, item.reasonBn);
+                  const displayDestination = resolveField(item.destination, item.destinationBn);
+
+                  return (
+                    <tr key={item.id} className="hover:bg-slate-50/70 transition">
+                      <td className="p-3 font-bold text-slate-900">
+                        {displayStudentName} ({bi(`Roll ${item.studentRoll}`, `রোল ${item.studentRoll}`)})
+                      </td>
+                      <td className="p-3">
+                        <p className="font-semibold text-slate-800">{displayReason}</p>
+                        <p className="text-[11px] text-slate-500">{displayDestination}</p>
+                      </td>
+                      <td className="p-3">
+                        <p className="text-slate-800">
+                          {bi(`Out: ${item.outTime}`, `বের: ${item.outTime}`)}
+                        </p>
+                        <p className="text-slate-500">
+                          {bi(
+                            `Return: ${item.expectedReturnTime}`,
+                            `ফেরা: ${item.expectedReturnTime}`,
+                          )}
+                        </p>
+                      </td>
+                      <td className="p-3">
+                        {item.isGuardianConfirmed ? (
+                          <span className="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded">
+                            {bi(
+                              `✓ Confirmed (${item.guardianConfirmedAt})`,
+                              `✓ নিশ্চিতকৃত (${item.guardianConfirmedAt})`,
+                            )}
+                          </span>
+                        ) : (
+                          <span className="bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded">
+                            {bi(
+                              '⏳ Awaiting Guardian Confirmation',
+                              '⏳ অভিভাবকের সম্মতি অপেক্ষমাণ',
+                            )}
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <span className="font-semibold text-slate-700">{item.status}</span>
+                      </td>
+                      <td className="p-3 text-right">
+                        <Can permission="hostel.read">
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            onClick={() =>
+                              setSelectedOutpass({
+                                ...item,
+                                studentName: displayStudentName,
+                                reason: displayReason,
+                                destination: displayDestination,
+                              })
+                            }
+                            className="text-xs bg-slate-800 hover:bg-slate-900 text-white"
+                          >
+                            {bi('Review & Approve', 'পর্যালোচনা ও অনুমোদন')}
+                          </Button>
+                        </Can>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -277,56 +364,88 @@ export default function MadrasaHostelPage() {
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
           <div className="flex justify-between items-center border-b border-slate-100 pb-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">দৈনিক আহার ও রমাদান মিল হাজিরা</h3>
+              <h3 className="text-sm font-bold text-slate-900">
+                {bi('Daily Meal & Ramadan Dining Attendance', 'দৈনিক আহার ও রমাদান মিল হাজিরা')}
+              </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                সকাল, দুপুর, রাতের খাবার এবং রমাদানে সেহরি ও ইফতার খাবার বরাদ্দ ও অপচয় রোধ।
+                {bi(
+                  'Breakfast, lunch, dinner, and Ramadan Sehri/Iftar meal allocation and waste reduction.',
+                  'সকাল, দুপুর, রাতের খাবার এবং রমাদানে সেহরি ও ইফতার খাবার বরাদ্দ ও অপচয় রোধ।',
+                )}
               </p>
             </div>
             <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded">
-              আজকের মিল রেডি
+              {bi("Today's Meal Ready", 'আজকের মিল রেডি')}
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 text-center">
               <span className="text-xs text-slate-500 font-semibold block">
-                সকালের নাস্তা / সেহরি
+                {bi('Breakfast / Sehri', 'সকালের নাস্তা / সেহরি')}
               </span>
-              <p className="text-2xl font-bold text-slate-800 mt-1">৮২ জন উপস্থিত</p>
+              <p className="text-2xl font-bold text-slate-800 mt-1">
+                {bi('82 Present', '৮২ জন উপস্থিত')}
+              </p>
               <button
                 type="button"
-                onClick={() => alert('সকালের মিল উপস্থিতি সংরক্ষিত হয়েছে।')}
+                onClick={() =>
+                  alert(
+                    bi(
+                      'Morning meal attendance saved.',
+                      'সকালের মিল উপস্থিতি সংরক্ষিত হয়েছে।',
+                    ),
+                  )
+                }
                 className="mt-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1 px-3 rounded"
               >
-                হাজিরা গ্রহণ করুন
+                {bi('Take Attendance', 'হাজিরা গ্রহণ করুন')}
               </button>
             </div>
 
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 text-center">
               <span className="text-xs text-slate-500 font-semibold block">
-                দুপুরের খাবার / ইফতার
+                {bi('Lunch / Iftar', 'দুপুরের খাবার / ইফতার')}
               </span>
-              <p className="text-2xl font-bold text-slate-800 mt-1">৮৫ জন উপস্থিত</p>
+              <p className="text-2xl font-bold text-slate-800 mt-1">
+                {bi('85 Present', '৮৫ জন উপস্থিত')}
+              </p>
               <button
                 type="button"
-                onClick={() => alert('দুপুরের মিল উপস্থিতি সংরক্ষিত হয়েছে।')}
+                onClick={() =>
+                  alert(
+                    bi(
+                      'Lunch meal attendance saved.',
+                      'দুপুরের মিল উপস্থিতি সংরক্ষিত হয়েছে।',
+                    ),
+                  )
+                }
                 className="mt-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1 px-3 rounded"
               >
-                হাজিরা গ্রহণ করুন
+                {bi('Take Attendance', 'হাজিরা গ্রহণ করুন')}
               </button>
             </div>
 
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 text-center">
               <span className="text-xs text-slate-500 font-semibold block">
-                রাতের খাবার (Dinner)
+                {bi('Dinner', 'রাতের খাবার (Dinner)')}
               </span>
-              <p className="text-2xl font-bold text-slate-800 mt-1">৮০ জন উপস্থিত</p>
+              <p className="text-2xl font-bold text-slate-800 mt-1">
+                {bi('80 Present', '৮০ জন উপস্থিত')}
+              </p>
               <button
                 type="button"
-                onClick={() => alert('রাতের মিল উপস্থিতি সংরক্ষিত হয়েছে।')}
+                onClick={() =>
+                  alert(
+                    bi(
+                      'Dinner meal attendance saved.',
+                      'রাতের মিল উপস্থিতি সংরক্ষিত হয়েছে।',
+                    ),
+                  )
+                }
                 className="mt-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1 px-3 rounded"
               >
-                হাজিরা গ্রহণ করুন
+                {bi('Take Attendance', 'হাজিরা গ্রহণ করুন')}
               </button>
             </div>
           </div>
@@ -339,10 +458,16 @@ export default function MadrasaHostelPage() {
           <div className="flex justify-between items-center border-b border-slate-100 pb-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                অভিভাবক ভিজিটর লগ (Append-Only Visitor Audit)
+                {bi(
+                  'Guardian Visitor Log (Append-Only Visitor Audit)',
+                  'অভিভাবক ভিজিটর লগ (Append-Only Visitor Audit)',
+                )}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                ক্যাম্পাসে আগত সকল অভিভাবকের নাম, সম্পর্ক, প্রবেশ ও প্রস্থান সময় অপরিবর্তনীয়ভাবে সংরক্ষিত হয়।
+                {bi(
+                  'All campus guardian visits—name, relation, entry and exit times—are immutably recorded.',
+                  'ক্যাম্পাসে আগত সকল অভিভাবকের নাম, সম্পর্ক, প্রবেশ ও প্রস্থান সময় অপরিবর্তনীয়ভাবে সংরক্ষিত হয়।',
+                )}
               </p>
             </div>
             <Can permission="hostel.manage">
@@ -351,19 +476,19 @@ export default function MadrasaHostelPage() {
                 variant="primary"
                 size="sm"
                 onClick={() => {
-                  const newVis = {
+                  const newVis: VisitorLogItem = {
                     id: `vis-${Date.now()}`,
-                    visitorName: 'মুহাম্মদ রিয়াজুল ইসলাম',
-                    relation: 'চাচা (Uncle)',
-                    studentName: 'আহমেদ জুবায়ের (রোল ১০২)',
-                    inTime: new Date().toLocaleTimeString('bn-BD'),
-                    approvedBy: 'হোস্টেল সহকারী সুপার',
+                    visitorName: bi('Muhammad Riazul Islam', 'মুহাম্মদ রিয়াজুল ইসলাম'),
+                    relation: bi('Uncle', 'চাচা (Uncle)'),
+                    studentName: bi('Ahmed Zubair (Roll 102)', 'আহমেদ জুবায়ের (রোল ১০২)'),
+                    inTime: new Date().toLocaleTimeString(locale === 'bn' ? 'bn-BD' : 'en-US'),
+                    approvedBy: bi('Assistant Hostel Super', 'হোস্টেল সহকারী সুপার'),
                   };
                   setVisitors((prev) => [newVis, ...prev]);
                 }}
                 className="text-xs bg-slate-800 text-white"
               >
-                + নতুন সাক্ষাতকার এন্ট্রি
+                {bi('+ New Visitor Entry', '+ নতুন সাক্ষাতকার এন্ট্রি')}
               </Button>
             </Can>
           </div>
@@ -373,18 +498,28 @@ export default function MadrasaHostelPage() {
               <div key={v.id} className="py-3 flex justify-between items-center text-xs">
                 <div>
                   <p className="font-bold text-slate-800">
-                    {v.visitorName} ({v.relation})
+                    {resolveField(v.visitorName, v.visitorNameBn)} (
+                    {resolveField(v.relation, v.relationBn)})
                   </p>
                   <p className="text-slate-500">
-                    শিক্ষার্থী: <strong>{v.studentName}</strong> | অনুমোদক: {v.approvedBy}
+                    {bi('Student:', 'শিক্ষার্থী:')}{' '}
+                    <strong>{resolveField(v.studentName, v.studentNameBn)}</strong> |{' '}
+                    {bi('Approved by:', 'অনুমোদক:')}{' '}
+                    {resolveField(v.approvedBy, v.approvedByBn)}
                   </p>
                 </div>
                 <div className="text-right">
-                  <span className="text-emerald-700 font-semibold block">প্রবেশ: {v.inTime}</span>
+                  <span className="text-emerald-700 font-semibold block">
+                    {bi(`In: ${v.inTime}`, `প্রবেশ: ${v.inTime}`)}
+                  </span>
                   {v.outTime ? (
-                    <span className="text-slate-500">প্রস্থান: {v.outTime}</span>
+                    <span className="text-slate-500">
+                      {bi(`Out: ${v.outTime}`, `প্রস্থান: ${v.outTime}`)}
+                    </span>
                   ) : (
-                    <span className="text-amber-600 font-bold">ক্যাম্পাসে উপস্থিত আছেন</span>
+                    <span className="text-amber-600 font-bold">
+                      {bi('Currently on Campus', 'ক্যাম্পাসে উপস্থিত আছেন')}
+                    </span>
                   )}
                 </div>
               </div>

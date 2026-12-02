@@ -5,12 +5,15 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Can } from '@/components/auth/can';
 import { KgMilestoneModal, MilestoneEvaluationData } from '@/components/kg/kg-milestone-modal';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 interface StudentMilestoneRow {
   id: string;
   name: string;
+  nameBn?: string;
   roll: number;
   section: string;
+  sectionBn?: string;
   languageRating: string;
   numeracyRating: string;
   motorRating: string;
@@ -20,15 +23,18 @@ interface StudentMilestoneRow {
 }
 
 export default function KgMilestonesPage() {
+  const { locale, bi } = useDashboardI18n();
   const [selectedStudent, setSelectedStudent] = useState<StudentMilestoneRow | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const [students, setStudents] = useState<StudentMilestoneRow[]>([
     {
       id: 'stu-1',
-      name: 'আফরিন জাহান মেহজাবিন',
+      name: 'Afrin Jahan Mehjabin',
+      nameBn: 'আফরিন জাহান মেহজাবিন',
       roll: 1,
-      section: 'প্লে-গ্রুপ (গোলাপ)',
+      section: 'Playgroup (Rose)',
+      sectionBn: 'প্লে-গ্রুপ (গোলাপ)',
       languageRating: 'ACHIEVED',
       numeracyRating: 'DEVELOPING',
       motorRating: 'ACHIEVED',
@@ -38,9 +44,11 @@ export default function KgMilestonesPage() {
     },
     {
       id: 'stu-2',
-      name: 'তাহমিদ হাসান আরহাম',
+      name: 'Tahmid Hasan Arham',
+      nameBn: 'তাহমিদ হাসান আরহাম',
       roll: 2,
-      section: 'প্লে-গ্রুপ (গোলাপ)',
+      section: 'Playgroup (Rose)',
+      sectionBn: 'প্লে-গ্রুপ (গোলাপ)',
       languageRating: 'DEVELOPING',
       numeracyRating: 'DEVELOPING',
       motorRating: 'DEVELOPING',
@@ -50,9 +58,11 @@ export default function KgMilestonesPage() {
     },
     {
       id: 'stu-3',
-      name: 'সুমাইয়া আক্তার',
+      name: 'Sumaiya Akter',
+      nameBn: 'সুমাইয়া আক্তার',
       roll: 3,
-      section: 'প্লে-গ্রুপ (গোলাপ)',
+      section: 'Playgroup (Rose)',
+      sectionBn: 'প্লে-গ্রুপ (গোলাপ)',
       languageRating: 'ACHIEVED',
       numeracyRating: 'ACHIEVED',
       motorRating: 'ACHIEVED',
@@ -78,7 +88,12 @@ export default function KgMilestonesPage() {
 
   const handleDownloadPdf = async (studentId: string, termName: string) => {
     // In production this calls GET /api/v1/kg/milestones/students/:id/report-pdf
-    alert(`প্রগ্রেস রিপোর্ট PDF জেনারেট হচ্ছে (${termName})... ডাউনলোড শুরু হবে।`);
+    alert(
+      bi(
+        `Generating progress report PDF (${termName})... Download will start shortly.`,
+        `প্রগ্রেস রিপোর্ট PDF জেনারেট হচ্ছে (${termName})... ডাউনলোড শুরু হবে।`,
+      ),
+    );
   };
 
   const renderBadge = (rating: string) => {
@@ -106,6 +121,11 @@ export default function KgMilestonesPage() {
     }
   };
 
+  const resolveName = (s: StudentMilestoneRow) =>
+    locale === 'bn' ? (s.nameBn ?? s.name) : s.name;
+  const resolveSection = (s: StudentMilestoneRow) =>
+    locale === 'bn' ? (s.sectionBn ?? s.section) : s.section;
+
   return (
     <div className="space-y-6">
       {/* Top Header */}
@@ -113,16 +133,21 @@ export default function KgMilestonesPage() {
         <div>
           <div className="flex items-center gap-2">
             <Link href="/dashboard/kg" className="text-slate-400 hover:text-slate-600 text-sm">
-              কেজি ড্যাশবোর্ড
+              {bi('KG Dashboard', 'কেজি ড্যাশবোর্ড')}
             </Link>
             <span className="text-slate-300">/</span>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-              মাইলস্টোন ও দক্ষতা মূল্যায়ন (Milestone Assessment)
+              {bi(
+                'Milestone & Skill Assessment',
+                'মাইলস্টোন ও দক্ষতা মূল্যায়ন (Milestone Assessment)',
+              )}
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            প্রাক-প্রাথমিক স্তরে মেধা যাচাই কোনো নম্বর বা জিপিএ দ্বারা নয়, বরং গুণগত বিকাশ পর্যবেক্ষণে সম্পন্ন
-            হয়।
+            {bi(
+              'At the pre-primary stage, progress is assessed through qualitative developmental observation rather than numeric marks or GPA.',
+              'প্রাক-প্রাথমিক স্তরে মেধা যাচাই কোনো নম্বর বা জিপিএ দ্বারা নয়, বরং গুণগত বিকাশ পর্যবেক্ষণে সম্পন্ন হয়।',
+            )}
           </p>
         </div>
       </div>
@@ -130,14 +155,21 @@ export default function KgMilestonesPage() {
       {/* Info Card */}
       <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-xl text-xs flex justify-between items-center">
         <div>
-          <p className="font-bold">৫টি বিকাশমূলক ডোমেইন (5 Developmental Domains):</p>
+          <p className="font-bold">
+            {bi(
+              '5 Developmental Domains:',
+              '৫টি বিকাশমূলক ডোমেইন (5 Developmental Domains):',
+            )}
+          </p>
           <p className="text-emerald-800 mt-0.5">
-            ১. ভাষা ও যোগাযোগ | ২. প্রাথমিক সংখ্যাজ্ঞান | ৩. শারীরিক ও মোটর দক্ষতা | ৪. সামাজিক ও আবেগীয়
-            | ৫. সৃজনশীলতা
+            {bi(
+              '1. Language & Communication | 2. Early Numeracy | 3. Motor & Physical Skills | 4. Social & Emotional | 5. Creativity',
+              '১. ভাষা ও যোগাযোগ | ২. প্রাথমিক সংখ্যাজ্ঞান | ৩. শারীরিক ও মোটর দক্ষতা | ৪. সামাজিক ও আবেগীয় | ৫. সৃজনশীলতা',
+            )}
           </p>
         </div>
         <span className="bg-emerald-200 text-emerald-900 px-2.5 py-1 rounded text-xs font-bold whitespace-nowrap">
-          গুণগত স্কেল
+          {bi('Qualitative Scale', 'গুণগত স্কেল')}
         </span>
       </div>
 
@@ -146,24 +178,24 @@ export default function KgMilestonesPage() {
         <table className="w-full text-left text-xs text-slate-700">
           <thead className="bg-slate-50 text-slate-700 uppercase tracking-wider font-semibold border-b border-slate-200">
             <tr>
-              <th className="p-3">রোল ও নাম</th>
-              <th className="p-3">শাখা</th>
-              <th className="p-3">ভাষা</th>
-              <th className="p-3">সংখ্যাজ্ঞান</th>
-              <th className="p-3">শারীরিক</th>
-              <th className="p-3">সামাজিক</th>
-              <th className="p-3">সৃজনশীল</th>
-              <th className="p-3">মূল্যায়ন তারিখ</th>
-              <th className="p-3 text-right">পদক্ষেপ</th>
+              <th className="p-3">{bi('Roll & Name', 'রোল ও নাম')}</th>
+              <th className="p-3">{bi('Section', 'শাখা')}</th>
+              <th className="p-3">{bi('Language', 'ভাষা')}</th>
+              <th className="p-3">{bi('Numeracy', 'সংখ্যাজ্ঞান')}</th>
+              <th className="p-3">{bi('Motor', 'শারীরিক')}</th>
+              <th className="p-3">{bi('Social', 'সামাজিক')}</th>
+              <th className="p-3">{bi('Creative', 'সৃজনশীল')}</th>
+              <th className="p-3">{bi('Assessed Date', 'মূল্যায়ন তারিখ')}</th>
+              <th className="p-3 text-right">{bi('Actions', 'পদক্ষেপ')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {students.map((student) => (
               <tr key={student.id} className="hover:bg-slate-50/70 transition">
                 <td className="p-3 font-bold text-slate-900">
-                  রোল {student.roll} - {student.name}
+                  {bi(`Roll ${student.roll}`, `রোল ${student.roll}`)} - {resolveName(student)}
                 </td>
-                <td className="p-3 text-slate-600">{student.section}</td>
+                <td className="p-3 text-slate-600">{resolveSection(student)}</td>
                 <td className="p-3">{renderBadge(student.languageRating)}</td>
                 <td className="p-3">{renderBadge(student.numeracyRating)}</td>
                 <td className="p-3">{renderBadge(student.motorRating)}</td>
@@ -182,7 +214,7 @@ export default function KgMilestonesPage() {
                       }}
                       className="text-xs"
                     >
-                      মূল্যায়ন করুন
+                      {bi('Assess', 'মূল্যায়ন করুন')}
                     </Button>
                   </Can>
                 </td>
@@ -201,7 +233,7 @@ export default function KgMilestonesPage() {
             setSelectedStudent(null);
           }}
           studentId={selectedStudent.id}
-          studentName={selectedStudent.name}
+          studentName={resolveName(selectedStudent)}
           studentRoll={selectedStudent.roll}
           onSubmit={handleSaveEvaluation}
           onDownloadReportPdf={handleDownloadPdf}

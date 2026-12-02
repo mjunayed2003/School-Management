@@ -3,8 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { Can } from '@/components/auth/can';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export default function KgDashboardHubPage() {
+  const { bi } = useDashboardI18n();
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -13,10 +16,16 @@ export default function KgDashboardHubPage() {
           <span className="text-3xl">🧸</span>
           <div>
             <h1 className="text-xl sm:text-2xl font-black">
-              কেজি ও প্রাক-প্রাথমিক শিশু বিকাশ (KG & Early Childhood)
+              {bi(
+                'KG & Early Childhood Development',
+                'কেজি ও প্রাক-প্রাথমিক শিশু বিকাশ (KG & Early Childhood)',
+              )}
             </h1>
             <p className="text-xs sm:text-sm text-amber-100 mt-1">
-              দৈনিক ডায়েরি, মাইলস্টোন গুণগত মূল্যায়ন, সর্বোচ্চ সুরক্ষায় ফটো শেয়ারিং এবং গেইট পিকআপ যাচাই।
+              {bi(
+                'Daily diary, qualitative milestone assessments, high-security photo sharing, and gate pickup verification.',
+                'দৈনিক ডায়েরি, মাইলস্টোন গুণগত মূল্যায়ন, সর্বোচ্চ সুরক্ষায় ফটো শেয়ারিং এবং গেইট পিকআপ যাচাই।',
+              )}
             </p>
           </div>
         </div>
@@ -27,15 +36,22 @@ export default function KgDashboardHubPage() {
         <div className="flex items-center gap-2">
           <span className="text-xl">🛡️</span>
           <div>
-            <p className="font-bold">শিশু সুরক্ষা ও গোপনীয়তা প্রটোকল (Child Safeguarding Active):</p>
+            <p className="font-bold">
+              {bi(
+                'Child Safeguarding & Privacy Protocol Active:',
+                'শিশু সুরক্ষা ও গোপনীয়তা প্রটোকল (Child Safeguarding Active):',
+              )}
+            </p>
             <p className="text-amber-800">
-              অভিভাবকের সম্মতি ছাড়া কোনো ছবি বা ভিডিও প্রকাশ করা যাবে না। গেইট পিকআপে দ্বৈত যাচাই
-              প্রযোজ্য।
+              {bi(
+                'No photo or video may be published without guardian consent. Dual verification applies at gate pickup.',
+                'অভিভাবকের সম্মতি ছাড়া কোনো ছবি বা ভিডিও প্রকাশ করা যাবে না। গেইট পিকআপে দ্বৈত যাচাই প্রযোজ্য।',
+              )}
             </p>
           </div>
         </div>
         <span className="bg-amber-200 text-amber-900 text-[11px] font-bold px-2.5 py-1 rounded">
-          সংবেদনশীল মডিউল
+          {bi('Sensitive Module', 'সংবেদনশীল মডিউল')}
         </span>
       </div>
 
@@ -51,13 +67,16 @@ export default function KgDashboardHubPage() {
               📝
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-amber-600 transition">
-              দৈনিক ডায়েরি (Daily Diary)
+              {bi('Daily Diary', 'দৈনিক ডায়েরি (Daily Diary)')}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              খাবার, ঘুম, মেজাজ, টয়লেট ও শিক্ষণ কার্যক্রম দ্রুত এন্ট্রি ও অভিভাবককে অবহিতকরণ।
+              {bi(
+                'Quickly log meals, naps, mood, toilet, and learning activities and notify guardians.',
+                'খাবার, ঘুম, মেজাজ, টয়লেট ও শিক্ষণ কার্যক্রম দ্রুত এন্ট্রি ও অভিভাবককে অবহিতকরণ।',
+              )}
             </p>
             <span className="inline-block mt-3 text-xs font-semibold text-amber-600 group-hover:translate-x-1 transition">
-              ডায়েরিতে প্রবেশ করুন →
+              {bi('Open Daily Diary →', 'ডায়েরিতে প্রবেশ করুন →')}
             </span>
           </Link>
         </Can>
@@ -72,14 +91,16 @@ export default function KgDashboardHubPage() {
               🌱
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-emerald-600 transition">
-              মাইলস্টোন মূল্যায়ন (Milestones)
+              {bi('Milestone Assessment', 'মাইলস্টোন মূল্যায়ন (Milestones)')}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              সংখ্যাভিত্তিক জিপিএ নয়; ভাষা, গণিত, সামাজিক ও সৃজনশীল ৫টি ডোমেইনে গুণগত মূল্যায়ন ও PDF
-              রিপোর্ট।
+              {bi(
+                'No numeric GPA; qualitative evaluation across 5 domains (language, numeracy, motor, social, creative) with PDF reports.',
+                'সংখ্যাভিত্তিক জিপিএ নয়; ভাষা, গণিত, সামাজিক ও সৃজনশীল ৫টি ডোমেইনে গুণগত মূল্যায়ন ও PDF রিপোর্ট।',
+              )}
             </p>
             <span className="inline-block mt-3 text-xs font-semibold text-emerald-600 group-hover:translate-x-1 transition">
-              মূল্যায়নে প্রবেশ করুন →
+              {bi('Open Milestones →', 'মূল্যায়নে প্রবেশ করুন →')}
             </span>
           </Link>
         </Can>
@@ -94,14 +115,16 @@ export default function KgDashboardHubPage() {
               📸
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-blue-600 transition">
-              ক্লাস অ্যালবাম ও ফটো (Photo Sharing)
+              {bi('Class Albums & Photo Sharing', 'ক্লাস অ্যালবাম ও ফটো (Photo Sharing)')}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              অভিভাবকের সম্মতি যাচাই সাপেক্ষে ছবি ট্যাগিং, স্বাক্ষরকৃত ইউআরএল এবং অসম্মতিপ্রাপ্ত শিশু ব্লক
-              নীতি।
+              {bi(
+                'Consent-verified photo tagging, signed URLs, and automatic blocking for non-consented children.',
+                'অভিভাবকের সম্মতি যাচাই সাপেক্ষে ছবি ট্যাগিং, স্বাক্ষরকৃত ইউআরএল এবং অসম্মতিপ্রাপ্ত শিশু ব্লক নীতি।',
+              )}
             </p>
             <span className="inline-block mt-3 text-xs font-semibold text-blue-600 group-hover:translate-x-1 transition">
-              অ্যালবামে প্রবেশ করুন →
+              {bi('Open Albums →', 'অ্যালবামে প্রবেশ করুন →')}
             </span>
           </Link>
         </Can>
@@ -116,14 +139,16 @@ export default function KgDashboardHubPage() {
               🚪
             </div>
             <h3 className="text-base font-bold text-slate-900 group-hover:text-rose-600 transition">
-              গেইট পিকআপ ভেরিফিকেশন (Gate Screen)
+              {bi('Gate Pickup Verification', 'গেইট পিকআপ ভেরিফিকেশন (Gate Screen)')}
             </h3>
             <p className="text-xs text-slate-500 mt-1">
-              গেইট কিপারের জন্য মোবাইল স্ক্রিন: ওটিপি কোড যাচাই, অনুমোদিত ফটো শনাক্তকরণ ও নিষিদ্ধ ব্যক্তি
-              সংকেত।
+              {bi(
+                'Mobile screen for gatekeepers: OTP verification, authorized photo matching, and blocked person alerts.',
+                'গেইট কিপারের জন্য মোবাইল স্ক্রিন: ওটিপি কোড যাচাই, অনুমোদিত ফটো শনাক্তকরণ ও নিষিদ্ধ ব্যক্তি সংকেত।',
+              )}
             </p>
             <span className="inline-block mt-3 text-xs font-semibold text-rose-600 group-hover:translate-x-1 transition">
-              গেইট স্টেশনে প্রবেশ করুন →
+              {bi('Open Gate Station →', 'গেইট স্টেশনে প্রবেশ করুন →')}
             </span>
           </Link>
         </Can>

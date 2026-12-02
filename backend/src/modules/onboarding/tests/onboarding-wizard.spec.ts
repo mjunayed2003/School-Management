@@ -182,6 +182,7 @@ describe('Onboarding Wizard & Legacy Migration Tests', () => {
         TENANT_ID,
         'SCHOOL',
         ACTOR_USER_ID,
+        true,
       );
       expect(res.createdLevels).toBe(1);
       expect(mockEventBus.emitTemplateApplied).toHaveBeenCalled();

@@ -328,6 +328,7 @@ model Tenant {
   apiKeyUsageLogs              ApiKeyUsageLog[]
   webhookEndpoints             WebhookEndpoint[]
   webhookDeliveries            WebhookDelivery[]
+  planUpgradeRequests          PlanUpgradeRequest[]
 
   @@map("tenants")
 }
@@ -9991,5 +9992,34 @@ model TenantApplicationBlocklist {
 
   @@index([type, valueHash])
   @@map("tenant_application_blocklists")
+}
+
+enum PlanRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model PlanUpgradeRequest {
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  requestedPlan String            @map("requested_plan") @db.VarChar(50)
+  requestedType InstitutionType   @map("requested_type")
+  currentPlan   String            @map("current_plan") @db.VarChar(50)
+  currentType   InstitutionType   @map("current_type")
+  reason        String?           @db.Text
+  status        PlanRequestStatus @default(PENDING)
+  reviewedBy    String?           @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote    String?           @map("review_note") @db.Text
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([status])
+  @@map("plan_upgrade_requests")
 }
 

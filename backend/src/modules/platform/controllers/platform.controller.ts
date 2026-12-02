@@ -28,6 +28,8 @@ import {
   tenantActionReasonSchema,
   type UpdateTenantPlanAndTypeDto,
   updateTenantPlanAndTypeSchema,
+  reviewPlanRequestSchema,
+  type ReviewPlanRequestDto,
 } from '../dto/platform.dto.js';
 import { PlatformCorsGuard } from '../guards/platform-cors.guard.js';
 import { SuperAdminGuard } from '../guards/super-admin.guard.js';
@@ -213,4 +215,59 @@ export class PlatformController {
       entityType,
     });
   }
+
+  // ============================================================================
+  // PLAN UPGRADE / ACCESS REQUESTS (SUPER ADMIN)
+  // ============================================================================
+
+  @Get('plan-requests')
+  @RateLimit({ max: 30, ttlMs: 60000 })
+  async listPlanUpgradeRequests(
+    @Req() req: RequestWithPrincipal,
+    @Query('status') status?: string,
+  ) {
+    const actorId = req.user!.userId;
+    return this.platformService.listPlanUpgradeRequests(actorId, status);
+  }
+
+  @Post('plan-requests/:id/approve')
+  @RateLimit({ max: 20, ttlMs: 60000 })
+  @HttpCode(HttpStatus.OK)
+  async approvePlanUpgradeRequest(
+    @Req() req: RequestWithPrincipal,
+    @Ip() ipAddress: string,
+    @Param('id') requestId: string,
+    @Body() body: unknown,
+  ) {
+    const actorId = req.user!.userId;
+    const validated = reviewPlanRequestSchema.safeParse(body);
+    const reviewNote = validated.success ? validated.data.reviewNote : undefined;
+    return this.platformService.approvePlanUpgradeRequest(
+      actorId,
+      ipAddress,
+      requestId,
+      reviewNote,
+    );
+  }
+
+  @Post('plan-requests/:id/reject')
+  @RateLimit({ max: 20, ttlMs: 60000 })
+  @HttpCode(HttpStatus.OK)
+  async rejectPlanUpgradeRequest(
+    @Req() req: RequestWithPrincipal,
+    @Ip() ipAddress: string,
+    @Param('id') requestId: string,
+    @Body() body: unknown,
+  ) {
+    const actorId = req.user!.userId;
+    const validated = reviewPlanRequestSchema.safeParse(body);
+    const reviewNote = validated.success ? validated.data.reviewNote : undefined;
+    return this.platformService.rejectPlanUpgradeRequest(
+      actorId,
+      ipAddress,
+      requestId,
+      reviewNote,
+    );
+  }
 }
+

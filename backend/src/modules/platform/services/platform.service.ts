@@ -784,4 +784,153 @@ export class PlatformService {
       },
     );
   }
+
+  // ============================================================================
+  // PLAN UPGRADE / ACCESS REQUESTS MANAGEMENT (SUPER ADMIN)
+  // ============================================================================
+
+  async listPlanUpgradeRequests(actorId: string, status?: string) {
+    return this.tenantDb.runPlatform(
+      { reason: 'Platform: List plan upgrade requests', actorId },
+      async (tx) => {
+        return tx.planUpgradeRequest.findMany({
+          where: status ? { status: status as any } : undefined,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            tenant: {
+              select: {
+                id: true,
+                name: true,
+                nameBn: true,
+                subdomain: true,
+                institutionType: true,
+                plan: true,
+              },
+            },
+          },
+        });
+      },
+    );
+  }
+
+  async approvePlanUpgradeRequest(
+    actorId: string,
+    ipAddress: string,
+    requestId: string,
+    reviewNote?: string | null,
+  ) {
+    return this.tenantDb.runPlatform(
+      { reason: `Platform: Approve plan upgrade request '${requestId}'`, actorId },
+      async (tx) => {
+        const req = await tx.planUpgradeRequest.findUnique({
+          where: { id: requestId },
+          include: { tenant: true },
+        });
+
+        if (!req) {
+          throw new NotFoundException(`Plan upgrade request '${requestId}' not found`);
+        }
+
+        if (req.status !== 'PENDING') {
+          throw new BadRequestException(`Request is already ${req.status.toLowerCase()}`);
+        }
+
+        // 1. Update the tenant's plan & institutionType so the principal has immediate access
+        await tx.tenant.update({
+          where: { id: req.tenantId },
+          data: {
+            institutionType: req.requestedType,
+            type: req.requestedType,
+            plan: req.requestedPlan as any,
+            updatedBy: actorId,
+          },
+        });
+
+        // 2. Mark request as APPROVED
+        const updatedReq = await tx.planUpgradeRequest.update({
+          where: { id: requestId },
+          data: {
+            status: 'APPROVED',
+            reviewedBy: actorId,
+            reviewedAt: new Date(),
+            reviewNote: reviewNote || 'Approved by Super Admin',
+          },
+        });
+
+        // 3. Write immutable audit log
+        await this.auditService.record(tx, {
+          tenantId: req.tenantId,
+          userId: actorId,
+          actorRole: 'SUPER_ADMIN',
+          action: 'PLAN_UPGRADE_REQUEST_APPROVED',
+          entityType: 'PlanUpgradeRequest',
+          entityId: requestId,
+          oldValues: {
+            plan: req.currentPlan,
+            institutionType: req.currentType,
+          },
+          newValues: {
+            plan: req.requestedPlan,
+            institutionType: req.requestedType,
+            status: 'APPROVED',
+            reviewNote,
+          },
+          ipAddress,
+        });
+
+        return updatedReq;
+      },
+    );
+  }
+
+  async rejectPlanUpgradeRequest(
+    actorId: string,
+    ipAddress: string,
+    requestId: string,
+    reviewNote?: string | null,
+  ) {
+    return this.tenantDb.runPlatform(
+      { reason: `Platform: Reject plan upgrade request '${requestId}'`, actorId },
+      async (tx) => {
+        const req = await tx.planUpgradeRequest.findUnique({
+          where: { id: requestId },
+        });
+
+        if (!req) {
+          throw new NotFoundException(`Plan upgrade request '${requestId}' not found`);
+        }
+
+        if (req.status !== 'PENDING') {
+          throw new BadRequestException(`Request is already ${req.status.toLowerCase()}`);
+        }
+
+        const updatedReq = await tx.planUpgradeRequest.update({
+          where: { id: requestId },
+          data: {
+            status: 'REJECTED',
+            reviewedBy: actorId,
+            reviewedAt: new Date(),
+            reviewNote: reviewNote || 'Rejected by Super Admin',
+          },
+        });
+
+        await this.auditService.record(tx, {
+          tenantId: req.tenantId,
+          userId: actorId,
+          actorRole: 'SUPER_ADMIN',
+          action: 'PLAN_UPGRADE_REQUEST_REJECTED',
+          entityType: 'PlanUpgradeRequest',
+          entityId: requestId,
+          newValues: {
+            status: 'REJECTED',
+            reviewNote,
+          },
+          ipAddress,
+        });
+
+        return updatedReq;
+      },
+    );
+  }
 }
+

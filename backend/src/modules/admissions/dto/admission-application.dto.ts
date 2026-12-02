@@ -124,6 +124,59 @@ export const enterTestMarksSchema = z
 
 export type EnterTestMarksDto = z.input<typeof enterTestMarksSchema>;
 
+export const updateApplicationDetailsSchema = z
+  .object({
+    nameEn: z.string().min(1, 'English name is required').max(150).optional(),
+    nameBn: z.string().min(1, 'Bangla name is required').max(150).optional(),
+    nameAr: z.string().max(150).optional().nullable(),
+    dateOfBirth: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'dateOfBirth must be in YYYY-MM-DD format')
+      .optional(),
+    gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
+    religion: z
+      .enum(['ISLAM', 'HINDUISM', 'BUDDHISM', 'CHRISTIANITY', 'OTHER'])
+      .optional()
+      .nullable(),
+    bloodGroup: z
+      .enum([
+        'A_POSITIVE',
+        'A_NEGATIVE',
+        'B_POSITIVE',
+        'B_NEGATIVE',
+        'AB_POSITIVE',
+        'AB_NEGATIVE',
+        'O_POSITIVE',
+        'O_NEGATIVE',
+      ])
+      .optional()
+      .nullable(),
+    birthRegNo: z.string().min(5).max(50).optional(),
+    address: z.record(z.string(), z.unknown()).optional().nullable(),
+    previousSchool: z.string().max(255).optional().nullable(),
+    previousGpa: z.number().min(0).max(5).optional().nullable(),
+    guardianNameEn: z.string().min(1).max(150).optional(),
+    guardianNameBn: z.string().max(150).optional().nullable(),
+    guardianRelationship: z
+      .enum([
+        'FATHER',
+        'MOTHER',
+        'PATERNAL_UNCLE',
+        'MATERNAL_UNCLE',
+        'BROTHER',
+        'SISTER',
+        'LEGAL_GUARDIAN',
+        'OTHER',
+      ])
+      .optional(),
+    guardianPhone: z.string().min(10).max(20).optional(),
+    guardianNid: z.string().max(50).optional().nullable(),
+    quotaApplied: z.string().max(50).optional().nullable(),
+  })
+  .strict();
+
+export type UpdateApplicationDetailsDto = z.input<typeof updateApplicationDetailsSchema>;
+
 export const enrollApplicantSchema = z
   .object({
     sectionId: z.string().uuid('Invalid section UUID'),

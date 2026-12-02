@@ -1,0 +1,155 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import DashboardLayout from '../app/(dashboard)/layout';
+import DashboardHomePage from '../app/(dashboard)/dashboard/page';
+import AttendancePage from '../app/(dashboard)/dashboard/attendance/page';
+import { I18nProvider } from '../lib/i18n/i18n-context';
+import { AuthProvider } from '../lib/auth/auth-context';
+import { BrandingProvider } from '../lib/branding/branding-context';
+import type { CurrentUser } from '../lib/auth/types';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+  usePathname: () => '/dashboard',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+class MemoryStorage implements Storage {
+  private store = new Map<string, string>();
+  get length(): number {
+    return this.store.size;
+  }
+  clear(): void {
+    this.store.clear();
+  }
+  getItem(key: string): string | null {
+    return this.store.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.store.set(key, String(value));
+  }
+  removeItem(key: string): void {
+    this.store.delete(key);
+  }
+  key(index: number): string | null {
+    return Array.from(this.store.keys())[index] ?? null;
+  }
+}
+
+describe('Dashboard Default English & Header Bangla Toggle', () => {
+  const principalUser: CurrentUser = {
+    id: 'usr-principal-1',
+    name: 'Dr. Mahmudul Hasan',
+    role: 'PRINCIPAL',
+    permissions: ['*'],
+    activeBranchId: 'br-1',
+    branches: [
+      {
+        id: 'br-1',
+        nameEn: 'Main Campus',
+        nameBn: 'মূল ক্যাম্পাস',
+        code: 'MAIN',
+        isDefault: true,
+      },
+    ],
+  };
+
+  let memoryStorage: MemoryStorage;
+
+  beforeEach(() => {
+    memoryStorage = new MemoryStorage();
+    Object.defineProperty(window, 'localStorage', {
+      value: memoryStorage,
+      configurable: true,
+      writable: true,
+    });
+  });
+
+  it('renders dashboard shell and home in English by default with a Bangla toggle button in header', () => {
+    render(
+      <I18nProvider initialLocale="bn">
+        <BrandingProvider>
+          <AuthProvider initialUser={principalUser}>
+            <DashboardLayout>
+              <DashboardHomePage />
+            </DashboardLayout>
+          </AuthProvider>
+        </BrandingProvider>
+      </I18nProvider>,
+    );
+
+    // Header and sidebar render English by default even when I18nProvider starts at bn
+    expect(screen.getByText('Smart Campus Portal')).toBeDefined();
+    expect(screen.getByText('Staff Management')).toBeDefined();
+    expect(screen.getByText('Dashboard')).toBeDefined();
+    expect(screen.getAllByText('Setup & Curriculum').length).toBeGreaterThan(0);
+    expect(screen.getByText('Logout')).toBeDefined();
+    expect(screen.getByText('Welcome, Dr. Mahmudul Hasan!')).toBeDefined();
+
+    // Header toggle button invites switching to Bangla
+    const toggleBtn = screen.getByTestId('dashboard-lang-toggle');
+    expect(toggleBtn.textContent).toContain('বাংলা');
+  });
+
+  it('switches dashboard layout and pages to Bangla on clicking the header button, and back to English on second click', () => {
+    render(
+      <I18nProvider initialLocale="bn">
+        <BrandingProvider>
+          <AuthProvider initialUser={principalUser}>
+            <DashboardLayout>
+              <DashboardHomePage />
+            </DashboardLayout>
+          </AuthProvider>
+        </BrandingProvider>
+      </I18nProvider>,
+    );
+
+    const toggleBtn = screen.getByTestId('dashboard-lang-toggle');
+
+    // Switch to Bangla
+    fireEvent.click(toggleBtn);
+
+    expect(screen.getByText('স্মার্ট ক্যাম্পাস পোর্টাল')).toBeDefined();
+    expect(screen.getByText('স্টাফ ম্যানেজমেন্ট')).toBeDefined();
+    expect(screen.getByText('ড্যাশবোর্ড')).toBeDefined();
+    expect(screen.getByText('লগআউট')).toBeDefined();
+    expect(screen.getByText('স্বাগতম, Dr. Mahmudul Hasan!')).toBeDefined();
+    expect(toggleBtn.textContent).toContain('English');
+    expect(memoryStorage.getItem('sc_dashboard_locale')).toBe('bn');
+
+    // Switch back to English
+    fireEvent.click(toggleBtn);
+
+    expect(screen.getByText('Smart Campus Portal')).toBeDefined();
+    expect(screen.getByText('Dashboard')).toBeDefined();
+    expect(screen.getByText('Welcome, Dr. Mahmudul Hasan!')).toBeDefined();
+    expect(toggleBtn.textContent).toContain('বাংলা');
+    expect(memoryStorage.getItem('sc_dashboard_locale')).toBe('en');
+  });
+
+  it('toggles child dashboard sub-routes (e.g. Attendance) between English default and Bangla', () => {
+    render(
+      <I18nProvider initialLocale="bn">
+        <BrandingProvider>
+          <AuthProvider initialUser={principalUser}>
+            <DashboardLayout>
+              <AttendancePage />
+            </DashboardLayout>
+          </AuthProvider>
+        </BrandingProvider>
+      </I18nProvider>,
+    );
+
+    // Default English on sub-route
+    expect(screen.getByRole('button', { name: /Mark All Present/i })).toBeDefined();
+
+    // Click header toggle to switch to Bangla
+    fireEvent.click(screen.getByTestId('dashboard-lang-toggle'));
+    expect(screen.getByRole('button', { name: /সবাইকে উপস্থিত চিহ্নিত করুন/i })).toBeDefined();
+  });
+});

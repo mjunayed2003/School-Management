@@ -3,6 +3,7 @@ import {
   safeCodeString,
   safeUnicodeString,
   sanitizeUnicodeText,
+  safeUuidSchema,
 } from '../../../core/validation/unicode-sanitizer.js';
 
 // 1. Academic Year DTOs
@@ -191,12 +192,12 @@ export type UpdateSubjectDto = z.infer<typeof updateSubjectSchema>;
 // 8. Section DTOs
 export const createSectionSchema = z
   .object({
-    academicYearId: z.string().uuid(),
-    levelId: z.string().uuid(),
-    shiftId: z.string().uuid(),
+    academicYearId: safeUuidSchema,
+    levelId: safeUuidSchema,
+    shiftId: safeUuidSchema,
     name: safeUnicodeString(1, 50),
     capacity: z.number().int().min(1).max(500).default(40),
-    classTeacherId: z.string().uuid().optional().nullable(),
+    classTeacherId: safeUuidSchema.optional().nullable(),
   })
   .strict();
 
@@ -206,8 +207,8 @@ export const updateSectionSchema = z
   .object({
     name: safeUnicodeString(1, 50).optional(),
     capacity: z.number().int().min(1).max(500).optional(),
-    classTeacherId: z.string().uuid().optional().nullable(),
-    shiftId: z.string().uuid().optional(),
+    classTeacherId: safeUuidSchema.optional().nullable(),
+    shiftId: safeUuidSchema.optional(),
   })
   .strict();
 
@@ -254,3 +255,15 @@ export const applyTemplateSchema = z
   .strict();
 
 export type ApplyTemplateDto = z.infer<typeof applyTemplateSchema>;
+
+// 12. Plan Upgrade Request DTOs
+export const createPlanUpgradeRequestSchema = z
+  .object({
+    requestedType: z.enum(['KG', 'SCHOOL', 'MADRASA', 'COLLEGE', 'POLYTECHNIC']),
+    requestedPlan: z.enum(['BASIC', 'STANDARD', 'PREMIUM']).default('STANDARD'),
+    reason: safeUnicodeString(2, 500).optional().nullable(),
+  })
+  .strict();
+
+export type CreatePlanUpgradeRequestDto = z.infer<typeof createPlanUpgradeRequestSchema>;
+

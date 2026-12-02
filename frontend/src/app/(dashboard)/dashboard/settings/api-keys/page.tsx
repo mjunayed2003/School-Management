@@ -5,13 +5,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Modal } from '@/components/ui/modal';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export interface ApiKeyItem {
   id: string;
   name: string;
+  nameEn?: string;
   keyPrefix: string;
   scopes: string[];
   branchName?: string;
+  branchNameEn?: string;
   isSandbox: boolean;
   rateLimitRpm: number;
   createdAt: string;
@@ -23,9 +26,11 @@ const INITIAL_API_KEYS: ApiKeyItem[] = [
   {
     id: 'k-1',
     name: 'বায়োমেট্রিক হাজিরা মেশিন ইন্টিগ্রেশন',
+    nameEn: 'Biometric Attendance Machine Integration',
     keyPrefix: 'sc_live_9f81a2b3...',
     scopes: ['attendance:write', 'attendance:read'],
     branchName: 'প্রধান ক্যাম্পাস',
+    branchNameEn: 'Main Campus',
     isSandbox: false,
     rateLimitRpm: 120,
     createdAt: '2026-11-20T10:00:00Z',
@@ -35,6 +40,7 @@ const INITIAL_API_KEYS: ApiKeyItem[] = [
   {
     id: 'k-2',
     name: 'লাইব্রেরি আরএফআইডি স্ক্যানার',
+    nameEn: 'Library RFID Scanner',
     keyPrefix: 'sc_live_c4d5e6f7...',
     scopes: ['students:read'],
     isSandbox: false,
@@ -46,17 +52,18 @@ const INITIAL_API_KEYS: ApiKeyItem[] = [
 ];
 
 const AVAILABLE_SCOPES = [
-  { id: 'students:read', label: 'শিক্ষার্থী তথ্য পঠন (students:read)' },
-  { id: 'students:write', label: 'শিক্ষার্থী তথ্য লিখন (students:write)' },
-  { id: 'attendance:read', label: 'উপস্থিতি রেকর্ড পঠন (attendance:read)' },
-  { id: 'attendance:write', label: 'হাজিরা রেকর্ড সংরক্ষণ (attendance:write)' },
-  { id: 'fees:read', label: 'ফি ও ইনভয়েস পঠন (fees:read)' },
-  { id: 'fees:write', label: 'ফি কালেকশন লিখন (fees:write)' },
-  { id: 'exams:read', label: 'পরীক্ষা ও ফলাফল পঠন (exams:read)' },
-  { id: 'branches:read', label: 'ক্যাম্পাস ও শাখা তথ্য (branches:read)' },
+  { id: 'students:read', labelBn: 'শিক্ষার্থী তথ্য পঠন (students:read)', labelEn: 'Read Student Data (students:read)' },
+  { id: 'students:write', labelBn: 'শিক্ষার্থী তথ্য লিখন (students:write)', labelEn: 'Write Student Data (students:write)' },
+  { id: 'attendance:read', labelBn: 'উপস্থিতি রেকর্ড পঠন (attendance:read)', labelEn: 'Read Attendance Records (attendance:read)' },
+  { id: 'attendance:write', labelBn: 'হাজিরা রেকর্ড সংরক্ষণ (attendance:write)', labelEn: 'Write Attendance Records (attendance:write)' },
+  { id: 'fees:read', labelBn: 'ফি ও ইনভয়েস পঠন (fees:read)', labelEn: 'Read Fees & Invoices (fees:read)' },
+  { id: 'fees:write', labelBn: 'ফি কালেকশন লিখন (fees:write)', labelEn: 'Write Fee Collection (fees:write)' },
+  { id: 'exams:read', labelBn: 'পরীক্ষা ও ফলাফল পঠন (exams:read)', labelEn: 'Read Exams & Results (exams:read)' },
+  { id: 'branches:read', labelBn: 'ক্যাম্পাস ও শাখা তথ্য (branches:read)', labelEn: 'Read Campus & Branch Info (branches:read)' },
 ];
 
 export default function ApiKeysSettingsPage() {
+  const { locale, bi } = useDashboardI18n();
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>(INITIAL_API_KEYS);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
@@ -120,14 +127,26 @@ export default function ApiKeysSettingsPage() {
     // Explicitly wipe the plaintext key from component state memory
     setPlaintextKey(null);
     setCopied(false);
-    setNotification('এপিআই কি নিরাপদে তৈরি হয়েছে এবং মেমরি থেকে গোপনীয় তথ্য মুছে ফেলা হয়েছে।');
+    setNotification(
+      bi(
+        'API key created securely and secret value has been cleared from memory.',
+        'এপিআই কি নিরাপদে তৈরি হয়েছে এবং মেমরি থেকে গোপনীয় তথ্য মুছে ফেলা হয়েছে।',
+      ),
+    );
   };
 
   const handleConfirmRevoke = () => {
     if (!selectedKeyForRevoke) return;
+    const keyDisplayName =
+      locale === 'bn' ? selectedKeyForRevoke.name : (selectedKeyForRevoke.nameEn ?? selectedKeyForRevoke.name);
     setApiKeys((prev) => prev.filter((k) => k.id !== selectedKeyForRevoke.id));
     setIsRevokeModalOpen(false);
-    setNotification(`${selectedKeyForRevoke.name} এপিআই কি সফলভাবে তাৎক্ষণিকভাবে বাতিল (Revoked) করা হয়েছে।`);
+    setNotification(
+      bi(
+        `${keyDisplayName} API key has been immediately revoked.`,
+        `${keyDisplayName} এপিআই কি সফলভাবে তাৎক্ষণিকভাবে বাতিল (Revoked) করা হয়েছে।`,
+      ),
+    );
     setSelectedKeyForRevoke(null);
   };
 
@@ -142,9 +161,14 @@ export default function ApiKeysSettingsPage() {
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">ইন্টিগ্রেশন এপিআই কি (API Keys)</h2>
+          <h2 className="text-xl font-bold text-slate-900">
+            {bi('Integration API Keys', 'ইন্টিগ্রেশন এপিআই কি (API Keys)')}
+          </h2>
           <p className="text-xs text-slate-500 mt-1">
-            বায়োমেট্রিক ডিভাইস, আরএফআইডি গেট ও বহিঃস্থ সিস্টেমের জন্য নিরাপদ প্রোগ্রামাটিক এক্সেস
+            {bi(
+              'Secure programmatic access for biometric devices, RFID gates, and external systems',
+              'বায়োমেট্রিক ডিভাইস, আরএফআইডি গেট ও বহিঃস্থ সিস্টেমের জন্য নিরাপদ প্রোগ্রামাটিক এক্সেস',
+            )}
           </p>
         </div>
         <div>
@@ -154,7 +178,7 @@ export default function ApiKeysSettingsPage() {
             className="bg-brand-primary text-white font-semibold text-xs"
             data-testid="create-api-key-btn"
           >
-            + নতুন API Key তৈরি করুন
+            {bi('+ Create New API Key', '+ নতুন API Key তৈরি করুন')}
           </Button>
         </div>
       </div>
@@ -174,41 +198,49 @@ export default function ApiKeysSettingsPage() {
 
       {/* Security Best Practices Card */}
       <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-xl text-indigo-900 text-xs leading-relaxed space-y-1">
-        <span className="font-bold block">🔒 এপিআই নিরাপত্তা নীতিমালা:</span>
+        <span className="font-bold block">{bi('🔒 API Security Policy:', '🔒 এপিআই নিরাপত্তা নীতিমালা:')}</span>
         <p>
-          &bull; এপিআই কি-সমূহ ডাটাবেজে কেবল একমুখী HMAC-SHA256 হ্যাশ আকারে সংরক্ষিত থাকে।
-          তৈরির সময় কী-টি শুধুমাত্র একবার প্রদর্শন করা হয়।
+          {bi(
+            '• API keys are stored in the database strictly as one-way HMAC-SHA256 hashes. The key is displayed only once upon creation.',
+            '• এপিআই কি-সমূহ ডাটাবেজে কেবল একমুখী HMAC-SHA256 হ্যাশ আকারে সংরক্ষিত থাকে। তৈরির সময় কী-টি শুধুমাত্র একবার প্রদর্শন করা হয়।',
+          )}
         </p>
         <p>
-          &bull; এপিআই কি কখনো সুপার অ্যাডমিন কনসোলে প্রবেশ করতে পারে না এবং সংবেদনশীল তথ্য
-          (যেমন: NID বা স্বাস্থ্য রেকর্ড) সর্বদা স্বয়ংক্রিয়ভাবে ফিল্টার করা হয়।
+          {bi(
+            '• API keys can never access the Super Admin console, and sensitive data (such as NID or health records) is always automatically filtered out.',
+            '• এপিআই কি কখনো সুপার অ্যাডমিন কনসোলে প্রবেশ করতে পারে না এবং সংবেদনশীল তথ্য (যেমন: NID বা স্বাস্থ্য রেকর্ড) সর্বদা স্বয়ংক্রিয়ভাবে ফিল্টার করা হয়।',
+          )}
         </p>
       </div>
 
       {/* API Keys Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">সক্রিয় এপিআই কি তালিকা</h3>
-          <span className="text-xs text-slate-500 font-mono">মোট {apiKeys.length}টি</span>
+          <h3 className="text-sm font-bold text-slate-900">{bi('Active API Keys', 'সক্রিয় এপিআই কি তালিকা')}</h3>
+          <span className="text-xs text-slate-500 font-mono">
+            {bi(`Total ${apiKeys.length}`, `মোট ${apiKeys.length}টি`)}
+          </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-600">
             <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
               <tr>
-                <th className="px-4 py-3">কি-এর নাম ও প্রিফিক্স</th>
-                <th className="px-4 py-3">স্কোপ (Scopes)</th>
-                <th className="px-4 py-3">পরিবেশ</th>
-                <th className="px-4 py-3">রেট লিমিট</th>
-                <th className="px-4 py-3">সর্বশেষ ব্যবহার</th>
-                <th className="px-4 py-3 text-right">বাতিল / অ্যাকশন</th>
+                <th className="px-4 py-3">{bi('Key Name & Prefix', 'কি-এর নাম ও প্রিফিক্স')}</th>
+                <th className="px-4 py-3">{bi('Scopes', 'স্কোপ (Scopes)')}</th>
+                <th className="px-4 py-3">{bi('Environment', 'পরিবেশ')}</th>
+                <th className="px-4 py-3">{bi('Rate Limit', 'রেট লিমিট')}</th>
+                <th className="px-4 py-3">{bi('Last Used', 'সর্বশেষ ব্যবহার')}</th>
+                <th className="px-4 py-3 text-right">{bi('Revoke / Actions', 'বাতিল / অ্যাকশন')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {apiKeys.map((key) => (
                 <tr key={key.id} className="hover:bg-slate-50/80">
                   <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-900">{key.name}</p>
+                    <p className="font-semibold text-slate-900">
+                      {locale === 'bn' ? key.name : (key.nameEn ?? key.name)}
+                    </p>
                     <p className="font-mono text-slate-500 text-[11px] mt-0.5">{key.keyPrefix}</p>
                   </td>
                   <td className="px-4 py-3">
@@ -226,11 +258,11 @@ export default function ApiKeysSettingsPage() {
                   <td className="px-4 py-3">
                     {key.isSandbox ? (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                        স্যান্ডবক্স (sc_test_)
+                        {bi('Sandbox (sc_test_)', 'স্যান্ডবক্স (sc_test_)')}
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        লাইভ (sc_live_)
+                        {bi('Live (sc_live_)', 'লাইভ (sc_live_)')}
                       </span>
                     )}
                   </td>
@@ -239,10 +271,10 @@ export default function ApiKeysSettingsPage() {
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-500">
                     {key.lastUsedAt
-                      ? new Date(key.lastUsedAt).toLocaleString('bn-BD', {
+                      ? new Date(key.lastUsedAt).toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US', {
                           timeZone: 'Asia/Dhaka',
                         })
-                      : 'ব্যবহৃত হয়নি'}
+                      : bi('Never used', 'ব্যবহৃত হয়নি')}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <Button
@@ -255,7 +287,7 @@ export default function ApiKeysSettingsPage() {
                       }}
                       className="text-rose-600 border-rose-200 hover:bg-rose-50 text-[11px] h-7"
                     >
-                      বাতিল (Revoke)
+                      {bi('Revoke', 'বাতিল (Revoke)')}
                     </Button>
                   </td>
                 </tr>
@@ -269,23 +301,23 @@ export default function ApiKeysSettingsPage() {
       <Modal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
-        title="নতুন এপিআই কি তৈরি করুন"
+        title={bi('Create New API Key', 'নতুন এপিআই কি তৈরি করুন')}
         size="md"
       >
         <form onSubmit={handleCreateKey} className="space-y-4 text-xs">
           <Input
             id="keyName"
-            label="কি-এর পরিচয়মূলক নাম"
+            label={bi('Descriptive Key Name', 'কি-এর পরিচয়মূলক নাম')}
             required
             value={keyName}
             onChange={(e) => setKeyName(e.target.value)}
-            placeholder="যেমন: গেট ১ বায়োমেট্রিক হাজিরা মেশিন"
+            placeholder={bi('e.g., Gate 1 Biometric Attendance Machine', 'যেমন: গেট ১ বায়োমেট্রিক হাজিরা মেশিন')}
             className="text-xs"
           />
 
           <div>
             <label className="block text-slate-700 mb-1 font-medium">
-              অনুমোদিত স্কোপ নির্বাচন করুন <span className="text-rose-500">*</span>
+              {bi('Select Permitted Scopes', 'অনুমোদিত স্কোপ নির্বাচন করুন')} <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 bg-slate-50 rounded-lg border border-slate-200">
               {AVAILABLE_SCOPES.map((sc) => (
@@ -299,7 +331,7 @@ export default function ApiKeysSettingsPage() {
                     onChange={() => toggleScope(sc.id)}
                     className="rounded border-slate-300 text-brand-primary focus:ring-brand-primary"
                   />
-                  <span className="text-[11px]">{sc.label}</span>
+                  <span className="text-[11px]">{locale === 'bn' ? sc.labelBn : sc.labelEn}</span>
                 </label>
               ))}
             </div>
@@ -307,15 +339,15 @@ export default function ApiKeysSettingsPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-700 mb-1 font-medium">রেট লিমিট (RPM)</label>
+              <label className="block text-slate-700 mb-1 font-medium">{bi('Rate Limit (RPM)', 'রেট লিমিট (RPM)')}</label>
               <Select
                 value={rateLimitRpm}
                 onChange={(e) => setRateLimitRpm(e.target.value)}
                 options={[
-                  { value: '30', label: '৩০ রিকোয়েস্ট/মিনিট' },
-                  { value: '60', label: '৬০ রিকোয়েস্ট/মিনিট (ডিফল্ট)' },
-                  { value: '120', label: '১২০ রিকোয়েস্ট/মিনিট' },
-                  { value: '300', label: '৩০০ রিকোয়েস্ট/মিনিট (উচ্চ)' },
+                  { value: '30', label: bi('30 requests/min', '৩০ রিকোয়েস্ট/মিনিট') },
+                  { value: '60', label: bi('60 requests/min (Default)', '৬০ রিকোয়েস্ট/মিনিট (ডিফল্ট)') },
+                  { value: '120', label: bi('120 requests/min', '১২০ রিকোয়েস্ট/মিনিট') },
+                  { value: '300', label: bi('300 requests/min (High)', '৩০০ রিকোয়েস্ট/মিনিট (উচ্চ)') },
                 ]}
                 className="text-xs"
               />
@@ -329,14 +361,19 @@ export default function ApiKeysSettingsPage() {
                   onChange={(e) => setIsSandbox(e.target.checked)}
                   className="rounded border-slate-300 text-brand-primary focus:ring-brand-primary"
                 />
-                <span className="text-slate-700 font-medium">স্যান্ডবক্স টেস্ট মোড (sc_test_)</span>
+                <span className="text-slate-700 font-medium">
+                  {bi('Sandbox Test Mode (sc_test_)', 'স্যান্ডবক্স টেস্ট মোড (sc_test_)')}
+                </span>
               </label>
             </div>
           </div>
 
           <Input
             id="ipAllowlist"
-            label="আইপি হোয়াইটলিস্ট (ঐচ্ছিক - কমা দিয়ে একাধিক CIDR/আইপি)"
+            label={bi(
+              'IP Allowlist (Optional - comma-separated CIDRs/IPs)',
+              'আইপি হোয়াইটলিস্ট (ঐচ্ছিক - কমা দিয়ে একাধিক CIDR/আইপি)',
+            )}
             value={ipAllowlist}
             onChange={(e) => setIpAllowlist(e.target.value)}
             placeholder="e.g. 103.145.10.42, 103.145.10.0/24"
@@ -350,14 +387,14 @@ export default function ApiKeysSettingsPage() {
               onClick={() => setIsCreateModalOpen(false)}
               className="text-slate-600 border-slate-300 text-xs"
             >
-              বাতিল
+              {bi('Cancel', 'বাতিল')}
             </Button>
             <Button
               type="submit"
               className="bg-brand-primary text-white font-semibold text-xs"
               data-testid="submit-create-key-btn"
             >
-              তৈরি করুন
+              {bi('Create', 'তৈরি করুন')}
             </Button>
           </div>
         </form>
@@ -368,20 +405,31 @@ export default function ApiKeysSettingsPage() {
         <Modal
           isOpen={Boolean(plaintextKey)}
           onClose={handleCloseShowOnceDialog}
-          title="আপনার সিক্রেট এপিআই কি (Secret API Key)"
+          title={bi('Your Secret API Key', 'আপনার সিক্রেট এপিআই কি (Secret API Key)')}
           size="md"
         >
           <div className="space-y-4 text-xs" data-testid="show-once-api-key-dialog">
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-[11px] leading-relaxed">
-              ⚠️ <span className="font-bold">গুরুত্বপূর্ণ সতর্কতা:</span> এটি{' '}
-              <span className="font-bold underline">শুধুমাত্র একবারই</span> দেখানো হবে। এটি কপি করে
-              আপনার পাসওয়ার্ড ম্যানেজার বা সার্ভার সিক্রেটে সংরক্ষণ করুন। এই উইন্ডো বন্ধ করলে বা
-              রিফ্রেশ করলে কী-টি মেমরি থেকে মুছে যাবে এবং আর কখনোই এটি দেখতে পারবেন না।
+              {locale === 'bn' ? (
+                <>
+                  ⚠️ <span className="font-bold">গুরুত্বপূর্ণ সতর্কতা:</span> এটি{' '}
+                  <span className="font-bold underline">শুধুমাত্র একবারই</span> দেখানো হবে। এটি কপি করে
+                  আপনার পাসওয়ার্ড ম্যানেজার বা সার্ভার সিক্রেটে সংরক্ষণ করুন। এই উইন্ডো বন্ধ করলে বা
+                  রিফ্রেশ করলে কী-টি মেমরি থেকে মুছে যাবে এবং আর কখনোই এটি দেখতে পারবেন না।
+                </>
+              ) : (
+                <>
+                  ⚠️ <span className="font-bold">Important Warning:</span> This key will be shown{' '}
+                  <span className="font-bold underline">only once</span>. Copy and store it in your
+                  password manager or server secrets. Once you close this window or refresh, the key
+                  will be wiped from memory and cannot be viewed again.
+                </>
+              )}
             </div>
 
             <div>
               <label className="block text-slate-700 font-semibold mb-1">
-                প্লেইনটেক্সট এপিআই কি:
+                {bi('Plaintext API Key:', 'প্লেইনটেক্সট এপিআই কি:')}
               </label>
               <div className="flex items-center space-x-2">
                 <input
@@ -397,7 +445,7 @@ export default function ApiKeysSettingsPage() {
                   className="bg-brand-primary text-white text-xs shrink-0 font-semibold"
                   data-testid="copy-key-btn"
                 >
-                  {copied ? '✓ কপি হয়েছে!' : 'কপি করুন'}
+                  {copied ? bi('✓ Copied!', '✓ কপি হয়েছে!') : bi('Copy', 'কপি করুন')}
                 </Button>
               </div>
             </div>
@@ -409,7 +457,7 @@ export default function ApiKeysSettingsPage() {
                 className="bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs"
                 data-testid="close-show-once-dialog-btn"
               >
-                আমি এটি সংরক্ষণ করেছি (উইন্ডো বন্ধ করুন)
+                {bi('I have saved it (Close Window)', 'আমি এটি সংরক্ষণ করেছি (উইন্ডো বন্ধ করুন)')}
               </Button>
             </div>
           </div>
@@ -421,13 +469,29 @@ export default function ApiKeysSettingsPage() {
         <Modal
           isOpen={isRevokeModalOpen}
           onClose={() => setIsRevokeModalOpen(false)}
-          title={`এপিআই কি বাতিল - ${selectedKeyForRevoke.name}`}
+          title={bi(
+            `Revoke API Key - ${selectedKeyForRevoke.nameEn ?? selectedKeyForRevoke.name}`,
+            `এপিআই কি বাতিল - ${selectedKeyForRevoke.name}`,
+          )}
         >
           <div className="space-y-4 text-xs">
             <p className="text-slate-700 leading-relaxed">
-              আপনি কি নিশ্চিত যে <span className="font-bold text-slate-900">{selectedKeyForRevoke.name}</span>{' '}
-              ({selectedKeyForRevoke.keyPrefix}) তাৎক্ষণিকভাবে বাতিল (Revoke) করতে চান? এটি বাতিল করলে
-              এই কি ব্যবহারকারী সমস্ত ডিভাইস বা ইন্টিগ্রেশন থেকে আর কোনো রিকোয়েস্ট সফল হবে না।
+              {locale === 'bn' ? (
+                <>
+                  আপনি কি নিশ্চিত যে <span className="font-bold text-slate-900">{selectedKeyForRevoke.name}</span>{' '}
+                  ({selectedKeyForRevoke.keyPrefix}) তাৎক্ষণিকভাবে বাতিল (Revoke) করতে চান? এটি বাতিল করলে
+                  এই কি ব্যবহারকারী সমস্ত ডিভাইস বা ইন্টিগ্রেশন থেকে আর কোনো রিকোয়েস্ট সফল হবে না।
+                </>
+              ) : (
+                <>
+                  Are you sure you want to immediately revoke{' '}
+                  <span className="font-bold text-slate-900">
+                    {selectedKeyForRevoke.nameEn ?? selectedKeyForRevoke.name}
+                  </span>{' '}
+                  ({selectedKeyForRevoke.keyPrefix})? Once revoked, any device or integration using
+                  this key will no longer be able to authenticate requests.
+                </>
+              )}
             </p>
 
             <div className="flex justify-end space-x-2 pt-2 border-t border-slate-200">
@@ -437,14 +501,14 @@ export default function ApiKeysSettingsPage() {
                 onClick={() => setIsRevokeModalOpen(false)}
                 className="text-slate-600 border-slate-300 text-xs"
               >
-                বাতিল
+                {bi('Cancel', 'বাতিল')}
               </Button>
               <Button
                 type="button"
                 onClick={handleConfirmRevoke}
                 className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
               >
-                হ্যাঁ, নিশ্চিত বাতিল করুন
+                {bi('Yes, Revoke Immediately', 'হ্যাঁ, নিশ্চিত বাতিল করুন')}
               </Button>
             </div>
           </div>

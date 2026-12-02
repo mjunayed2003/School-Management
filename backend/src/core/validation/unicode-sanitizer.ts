@@ -73,3 +73,14 @@ export const safeCodeString = (min = 1, max = 50) =>
     .refine((val) => /^[A-Z0-9_-]+$/.test(val), {
       message: 'Code must only contain uppercase alphanumeric characters, hyphens, and underscores',
     });
+
+/**
+ * Zod schema for standard UUID strings (case-insensitive hexadecimal with hyphens).
+ * Accepts any valid 8-4-4-4-12 hex format without strict RFC version limits.
+ */
+export const safeUuidSchema = z
+  .string()
+  .regex(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/, {
+    message: 'Invalid UUID format',
+  });
+

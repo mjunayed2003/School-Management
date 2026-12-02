@@ -5,12 +5,14 @@ import { Can } from '@/components/auth/can';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Button, Input, Select, Modal, ConfirmDialog, Checkbox } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 type UserTab = 'users' | 'roles' | 'audit';
 
 interface UserListItem {
   id: string;
   name: string;
+  nameEn?: string;
   email: string;
   phone: string;
   role: string;
@@ -27,10 +29,12 @@ interface AuditLogEntry {
   ipAddress: string;
   timestamp: string;
   diffSummary: string;
+  diffSummaryEn?: string;
 }
 
 export default function UsersAndRolesPage() {
   const { user } = useAuth();
+  const { locale, bi } = useDashboardI18n();
   const [activeTab, setActiveTab] = useState<UserTab>('users');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
@@ -41,6 +45,7 @@ export default function UsersAndRolesPage() {
     {
       id: 'u-1',
       name: 'মোঃ আব্দুল হান্নান',
+      nameEn: 'Md. Abdul Hannan',
       email: 'principal@school.edu.bd',
       phone: '01711223344',
       role: 'PRINCIPAL',
@@ -50,6 +55,7 @@ export default function UsersAndRolesPage() {
     {
       id: 'u-2',
       name: 'কাজী নজরুল ইসলাম',
+      nameEn: 'Kazi Nazrul Islam',
       email: 'teacher1@school.edu.bd',
       phone: '01811223344',
       role: 'TEACHER',
@@ -59,6 +65,7 @@ export default function UsersAndRolesPage() {
     {
       id: 'u-3',
       name: 'মোঃ রফিকুল ইসলাম',
+      nameEn: 'Md. Rafiqul Islam',
       email: 'accountant@school.edu.bd',
       phone: '01911223344',
       role: 'ACCOUNTANT',
@@ -69,6 +76,7 @@ export default function UsersAndRolesPage() {
 
   const handleToggleTwoFactor = async (targetUser: UserListItem) => {
     const newStatus = !targetUser.twoFactorEnrolled;
+    const displayName = locale === 'bn' ? targetUser.name : (targetUser.nameEn ?? targetUser.name);
     try {
       await apiClient
         .post(`/api/auth/admin/users/${targetUser.id}/2fa`, { enabled: newStatus })
@@ -79,13 +87,19 @@ export default function UsersAndRolesPage() {
         ),
       );
       setSuccessMessage(
-        `${targetUser.name} এর জন্য ২-ফ্যাক্টর অথেন্টিকেশন সফলভাবে ${
-          newStatus ? 'চালু' : 'বন্ধ'
-        } করা হয়েছে।`,
+        bi(
+          `2-Factor Authentication has been ${newStatus ? 'enabled' : 'disabled'} for ${displayName}.`,
+          `${displayName} এর জন্য ২-ফ্যাক্টর অথেন্টিকেশন সফলভাবে ${newStatus ? 'চালু' : 'বন্ধ'} করা হয়েছে।`,
+        ),
       );
       setTimeout(() => setSuccessMessage(null), 4000);
     } catch {
-      setErrorMessage('২-ফ্যাক্টর অথেন্টিকেশন স্ট্যাটাস পরিবর্তন করা সম্ভব হয়নি');
+      setErrorMessage(
+        bi(
+          'Unable to update 2-Factor Authentication status',
+          '২-ফ্যাক্টর অথেন্টিকেশন স্ট্যাটাস পরিবর্তন করা সম্ভব হয়নি',
+        ),
+      );
     }
   };
 
@@ -131,6 +145,7 @@ export default function UsersAndRolesPage() {
       ipAddress: '103.145.23.10',
       timestamp: '2026-11-17 10:14:22',
       diffSummary: 'উন্মোচিত ফিল্ড: phone (দাপ্তরিক প্রশাসনিক যাচাইকরণ)',
+      diffSummaryEn: 'Revealed field: phone (official administrative verification)',
     },
     {
       id: 'aud-02',
@@ -141,6 +156,7 @@ export default function UsersAndRolesPage() {
       ipAddress: '103.145.23.10',
       timestamp: '2026-11-16 16:45:10',
       diffSummary: 'ফলাফল ড্রাফট হতে চূড়ান্ত প্রকাশনায় রূপান্তর',
+      diffSummaryEn: 'Results transitioned from draft to final published state',
     },
     {
       id: 'aud-03',
@@ -151,6 +167,7 @@ export default function UsersAndRolesPage() {
       ipAddress: '103.145.23.15',
       timestamp: '2026-11-16 11:30:00',
       diffSummary: '৳ ১,৬০০ নগদ ফি সংগ্রহ ও মানি রসিদ তৈরি',
+      diffSummaryEn: '৳ 1,600 cash fee collected and money receipt generated',
     },
   ]);
 
@@ -178,14 +195,20 @@ export default function UsersAndRolesPage() {
         {
           id: `u-${Date.now()}`,
           name: 'আমন্ত্রিত ব্যবহারকারী',
+          nameEn: 'Invited User',
           email: inviteEmail.trim(),
-          phone: invitePhone.trim() || 'প্রযোজ্য নয়',
+          phone: invitePhone.trim() || '',
           role: inviteRole,
           twoFactorEnrolled: false,
           status: 'INVITED',
         },
       ]);
-      setSuccessMessage(`আমন্ত্রণপত্র "${inviteEmail}"-এ সফলভাবে পাঠানো হয়েছে!`);
+      setSuccessMessage(
+        bi(
+          `Invitation sent successfully to "${inviteEmail}"!`,
+          `আমন্ত্রণপত্র "${inviteEmail}"-এ সফলভাবে পাঠানো হয়েছে!`,
+        ),
+      );
       setShowInviteModal(false);
       setInviteEmail('');
       setInvitePhone('');
@@ -199,14 +222,20 @@ export default function UsersAndRolesPage() {
           {
             id: `u-${Date.now()}`,
             name: 'আমন্ত্রিত ব্যবহারকারী',
+            nameEn: 'Invited User',
             email: inviteEmail.trim(),
-            phone: invitePhone.trim() || 'প্রযোজ্য নয়',
+            phone: invitePhone.trim() || '',
             role: inviteRole,
             twoFactorEnrolled: false,
             status: 'INVITED',
           },
         ]);
-        setSuccessMessage(`আমন্ত্রণপত্র "${inviteEmail}"-এ সফলভাবে পাঠানো হয়েছে!`);
+        setSuccessMessage(
+          bi(
+            `Invitation sent successfully to "${inviteEmail}"!`,
+            `আমন্ত্রণপত্র "${inviteEmail}"-এ সফলভাবে পাঠানো হয়েছে!`,
+          ),
+        );
         setShowInviteModal(false);
       }
     } finally {
@@ -216,14 +245,17 @@ export default function UsersAndRolesPage() {
 
   const handleSaveCustomRole = () => {
     if (!customRoleName.trim()) {
-      setErrorMessage('কাস্টম রোলের নাম প্রদান করুন');
+      setErrorMessage(bi('Please enter a custom role name', 'কাস্টম রোলের নাম প্রদান করুন'));
       return;
     }
     setIsSavingRole(true);
     setTimeout(() => {
       setIsSavingRole(false);
       setSuccessMessage(
-        `কাস্টম রোল "${customRoleName}" (${selectedPermissions.length} টি পারমিশন সহ) সফলভাবে সংরক্ষিত হয়েছে।`,
+        bi(
+          `Custom role "${customRoleName}" (with ${selectedPermissions.length} permissions) saved successfully.`,
+          `কাস্টম রোল "${customRoleName}" (${selectedPermissions.length} টি পারমিশন সহ) সফলভাবে সংরক্ষিত হয়েছে।`,
+        ),
       );
       setCustomRoleName('');
       setCustomRoleDescription('');
@@ -236,9 +268,14 @@ export default function UsersAndRolesPage() {
       permission="security.manage"
       fallback={
         <div className="p-8 text-center bg-white rounded-xl border border-slate-200">
-          <p className="text-rose-600 font-bold text-base">প্রবেশাধিকার সংরক্ষিত</p>
+          <p className="text-rose-600 font-bold text-base">
+            {bi('Access Restricted', 'প্রবেশাধিকার সংরক্ষিত')}
+          </p>
           <p className="text-slate-500 text-xs mt-1">
-            ব্যবহারকারী ও নিরাপত্তা অডিট দেখার অনুমতি আপনার অ্যাকাউন্টে নেই।
+            {bi(
+              'Your account does not have permission to view users and security audits.',
+              'ব্যবহারকারী ও নিরাপত্তা অডিট দেখার অনুমতি আপনার অ্যাকাউন্টে নেই।',
+            )}
           </p>
         </div>
       }
@@ -247,10 +284,13 @@ export default function UsersAndRolesPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              ব্যবহারকারী, রোল ও নিরাপত্তা অডিট
+              {bi('Users, Roles & Security Audit', 'ব্যবহারকারী, রোল ও নিরাপত্তা অডিট')}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              ব্যবহারকারী আমন্ত্রণ, নিয়ন্ত্রিত পারমিশন রোল এডিটর ও কেন্দ্রীয় অডিট লগ
+              {bi(
+                'User invitations, scoped permission role editor, and centralized audit logs',
+                'ব্যবহারকারী আমন্ত্রণ, নিয়ন্ত্রিত পারমিশন রোল এডিটর ও কেন্দ্রীয় অডিট লগ',
+              )}
             </p>
           </div>
         </div>
@@ -263,7 +303,7 @@ export default function UsersAndRolesPage() {
             <p className="font-semibold">{errorMessage}</p>
             {errorRequestId && (
               <p className="text-[11px] font-mono text-rose-600">
-                অনুরোধ আইডি (Request ID): {errorRequestId}
+                {bi('Request ID:', 'অনুরোধ আইডি (Request ID):')} {errorRequestId}
               </p>
             )}
           </div>
@@ -286,7 +326,7 @@ export default function UsersAndRolesPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            স্টাফ ও ব্যবহারকারী (Users)
+            {bi('Staff & Users', 'স্টাফ ও ব্যবহারকারী (Users)')}
           </button>
           <button
             type="button"
@@ -297,7 +337,7 @@ export default function UsersAndRolesPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            কাস্টম রোল এডিটর (Role Editor)
+            {bi('Custom Role Editor', 'কাস্টম রোল এডিটর (Role Editor)')}
           </button>
           <button
             type="button"
@@ -308,7 +348,7 @@ export default function UsersAndRolesPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            নিরাপত্তা অডিট লগ (Audit Viewer)
+            {bi('Security Audit Log', 'নিরাপত্তা অডিট লগ (Audit Viewer)')}
           </button>
         </div>
 
@@ -317,7 +357,7 @@ export default function UsersAndRolesPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">
-                নিবন্ধিত ও আমন্ত্রিত ব্যবহারকারী তালিকা
+                {bi('Registered & Invited Users', 'নিবন্ধিত ও আমন্ত্রিত ব্যবহারকারী তালিকা')}
               </h2>
               <Button
                 type="button"
@@ -325,7 +365,7 @@ export default function UsersAndRolesPage() {
                 size="sm"
                 onClick={() => setShowInviteModal(true)}
               >
-                + ব্যবহারকারী আমন্ত্রণ জানান
+                {bi('+ Invite User', '+ ব্যবহারকারী আমন্ত্রণ জানান')}
               </Button>
             </div>
 
@@ -333,24 +373,28 @@ export default function UsersAndRolesPage() {
               <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-4 font-semibold">নাম ও ইমেইল</th>
-                    <th className="py-2.5 px-4 font-semibold">ফোন নম্বর</th>
-                    <th className="py-2.5 px-4 font-semibold">বরাদ্দকৃত রোল</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Name & Email', 'নাম ও ইমেইল')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Phone Number', 'ফোন নম্বর')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Assigned Role', 'বরাদ্দকৃত রোল')}</th>
                     <th className="py-2.5 px-4 font-semibold text-center">
-                      ২-স্টেপ ভেরিফিকেশন (2FA)
+                      {bi('2-Step Verification (2FA)', '২-স্টেপ ভেরিফিকেশন (2FA)')}
                     </th>
-                    <th className="py-2.5 px-4 font-semibold">স্ট্যাটাস</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">২FA নিয়ন্ত্রণ</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Status', 'স্ট্যাটাস')}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">{bi('2FA Control', '২FA নিয়ন্ত্রণ')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {users.map((u) => (
                     <tr key={u.id} className="hover:bg-slate-50/50">
                       <td className="py-2.5 px-4">
-                        <p className="font-semibold text-slate-900">{u.name}</p>
+                        <p className="font-semibold text-slate-900">
+                          {locale === 'bn' ? u.name : (u.nameEn ?? u.name)}
+                        </p>
                         <p className="text-xs text-slate-500 font-mono">{u.email}</p>
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-slate-700">{u.phone}</td>
+                      <td className="py-2.5 px-4 font-mono text-slate-700">
+                        {u.phone || bi('N/A', 'প্রযোজ্য নয়')}
+                      </td>
                       <td className="py-2.5 px-4">
                         <span className="font-mono font-semibold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded text-xs">
                           {u.role}
@@ -364,7 +408,9 @@ export default function UsersAndRolesPage() {
                               : 'bg-slate-100 text-slate-600 border-slate-200'
                           }`}
                         >
-                          {u.twoFactorEnrolled ? '✓ সক্রিয় (অন)' : 'নিষ্ক্রিয় (অফ)'}
+                          {u.twoFactorEnrolled
+                            ? bi('✓ Active (On)', '✓ সক্রিয় (অন)')
+                            : bi('Inactive (Off)', 'নিষ্ক্রিয় (অফ)')}
                         </span>
                       </td>
                       <td className="py-2.5 px-4">
@@ -385,11 +431,11 @@ export default function UsersAndRolesPage() {
                           }`}
                           title={
                             u.twoFactorEnrolled
-                              ? 'ইউজারের ২FA বন্ধ করতে ক্লিক করুন'
-                              : 'ইউজারের ২FA চালু করতে ক্লিক করুন'
+                              ? bi('Click to disable 2FA for this user', 'ইউজারের ২FA বন্ধ করতে ক্লিক করুন')
+                              : bi('Click to enable 2FA for this user', 'ইউজারের ২FA চালু করতে ক্লিক করুন')
                           }
                         >
-                          {u.twoFactorEnrolled ? '২FA বন্ধ করুন' : '২FA চালু করুন'}
+                          {u.twoFactorEnrolled ? bi('Disable 2FA', '২FA বন্ধ করুন') : bi('Enable 2FA', '২FA চালু করুন')}
                         </button>
                       </td>
                     </tr>
@@ -405,32 +451,40 @@ export default function UsersAndRolesPage() {
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6 max-w-2xl">
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                কাস্টম রোল তৈরি ও পারমিশন ম্যাট্রিক্স
+                {bi('Create Custom Role & Permission Matrix', 'কাস্টম রোল তৈরি ও পারমিশন ম্যাট্রিক্স')}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                🔒 নিরাপত্তা নিয়ম: আপনি শুধুমাত্র নিজের অর্জিত পারমিশনসমূহ অন্য কাস্টম রোলে বরাদ্দ করতে পারেন
-                (Privilege Escalation Prevention)।
+                {bi(
+                  '🔒 Security Rule: You can only grant permissions that you possess yourself (Privilege Escalation Prevention).',
+                  '🔒 নিরাপত্তা নিয়ম: আপনি শুধুমাত্র নিজের অর্জিত পারমিশনসমূহ অন্য কাস্টম রোলে বরাদ্দ করতে পারেন (Privilege Escalation Prevention)।',
+                )}
               </p>
             </div>
 
             <div className="space-y-4">
               <Input
-                label="কাস্টম রোলের নাম"
+                label={bi('Custom Role Name', 'কাস্টম রোলের নাম')}
                 value={customRoleName}
                 onChange={(e) => setCustomRoleName(e.target.value)}
-                placeholder="যেমন: সিনিয়র গণিত শিক্ষক ও পরীক্ষা সহকারী"
+                placeholder={bi(
+                  'e.g., Senior Math Teacher & Exam Assistant',
+                  'যেমন: সিনিয়র গণিত শিক্ষক ও পরীক্ষা সহকারী',
+                )}
                 required
               />
               <Input
-                label="রোলের বিবরণ"
+                label={bi('Role Description', 'রোলের বিবরণ')}
                 value={customRoleDescription}
                 onChange={(e) => setCustomRoleDescription(e.target.value)}
-                placeholder="দায়িত্ব ও পরিধি সংক্ষেপে লিখুন..."
+                placeholder={bi('Briefly describe responsibilities and scope...', 'দায়িত্ব ও পরিধি সংক্ষেপে লিখুন...')}
               />
 
               <div className="space-y-2 pt-2">
                 <span className="text-xs font-bold text-slate-700 block">
-                  বরাদ্দযোগ্য পারমিশন তালিকা ({actorPermissions.length} টি পারমিশন উপলব্ধ):
+                  {bi(
+                    `Assignable Permissions (${actorPermissions.length} permissions available):`,
+                    `বরাদ্দযোগ্য পারমিশন তালিকা (${actorPermissions.length} টি পারমিশন উপলব্ধ):`,
+                  )}
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200 max-h-64 overflow-y-auto">
                   {actorPermissions.map((perm) => (
@@ -456,7 +510,7 @@ export default function UsersAndRolesPage() {
                 isLoading={isSavingRole}
                 onClick={handleSaveCustomRole}
               >
-                কাস্টম রোল সংরক্ষণ করুন
+                {bi('Save Custom Role', 'কাস্টম রোল সংরক্ষণ করুন')}
               </Button>
             </div>
           </div>
@@ -468,20 +522,23 @@ export default function UsersAndRolesPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  সেন্ট্রাল অডিট ট্রেইল (Audit Logs)
+                  {bi('Central Audit Trail (Audit Logs)', 'সেন্ট্রাল অডিট ট্রেইল (Audit Logs)')}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  প্রতিটি সংবেদনশীল পরিবর্তন ও পিআইআই উন্মোচন হ্যাশ-চেইন দ্বারা সংরক্ষিত
+                  {bi(
+                    'Every sensitive change and PII reveal is preserved via a tamper-evident hash chain',
+                    'প্রতিটি সংবেদনশীল পরিবর্তন ও পিআইআই উন্মোচন হ্যাশ-চেইন দ্বারা সংরক্ষিত',
+                  )}
                 </p>
               </div>
               <Select
                 value={auditFilterAction}
                 onChange={(e) => setAuditFilterAction(e.target.value)}
                 options={[
-                  { value: '', label: 'সকল অ্যাকশন (All Actions)' },
-                  { value: 'PII_REVEAL', label: 'PII_REVEAL (ব্যক্তিগত তথ্য উন্মোচন)' },
-                  { value: 'RESULTS_PUBLISH', label: 'RESULTS_PUBLISH (ফলাফল প্রকাশ)' },
-                  { value: 'PAYMENT_COLLECT', label: 'PAYMENT_COLLECT (ফি সংগ্রহ)' },
+                  { value: '', label: bi('All Actions', 'সকল অ্যাকশন (All Actions)') },
+                  { value: 'PII_REVEAL', label: bi('PII_REVEAL (Personal Data Reveal)', 'PII_REVEAL (ব্যক্তিগত তথ্য উন্মোচন)') },
+                  { value: 'RESULTS_PUBLISH', label: bi('RESULTS_PUBLISH (Results Published)', 'RESULTS_PUBLISH (ফলাফল প্রকাশ)') },
+                  { value: 'PAYMENT_COLLECT', label: bi('PAYMENT_COLLECT (Fee Collected)', 'PAYMENT_COLLECT (ফি সংগ্রহ)') },
                 ]}
               />
             </div>
@@ -490,12 +547,12 @@ export default function UsersAndRolesPage() {
               <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-4 font-semibold">টাইমস্ট্যাম্প</th>
-                    <th className="py-2.5 px-4 font-semibold">অ্যাকশন</th>
-                    <th className="py-2.5 px-4 font-semibold">লক্ষ্য এনটিটি</th>
-                    <th className="py-2.5 px-4 font-semibold">ব্যবহারকারী ও রোল</th>
-                    <th className="py-2.5 px-4 font-semibold">আইপি ঠিকানা</th>
-                    <th className="py-2.5 px-4 font-semibold">বিবরণ / ডিটেইলস</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Timestamp', 'টাইমস্ট্যাম্প')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Action', 'অ্যাকশন')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Target Entity', 'লক্ষ্য এনটিটি')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('User & Role', 'ব্যবহারকারী ও রোল')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('IP Address', 'আইপি ঠিকানা')}</th>
+                    <th className="py-2.5 px-4 font-semibold">{bi('Description / Details', 'বিবরণ / ডিটেইলস')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -516,7 +573,7 @@ export default function UsersAndRolesPage() {
                         </td>
                         <td className="py-2.5 px-4 font-mono text-slate-600">{log.ipAddress}</td>
                         <td className="py-2.5 px-4 text-xs text-slate-700 max-w-xs">
-                          {log.diffSummary}
+                          {locale === 'bn' ? log.diffSummary : (log.diffSummaryEn ?? log.diffSummary)}
                         </td>
                       </tr>
                     ))}
@@ -530,12 +587,12 @@ export default function UsersAndRolesPage() {
         <Modal
           isOpen={showInviteModal}
           onClose={() => setShowInviteModal(false)}
-          title="নতুন স্টাফ বা শিক্ষককে আমন্ত্রণ জানান"
+          title={bi('Invite New Staff or Teacher', 'নতুন স্টাফ বা শিক্ষককে আমন্ত্রণ জানান')}
           size="md"
         >
           <form onSubmit={handleInviteUser} className="space-y-4">
             <Input
-              label="ইমেইল ঠিকানা"
+              label={bi('Email Address', 'ইমেইল ঠিকানা')}
               type="email"
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
@@ -543,29 +600,29 @@ export default function UsersAndRolesPage() {
               required
             />
             <Input
-              label="মোবাইল নম্বর (ঐচ্ছিক)"
+              label={bi('Mobile Number (Optional)', 'মোবাইল নম্বর (ঐচ্ছিক)')}
               type="tel"
               value={invitePhone}
               onChange={(e) => setInvitePhone(e.target.value)}
               placeholder="017XXXXXXXX"
             />
             <Select
-              label="বরাদ্দকৃত ভূমিকা (Role)"
+              label={bi('Assigned Role', 'বরাদ্দকৃত ভূমিকা (Role)')}
               value={inviteRole}
               onChange={(e) => setInviteRole(e.target.value)}
               options={[
-                { value: 'TEACHER', label: 'শিক্ষক (Teacher)' },
-                { value: 'CLASS_TEACHER', label: 'শ্রেণি শিক্ষক (Class Teacher)' },
-                { value: 'ACCOUNTANT', label: 'হিসাবরক্ষক (Accountant - Mandatory 2FA)' },
-                { value: 'LIBRARIAN', label: 'গ্রন্থাগারিক (Librarian)' },
+                { value: 'TEACHER', label: bi('Teacher', 'শিক্ষক (Teacher)') },
+                { value: 'CLASS_TEACHER', label: bi('Class Teacher', 'শ্রেণি শিক্ষক (Class Teacher)') },
+                { value: 'ACCOUNTANT', label: bi('Accountant (Mandatory 2FA)', 'হিসাবরক্ষক (Accountant - Mandatory 2FA)') },
+                { value: 'LIBRARIAN', label: bi('Librarian', 'গ্রন্থাগারিক (Librarian)') },
               ]}
             />
             <div className="flex justify-end space-x-2 rtl:space-x-reverse pt-2">
               <Button type="button" variant="outline" onClick={() => setShowInviteModal(false)}>
-                বাতিল
+                {bi('Cancel', 'বাতিল')}
               </Button>
               <Button type="submit" variant="primary" isLoading={isInviting}>
-                আমন্ত্রণপত্র পাঠান
+                {bi('Send Invitation', 'আমন্ত্রণপত্র পাঠান')}
               </Button>
             </div>
           </form>
