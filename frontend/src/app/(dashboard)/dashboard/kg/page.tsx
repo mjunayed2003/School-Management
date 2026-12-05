@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -10,6 +11,7 @@ export default function KgDashboardHubPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/kg/milestones/domains" label="KG & Early Childhood API" />
       {/* Page Header */}
       <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white p-6 rounded-2xl shadow-md">
         <div className="flex items-center gap-3">

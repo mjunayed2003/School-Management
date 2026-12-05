@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Can } from '@/components/auth/can';
@@ -68,9 +69,7 @@ export default function KgDiaryPage() {
 
   const handleSaveDiary = async (data: DiaryEntryData) => {
     if (data.id) {
-      setDiaryEntries((prev) =>
-        prev.map((item) => (item.id === data.id ? { ...data } : item)),
-      );
+      setDiaryEntries((prev) => prev.map((item) => (item.id === data.id ? { ...data } : item)));
     } else {
       const newEntry: BilingualDiaryEntry = {
         ...data,
@@ -122,6 +121,7 @@ export default function KgDiaryPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/kg/milestones/domains" label="KG Daily Diary API" />
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
@@ -192,8 +192,7 @@ export default function KgDiaryPage() {
               <div className="flex justify-between items-start">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">
-                    {studentName ||
-                      bi('Section-wide General Entry', 'শাখা-ভিত্তিক সাধারণ এন্ট্রি')}
+                    {studentName || bi('Section-wide General Entry', 'শাখা-ভিত্তিক সাধারণ এন্ট্রি')}
                   </h3>
                   <p className="text-xs text-slate-500">
                     {bi(`Date: ${entry.entryDate}`, `তারিখ: ${entry.entryDate}`)}

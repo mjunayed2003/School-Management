@@ -7,6 +7,7 @@ import ExamsPage from '../app/(dashboard)/dashboard/exams/page';
 import PeoplePage from '../app/(dashboard)/dashboard/people/page';
 import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
+import { apiClient } from '../lib/api-client';
 import type { CurrentUser } from '../lib/auth/types';
 
 // Mock next/navigation
@@ -109,30 +110,62 @@ describe('Staff Dashboard Screens (Unit & Integration)', () => {
   });
 
   describe('People PII Reveal Audit Flow', () => {
-    it('shows masked PII by default and displays reveal warning dialog on trigger', () => {
-      const adminUser: CurrentUser = {
-        id: 'adm-01',
-        name: 'সুপার এডমিন',
-        role: 'SUPER_ADMIN',
-        permissions: ['student.read', 'pii.reveal'],
-      };
+    it('shows masked PII by default and displays reveal warning dialog on trigger', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/students')) {
+          return {
+            data: [
+              {
+                id: 'stu-test-01',
+                studentIdNumber: 'STU-2026-0001',
+                nameEn: 'Tanvir Ahmed',
+                nameBn: 'তানভীর আহমেদ',
+                maskedPhone: '017****5678',
+                maskedBirthReg: '2008**********123',
+                status: 'ACTIVE',
+                enrollments: [
+                  {
+                    rollNumber: 1,
+                    level: { id: 'lvl-1', nameBn: 'নবম শ্রেণি', nameEn: 'Class 9' },
+                    section: { id: 'sec-1', nameBn: 'ক', nameEn: 'A' },
+                  },
+                ],
+                guardians: [{ nameBn: 'আব্দুল করিম', phone: '017****5678' }],
+              },
+            ],
+            total: 1,
+          };
+        }
+        return [];
+      });
 
-      renderWithUser(<PeoplePage />, adminUser);
+      try {
+        const adminUser: CurrentUser = {
+          id: 'adm-01',
+          name: 'সুপার এডমিন',
+          role: 'SUPER_ADMIN',
+          permissions: ['student.read', 'pii.reveal'],
+        };
 
-      // Click profile modal
-      const profileBtn = screen.getAllByRole('button', { name: /প্রোফাইল দেখুন/i })[0]!;
-      fireEvent.click(profileBtn);
+        renderWithUser(<PeoplePage />, adminUser);
 
-      // Check masked phone
-      expect(screen.getByText('017****5678')).toBeDefined();
+        // Wait for mocked student row to render and click profile modal
+        const profileBtns = await screen.findAllByRole('button', { name: /প্রোফাইল দেখুন/i });
+        fireEvent.click(profileBtns[0]!);
 
-      // Trigger reveal
-      const revealBtn = screen.getAllByRole('button', { name: /উন্মোচন করুন \(Reveal\)/i })[0]!;
-      fireEvent.click(revealBtn);
+        // Check masked phone
+        expect(screen.getByText('017****5678')).toBeDefined();
 
-      // Expect audit confirmation dialog to warn about immutable audit logging
-      expect(screen.getByText(/সংবেদনশীল ডেটা \(PII\) উন্মোচন নিশ্চিতকরণ/i)).toBeDefined();
-      expect(screen.getByText(/কেন্দ্রীয় অডিট লগে অপরিবর্তনীয়ভাবে রেকর্ড করা হবে/i)).toBeDefined();
+        // Trigger reveal
+        const revealBtn = screen.getAllByRole('button', { name: /উন্মোচন করুন \(Reveal\)/i })[0]!;
+        fireEvent.click(revealBtn);
+
+        // Expect audit confirmation dialog to warn about immutable audit logging
+        expect(screen.getByText(/সংবেদনশীল ডেটা \(PII\) উন্মোচন নিশ্চিতকরণ/i)).toBeDefined();
+        expect(screen.getByText(/কেন্দ্রীয় অডিট লগে অপরিবর্তনীয়ভাবে রেকর্ড করা হবে/i)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 });

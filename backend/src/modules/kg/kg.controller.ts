@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RequiresFeature } from '../../core/feature-flags/requires-feature.decorator.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { KgPermissionGuard, RequireKgPermission } from './guards/kg-permission.guard.js';
@@ -44,7 +45,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['kg', 'api/v1/kg'])
-@UseGuards(TenantAuthGuard, KgPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, KgPermissionGuard)
 @RequiresFeature('kg')
 export class KgController {
   constructor(

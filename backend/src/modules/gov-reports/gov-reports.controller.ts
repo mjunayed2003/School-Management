@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   ReportingPermissionGuard,
@@ -29,7 +30,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['gov-reports', 'api/v1/gov-reports'])
-@UseGuards(ReportingPermissionGuard)
+@UseGuards(JwtAuthGuard, ReportingPermissionGuard)
 export class GovReportsController {
   constructor(
     @Inject(GovReportsService)

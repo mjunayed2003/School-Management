@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { HrPermissionGuard, RequireHrPermission } from './guards/hr-permission.guard.js';
 import { HrStaffService } from './services/hr-staff.service.js';
@@ -84,7 +85,7 @@ export class HrController {
   // ============================================================================
 
   @Post('staff')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.manage')
   async createStaffProfile(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -93,7 +94,7 @@ export class HrController {
   }
 
   @Get('staff')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.read')
   async listStaffProfiles(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
@@ -102,7 +103,7 @@ export class HrController {
   }
 
   @Get('staff/me')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.read')
   async getMyStaffProfile(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -110,7 +111,7 @@ export class HrController {
   }
 
   @Get('staff/:id')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.read')
   async getStaffProfileById(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -118,7 +119,7 @@ export class HrController {
   }
 
   @Patch('staff/:id')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.manage')
   async updateStaffProfile(
     @Req() req: RequestWithPrincipal,
@@ -131,7 +132,7 @@ export class HrController {
   }
 
   @Post('staff/:id/service-records')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.manage')
   async createServiceRecord(
     @Req() req: RequestWithPrincipal,
@@ -144,7 +145,7 @@ export class HrController {
   }
 
   @Get('staff/:id/service-records')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.read')
   async listServiceRecords(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -156,7 +157,7 @@ export class HrController {
   // ============================================================================
 
   @Post('staff/:id/documents')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.documents.read')
   async uploadDocument(
     @Req() req: RequestWithPrincipal,
@@ -174,7 +175,7 @@ export class HrController {
   }
 
   @Get('staff/:id/documents')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.documents.read')
   async listDocuments(@Req() req: RequestWithPrincipal, @Param('id') staffProfileId: string) {
     const principal = req.user!;
@@ -182,7 +183,7 @@ export class HrController {
   }
 
   @Post('documents/:docId/signed-url')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.documents.read')
   async generateSignedUrl(
     @Req() req: RequestWithPrincipal,
@@ -231,7 +232,7 @@ export class HrController {
   // ============================================================================
 
   @Post('leave/types')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.manage')
   async createLeaveType(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -240,7 +241,7 @@ export class HrController {
   }
 
   @Patch('leave/types/:id')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.manage')
   async updateLeaveType(
     @Req() req: RequestWithPrincipal,
@@ -253,7 +254,7 @@ export class HrController {
   }
 
   @Get('leave/types')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.read')
   async listLeaveTypes(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -261,7 +262,7 @@ export class HrController {
   }
 
   @Post('leave/balances')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.manage')
   async allocateLeaveBalance(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -270,7 +271,7 @@ export class HrController {
   }
 
   @Get('staff/:id/leave/balances')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('leave.request')
   async getLeaveBalances(
     @Req() req: RequestWithPrincipal,
@@ -283,7 +284,7 @@ export class HrController {
   }
 
   @Post('leave/applications')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('leave.request')
   async applyLeave(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -292,7 +293,7 @@ export class HrController {
   }
 
   @Get('leave/applications')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('leave.request')
   async listLeaveApplications(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
@@ -301,7 +302,7 @@ export class HrController {
   }
 
   @Post('leave/applications/:id/steps/:level/review')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('leave.approve')
   async reviewLeaveStep(
     @Req() req: RequestWithPrincipal,
@@ -320,7 +321,7 @@ export class HrController {
   // ============================================================================
 
   @Post('performance/cycles')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.manage')
   async createCycle(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -329,7 +330,7 @@ export class HrController {
   }
 
   @Patch('performance/cycles/:cycleId')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.manage')
   async updateCycle(
     @Req() req: RequestWithPrincipal,
@@ -342,7 +343,7 @@ export class HrController {
   }
 
   @Get('performance/cycles')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.read')
   async listCycles(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -350,7 +351,7 @@ export class HrController {
   }
 
   @Post('performance/cycles/:cycleId/assign')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.manage')
   async assignReviewPair(
     @Req() req: RequestWithPrincipal,
@@ -368,7 +369,7 @@ export class HrController {
   }
 
   @Get('performance/reviews/me')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.read')
   async listMyReviews(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -376,7 +377,7 @@ export class HrController {
   }
 
   @Get('performance/reviews/:id')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.read')
   async getReviewById(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -384,7 +385,7 @@ export class HrController {
   }
 
   @Post('performance/reviews/:id/self-review')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.read')
   async submitSelfReview(
     @Req() req: RequestWithPrincipal,
@@ -397,7 +398,7 @@ export class HrController {
   }
 
   @Post('performance/reviews/:id/manager-review')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.read')
   async submitManagerReview(
     @Req() req: RequestWithPrincipal,
@@ -415,7 +416,7 @@ export class HrController {
   }
 
   @Post('performance/reviews/:id/finalize')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.manage')
   async finalizeReview(
     @Req() req: RequestWithPrincipal,
@@ -432,7 +433,7 @@ export class HrController {
   // ============================================================================
 
   @Post('staff/:id/id-card')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.manage')
   async generateStaffIdCard(
     @Req() req: RequestWithPrincipal,
@@ -449,7 +450,7 @@ export class HrController {
   }
 
   @Post('staff/:id/experience-certificate')
-  @UseGuards(TenantAuthGuard, HrPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('hr.manage')
   async generateExperienceCertificate(
     @Req() req: RequestWithPrincipal,

@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
-import { Button, Input, Select, Modal, ConfirmDialog } from '@/components/ui/index';
+import { Button, Input, Modal } from '@/components/ui/index';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 type CertificateType = 'TRANSFER_CERTIFICATE' | 'TESTIMONIAL' | 'CHARACTER' | 'BONAFIDE' | 'STUDY';
@@ -37,10 +38,7 @@ export default function CertificatesPage() {
         requestedBy: bi('Guardian', 'অভিভাবক (Guardian)'),
         requestedAt: '2026-11-17',
         status: 'PENDING',
-        purpose: bi(
-          'Testimonial needed for college admission',
-          'কলেজে ভর্তির জন্য প্রশংসাপত্র প্রয়োজন',
-        ),
+        purpose: bi('Testimonial needed for college admission', 'কলেজে ভর্তির জন্য প্রশংসাপত্র প্রয়োজন'),
       },
       {
         id: 'req-002',
@@ -83,12 +81,11 @@ export default function CertificatesPage() {
     [bi],
   );
 
-  const [requestUpdates, setRequestUpdates] = useState<
-    Record<string, Partial<CertificateRequest>>
-  >({});
+  const [requestUpdates, setRequestUpdates] = useState<Record<string, Partial<CertificateRequest>>>(
+    {},
+  );
   const requests = useMemo(
-    () =>
-      seedRequests.map((r) => (requestUpdates[r.id] ? { ...r, ...requestUpdates[r.id] } : r)),
+    () => seedRequests.map((r) => (requestUpdates[r.id] ? { ...r, ...requestUpdates[r.id] } : r)),
     [seedRequests, requestUpdates],
   );
 
@@ -166,6 +163,7 @@ export default function CertificatesPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/certificates" label="Certificates Registry API" />
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -250,9 +248,7 @@ export default function CertificatesPage() {
                   <th className="py-3 px-4">{bi('Student Name', 'শিক্ষার্থীর নাম')}</th>
                   <th className="py-3 px-4">{bi('Class', 'শ্রেণি')}</th>
                   <th className="py-3 px-4">{bi('Certificate Type', 'সনদের ধরন')}</th>
-                  <th className="py-3 px-4">
-                    {bi('Reason / Purpose', 'আবেদনের কারণ / উদ্দেশ্য')}
-                  </th>
+                  <th className="py-3 px-4">{bi('Reason / Purpose', 'আবেদনের কারণ / উদ্দেশ্য')}</th>
                   <th className="py-3 px-4">{bi('Date', 'তারিখ')}</th>
                   <th className="py-3 px-4">{bi('Status', 'অবস্থা')}</th>
                   <th className="py-3 px-4 text-center">{bi('Action', 'অ্যাকশন')}</th>
@@ -328,10 +324,7 @@ export default function CertificatesPage() {
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="p-6 border-b border-slate-100">
             <h2 className="text-base font-semibold text-slate-900">
-              {bi(
-                'Issued Certificates Register',
-                'ইস্যুকৃত সনদ রেজিস্টার (Issued Certificates)',
-              )}
+              {bi('Issued Certificates Register', 'ইস্যুকৃত সনদ রেজিস্টার (Issued Certificates)')}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {bi(
@@ -416,10 +409,7 @@ export default function CertificatesPage() {
         <Modal
           isOpen={issueModalOpen}
           onClose={() => setIssueModalOpen(false)}
-          title={bi(
-            'Issue Certificate & Assign Serial Number',
-            'সনদপত্র ইস্যু ও ক্রমিক নম্বর প্রদান',
-          )}
+          title={bi('Issue Certificate & Assign Serial Number', 'সনদপত্র ইস্যু ও ক্রমিক নম্বর প্রদান')}
         >
           <div className="space-y-4">
             <p className="text-sm text-slate-600">

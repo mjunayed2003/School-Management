@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
@@ -58,10 +59,7 @@ export default function HealthRecordsPage() {
         emergencyContactName: bi('Md. Rafiqul Islam (Father)', 'মোঃ রফিকুল ইসলাম (পিতা)'),
         emergencyContactPhone: '01711-223344',
         emergencyContactRelation: 'Father',
-        chronicConditions: bi(
-          'Mild Childhood Asthma',
-          'শৈশবকালীন মৃদু অ্যাজমা (Mild Asthma)',
-        ),
+        chronicConditions: bi('Mild Childhood Asthma', 'শৈশবকালীন মৃদু অ্যাজমা (Mild Asthma)'),
         medications: bi(
           'Salbutamol Inhaler SOS when needed',
           'প্রয়োজনে সালবুটামল ইনহেলার (Salbutamol Inhaler SOS)',
@@ -177,6 +175,7 @@ export default function HealthRecordsPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/students?limit=20" label="Student Health Directory API" />
       {/* Notice Banner */}
       <SensitiveAccessNotice
         moduleName={bi('Health & Medical', 'স্বাস্থ্য ও চিকিৎসা (Health Records)')}
@@ -203,20 +202,14 @@ export default function HealthRecordsPage() {
             variant={activeTab === 'emergency' ? 'primary' : 'outline'}
             onClick={() => setActiveTab('emergency')}
           >
-            {bi(
-              '🚨 Emergency Summary Cards',
-              '🚨 জরুরি সারাংশ কার্ড (Emergency)',
-            )}
+            {bi('🚨 Emergency Summary Cards', '🚨 জরুরি সারাংশ কার্ড (Emergency)')}
           </Button>
           <Can permission="health.write">
             <Button
               variant={activeTab === 'editor' ? 'primary' : 'outline'}
               onClick={() => setActiveTab('editor')}
             >
-              {bi(
-                '📋 Full Record Editor (Staff Only)',
-                '📋 সম্পূর্ণ রেকর্ড এডিটর (Staff Only)',
-              )}
+              {bi('📋 Full Record Editor (Staff Only)', '📋 সম্পূর্ণ রেকর্ড এডিটর (Staff Only)')}
             </Button>
             <Button
               variant={activeTab === 'requests' ? 'primary' : 'outline'}
@@ -544,10 +537,7 @@ export default function HealthRecordsPage() {
             />
 
             <Textarea
-              label={bi(
-                'Regular or Required Medications',
-                'নিয়মিত বা প্রয়োজনীয় ওষুধ (Medications)',
-              )}
+              label={bi('Regular or Required Medications', 'নিয়মিত বা প্রয়োজনীয় ওষুধ (Medications)')}
               value={selectedStudentForEdit.medications || ''}
               onChange={(e) =>
                 setSelectedStudentForEdit({

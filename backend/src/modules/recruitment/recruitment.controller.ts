@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   RecruitmentPermissionGuard,
@@ -55,7 +56,7 @@ interface RequestWithPrincipal {
 }
 
 @Controller(['recruitment', 'api/v1/recruitment'])
-@UseGuards(TenantAuthGuard, RecruitmentPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, RecruitmentPermissionGuard)
 export class RecruitmentController {
   constructor(
     @Inject(RecruitmentJobService)

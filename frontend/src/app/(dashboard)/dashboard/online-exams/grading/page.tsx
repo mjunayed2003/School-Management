@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Textarea } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -26,7 +27,8 @@ export default function ManualGradingQueuePage() {
       studentNameEn: 'Abdur Rahman',
       studentCode: 'STD-2026-001',
       questionText: 'State and explain the fundamental principle of the Pythagorean theorem.',
-      submittedText: 'In any right-angled triangle, the square of the hypotenuse is equal to the sum of the squares of the other two sides: a² + b² = c².',
+      submittedText:
+        'In any right-angled triangle, the square of the hypotenuse is equal to the sum of the squares of the other two sides: a² + b² = c².',
       maxPoints: 5.0,
     },
     {
@@ -36,7 +38,8 @@ export default function ManualGradingQueuePage() {
       studentNameEn: 'Ayesha Khatun',
       studentCode: 'STD-2026-002',
       questionText: 'Explain the working principle of photosynthesis in plant cells.',
-      submittedText: 'Photosynthesis uses sunlight, water, and carbon dioxide to create oxygen and energy in the form of sugar inside chloroplasts.',
+      submittedText:
+        'Photosynthesis uses sunlight, water, and carbon dioxide to create oxygen and energy in the form of sugar inside chloroplasts.',
       maxPoints: 5.0,
     },
   ]);
@@ -104,13 +107,22 @@ export default function ManualGradingQueuePage() {
               const isSubmitted = gradedSuccess[item.id];
 
               return (
-                <div key={item.id} className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+                <div
+                  key={item.id}
+                  className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4"
+                >
+                  <LiveApiSyncBadge
+                    endpoint="/api/v1/online-exams/exams"
+                    label="Online Exam Grading API"
+                  />
                   <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                     <div>
                       <span className="font-bold text-slate-900">
                         {locale === 'bn' ? item.studentName : item.studentNameEn}
                       </span>
-                      <span className="text-xs text-slate-500 font-mono ml-2">({item.studentCode})</span>
+                      <span className="text-xs text-slate-500 font-mono ml-2">
+                        ({item.studentCode})
+                      </span>
                     </div>
                     <span className="text-xs font-semibold px-2.5 py-1 bg-amber-50 text-amber-800 rounded-full">
                       {bi(
@@ -121,7 +133,9 @@ export default function ManualGradingQueuePage() {
                   </div>
 
                   <div className="space-y-2">
-                    <span className="text-xs font-bold text-slate-500 uppercase">{bi('Question:', 'প্রশ্ন:')}</span>
+                    <span className="text-xs font-bold text-slate-500 uppercase">
+                      {bi('Question:', 'প্রশ্ন:')}
+                    </span>
                     <p className="text-sm font-semibold text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-200">
                       {item.questionText}
                     </p>
@@ -139,7 +153,10 @@ export default function ManualGradingQueuePage() {
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                     <div>
                       <label className="text-xs font-semibold text-slate-700 block mb-1">
-                        {bi(`Marks Awarded (0 to ${item.maxPoints})`, `প্রদত্ত নম্বর (০ হতে ${item.maxPoints})`)}
+                        {bi(
+                          `Marks Awarded (0 to ${item.maxPoints})`,
+                          `প্রদত্ত নম্বর (০ হতে ${item.maxPoints})`,
+                        )}
                       </label>
                       <Input
                         type="number"
@@ -173,7 +190,11 @@ export default function ManualGradingQueuePage() {
                       <Button
                         variant="primary"
                         onClick={() => handleSubmitGrade(item.id)}
-                        disabled={currentScore === '' || Number(currentScore) < 0 || Number(currentScore) > item.maxPoints}
+                        disabled={
+                          currentScore === '' ||
+                          Number(currentScore) < 0 ||
+                          Number(currentScore) > item.maxPoints
+                        }
                       >
                         {bi('Submit Score & Feedback', 'নম্বর ও ফিডব্যাক সাবমিট করুন')}
                       </Button>

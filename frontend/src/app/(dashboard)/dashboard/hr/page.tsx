@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Head from 'next/head';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
@@ -86,7 +87,9 @@ export default function HrManagementPage() {
   const [viewingDocumentId, setViewingDocumentId] = useState<string | null>(null);
 
   // Leave Management State
-  const [leaveStatuses, setLeaveStatuses] = useState<Record<string, LeaveRequestItem['status']>>({});
+  const [leaveStatuses, setLeaveStatuses] = useState<Record<string, LeaveRequestItem['status']>>(
+    {},
+  );
   const leaveRequests: LeaveRequestItem[] = [
     {
       id: 'lv-101',
@@ -112,7 +115,9 @@ export default function HrManagementPage() {
   const [approvalFeedback, setApprovalFeedback] = useState<string | null>(null);
 
   // Recruitment Pipeline State
-  const [applicantStages, setApplicantStages] = useState<Record<string, ApplicantRecord['stage']>>({});
+  const [applicantStages, setApplicantStages] = useState<Record<string, ApplicantRecord['stage']>>(
+    {},
+  );
   const applicants: ApplicantRecord[] = [
     {
       id: 'app-1',
@@ -235,7 +240,10 @@ export default function HrManagementPage() {
       previousValue: bi('Probationary', 'প্রবেশনারি'),
       newValue: bi('Permanent Teacher', 'স্থায়ী শিক্ষক'),
       approvedBy: bi('Principal', 'অধ্যক্ষ'),
-      remarks: bi('Confirmed based on satisfactory performance', 'সন্তোষজনক পারফরম্যান্সের ভিত্তিতে স্থায়ী'),
+      remarks: bi(
+        'Confirmed based on satisfactory performance',
+        'সন্তোষজনক পারফরম্যান্সের ভিত্তিতে স্থায়ী',
+      ),
     },
     {
       id: 'srv-3',
@@ -295,8 +303,11 @@ export default function HrManagementPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/hr/staff" label="HR Staff Directory API" />
       <Head>
-        <title>{bi('Smart Campus - HR & Recruitment', 'স্মার্ট ক্যাম্পাস - মানবসম্পদ ও নিয়োগ (HR)')}</title>
+        <title>
+          {bi('Smart Campus - HR & Recruitment', 'স্মার্ট ক্যাম্পাস - মানবসম্পদ ও নিয়োগ (HR)')}
+        </title>
       </Head>
 
       {/* Header Banner */}
@@ -304,10 +315,7 @@ export default function HrManagementPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {bi(
-                'HR & Recruitment Management',
-                'মানবসম্পদ ও নিয়োগ ব্যবস্থাপনা (HR & Recruitment)',
-              )}
+              {bi('HR & Recruitment Management', 'মানবসম্পদ ও নিয়োগ ব্যবস্থাপনা (HR & Recruitment)')}
             </h1>
             <p className="text-sm text-slate-500 mt-1">
               {bi(
@@ -333,7 +341,11 @@ export default function HrManagementPage() {
         {/* Tab Navigation */}
         <div className="flex overflow-x-auto gap-2 border-b border-slate-200 mt-6 pt-2">
           {[
-            { id: 'directory', label: bi('Staff Directory', 'স্টাফ ডিরেক্টরি'), perm: 'hr.staff.read' },
+            {
+              id: 'directory',
+              label: bi('Staff Directory', 'স্টাফ ডিরেক্টরি'),
+              perm: 'hr.staff.read',
+            },
             {
               id: 'staff-file',
               label: bi('Staff File & Documents', 'স্টাফ ফাইল ও ডকুমেন্টস'),
@@ -400,7 +412,10 @@ export default function HrManagementPage() {
             <div className="flex flex-col sm:flex-row justify-between gap-3">
               <input
                 type="text"
-                placeholder={bi('Search by name or employee code...', 'নাম বা এমপ্লয়ি কোড দিয়ে খুঁজুন...')}
+                placeholder={bi(
+                  'Search by name or employee code...',
+                  'নাম বা এমপ্লয়ি কোড দিয়ে খুঁজুন...',
+                )}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full sm:w-72 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-primary"
@@ -532,7 +547,9 @@ export default function HrManagementPage() {
                 <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
                   <div className="flex justify-between items-start">
                     <div>
-                      <h4 className="font-bold text-slate-900 text-base">{viewingDocument.title}</h4>
+                      <h4 className="font-bold text-slate-900 text-base">
+                        {viewingDocument.title}
+                      </h4>
                       <p className="text-xs text-amber-700 font-medium mt-1">
                         {bi(
                           '⚠️ Access to this document has been recorded in the audit trail.',
@@ -792,7 +809,9 @@ export default function HrManagementPage() {
                       <span className="text-[11px] text-slate-500 block">
                         {bi('Manager Score', 'ম্যানেজার স্কোর')}
                       </span>
-                      <span className="text-lg font-bold text-emerald-600">{rev.managerScore}%</span>
+                      <span className="text-lg font-bold text-emerald-600">
+                        {rev.managerScore}%
+                      </span>
                     </div>
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '../../../../components/auth/can';
 import { Button, Input, Modal, Select, Textarea } from '../../../../components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -42,10 +43,7 @@ export default function EventsCalendarStaffPage() {
       },
       {
         id: 'ev-02',
-        title: bi(
-          'Parent-Teacher Meeting',
-          'অভিভাবক-শিক্ষক মতবিনিময় সভা (Parent-Teacher Meeting)',
-        ),
+        title: bi('Parent-Teacher Meeting', 'অভিভাবক-শিক্ষক মতবিনিময় সভা (Parent-Teacher Meeting)'),
         category: 'MEETING',
         startDate: '2026-11-20',
         location: bi('School Auditorium', 'স্কুল অডিটোরিয়াম'),
@@ -75,10 +73,7 @@ export default function EventsCalendarStaffPage() {
       },
       {
         id: 'ev-04',
-        title: bi(
-          'Annual Inter-School Science & Math Fair',
-          'বার্ষিক আন্তঃস্কুল বিজ্ঞান ও গণিত মেলা',
-        ),
+        title: bi('Annual Inter-School Science & Math Fair', 'বার্ষিক আন্তঃস্কুল বিজ্ঞান ও গণিত মেলা'),
         category: 'CULTURAL',
         startDate: '2026-11-28',
         location: bi('School Playground & Lab', 'স্কুল খেলার মাঠ ও ল্যাব'),
@@ -131,6 +126,7 @@ export default function EventsCalendarStaffPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/events" label="Academic Calendar & Events API" />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -346,12 +342,7 @@ export default function EventsCalendarStaffPage() {
               onChange={(e) =>
                 setNewCategory(
                   e.target.value as
-                    | 'ACADEMIC'
-                    | 'EXAM'
-                    | 'HOLIDAY'
-                    | 'MEETING'
-                    | 'SPORTS'
-                    | 'CULTURAL',
+                    'ACADEMIC' | 'EXAM' | 'HOLIDAY' | 'MEETING' | 'SPORTS' | 'CULTURAL',
                 )
               }
               options={[

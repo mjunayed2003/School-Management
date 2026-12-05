@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RequiresFeature } from '../../core/feature-flags/requires-feature.decorator.js';
 import { APP_FEATURES } from '../../core/feature-flags/feature-flags.types.js';
@@ -52,7 +53,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller('online-exams')
-@UseGuards(RequiresFeatureGuard, OnlineExamPermissionGuard)
+@UseGuards(JwtAuthGuard, RequiresFeatureGuard, OnlineExamPermissionGuard)
 @RequiresFeature(APP_FEATURES.ONLINE_EXAMS)
 export class OnlineExamsController {
   constructor(
@@ -221,7 +222,11 @@ export class OnlineExamsController {
     @Query('sectionId') sectionId?: string,
   ) {
     const principal = req.user!;
-    return this.examSetupService.listAvailableExamsForStudent(principal.tenantId, levelId, sectionId);
+    return this.examSetupService.listAvailableExamsForStudent(
+      principal.tenantId,
+      levelId,
+      sectionId,
+    );
   }
 
   @Post('attempts/:examId/start')
@@ -245,10 +250,7 @@ export class OnlineExamsController {
 
   @Get('attempts/:attemptId/resume')
   @RequireOnlineExamPermission(ONLINE_EXAM_PERMISSIONS.EXAM_TAKE)
-  async resumeAttempt(
-    @Req() req: RequestWithPrincipal,
-    @Param('attemptId') attemptId: string,
-  ) {
+  async resumeAttempt(@Req() req: RequestWithPrincipal, @Param('attemptId') attemptId: string) {
     const principal = req.user!;
     return this.attemptFlowService.resumeAttempt(principal.tenantId, attemptId, principal);
   }
@@ -290,10 +292,7 @@ export class OnlineExamsController {
   }
 
   @Get('attempts/:attemptId/result')
-  async getAttemptResult(
-    @Req() req: RequestWithPrincipal,
-    @Param('attemptId') attemptId: string,
-  ) {
+  async getAttemptResult(@Req() req: RequestWithPrincipal, @Param('attemptId') attemptId: string) {
     const principal = req.user!;
     return this.attemptFlowService.getAttemptResult(principal.tenantId, attemptId, principal);
   }
@@ -304,10 +303,7 @@ export class OnlineExamsController {
 
   @Get('grading/queue')
   @RequireOnlineExamPermission(ONLINE_EXAM_PERMISSIONS.EXAM_GRADE)
-  async getGradingQueue(
-    @Req() req: RequestWithPrincipal,
-    @Query('examId') examId?: string,
-  ) {
+  async getGradingQueue(@Req() req: RequestWithPrincipal, @Query('examId') examId?: string) {
     const principal = req.user!;
     return this.scoringService.getManualGradingQueue(principal.tenantId, examId);
   }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Modal } from '@/components/ui/modal';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -226,6 +227,7 @@ export default function VisitorGatePage() {
       }
     >
       <div className="space-y-6">
+        <LiveApiSyncBadge endpoint="/api/v1/visitors" label="Campus Visitor Register API" />
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -510,10 +512,7 @@ export default function VisitorGatePage() {
         <Modal
           isOpen={!!checkInModalVisitor}
           onClose={() => setCheckInModalVisitorId(null)}
-          title={bi(
-            'Visitor Gate Check-In & Badge Assignment',
-            'গেটে দর্শনার্থী প্রবেশ ও ব্যাজ বরাদ্দ',
-          )}
+          title={bi('Visitor Gate Check-In & Badge Assignment', 'গেটে দর্শনার্থী প্রবেশ ও ব্যাজ বরাদ্দ')}
         >
           {checkInModalVisitor && (
             <div className="space-y-4">

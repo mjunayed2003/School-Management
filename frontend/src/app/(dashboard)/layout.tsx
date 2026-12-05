@@ -41,7 +41,13 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     href: '/dashboard/attendance',
     permission: 'attendance.read',
   },
-  { id: 'fin', titleKey: 'হিসাব ও ফি', titleEn: 'Finance & Fees', href: '/dashboard/finance', permission: 'invoice.read' },
+  {
+    id: 'fin',
+    titleKey: 'হিসাব ও ফি',
+    titleEn: 'Finance & Fees',
+    href: '/dashboard/finance',
+    permission: 'invoice.read',
+  },
   {
     id: 'accounting',
     titleKey: 'অ্যাকাউন্টিং ও সাধারণ খতিয়ান',
@@ -71,6 +77,55 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     ],
   },
   {
+    id: 'payroll',
+    titleKey: 'বেতন ও পেরোল (Payroll)',
+    titleEn: 'Payroll & Salaries',
+    href: '/dashboard/payroll',
+    anyPermissions: ['payroll.read', 'payroll.manage', 'payroll.run', 'hr.staff.manage'],
+  },
+  {
+    id: 'library',
+    titleKey: 'লাইব্রেরি ও বই ব্যবস্থাপনা',
+    titleEn: 'Library & Catalog',
+    href: '/dashboard/library',
+    anyPermissions: ['library.read', 'library.manage', 'library.circulate'],
+  },
+  {
+    id: 'inventory',
+    titleKey: 'ইনভেন্টরি ও স্টোর',
+    titleEn: 'Inventory & Store',
+    href: '/dashboard/inventory',
+    anyPermissions: ['inventory.read', 'inventory.manage'],
+  },
+  {
+    id: 'transport',
+    titleKey: 'পরিবহন ও জিপিএস ট্র্যাকিং',
+    titleEn: 'Transport & GPS',
+    href: '/dashboard/transport',
+    anyPermissions: ['transport.read', 'transport.manage'],
+  },
+  {
+    id: 'canteen',
+    titleKey: 'ক্যান্টিন পিওএস ও ওয়ালেট',
+    titleEn: 'Canteen POS & Wallets',
+    href: '/dashboard/canteen',
+    anyPermissions: ['canteen.read', 'canteen.manage', 'canteen.pos'],
+  },
+  {
+    id: 'devices',
+    titleKey: 'বায়োমেট্রিক ও আরএফআইডি ডিভাইস',
+    titleEn: 'Biometric & RFID Devices',
+    href: '/dashboard/devices',
+    anyPermissions: ['devices.read', 'devices.manage', 'attendance.manage'],
+  },
+  {
+    id: 'cms',
+    titleKey: 'ওয়েবসাইট সিএমএস (CMS)',
+    titleEn: 'Website CMS',
+    href: '/dashboard/cms',
+    anyPermissions: ['cms.read', 'cms.manage', 'branding.manage'],
+  },
+  {
     id: 'assets',
     titleKey: 'স্থাবর সম্পদ ও রুম বুকিং',
     titleEn: 'Assets & Room Booking',
@@ -84,7 +139,13 @@ const STAFF_NAV_ITEMS: NavItem[] = [
       'booking.approve',
     ],
   },
-  { id: 'exams', titleKey: 'পরীক্ষা ও ফলাফল', titleEn: 'Exams & Results', href: '/dashboard/exams', permission: 'results.read' },
+  {
+    id: 'exams',
+    titleKey: 'পরীক্ষা ও ফলাফল',
+    titleEn: 'Exams & Results',
+    href: '/dashboard/exams',
+    permission: 'results.read',
+  },
   {
     id: 'promotion',
     titleKey: 'প্রমোশন উইজার্ড',
@@ -132,6 +193,7 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleKey: 'কেজি ও শিশু বিকাশ',
     titleEn: 'KG & Early Childhood',
     href: '/dashboard/kg',
+    institutionTypes: ['KG', 'SCHOOL'],
     anyPermissions: [
       'kg.diary.read',
       'kg.diary.write',
@@ -147,6 +209,7 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleKey: 'মাদরাসা ও হিফজ',
     titleEn: 'Madrasa & Hifz',
     href: '/dashboard/madrasa',
+    institutionTypes: ['MADRASA'],
     anyPermissions: [
       'madrasa.hifz.read',
       'madrasa.hifz.write',
@@ -245,6 +308,7 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleKey: 'সেমিস্টার ও কোর্স রেজিস্ট্রেশন',
     titleEn: 'Semester & Course Registration',
     href: '/dashboard/semester',
+    institutionTypes: ['COLLEGE', 'POLYTECHNIC'],
     anyPermissions: [
       'program.manage',
       'course.manage',
@@ -343,7 +407,18 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     href: '/dashboard/users',
     permission: 'security.manage',
   },
-  { id: 'sec', titleKey: 'নিরাপত্তা সেটিংস', titleEn: 'Security Settings', href: '/dashboard/settings/security' },
+  {
+    id: 'sec',
+    titleKey: 'নিরাপত্তা সেটিংস',
+    titleEn: 'Security Settings',
+    href: '/dashboard/settings/security',
+  },
+  {
+    id: 'sessions',
+    titleKey: 'সক্রিয় সেশনসমূহ',
+    titleEn: 'Active Sessions',
+    href: '/dashboard/settings/sessions',
+  },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -363,7 +438,14 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const { locale, toggleLocale, bi } = useDashboardI18n();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const allowedNav = filterNavItems(STAFF_NAV_ITEMS, user?.permissions || [], user?.role);
+  const allowedNav = filterNavItems(STAFF_NAV_ITEMS, user?.permissions || [], user?.role).filter(
+    (item) => {
+      if (!item.institutionTypes || item.institutionTypes.length === 0) return true;
+      const instType = user?.institutionType?.toUpperCase();
+      if (!instType) return true;
+      return item.institutionTypes.includes(instType);
+    },
+  );
 
   const handleLogout = async () => {
     try {
@@ -510,11 +592,18 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={toggleLocale}
               data-testid="dashboard-lang-toggle"
-              aria-label={locale === 'en' ? 'Switch language to Bangla' : 'Switch language to English'}
+              aria-label={
+                locale === 'en' ? 'Switch language to Bangla' : 'Switch language to English'
+              }
               title={locale === 'en' ? 'বাংলায় দেখুন' : 'Switch to English'}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
             >
-              <svg className="w-3.5 h-3.5 text-brand-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg
+                className="w-3.5 h-3.5 text-brand-primary"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"

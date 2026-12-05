@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import {
   applyAcademicTemplateSchema,
@@ -21,7 +22,7 @@ interface RequestWithPrincipal {
 }
 
 @Controller(['onboarding', 'api/v1/onboarding'])
-@UseGuards(OnboardingPermissionGuard)
+@UseGuards(JwtAuthGuard, OnboardingPermissionGuard)
 export class TenantOnboardingController {
   constructor(
     private readonly wizardService: OnboardingWizardService,

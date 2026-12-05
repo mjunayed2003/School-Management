@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   NoticesPermissionGuard,
@@ -115,7 +116,7 @@ export class NoticesController {
   // =========================================================================
 
   @Post()
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.publish')
   @HttpCode(HttpStatus.CREATED)
   async createNotice(@Req() req: RequestWithPrincipal, @Body() dto: CreateNoticeDto) {
@@ -124,7 +125,7 @@ export class NoticesController {
   }
 
   @Put(':id')
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.publish')
   async updateNotice(
     @Req() req: RequestWithPrincipal,
@@ -136,7 +137,7 @@ export class NoticesController {
   }
 
   @Post(':id/approve')
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.approve')
   async approveNotice(
     @Req() req: RequestWithPrincipal,
@@ -148,7 +149,7 @@ export class NoticesController {
   }
 
   @Get()
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.read')
   async listNotices(@Req() req: RequestWithPrincipal, @Query() query: QueryNoticesDto) {
     const principal = req.user!;
@@ -156,7 +157,7 @@ export class NoticesController {
   }
 
   @Get(':id')
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.read')
   async getNoticeById(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -164,7 +165,7 @@ export class NoticesController {
   }
 
   @Post(':id/read')
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.read')
   async recordReadReceipt(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -177,7 +178,7 @@ export class NoticesController {
   }
 
   @Get(':id/read-receipts')
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.read')
   async listReadReceipts(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -185,7 +186,7 @@ export class NoticesController {
   }
 
   @Get(':id/versions')
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.read')
   async listNoticeVersions(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -193,7 +194,7 @@ export class NoticesController {
   }
 
   @Post(':id/attachments')
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.publish')
   async uploadAttachment(
     @Req() req: RequestWithPrincipal,
@@ -205,7 +206,7 @@ export class NoticesController {
   }
 
   @Post('estimate-sms-cost')
-  @UseGuards(TenantAuthGuard, NoticesPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, NoticesPermissionGuard)
   @RequireNoticePermission('notice.publish')
   async estimateSmsCost(@Req() req: RequestWithPrincipal, @Body() dto: EstimateNoticeSmsCostDto) {
     const principal = req.user!;

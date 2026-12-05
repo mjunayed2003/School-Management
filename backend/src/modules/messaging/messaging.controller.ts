@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import {
@@ -53,7 +54,7 @@ export class MessagingController {
    */
   @Post('conversations')
   @RateLimit({ max: 15, ttlMs: 60000 }) // Rate limit new conversation creation to prevent spam
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.send')
   async createConversation(@Body() dto: CreateConversationDto, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -64,7 +65,7 @@ export class MessagingController {
    * Lists conversations for the authenticated user.
    */
   @Get('conversations')
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.read')
   async listConversations(@Query() query: QueryConversationsDto, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -75,7 +76,7 @@ export class MessagingController {
    * Retrieves messages for a conversation with pagination.
    */
   @Get('conversations/:id/messages')
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.read')
   async getMessages(
     @Param('id') conversationId: string,
@@ -96,7 +97,7 @@ export class MessagingController {
    */
   @Post('conversations/:id/messages')
   @RateLimit({ max: 30, ttlMs: 60000 }) // Rate limit 30 msgs/min to prevent spam
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.send')
   async sendMessage(
     @Param('id') conversationId: string,
@@ -112,7 +113,7 @@ export class MessagingController {
    */
   @Delete('conversations/:id/messages/:msgId')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.send')
   async softDeleteMessage(
     @Param('id') conversationId: string,
@@ -132,7 +133,7 @@ export class MessagingController {
    * Reports an abusive message to the moderation queue.
    */
   @Post('conversations/:id/messages/:msgId/report')
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.send')
   async reportMessage(
     @Param('id') conversationId: string,
@@ -154,7 +155,7 @@ export class MessagingController {
    * Principal/Admin moderation queue of reported messages.
    */
   @Get('moderation/queue')
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.moderate')
   async listModerationQueue(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -165,7 +166,7 @@ export class MessagingController {
    * Reviews and takes action on a reported message.
    */
   @Post('moderation/reports/:reportId/review')
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.moderate')
   async reviewReport(
     @Param('reportId') reportId: string,
@@ -180,7 +181,7 @@ export class MessagingController {
    * Blocks another participant from messaging.
    */
   @Post('block')
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.send')
   async blockUser(@Body() dto: BlockUserDto, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -192,7 +193,7 @@ export class MessagingController {
    */
   @Delete('block/:userId')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.send')
   async unblockUser(@Param('userId') blockedUserId: string, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -203,7 +204,7 @@ export class MessagingController {
    * Retrieves tenant messaging configuration.
    */
   @Get('config')
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.read')
   async getConfig(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -214,7 +215,7 @@ export class MessagingController {
    * Updates tenant messaging configuration (quiet hours, retention, student toggle).
    */
   @Put('config')
-  @UseGuards(TenantAuthGuard, MessagingPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.moderate')
   async updateConfig(@Body() dto: UpdateMessagingConfigDto, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Select } from '@/components/ui/index';
 import { useBranding } from '@/lib/branding/branding-context';
@@ -96,6 +97,7 @@ export default function IdCardsPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/id-cards" label="Student ID Cards API" />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -163,7 +165,7 @@ export default function IdCardsPage() {
           <Select
             label={bi('Card Orientation', 'কার্ড অরিয়েন্টেশন')}
             value={cardLayout}
-            onChange={(e) => setCardLayout(e.target.value as any)}
+            onChange={(e) => setCardLayout(e.target.value as typeof cardLayout)}
             options={[
               { label: bi('Portrait', 'লম্বালম্বি (Portrait)'), value: 'PORTRAIT' },
               { label: bi('Landscape', 'আড়াআড়ি (Landscape)'), value: 'LANDSCAPE' },
@@ -172,7 +174,7 @@ export default function IdCardsPage() {
           <Select
             label={bi('Barcode / QR Code Type', 'বারকোড / কিউআর কোড টাইপ')}
             value={codeType}
-            onChange={(e) => setCodeType(e.target.value as any)}
+            onChange={(e) => setCodeType(e.target.value as typeof codeType)}
             options={[
               { label: bi('Secure QR Code', 'নিরাপদ কিউআর কোড (QR Code)'), value: 'QR' },
               {
@@ -199,10 +201,7 @@ export default function IdCardsPage() {
             </p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full">
-            {bi(
-              `Total Cards: ${previewStudents.length}`,
-              `মোট কার্ড: ${previewStudents.length} টি`,
-            )}
+            {bi(`Total Cards: ${previewStudents.length}`, `মোট কার্ড: ${previewStudents.length} টি`)}
           </span>
         </div>
 

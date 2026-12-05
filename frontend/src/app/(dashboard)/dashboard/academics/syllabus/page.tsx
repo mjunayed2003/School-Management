@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '../../../../../components/auth/can';
 import { Button, Input, Modal, Select, Textarea } from '../../../../../components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -68,10 +69,7 @@ export default function SyllabusCoveragePage() {
       {
         id: 'lp-04',
         unitTitle: bi('Chapter 4: Work, Power & Energy', 'অধ্যায় ৪: কাজ, ক্ষমতা ও শক্তি'),
-        topic: bi(
-          'Conservation of Potential & Kinetic Energy',
-          'বিভব শক্তি ও গতিশক্তি সংরক্ষণশীলতা',
-        ),
+        topic: bi('Conservation of Potential & Kinetic Energy', 'বিভব শক্তি ও গতিশক্তি সংরক্ষণশীলতা'),
         learningObjective: bi(
           'Explain energy transformation and the law of conservation of mechanical energy.',
           'শক্তির রূপান্তর এবং যান্ত্রিক শক্তি সংরক্ষণ নীতি ব্যাখ্যা।',
@@ -84,7 +82,10 @@ export default function SyllabusCoveragePage() {
       {
         id: 'lp-05',
         unitTitle: bi('Chapter 5: State of Matter & Pressure', 'অধ্যায় ৫: পদার্থের অবস্থা ও চাপ'),
-        topic: bi("Pascal's Law & Buoyancy (Archimedes Principle)", 'প্যাসকেলের সূত্র ও প্লবতা (Archimedes Principle)'),
+        topic: bi(
+          "Pascal's Law & Buoyancy (Archimedes Principle)",
+          'প্যাসকেলের সূত্র ও প্লবতা (Archimedes Principle)',
+        ),
         learningObjective: bi(
           'Calculate apparent weight loss of objects submerged in a fluid.',
           'তরলে নিমজ্জিত বস্তুর আপাত ওজন হ্রাস নির্ণয় করতে পারা।',
@@ -176,9 +177,7 @@ export default function SyllabusCoveragePage() {
     if (isCustom) {
       setCustomLessons((prev) =>
         prev.map((l) =>
-          l.id === lesson.id
-            ? { ...l, status: nextStatus, completedDate: nextCompletedDate }
-            : l,
+          l.id === lesson.id ? { ...l, status: nextStatus, completedDate: nextCompletedDate } : l,
         ),
       );
     } else {
@@ -202,6 +201,10 @@ export default function SyllabusCoveragePage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge
+        endpoint="/api/v1/academic-structure/subjects"
+        label="Syllabus & Subjects API"
+      />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -281,8 +284,7 @@ export default function SyllabusCoveragePage() {
               <div className="flex items-baseline gap-2 mt-1">
                 <span className="text-3xl font-extrabold text-slate-900">{coveragePercent}%</span>
                 <span className="text-xs text-slate-500 font-medium">
-                  ({completedPeriods} / {totalPeriods}{' '}
-                  {bi('periods completed', 'পিরিয়ড সম্পন্ন')})
+                  ({completedPeriods} / {totalPeriods} {bi('periods completed', 'পিরিয়ড সম্পন্ন')})
                 </span>
               </div>
             </div>

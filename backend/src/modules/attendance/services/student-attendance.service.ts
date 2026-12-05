@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import QRCode from 'qrcode';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { ConfigService } from '../../../core/config/config.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
@@ -289,7 +290,7 @@ export class StudentAttendanceService {
     const secret = this.config.get('attendanceQrSecret').unwrap();
     const today = new Date().toISOString().substring(0, 10);
 
-    return generateAttendanceQrToken({
+    const generated = generateAttendanceQrToken({
       tenantId,
       sectionId,
       date: today,
@@ -297,6 +298,18 @@ export class StudentAttendanceService {
       validitySeconds: settings.qrValiditySeconds,
       secret,
     });
+
+    const qrDataUrl = await QRCode.toDataURL(generated.token, {
+      width: 280,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+    });
+
+    return {
+      ...generated,
+      qrDataUrl,
+      expiresInSeconds: settings.qrValiditySeconds,
+    };
   }
 
   /**
@@ -425,6 +438,39 @@ export class StudentAttendanceService {
         markedMethod: markMethod,
         scannedAt: new Date().toISOString(),
       };
+    });
+  }
+
+  /**
+   * Retrieves recorded attendance entries for a section and date.
+   */
+  async getSectionAttendanceRecords(
+    tenantId: string,
+    sectionId: string,
+    date: string,
+    period = 'DAILY',
+  ) {
+    if (!sectionId || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
+      return [];
+    }
+    const targetDate = new Date(date);
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.studentAttendanceRecord.findMany({
+        where: {
+          tenantId,
+          sectionId,
+          date: targetDate,
+          period,
+        },
+        select: {
+          id: true,
+          studentId: true,
+          status: true,
+          remarks: true,
+          updatedAt: true,
+        },
+        take: 200,
+      });
     });
   }
 }

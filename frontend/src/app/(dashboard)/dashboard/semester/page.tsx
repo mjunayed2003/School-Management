@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
@@ -59,10 +60,7 @@ export default function SemesterManagementPage() {
       {
         id: 'p-1',
         code: 'BBA',
-        primaryName: bi(
-          'Bachelor of Business Administration',
-          'ব্যাচেলর অব বিজনেস অ্যাডমিনিস্ট্রেশন',
-        ),
+        primaryName: bi('Bachelor of Business Administration', 'ব্যাচেলর অব বিজনেস অ্যাডমিনিস্ট্রেশন'),
         secondaryName: locale === 'bn' ? 'Bachelor of Business Administration' : null,
         degreeType: 'HONOURS',
         totalCredits: 124,
@@ -70,10 +68,7 @@ export default function SemesterManagementPage() {
       {
         id: 'p-2',
         code: 'DIP-CSE',
-        primaryName: bi(
-          'Diploma in Computer Technology',
-          'ডিপ্লোমা ইন কম্পিউটার টেকনোলজি',
-        ),
+        primaryName: bi('Diploma in Computer Technology', 'ডিপ্লোমা ইন কম্পিউটার টেকনোলজি'),
         secondaryName: locale === 'bn' ? 'Diploma in Computer Technology' : null,
         degreeType: 'DIPLOMA',
         totalCredits: 148,
@@ -149,8 +144,7 @@ export default function SemesterManagementPage() {
   >({});
 
   const registrations = useMemo(
-    () =>
-      seedRegistrations.map((r) => (regOverrides[r.id] ? { ...r, ...regOverrides[r.id] } : r)),
+    () => seedRegistrations.map((r) => (regOverrides[r.id] ? { ...r, ...regOverrides[r.id] } : r)),
     [seedRegistrations, regOverrides],
   );
 
@@ -199,7 +193,12 @@ export default function SemesterManagementPage() {
 
   const handleOverrideRegistration = (regId: string) => {
     if (!overrideReason.trim()) {
-      alert(bi('Mandatory override reason required', 'ম্যান্ডেটরি কারণ উল্লেখ করুন (Mandatory override reason required)'));
+      alert(
+        bi(
+          'Mandatory override reason required',
+          'ম্যান্ডেটরি কারণ উল্লেখ করুন (Mandatory override reason required)',
+        ),
+      );
       return;
     }
 
@@ -242,6 +241,10 @@ export default function SemesterManagementPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge
+        endpoint="/api/v1/semester-system/programs"
+        label="Semester & Programs API"
+      />
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4">
         <div>
@@ -415,7 +418,10 @@ export default function SemesterManagementPage() {
       {activeTab === 'offerings' && (
         <div className="bg-white p-5 rounded-lg border border-slate-200">
           <h2 className="text-lg font-semibold text-slate-800 mb-3">
-            {bi('Current Term Course Offerings & Seat Capacity', 'চলতি টার্ম কোর্স অফারিং ও আসন সংখ্যা')}
+            {bi(
+              'Current Term Course Offerings & Seat Capacity',
+              'চলতি টার্ম কোর্স অফারিং ও আসন সংখ্যা',
+            )}
           </h2>
           <div className="space-y-3">
             <div className="p-3 border rounded-md flex justify-between items-center bg-slate-50">
@@ -430,10 +436,7 @@ export default function SemesterManagementPage() {
               </div>
               <div className="text-right">
                 <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-1 rounded">
-                  {bi(
-                    'Enrolled: 35 / 40 (5 seats remaining)',
-                    'নিবন্ধিত: ৩৫ / ৪০ (৫ আসন অবশিষ্ট)',
-                  )}
+                  {bi('Enrolled: 35 / 40 (5 seats remaining)', 'নিবন্ধিত: ৩৫ / ৪০ (৫ আসন অবশিষ্ট)')}
                 </span>
               </div>
             </div>

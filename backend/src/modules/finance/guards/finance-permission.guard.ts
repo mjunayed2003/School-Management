@@ -55,7 +55,14 @@ export class FinancePermissionGuard implements CanActivate {
     }
 
     const role = (principal.role ?? '').toUpperCase();
-    if (role === 'SUPER_ADMIN' || role === 'OWNER' || role === 'ADMIN' || role === 'ACCOUNTANT') {
+    if (
+      role === 'SUPER_ADMIN' ||
+      role === 'OWNER' ||
+      role === 'ADMIN' ||
+      role === 'PRINCIPAL' ||
+      role === 'HEADMASTER' ||
+      role === 'ACCOUNTANT'
+    ) {
       return true;
     }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Textarea, Modal, SafeHtml } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -162,6 +163,7 @@ export default function CoursesPage() {
       anyPermissions={['lms.read', 'lms.manage', 'lms.teach']}
       fallback={
         <div className="p-6 text-rose-600">
+          <LiveApiSyncBadge endpoint="/api/v1/lms/courses" label="LMS Courses API" />
           {bi(
             'Unauthorized access. LMS permission is required to view this page.',
             'অননুমোদিত অ্যাক্সেস। এই পৃষ্ঠা দেখতে LMS পারমিশন প্রয়োজন।',
@@ -331,8 +333,8 @@ export default function CoursesPage() {
                                     download
                                     className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded flex items-center gap-1 font-mono"
                                   >
-                                    📎 {att.fileName} ({(att.fileSizeBytes / 1024 / 1024).toFixed(1)}{' '}
-                                    MB)
+                                    📎 {att.fileName} (
+                                    {(att.fileSizeBytes / 1024 / 1024).toFixed(1)} MB)
                                   </a>
                                 ))}
                               </div>
@@ -397,10 +399,7 @@ export default function CoursesPage() {
               <div className="space-y-6">
                 <div>
                   <h3 className="text-lg font-bold text-slate-900">
-                    {bi(
-                      'File Materials Upload & Security',
-                      'ফাইল ম্যাটেরিয়ালস আপলোড ও সিকিউরিটি',
-                    )}
+                    {bi('File Materials Upload & Security', 'ফাইল ম্যাটেরিয়ালস আপলোড ও সিকিউরিটি')}
                   </h3>
                   <p className="text-sm text-slate-500">
                     {bi(
@@ -472,7 +471,10 @@ export default function CoursesPage() {
 
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-xs text-amber-900 space-y-1">
                   <p className="font-bold">
-                    {bi('🔒 Privacy & Security Window Policy:', '🔒 গোপনীয়তা ও সিকিউরিটি উইন্ডো নীতি:')}
+                    {bi(
+                      '🔒 Privacy & Security Window Policy:',
+                      '🔒 গোপনীয়তা ও সিকিউরিটি উইন্ডো নীতি:',
+                    )}
                   </p>
                   <p>
                     {bi(
@@ -508,7 +510,10 @@ export default function CoursesPage() {
                   </Button>
                   {liveScheduled && (
                     <p className="text-xs font-semibold text-emerald-600">
-                      {bi('Live session scheduled successfully.', 'লাইভ সেশন সফলভাবে শিডিউল করা হয়েছে।')}
+                      {bi(
+                        'Live session scheduled successfully.',
+                        'লাইভ সেশন সফলভাবে শিডিউল করা হয়েছে।',
+                      )}
                     </p>
                   )}
                 </div>
@@ -520,10 +525,7 @@ export default function CoursesPage() {
               <div className="space-y-6">
                 <div>
                   <h3 className="text-lg font-bold text-slate-900">
-                    {bi(
-                      'Student Progress Tracking Dashboard',
-                      'শিক্ষার্থী প্রগ্রেস ট্র্যাকিং ড্যাশবোর্ড',
-                    )}
+                    {bi('Student Progress Tracking Dashboard', 'শিক্ষার্থী প্রগ্রেস ট্র্যাকিং ড্যাশবোর্ড')}
                   </h3>
                   <p className="text-sm text-slate-500">
                     {bi(
@@ -548,9 +550,7 @@ export default function CoursesPage() {
                     <tbody className="divide-y divide-slate-200 bg-white">
                       <tr>
                         <td className="p-3 font-mono">01</td>
-                        <td className="p-3 font-medium">
-                          {bi('Abdur Rahman', 'আব্দুর রহমান')}
-                        </td>
+                        <td className="p-3 font-medium">{bi('Abdur Rahman', 'আব্দুর রহমান')}</td>
                         <td className="p-3">10</td>
                         <td className="p-3 font-semibold text-emerald-600">9</td>
                         <td className="p-3">
@@ -570,9 +570,7 @@ export default function CoursesPage() {
                       </tr>
                       <tr>
                         <td className="p-3 font-mono">02</td>
-                        <td className="p-3 font-medium">
-                          {bi('Ayesha Khatun', 'আয়েশা খাতুন')}
-                        </td>
+                        <td className="p-3 font-medium">{bi('Ayesha Khatun', 'আয়েশা খাতুন')}</td>
                         <td className="p-3">10</td>
                         <td className="p-3 font-semibold text-indigo-600">7</td>
                         <td className="p-3">

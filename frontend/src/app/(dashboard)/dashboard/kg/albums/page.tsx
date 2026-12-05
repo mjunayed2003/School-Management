@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Can } from '@/components/auth/can';
@@ -106,6 +107,7 @@ export default function KgAlbumsPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/kg/milestones/domains" label="KG Media Albums API" />
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
@@ -115,10 +117,7 @@ export default function KgAlbumsPage() {
             </Link>
             <span className="text-slate-300">/</span>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-              {bi(
-                'Class Albums & Photo Sharing',
-                'ক্লাস অ্যালবাম ও ফটো শেয়ারিং (Photo Albums)',
-              )}
+              {bi('Class Albums & Photo Sharing', 'ক্লাস অ্যালবাম ও ফটো শেয়ারিং (Photo Albums)')}
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -171,8 +170,7 @@ export default function KgAlbumsPage() {
       {/* Albums Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {albums.map((album) => {
-          const displayTitle =
-            locale === 'bn' ? (album.titleBn ?? album.title) : album.title;
+          const displayTitle = locale === 'bn' ? (album.titleBn ?? album.title) : album.title;
           const displayCaption =
             locale === 'bn' ? (album.captionBn ?? album.caption) : album.caption;
           const displayTaggedNames = album.taggedStudentIds

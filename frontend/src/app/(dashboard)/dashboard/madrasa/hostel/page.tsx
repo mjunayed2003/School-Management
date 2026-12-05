@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Can } from '@/components/auth/can';
@@ -145,6 +146,7 @@ export default function MadrasaHostelPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/madrasa/hostel/buildings" label="Hostel Buildings API" />
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
@@ -293,7 +295,8 @@ export default function MadrasaHostelPage() {
                   return (
                     <tr key={item.id} className="hover:bg-slate-50/70 transition">
                       <td className="p-3 font-bold text-slate-900">
-                        {displayStudentName} ({bi(`Roll ${item.studentRoll}`, `রোল ${item.studentRoll}`)})
+                        {displayStudentName} (
+                        {bi(`Roll ${item.studentRoll}`, `রোল ${item.studentRoll}`)})
                       </td>
                       <td className="p-3">
                         <p className="font-semibold text-slate-800">{displayReason}</p>
@@ -320,10 +323,7 @@ export default function MadrasaHostelPage() {
                           </span>
                         ) : (
                           <span className="bg-amber-100 text-amber-800 text-[11px] font-bold px-2 py-0.5 rounded">
-                            {bi(
-                              '⏳ Awaiting Guardian Confirmation',
-                              '⏳ অভিভাবকের সম্মতি অপেক্ষমাণ',
-                            )}
+                            {bi('⏳ Awaiting Guardian Confirmation', '⏳ অভিভাবকের সম্মতি অপেক্ষমাণ')}
                           </span>
                         )}
                       </td>
@@ -390,12 +390,7 @@ export default function MadrasaHostelPage() {
               <button
                 type="button"
                 onClick={() =>
-                  alert(
-                    bi(
-                      'Morning meal attendance saved.',
-                      'সকালের মিল উপস্থিতি সংরক্ষিত হয়েছে।',
-                    ),
-                  )
+                  alert(bi('Morning meal attendance saved.', 'সকালের মিল উপস্থিতি সংরক্ষিত হয়েছে।'))
                 }
                 className="mt-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1 px-3 rounded"
               >
@@ -413,12 +408,7 @@ export default function MadrasaHostelPage() {
               <button
                 type="button"
                 onClick={() =>
-                  alert(
-                    bi(
-                      'Lunch meal attendance saved.',
-                      'দুপুরের মিল উপস্থিতি সংরক্ষিত হয়েছে।',
-                    ),
-                  )
+                  alert(bi('Lunch meal attendance saved.', 'দুপুরের মিল উপস্থিতি সংরক্ষিত হয়েছে।'))
                 }
                 className="mt-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1 px-3 rounded"
               >
@@ -436,12 +426,7 @@ export default function MadrasaHostelPage() {
               <button
                 type="button"
                 onClick={() =>
-                  alert(
-                    bi(
-                      'Dinner meal attendance saved.',
-                      'রাতের মিল উপস্থিতি সংরক্ষিত হয়েছে।',
-                    ),
-                  )
+                  alert(bi('Dinner meal attendance saved.', 'রাতের মিল উপস্থিতি সংরক্ষিত হয়েছে।'))
                 }
                 className="mt-3 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-1 px-3 rounded"
               >
@@ -504,8 +489,7 @@ export default function MadrasaHostelPage() {
                   <p className="text-slate-500">
                     {bi('Student:', 'শিক্ষার্থী:')}{' '}
                     <strong>{resolveField(v.studentName, v.studentNameBn)}</strong> |{' '}
-                    {bi('Approved by:', 'অনুমোদক:')}{' '}
-                    {resolveField(v.approvedBy, v.approvedByBn)}
+                    {bi('Approved by:', 'অনুমোদক:')} {resolveField(v.approvedBy, v.approvedByBn)}
                   </p>
                 </div>
                 <div className="text-right">

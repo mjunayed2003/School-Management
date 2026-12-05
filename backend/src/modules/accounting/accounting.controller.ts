@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
   AccountingPermissionGuard,
   RequireAccountingPermission,
@@ -51,7 +52,7 @@ interface RequestWithPrincipal {
 }
 
 @Controller(['accounting', 'api/accounting', 'api/v1/accounting'])
-@UseGuards(TenantAuthGuard, AccountingPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, AccountingPermissionGuard)
 export class AccountingController {
   constructor(
     private readonly coaService: AccountingCoaService,

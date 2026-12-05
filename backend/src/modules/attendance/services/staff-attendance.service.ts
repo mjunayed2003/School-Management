@@ -451,4 +451,34 @@ export class StaffAttendanceService {
       return updated;
     });
   }
+
+  /**
+   * Lists staff leave requests for the tenant (paginated/capped at 100).
+   */
+  async listLeaveRequests(tenantId: string, status?: string) {
+    const allowedStatuses = new Set(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']);
+    const filterStatus =
+      status && allowedStatuses.has(status.toUpperCase())
+        ? (status.toUpperCase() as 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED')
+        : undefined;
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.staffLeaveRequest.findMany({
+        where: {
+          tenantId,
+          ...(filterStatus ? { status: filterStatus } : {}),
+        },
+        include: {
+          leaveType: {
+            select: { code: true, name: true },
+          },
+          teacher: {
+            select: { id: true, nameEn: true, nameBn: true, designation: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+    });
+  }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
@@ -38,7 +39,7 @@ export default function StudentRiskInsightsPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Fixture risk snapshot data (strictly non-sensitive factors: attendance, marks, dues, homework)
-  const [students, setStudents] = useState<StudentRiskItem[]>([
+  const [students, _setStudents] = useState<StudentRiskItem[]>([
     {
       id: 'risk-snap-1',
       studentId: 'std-101',
@@ -61,7 +62,8 @@ export default function StudentRiskInsightsPage() {
         {
           factor: 'MARKS_DROP',
           descriptionBn: 'গত ২টি সাময়িক পরীক্ষায় গণিত ও বিজ্ঞানের গড় নম্বরে ২৫% অবনতি',
-          descriptionEn: 'Average marks in Math & Science declined by 25% across the last 2 term exams',
+          descriptionEn:
+            'Average marks in Math & Science declined by 25% across the last 2 term exams',
           impactScore: 24,
         },
         {
@@ -147,12 +149,15 @@ export default function StudentRiskInsightsPage() {
   return (
     <Can permission="insights.read">
       <div className="space-y-6 max-w-7xl mx-auto pb-12">
+        <LiveApiSyncBadge endpoint="/api/v1/ai/settings" label="Student Risk & Insights API" />
         {/* Header */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <span className="p-2 bg-amber-100 text-amber-700 rounded-xl text-lg font-bold">📊</span>
+                <span className="p-2 bg-amber-100 text-amber-700 rounded-xl text-lg font-bold">
+                  📊
+                </span>
                 <h1 className="text-2xl font-bold text-slate-900">
                   {bi(
                     'Student Progress & Risk Insights',
@@ -186,11 +191,14 @@ export default function StudentRiskInsightsPage() {
             <p>
               {locale === 'bn' ? (
                 <>
-                  ১. এটি শুধুমাত্র শিক্ষকদের সহায়ক <strong>উপদেষ্টা তথ্য (Advisory)</strong>। এর ভিত্তিতে কোনো শিক্ষার্থীকে স্বয়ংক্রিয় শাস্তি বা গ্রেড কর্তন করা আইনত ও প্রাতিষ্ঠানিকভাবে নিষিদ্ধ।
+                  ১. এটি শুধুমাত্র শিক্ষকদের সহায়ক <strong>উপদেষ্টা তথ্য (Advisory)</strong>। এর ভিত্তিতে
+                  কোনো শিক্ষার্থীকে স্বয়ংক্রিয় শাস্তি বা গ্রেড কর্তন করা আইনত ও প্রাতিষ্ঠানিকভাবে নিষিদ্ধ।
                 </>
               ) : (
                 <>
-                  1. This is strictly <strong>Advisory</strong> information to assist teachers. Automated penalties or grade deductions based on this indicator are legally and institutionally prohibited.
+                  1. This is strictly <strong>Advisory</strong> information to assist teachers.
+                  Automated penalties or grade deductions based on this indicator are legally and
+                  institutionally prohibited.
                 </>
               )}
             </p>
@@ -212,7 +220,9 @@ export default function StudentRiskInsightsPage() {
         {/* Filters */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center gap-4">
           <div className="w-48">
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">{bi('Class', 'শ্রেণি')}</label>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              {bi('Class', 'শ্রেণি')}
+            </label>
             <Select value={selectedClass} onChange={(e) => setSelectedClass(e.target.value)}>
               <option value="CLASS_9">{bi('Class 9', '৯ম শ্রেণি')}</option>
               <option value="CLASS_10">{bi('Class 10', '১০ম শ্রেণি')}</option>
@@ -234,18 +244,28 @@ export default function StudentRiskInsightsPage() {
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               {bi('Risk Level', 'ঝুঁকির মাত্রা')}
             </label>
-            <Select value={riskFilter} onChange={(e) => setRiskFilter(e.target.value as any)}>
+            <Select
+              value={riskFilter}
+              onChange={(e) => setRiskFilter(e.target.value as typeof riskFilter)}
+            >
               <option value="ALL">{bi('All Students', 'সকল শিক্ষার্থী')}</option>
               <option value="HIGH">{bi('High Risk (High)', 'উচ্চ ঝুঁকি (High)')}</option>
               <option value="MEDIUM">{bi('Medium Risk (Medium)', 'মাঝারি ঝুঁকি (Medium)')}</option>
-              <option value="LOW">{bi('Normal / Low Risk (Low)', 'স্বাভাবিক / কম ঝুঁকি (Low)')}</option>
+              <option value="LOW">
+                {bi('Normal / Low Risk (Low)', 'স্বাভাবিক / কম ঝুঁকি (Low)')}
+              </option>
             </Select>
           </div>
 
           <div className="flex-1 min-w-[200px]">
-            <label className="block text-[11px] font-semibold text-slate-600 mb-1">{bi('Search', 'অনুসন্ধান')}</label>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+              {bi('Search', 'অনুসন্ধান')}
+            </label>
             <Input
-              placeholder={bi('Search by student name or ID...', 'শিক্ষার্থীর নাম বা আইডি দিয়ে খুঁজুন...')}
+              placeholder={bi(
+                'Search by student name or ID...',
+                'শিক্ষার্থীর নাম বা আইডি দিয়ে খুঁজুন...',
+              )}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -256,7 +276,9 @@ export default function StudentRiskInsightsPage() {
         <div className="space-y-4">
           {filteredStudents.length === 0 ? (
             <div className="bg-white p-12 text-center rounded-2xl border border-slate-200">
-              <p className="text-slate-500 text-sm">{bi('No student records found.', 'কোনো শিক্ষার্থীর তথ্য পাওয়া যায়নি।')}</p>
+              <p className="text-slate-500 text-sm">
+                {bi('No student records found.', 'কোনো শিক্ষার্থীর তথ্য পাওয়া যায়নি।')}
+              </p>
             </div>
           ) : (
             filteredStudents.map((student) => (
@@ -275,14 +297,17 @@ export default function StudentRiskInsightsPage() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {locale === 'bn' ? student.grade : student.gradeEn} • {bi('Section:', 'শাখা:')}{' '}
+                      {locale === 'bn' ? student.grade : student.gradeEn} •{' '}
+                      {bi('Section:', 'শাখা:')}{' '}
                       {locale === 'bn' ? student.section : student.sectionEn}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <span className="text-xs text-slate-400 block">{bi('Risk Score', 'ঝুঁকি স্কোর')}</span>
+                      <span className="text-xs text-slate-400 block">
+                        {bi('Risk Score', 'ঝুঁকি স্কোর')}
+                      </span>
                       <span className="text-lg font-black text-slate-900">
                         {bi(`${student.score}/100`, `${student.score}/১০০`)}
                       </span>
@@ -293,15 +318,15 @@ export default function StudentRiskInsightsPage() {
                         student.riskLevel === 'HIGH'
                           ? 'bg-rose-50 text-rose-800 border-rose-200'
                           : student.riskLevel === 'MEDIUM'
-                          ? 'bg-amber-50 text-amber-800 border-amber-200'
-                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                       }`}
                     >
                       {student.riskLevel === 'HIGH'
                         ? bi('High Risk (HIGH)', 'উচ্চ ঝুঁকি (HIGH)')
                         : student.riskLevel === 'MEDIUM'
-                        ? bi('Medium (MEDIUM)', 'মাঝারি (MEDIUM)')
-                        : bi('Normal (LOW)', 'স্বাভাবিক (LOW)')}
+                          ? bi('Medium (MEDIUM)', 'মাঝারি (MEDIUM)')
+                          : bi('Normal (LOW)', 'স্বাভাবিক (LOW)')}
                     </span>
                   </div>
                 </div>
@@ -309,7 +334,10 @@ export default function StudentRiskInsightsPage() {
                 {/* Explainable Factors */}
                 <div>
                   <h4 className="text-xs font-bold text-slate-700 mb-2">
-                    {bi('Detected Factors (Explainable Factors):', 'সনাক্তকৃত প্রভাবকসমূহ (Explainable Factors):')}
+                    {bi(
+                      'Detected Factors (Explainable Factors):',
+                      'সনাক্তকৃত প্রভাবকসমূহ (Explainable Factors):',
+                    )}
                   </h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {student.factors.map((factor, idx) => (
@@ -319,7 +347,9 @@ export default function StudentRiskInsightsPage() {
                       >
                         <span className="text-amber-500 mt-0.5 font-bold">●</span>
                         <div className="flex-1">
-                          <p className="font-medium">{locale === 'bn' ? factor.descriptionBn : factor.descriptionEn}</p>
+                          <p className="font-medium">
+                            {locale === 'bn' ? factor.descriptionBn : factor.descriptionEn}
+                          </p>
                           <span className="text-[10px] text-slate-400 block mt-0.5">
                             {bi(
                               `Score impact: +${factor.impactScore} points`,
@@ -336,7 +366,9 @@ export default function StudentRiskInsightsPage() {
                 <div className="pt-2 flex items-center justify-between text-xs text-slate-500">
                   <span>
                     {bi('Last calculated:', 'সর্বশেষ গণনা:')}{' '}
-                    {new Date(student.lastCalculatedAt).toLocaleDateString(locale === 'bn' ? 'bn-BD' : 'en-US')}
+                    {new Date(student.lastCalculatedAt).toLocaleDateString(
+                      locale === 'bn' ? 'bn-BD' : 'en-US',
+                    )}
                   </span>
                   <div className="flex items-center gap-2">
                     <Button size="sm" variant="secondary">

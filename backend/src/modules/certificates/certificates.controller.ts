@@ -15,6 +15,7 @@ import {
 import type { Request, Response } from 'express';
 import { CertificateTypeCode } from '@prisma/client';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import { TenantsPublicService } from '../tenants/tenants.public-api.js';
@@ -98,7 +99,7 @@ export class CertificatesController {
    * Save or update certificate template (Admin only).
    */
   @Post('templates')
-  @UseGuards(TenantAuthGuard, CertificatePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, CertificatePermissionGuard)
   @RequireCertificatePermission('certificate.approve')
   async saveTemplate(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -111,7 +112,7 @@ export class CertificatesController {
    * Get template by type code.
    */
   @Get('templates/:typeCode')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async getTemplate(@Req() req: RequestWithPrincipal, @Param('typeCode') typeCode: string) {
     const tenantId = req.user!.tenantId;
     if (!Object.values(CertificateTypeCode).includes(typeCode as CertificateTypeCode)) {
@@ -124,7 +125,7 @@ export class CertificatesController {
    * List certificates with pagination and filters.
    */
   @Get()
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async listCertificates(
     @Req() req: RequestWithPrincipal,
     @Query('studentId') studentId?: string,
@@ -154,7 +155,7 @@ export class CertificatesController {
    * Object-level security: Guardians can only request for linked children.
    */
   @Post('requests')
-  @UseGuards(TenantAuthGuard, CertificatePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, CertificatePermissionGuard)
   @RequireCertificatePermission('certificate.request')
   async requestCertificate(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -167,7 +168,7 @@ export class CertificatesController {
    * Review a requested certificate.
    */
   @Post(':id/review')
-  @UseGuards(TenantAuthGuard, CertificatePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, CertificatePermissionGuard)
   @RequireCertificatePermission('certificate.approve')
   async reviewCertificate(
     @Req() req: RequestWithPrincipal,
@@ -185,7 +186,7 @@ export class CertificatesController {
    * Maker-checker: Requester cannot approve own request.
    */
   @Post(':id/approve')
-  @UseGuards(TenantAuthGuard, CertificatePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, CertificatePermissionGuard)
   @RequireCertificatePermission('certificate.approve')
   async approveCertificate(
     @Req() req: RequestWithPrincipal,
@@ -204,7 +205,7 @@ export class CertificatesController {
    * For TC, transitions student status to TRANSFERRED.
    */
   @Post(':id/issue')
-  @UseGuards(TenantAuthGuard, CertificatePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, CertificatePermissionGuard)
   @RequireCertificatePermission('certificate.issue')
   async issueCertificate(
     @Req() req: RequestWithPrincipal,
@@ -221,7 +222,7 @@ export class CertificatesController {
    * Revoke a certificate.
    */
   @Post(':id/revoke')
-  @UseGuards(TenantAuthGuard, CertificatePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, CertificatePermissionGuard)
   @RequireCertificatePermission('certificate.revoke')
   async revokeCertificate(
     @Req() req: RequestWithPrincipal,
@@ -238,7 +239,7 @@ export class CertificatesController {
    * Download certificate PDF.
    */
   @Get(':id/pdf')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async downloadPdf(
     @Req() req: RequestWithPrincipal,
     @Param('id') id: string,

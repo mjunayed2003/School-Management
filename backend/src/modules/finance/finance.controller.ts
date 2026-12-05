@@ -42,7 +42,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['finance', 'api/v1/finance'])
-@UseGuards(TenantAuthGuard, JwtAuthGuard, FinancePermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, FinancePermissionGuard)
 export class FinanceController {
   constructor(
     @Inject(InvoiceService)

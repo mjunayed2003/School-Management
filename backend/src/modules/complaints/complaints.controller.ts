@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import {
@@ -83,7 +84,7 @@ export class ComplaintsController {
    * Authenticated Complaint & Suggestion Submission.
    */
   @Post()
-  @UseGuards(TenantAuthGuard, ComplaintsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, ComplaintsPermissionGuard)
   @RequireComplaintPermission('complaint.submit')
   async submitComplaint(@Body() dto: CreateComplaintDto, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -95,7 +96,7 @@ export class ComplaintsController {
    * Submitters see only their own submissions; Staff with complaint.manage see assigned/all.
    */
   @Get()
-  @UseGuards(TenantAuthGuard, ComplaintsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, ComplaintsPermissionGuard)
   @RequireComplaintPermission('complaint.submit')
   async listComplaints(@Query() query: QueryComplaintsDto, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -107,7 +108,7 @@ export class ComplaintsController {
    * Internal notes are hidden for submitters, visible only to complaint managers.
    */
   @Get(':id')
-  @UseGuards(TenantAuthGuard, ComplaintsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, ComplaintsPermissionGuard)
   @RequireComplaintPermission('complaint.submit')
   async getComplaintById(@Param('id') complaintId: string, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -118,7 +119,7 @@ export class ComplaintsController {
    * Updates complaint status, assignees, or final resolution summary.
    */
   @Put(':id/status')
-  @UseGuards(TenantAuthGuard, ComplaintsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, ComplaintsPermissionGuard)
   @RequireComplaintPermission('complaint.manage')
   async updateStatus(
     @Param('id') complaintId: string,
@@ -138,7 +139,7 @@ export class ComplaintsController {
    * Adds an internal staff investigation note (strictly hidden from submitter).
    */
   @Post(':id/notes')
-  @UseGuards(TenantAuthGuard, ComplaintsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, ComplaintsPermissionGuard)
   @RequireComplaintPermission('complaint.manage')
   async addInternalNote(
     @Param('id') complaintId: string,

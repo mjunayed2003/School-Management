@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '../../../../components/auth/can';
 import { Button, Modal } from '../../../../components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -52,10 +53,7 @@ export default function ModerationQueueStaffPage() {
         messageId: 'msg-502',
         senderName: bi('Kamrul Hasan (Guardian)', 'কামরুল হাসান (অভিভাবক)'),
         senderRole: 'GUARDIAN',
-        reportedByName: bi(
-          'Mrs. Nahida Sultana (Teacher)',
-          'মিসেস নাহিদা সুলতানা (শিক্ষিকা)',
-        ),
+        reportedByName: bi('Mrs. Nahida Sultana (Teacher)', 'মিসেস নাহিদা সুলতানা (শিক্ষিকা)'),
         reportedByRole: 'TEACHER',
         reason: bi(
           'Sending discourteous and threatening messages',
@@ -73,7 +71,10 @@ export default function ModerationQueueStaffPage() {
   );
 
   const [reportResolutions, setReportResolutions] = useState<
-    Record<string, { status: 'DISMISSED' | 'ACTION_TAKEN'; action: ResolutionActionType; remarks: string }>
+    Record<
+      string,
+      { status: 'DISMISSED' | 'ACTION_TAKEN'; action: ResolutionActionType; remarks: string }
+    >
   >({});
 
   const reports = useMemo<ModerationReportItem[]>(
@@ -85,10 +86,7 @@ export default function ModerationQueueStaffPage() {
         if (res.action === 'DELETE_MESSAGE') {
           actionLabel = bi('Message deleted', 'বার্তা মুছে ফেলা হয়েছে');
         } else if (res.action === 'WARN_USER') {
-          actionLabel = bi(
-            'Warning sent to user',
-            'ব্যবহারকারীকে সতর্কবার্তা প্রেরণ করা হয়েছে',
-          );
+          actionLabel = bi('Warning sent to user', 'ব্যবহারকারীকে সতর্কবার্তা প্রেরণ করা হয়েছে');
         } else if (res.action === 'BLOCK_USER') {
           actionLabel = bi(
             'User messaging temporarily suspended',
@@ -132,6 +130,10 @@ export default function ModerationQueueStaffPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge
+        endpoint="/api/v1/messaging/moderation/queue"
+        label="Message Moderation Queue API"
+      />
       {/* Header */}
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -237,7 +239,8 @@ export default function ModerationQueueStaffPage() {
                 </div>
 
                 <div className="text-sm font-bold text-slate-900">
-                  {bi('Reported Sender:', 'অভিযুক্ত প্রেরক:')} {report.senderName} ({report.senderRole})
+                  {bi('Reported Sender:', 'অভিযুক্ত প্রেরক:')} {report.senderName} ({report.senderRole}
+                  )
                 </div>
 
                 <div className="text-rose-600 font-medium bg-rose-50/50 p-2 rounded-lg border border-rose-100">

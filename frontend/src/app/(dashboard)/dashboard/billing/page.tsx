@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -83,10 +83,11 @@ export default function TenantBillingPage() {
   const [isInvoiceDetailsOpen, setIsInvoiceDetailsOpen] = useState(false);
   const [isManualPaymentOpen, setIsManualPaymentOpen] = useState(false);
   const [manualBankRef, setManualBankRef] = useState('');
-  const [manualBankSlip, setManualBankSlip] = useState('');
+  const [_manualBankSlip, setManualBankSlip] = useState('');
   const [notification, setNotification] = useState<string | null>(null);
 
-  const isSuspended = user?.tenantStatus === 'SUSPENDED' || user?.subscriptionStatus === 'suspended';
+  const isSuspended =
+    user?.tenantStatus === 'SUSPENDED' || user?.subscriptionStatus === 'suspended';
 
   // Subscription plan info
   const subscriptionInfo = {
@@ -125,6 +126,10 @@ export default function TenantBillingPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge
+        endpoint="/api/v1/billing/invoices"
+        label="Subscription Billing & Invoices API"
+      />
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -298,7 +303,10 @@ export default function TenantBillingPage() {
                     {new Date(inv.periodEnd).toLocaleDateString(dateLocale)}
                   </td>
                   <td className="px-4 py-3 font-mono font-bold text-slate-900">
-                    ৳ {(inv.amountPoisha / 100).toLocaleString(dateLocale, { minimumFractionDigits: 2 })}
+                    ৳{' '}
+                    {(inv.amountPoisha / 100).toLocaleString(dateLocale, {
+                      minimumFractionDigits: 2,
+                    })}
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-500">
                     {new Date(inv.dueDate).toLocaleDateString(dateLocale)}
@@ -399,8 +407,12 @@ export default function TenantBillingPage() {
               <thead className="bg-slate-100 text-slate-600">
                 <tr>
                   <th className="p-2 border border-slate-200">{bi('Description', 'বিবরণ')}</th>
-                  <th className="p-2 border border-slate-200 text-right">{bi('Quantity', 'পরিমাণ')}</th>
-                  <th className="p-2 border border-slate-200 text-right">{bi('Total (BDT)', 'মোট (BDT)')}</th>
+                  <th className="p-2 border border-slate-200 text-right">
+                    {bi('Quantity', 'পরিমাণ')}
+                  </th>
+                  <th className="p-2 border border-slate-200 text-right">
+                    {bi('Total (BDT)', 'মোট (BDT)')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -490,10 +502,7 @@ export default function TenantBillingPage() {
               >
                 {bi('Cancel', 'বাতিল')}
               </Button>
-              <Button
-                type="submit"
-                className="bg-brand-primary text-white font-semibold text-xs"
-              >
+              <Button type="submit" className="bg-brand-primary text-white font-semibold text-xs">
                 {bi('Submit Payment Receipt', 'পেমেন্ট রসিদ জমা দিন')}
               </Button>
             </div>

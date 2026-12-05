@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
@@ -78,10 +79,26 @@ const INITIAL_DELIVERIES: WebhookDeliveryItem[] = [
 ];
 
 const AVAILABLE_EVENTS = [
-  { id: 'student.created', labelBn: 'নতুন শিক্ষার্থী ভর্তি (student.created)', labelEn: 'New Student Admission (student.created)' },
-  { id: 'payment.received', labelBn: 'ফি পেমেন্ট গ্রহণ (payment.received)', labelEn: 'Fee Payment Received (payment.received)' },
-  { id: 'result.published', labelBn: 'ফলাফল প্রকাশ (result.published)', labelEn: 'Results Published (result.published)' },
-  { id: 'attendance.absent', labelBn: 'অনুপস্থিতি রেকর্ড (attendance.absent)', labelEn: 'Absence Recorded (attendance.absent)' },
+  {
+    id: 'student.created',
+    labelBn: 'নতুন শিক্ষার্থী ভর্তি (student.created)',
+    labelEn: 'New Student Admission (student.created)',
+  },
+  {
+    id: 'payment.received',
+    labelBn: 'ফি পেমেন্ট গ্রহণ (payment.received)',
+    labelEn: 'Fee Payment Received (payment.received)',
+  },
+  {
+    id: 'result.published',
+    labelBn: 'ফলাফল প্রকাশ (result.published)',
+    labelEn: 'Results Published (result.published)',
+  },
+  {
+    id: 'attendance.absent',
+    labelBn: 'অনুপস্থিতি রেকর্ড (attendance.absent)',
+    labelEn: 'Absence Recorded (attendance.absent)',
+  },
 ];
 
 export default function WebhooksSettingsPage() {
@@ -102,7 +119,7 @@ export default function WebhooksSettingsPage() {
 
   // Test Event state
   const [isTesting, setIsTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{
+  const [_testResult, setTestResult] = useState<{
     success: boolean;
     httpStatus: number;
     latency: number;
@@ -219,6 +236,7 @@ export default function WebhooksSettingsPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/integrations/webhooks" label="Webhook Endpoints API" />
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -437,7 +455,9 @@ export default function WebhooksSettingsPage() {
                     </td>
                     <td className="px-4 py-3 font-mono text-slate-500">{del.durationMs}ms</td>
                     <td className="px-4 py-3 font-mono text-slate-500">
-                      {new Date(del.deliveredAt).toLocaleTimeString(locale === 'bn' ? 'bn-BD' : 'en-US')}
+                      {new Date(del.deliveredAt).toLocaleTimeString(
+                        locale === 'bn' ? 'bn-BD' : 'en-US',
+                      )}
                     </td>
                     <td className="px-4 py-3 font-mono text-[10px] text-slate-500 max-w-xs truncate">
                       {del.payloadSummary}
@@ -482,7 +502,10 @@ export default function WebhooksSettingsPage() {
             label={bi('Description / Purpose', 'বিবরণ / উদ্দেশ্য')}
             value={endpointDesc}
             onChange={(e) => setEndpointDesc(e.target.value)}
-            placeholder={bi('e.g., Auto-sync fee data with ERP system', 'যেমন: ইআরপি সিস্টেমে ফি ডাটা অটো-সিঙ্ক')}
+            placeholder={bi(
+              'e.g., Auto-sync fee data with ERP system',
+              'যেমন: ইআরপি সিস্টেমে ফি ডাটা অটো-সিঙ্ক',
+            )}
             className="text-xs"
           />
 

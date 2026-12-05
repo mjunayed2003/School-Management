@@ -25,10 +25,17 @@ export const loginSchema = z
     path: ['email'],
   });
 
-export const createInvitationSchema = z.object({
-  email: z.string().email('Invalid email address format').toLowerCase().trim(),
-  roleId: z.string().uuid('Invalid role ID format'),
-});
+export const createInvitationSchema = z
+  .object({
+    email: z.string().email('Invalid email address format').toLowerCase().trim(),
+    roleId: z.string().uuid('Invalid role ID format').optional(),
+    role: z.string().min(2).max(50).trim().optional(),
+    phone: z.string().max(30).optional(),
+  })
+  .refine((data) => Boolean(data.roleId || data.role), {
+    message: 'Either roleId or role name must be provided',
+    path: ['role'],
+  });
 
 export const acceptInvitationSchema = z.object({
   token: z.string().min(32, 'Invalid or malformed invitation token').trim(),

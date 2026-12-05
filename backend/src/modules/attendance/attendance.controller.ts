@@ -47,7 +47,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['attendance', 'api/attendance', 'api/v1/attendance'])
-@UseGuards(TenantAuthGuard, JwtAuthGuard, AttendancePermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, AttendancePermissionGuard)
 export class AttendanceController {
   constructor(
     @Inject(StudentAttendanceService)
@@ -63,6 +63,23 @@ export class AttendanceController {
   // ============================================================================
   // STUDENT ATTENDANCE & QR
   // ============================================================================
+
+  @Get('students/records')
+  @RequireAttendancePermission('read')
+  async getSectionAttendanceRecords(
+    @Req() req: RequestWithPrincipal,
+    @Query('sectionId') sectionId: string,
+    @Query('date') date: string,
+    @Query('period') period?: string,
+  ) {
+    const principal = req.user!;
+    return this.studentAttendanceService.getSectionAttendanceRecords(
+      principal.tenantId,
+      sectionId,
+      date,
+      period ?? 'DAILY',
+    );
+  }
 
   @Post('students/bulk')
   @HttpCode(HttpStatus.OK)
@@ -163,6 +180,13 @@ export class AttendanceController {
     );
   }
 
+  @Get('staff/leave/requests')
+  @RequireAttendancePermission('read')
+  async listLeaveRequests(@Req() req: RequestWithPrincipal, @Query('status') status?: string) {
+    const principal = req.user!;
+    return this.staffAttendanceService.listLeaveRequests(principal.tenantId, status);
+  }
+
   @Patch('staff/leave/requests/:id/review')
   @RequireAttendancePermission('leave.approve')
   async reviewLeaveRequest(
@@ -233,6 +257,15 @@ export class AttendanceController {
     const principal = req.user!;
     const dto = dailyReportQuerySchema.parse(query);
     return this.reportService.getDailyReport(principal.tenantId, dto, principal);
+  }
+
+  @Get('reports/daily-by-class')
+  @RequireAttendancePermission('read')
+  async getDailyByClassReport(@Req() req: RequestWithPrincipal, @Query('date') date?: string) {
+    const principal = req.user!;
+    const targetDate =
+      date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : new Date().toISOString().slice(0, 10);
+    return this.reportService.getDailyByClassReport(principal.tenantId, targetDate);
   }
 
   @Get('reports/monthly')

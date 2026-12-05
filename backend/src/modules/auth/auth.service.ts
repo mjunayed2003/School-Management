@@ -11,7 +11,11 @@ import {
 } from '@nestjs/common';
 import { PLATFORM_TENANT_ID } from '@smart-campus/shared';
 import { AuditService } from '../../core/audit/audit.service.js';
-import { TenantDbService, type TenantTx, UUID_REGEX } from '../../core/database/tenant-db.service.js';
+import {
+  TenantDbService,
+  type TenantTx,
+  UUID_REGEX,
+} from '../../core/database/tenant-db.service.js';
 import { TenantResolverService } from '../../core/tenancy/tenant-resolver.service.js';
 import {
   AUTH_AUDIT_ACTIONS,
@@ -278,7 +282,12 @@ export class AuthService implements AuthPublicService {
           ? rawPermissions
           : (DEFAULT_ROLE_PERMISSIONS[userRole] ?? []);
 
-      const enforceMandatoryMfa = process.env.ENFORCE_MANDATORY_MFA === 'true';
+      // Fail-closed in production: mandatory 2FA for ADMIN/PRINCIPAL/ACCOUNTANT/SUPER_ADMIN
+      // unless explicitly disabled for controlled testing.
+      const enforceMandatoryMfa =
+        process.env.NODE_ENV === 'production'
+          ? process.env.ENFORCE_MANDATORY_MFA !== 'false'
+          : process.env.ENFORCE_MANDATORY_MFA === 'true';
       const isMandatoryRole =
         enforceMandatoryMfa && roleNames.some((r) => MANDATORY_MFA_ROLES.has(r));
 
@@ -1237,18 +1246,51 @@ export class AuthService implements AuthPublicService {
         throw new BadRequestException('A user with this email already exists in this institution');
       }
 
-      // Verify role belongs to tenant
-      const role = await tx.role.findFirst({
-        where: {
-          tenantId,
-          id: dto.roleId,
-        },
-      });
+      // Resolve role by roleId (UUID) or by standard role name (e.g. ACCOUNTANT, TEACHER, PRINCIPAL)
+      let role = dto.roleId
+        ? await tx.role.findFirst({
+            where: {
+              tenantId,
+              id: dto.roleId,
+            },
+          })
+        : null;
+
+      if (!role && dto.role) {
+        const normalizedRole = dto.role.trim().toUpperCase();
+        if (normalizedRole === 'SUPER_ADMIN') {
+          throw new ForbiddenException(
+            'Security violation: Cannot invite or assign the platform super_admin role',
+          );
+        }
+        role = await tx.role.findFirst({
+          where: {
+            tenantId,
+            name: normalizedRole,
+          },
+        });
+        if (
+          !role &&
+          ['ACCOUNTANT', 'TEACHER', 'PRINCIPAL', 'ADMIN', 'STAFF', 'LIBRARIAN'].includes(
+            normalizedRole,
+          )
+        ) {
+          role = await tx.role.create({
+            data: {
+              tenantId,
+              name: normalizedRole,
+              description: `System ${normalizedRole} role`,
+              isSystem: true,
+            },
+          });
+        }
+      }
 
       if (!role) {
         throw new BadRequestException('The selected role does not exist in this institution');
       }
 
+      const resolvedRoleId = role.id;
       const roleName = role.name.toUpperCase();
       if (roleName === 'SUPER_ADMIN') {
         throw new ForbiddenException(
@@ -1267,7 +1309,7 @@ export class AuthService implements AuthPublicService {
         data: {
           tenantId,
           email: dto.email,
-          roleId: dto.roleId,
+          roleId: resolvedRoleId,
           tokenHash: opaqueToken.hash,
           invitedBy: invitedByUserId,
           expiresAt,
@@ -1281,7 +1323,7 @@ export class AuthService implements AuthPublicService {
         entityType: 'Invitation',
         entityId: invitation.id,
         ipAddress: ipAddress ?? null,
-        metadata: { email: dto.email, roleId: dto.roleId },
+        metadata: { email: dto.email, roleId: resolvedRoleId, roleName },
       });
 
       // Dispatch invitation email via development fake mail provider

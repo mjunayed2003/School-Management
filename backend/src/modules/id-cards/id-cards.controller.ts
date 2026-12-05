@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import { TenantsPublicService } from '../tenants/tenants.public-api.js';
@@ -92,7 +93,7 @@ export class IdCardsController {
    * Generates student ID cards in batch for a section.
    */
   @Post('generate/section')
-  @UseGuards(TenantAuthGuard, IdCardPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, IdCardPermissionGuard)
   @RequireIdCardPermission('idcard.generate')
   async generateSectionBatch(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -105,7 +106,7 @@ export class IdCardsController {
    * Generates a single ID card for student or staff.
    */
   @Post('generate/single')
-  @UseGuards(TenantAuthGuard, IdCardPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, IdCardPermissionGuard)
   @RequireIdCardPermission('idcard.generate')
   async generateSingle(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
@@ -118,7 +119,7 @@ export class IdCardsController {
    * Deactivates a lost or damaged ID card.
    */
   @Post(':id/deactivate')
-  @UseGuards(TenantAuthGuard, IdCardPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, IdCardPermissionGuard)
   @RequireIdCardPermission('idcard.generate')
   async deactivateCard(
     @Req() req: RequestWithPrincipal,
@@ -135,7 +136,7 @@ export class IdCardsController {
    * Reissues an ID card (marks previous as REPLACED and creates new).
    */
   @Post(':id/reissue')
-  @UseGuards(TenantAuthGuard, IdCardPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, IdCardPermissionGuard)
   @RequireIdCardPermission('idcard.generate')
   async reissueCard(
     @Req() req: RequestWithPrincipal,
@@ -152,7 +153,7 @@ export class IdCardsController {
    * Lists ID cards with pagination.
    */
   @Get()
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async listCards(
     @Req() req: RequestWithPrincipal,
     @Query('sectionId') sectionId?: string,
@@ -177,7 +178,7 @@ export class IdCardsController {
    * Downloads print-ready PDF for a single card.
    */
   @Get(':id/pdf')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async downloadSinglePdf(
     @Req() req: RequestWithPrincipal,
     @Param('id') id: string,
@@ -196,7 +197,7 @@ export class IdCardsController {
    * Downloads print-ready batch PDF for an entire section.
    */
   @Get('section/batch-pdf')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async downloadSectionBatchPdf(
     @Req() req: RequestWithPrincipal,
     @Query('sectionId') sectionId: string,

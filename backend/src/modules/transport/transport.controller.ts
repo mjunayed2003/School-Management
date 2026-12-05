@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
   RequireTransportPermission,
   TransportPermissionGuard,
@@ -54,7 +55,7 @@ export class TransportController {
   // ==========================================================================
 
   @Post('routes')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async createRoute(@Req() req: RequestWithPrincipal, @Body() dto: CreateRouteDto) {
     const principal = req.user!;
@@ -62,7 +63,7 @@ export class TransportController {
   }
 
   @Put('routes/:id')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async updateRoute(
     @Req() req: RequestWithPrincipal,
@@ -74,7 +75,7 @@ export class TransportController {
   }
 
   @Get('routes')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async listRoutes(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -82,7 +83,7 @@ export class TransportController {
   }
 
   @Get('routes/:id')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async getRoute(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -90,7 +91,7 @@ export class TransportController {
   }
 
   @Post('routes/:routeId/stops')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async createStop(
     @Req() req: RequestWithPrincipal,
@@ -102,7 +103,7 @@ export class TransportController {
   }
 
   @Put('stops/:id')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async updateStop(
     @Req() req: RequestWithPrincipal,
@@ -114,7 +115,7 @@ export class TransportController {
   }
 
   @Delete('stops/:id')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async deleteStop(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -126,7 +127,7 @@ export class TransportController {
   // ==========================================================================
 
   @Post('vehicles')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async createVehicle(@Req() req: RequestWithPrincipal, @Body() dto: CreateVehicleDto) {
     const principal = req.user!;
@@ -134,7 +135,7 @@ export class TransportController {
   }
 
   @Put('vehicles/:id')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async updateVehicle(
     @Req() req: RequestWithPrincipal,
@@ -146,7 +147,7 @@ export class TransportController {
   }
 
   @Get('vehicles')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async listVehicles(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -154,7 +155,7 @@ export class TransportController {
   }
 
   @Get('vehicles/alerts/documents')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async checkDocumentAlerts(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -166,7 +167,7 @@ export class TransportController {
   // ==========================================================================
 
   @Post('staff')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async createStaff(@Req() req: RequestWithPrincipal, @Body() dto: CreateTransportStaffDto) {
     const principal = req.user!;
@@ -174,7 +175,7 @@ export class TransportController {
   }
 
   @Put('staff/:id')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async updateStaff(
     @Req() req: RequestWithPrincipal,
@@ -186,7 +187,7 @@ export class TransportController {
   }
 
   @Get('staff')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async listStaff(@Req() req: RequestWithPrincipal, @Query('type') type?: string) {
     const principal = req.user!;
@@ -194,7 +195,7 @@ export class TransportController {
   }
 
   @Get('staff/:id')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async getStaff(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -206,7 +207,7 @@ export class TransportController {
   // ==========================================================================
 
   @Post('assignments')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async assignStudent(@Req() req: RequestWithPrincipal, @Body() dto: AssignStudentTransportDto) {
     const principal = req.user!;
@@ -214,7 +215,7 @@ export class TransportController {
   }
 
   @Get('assignments')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async listAssignments(@Req() req: RequestWithPrincipal, @Query('routeId') routeId?: string) {
     const principal = req.user!;
@@ -226,7 +227,7 @@ export class TransportController {
   // ==========================================================================
 
   @Post('trips')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async createTrip(@Req() req: RequestWithPrincipal, @Body() dto: CreateTripDto) {
     const principal = req.user!;
@@ -234,7 +235,7 @@ export class TransportController {
   }
 
   @Post('trips/:id/start')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.trip')
   async startTrip(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -242,7 +243,7 @@ export class TransportController {
   }
 
   @Post('trips/:id/complete')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.trip')
   async completeTrip(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -250,7 +251,7 @@ export class TransportController {
   }
 
   @Get('trips')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async listTrips(
     @Req() req: RequestWithPrincipal,
@@ -267,7 +268,7 @@ export class TransportController {
   }
 
   @Get('trips/:id')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async getTrip(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -275,7 +276,7 @@ export class TransportController {
   }
 
   @Post('attendance')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.trip')
   async recordAttendance(@Req() req: RequestWithPrincipal, @Body() dto: RecordAttendanceDto) {
     const principal = req.user!;
@@ -298,7 +299,7 @@ export class TransportController {
   }
 
   @Post('trackers/register')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async registerTracker(@Req() req: RequestWithPrincipal, @Body() dto: RegisterTrackerDto) {
     const principal = req.user!;
@@ -306,7 +307,7 @@ export class TransportController {
   }
 
   @Post('trackers/:id/rotate-secret')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async rotateSecret(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -314,7 +315,7 @@ export class TransportController {
   }
 
   @Get('trackers')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async listTrackers(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -326,7 +327,7 @@ export class TransportController {
   // ==========================================================================
 
   @Get('tracking/child/:studentId')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.track.child')
   async getChildLiveTracking(
     @Req() req: RequestWithPrincipal,
@@ -337,7 +338,7 @@ export class TransportController {
   }
 
   @Get('tracking/fleet')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.track.fleet')
   async getFleetLiveTracking(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -345,7 +346,7 @@ export class TransportController {
   }
 
   @Get('tracking/trail/:vehicleId')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async getHistoricalTrail(
     @Req() req: RequestWithPrincipal,
@@ -366,7 +367,7 @@ export class TransportController {
   }
 
   @Post('retention/clean')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async cleanRetention(
     @Req() req: RequestWithPrincipal,
@@ -384,7 +385,7 @@ export class TransportController {
   // ==========================================================================
 
   @Get('config')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
   async getConfig(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -392,7 +393,7 @@ export class TransportController {
   }
 
   @Put('config')
-  @UseGuards(TenantAuthGuard, TransportPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.manage')
   async updateConfig(@Req() req: RequestWithPrincipal, @Body() dto: UpdateTransportConfigDto) {
     const principal = req.user!;

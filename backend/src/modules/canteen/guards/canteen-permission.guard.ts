@@ -38,7 +38,12 @@ export class CanteenPermissionGuard implements CanActivate {
       throw new ForbiddenException('Authentication required');
     }
 
-    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
+    if (
+      user.role === 'SUPER_ADMIN' ||
+      user.role === 'ADMIN' ||
+      user.role === 'PRINCIPAL' ||
+      user.role === 'HEADMASTER'
+    ) {
       return true;
     }
 

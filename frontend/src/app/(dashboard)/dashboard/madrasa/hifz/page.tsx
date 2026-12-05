@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Can } from '@/components/auth/can';
@@ -145,6 +146,7 @@ export default function MadrasaHifzPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/madrasa/halaqat" label="Hifz Progress API" />
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
@@ -154,10 +156,7 @@ export default function MadrasaHifzPage() {
             </Link>
             <span className="text-slate-300">/</span>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-              {bi(
-                'Hifz & Nazera Daily Progress',
-                'হিফজ ও নাজেরা দৈনিক অগ্রগতি (Hifz Progress)',
-              )}
+              {bi('Hifz & Nazera Daily Progress', 'হিফজ ও নাজেরা দৈনিক অগ্রগতি (Hifz Progress)')}
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -229,7 +228,9 @@ export default function MadrasaHifzPage() {
               <th className="p-3">{bi('Roll & Name', 'রোল ও নাম')}</th>
               <th className="p-3">{bi('Halaqa', 'হালকা')}</th>
               <th className="p-3">{bi('Completed Paras', 'সম্পূর্ণ পারা (Completed)')}</th>
-              <th className="p-3">{bi('Current Sabaq (Surah & Ayah)', 'বর্তমান ছবক (সূরা ও আয়াত)')}</th>
+              <th className="p-3">
+                {bi('Current Sabaq (Surah & Ayah)', 'বর্তমান ছবক (সূরা ও আয়াত)')}
+              </th>
               <th className="p-3">{bi('Latest Tajweed Rating', 'সর্বশেষ তাজবীদ মান')}</th>
               <th className="p-3">{bi('Record Date', 'রেকর্ড তারিখ')}</th>
               <th className="p-3 text-right">{bi('Actions', 'পদক্ষেপ')}</th>
@@ -280,7 +281,8 @@ export default function MadrasaHifzPage() {
                     <div>
                       <p className="font-semibold text-slate-900">
                         {bi(`Para ${student.currentPara}`, `পারা ${student.currentPara}`)}:{' '}
-                        {displaySurah} ({bi(`Ayah ${student.currentAyah}`, `আয়াত ${student.currentAyah}`)})
+                        {displaySurah} (
+                        {bi(`Ayah ${student.currentAyah}`, `আয়াত ${student.currentAyah}`)})
                       </p>
                       <p className="text-[11px] text-emerald-700 font-arabic" dir="rtl">
                         {student.currentSurahAr}

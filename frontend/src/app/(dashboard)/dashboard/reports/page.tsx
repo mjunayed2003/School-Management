@@ -71,17 +71,110 @@ const BUILTIN_DATASETS: DatasetItem[] = [
     category: 'Academic',
     defaultFields: ['studentCode', 'nameBn', 'nameEn', 'gender', 'rollNo', 'status'],
     fields: [
-      { id: 'studentCode', labelBn: 'শিক্ষার্থী কোড', labelEn: 'Student Code', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: true, allowedOperators: ['eq', 'contains'] },
-      { id: 'nameBn', labelBn: 'নাম (বাংলা)', labelEn: 'Name (Bangla)', dataType: 'string', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq', 'contains'] },
-      { id: 'nameEn', labelBn: 'নাম (ইংরেজি)', labelEn: 'Name (English)', dataType: 'string', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq', 'contains'] },
-      { id: 'gender', labelBn: 'লিঙ্গ', labelEn: 'Gender', dataType: 'enum', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq'] },
-      { id: 'rollNo', labelBn: 'রোল নম্বর', labelEn: 'Roll Number', dataType: 'number', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq', 'gt', 'lt'] },
-      { id: 'status', labelBn: 'অবস্থা', labelEn: 'Status', dataType: 'enum', sensitivity: 'INTERNAL', filterable: true, sortable: true, allowedOperators: ['eq'] },
-      { id: 'branchId', labelBn: 'শাখা আইডি', labelEn: 'Branch ID', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: false, allowedOperators: ['eq'] },
+      {
+        id: 'studentCode',
+        labelBn: 'শিক্ষার্থী কোড',
+        labelEn: 'Student Code',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq', 'contains'],
+      },
+      {
+        id: 'nameBn',
+        labelBn: 'নাম (বাংলা)',
+        labelEn: 'Name (Bangla)',
+        dataType: 'string',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq', 'contains'],
+      },
+      {
+        id: 'nameEn',
+        labelBn: 'নাম (ইংরেজি)',
+        labelEn: 'Name (English)',
+        dataType: 'string',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq', 'contains'],
+      },
+      {
+        id: 'gender',
+        labelBn: 'লিঙ্গ',
+        labelEn: 'Gender',
+        dataType: 'enum',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'rollNo',
+        labelBn: 'রোল নম্বর',
+        labelEn: 'Roll Number',
+        dataType: 'number',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq', 'gt', 'lt'],
+      },
+      {
+        id: 'status',
+        labelBn: 'অবস্থা',
+        labelEn: 'Status',
+        dataType: 'enum',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'branchId',
+        labelBn: 'শাখা আইডি',
+        labelEn: 'Branch ID',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: false,
+        allowedOperators: ['eq'],
+      },
       // Sensitive fields
-      { id: 'phone', labelBn: 'মোবাইল নম্বর (সুরক্ষিত)', labelEn: 'Phone Number', dataType: 'string', sensitivity: 'SENSITIVE', requiredPermission: 'report.sensitive', filterable: false, sortable: false, allowedOperators: [] },
-      { id: 'healthAllergies', labelBn: 'স্বাস্থ্য ও অ্যালার্জি তথ্য', labelEn: 'Health & Allergies', dataType: 'string', sensitivity: 'SENSITIVE', requiredPermission: 'report.sensitive', filterable: false, sortable: false, allowedOperators: [] },
-      { id: 'nidEncrypted', labelBn: 'জন্ম নিবন্ধন / এনআইডি', labelEn: 'NID / Birth Reg', dataType: 'string', sensitivity: 'RESTRICTED', requiredPermission: 'report.sensitive', filterable: false, sortable: false, allowedOperators: [] },
+      {
+        id: 'phone',
+        labelBn: 'মোবাইল নম্বর (সুরক্ষিত)',
+        labelEn: 'Phone Number',
+        dataType: 'string',
+        sensitivity: 'SENSITIVE',
+        requiredPermission: 'report.sensitive',
+        filterable: false,
+        sortable: false,
+        allowedOperators: [],
+      },
+      {
+        id: 'healthAllergies',
+        labelBn: 'স্বাস্থ্য ও অ্যালার্জি তথ্য',
+        labelEn: 'Health & Allergies',
+        dataType: 'string',
+        sensitivity: 'SENSITIVE',
+        requiredPermission: 'report.sensitive',
+        filterable: false,
+        sortable: false,
+        allowedOperators: [],
+      },
+      {
+        id: 'nidEncrypted',
+        labelBn: 'জন্ম নিবন্ধন / এনআইডি',
+        labelEn: 'NID / Birth Reg',
+        dataType: 'string',
+        sensitivity: 'RESTRICTED',
+        requiredPermission: 'report.sensitive',
+        filterable: false,
+        sortable: false,
+        allowedOperators: [],
+      },
     ],
   },
   {
@@ -93,10 +186,46 @@ const BUILTIN_DATASETS: DatasetItem[] = [
     category: 'Attendance',
     defaultFields: ['date', 'studentId', 'status', 'branchId'],
     fields: [
-      { id: 'date', labelBn: 'তারিখ', labelEn: 'Date', dataType: 'date', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq', 'between'] },
-      { id: 'studentId', labelBn: 'শিক্ষার্থী আইডি', labelEn: 'Student ID', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: false, allowedOperators: ['eq'] },
-      { id: 'status', labelBn: 'উপস্থিতির অবস্থা', labelEn: 'Attendance Status', dataType: 'enum', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq'] },
-      { id: 'branchId', labelBn: 'শাখা আইডি', labelEn: 'Branch ID', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: false, allowedOperators: ['eq'] },
+      {
+        id: 'date',
+        labelBn: 'তারিখ',
+        labelEn: 'Date',
+        dataType: 'date',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq', 'between'],
+      },
+      {
+        id: 'studentId',
+        labelBn: 'শিক্ষার্থী আইডি',
+        labelEn: 'Student ID',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: false,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'status',
+        labelBn: 'উপস্থিতির অবস্থা',
+        labelEn: 'Attendance Status',
+        dataType: 'enum',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'branchId',
+        labelBn: 'শাখা আইডি',
+        labelEn: 'Branch ID',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: false,
+        allowedOperators: ['eq'],
+      },
     ],
   },
   {
@@ -106,15 +235,86 @@ const BUILTIN_DATASETS: DatasetItem[] = [
     descriptionBn: 'ইনভয়েস, আদায়কৃত অর্থ, অবশিষ্ট বকেয়া এবং কিস্তির বয়সসীমা',
     descriptionEn: 'Invoices, collected fees, outstanding dues, and installment aging buckets',
     category: 'Finance',
-    defaultFields: ['invoiceNumber', 'studentId', 'totalAmountPoisha', 'paidAmountPoisha', 'dueAmountPoisha', 'agingBucket', 'status'],
+    defaultFields: [
+      'invoiceNumber',
+      'studentId',
+      'totalAmountPoisha',
+      'paidAmountPoisha',
+      'dueAmountPoisha',
+      'agingBucket',
+      'status',
+    ],
     fields: [
-      { id: 'invoiceNumber', labelBn: 'ইনভয়েস নম্বর', labelEn: 'Invoice Number', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: true, allowedOperators: ['eq', 'contains'] },
-      { id: 'studentId', labelBn: 'শিক্ষার্থী আইডি', labelEn: 'Student ID', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: false, allowedOperators: ['eq'] },
-      { id: 'totalAmountPoisha', labelBn: 'মোট ফি (পয়সা)', labelEn: 'Total Amount', dataType: 'number', sensitivity: 'INTERNAL', filterable: true, sortable: true, allowedOperators: ['gt', 'lt'] },
-      { id: 'paidAmountPoisha', labelBn: 'আদায়কৃত ফি (পয়সা)', labelEn: 'Paid Amount', dataType: 'number', sensitivity: 'INTERNAL', filterable: true, sortable: true, allowedOperators: ['gt', 'lt'] },
-      { id: 'dueAmountPoisha', labelBn: 'বকেয়া ফি (পয়সা)', labelEn: 'Due Amount', dataType: 'number', sensitivity: 'INTERNAL', filterable: true, sortable: true, allowedOperators: ['gt', 'lt'] },
-      { id: 'agingBucket', labelBn: 'বকেয়া বয়স সীমা', labelEn: 'Aging Bucket', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: false, allowedOperators: ['eq'] },
-      { id: 'status', labelBn: 'স্ট্যাটাস', labelEn: 'Status', dataType: 'enum', sensitivity: 'INTERNAL', filterable: true, sortable: true, allowedOperators: ['eq'] },
+      {
+        id: 'invoiceNumber',
+        labelBn: 'ইনভয়েস নম্বর',
+        labelEn: 'Invoice Number',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq', 'contains'],
+      },
+      {
+        id: 'studentId',
+        labelBn: 'শিক্ষার্থী আইডি',
+        labelEn: 'Student ID',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: false,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'totalAmountPoisha',
+        labelBn: 'মোট ফি (পয়সা)',
+        labelEn: 'Total Amount',
+        dataType: 'number',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['gt', 'lt'],
+      },
+      {
+        id: 'paidAmountPoisha',
+        labelBn: 'আদায়কৃত ফি (পয়সা)',
+        labelEn: 'Paid Amount',
+        dataType: 'number',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['gt', 'lt'],
+      },
+      {
+        id: 'dueAmountPoisha',
+        labelBn: 'বকেয়া ফি (পয়সা)',
+        labelEn: 'Due Amount',
+        dataType: 'number',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['gt', 'lt'],
+      },
+      {
+        id: 'agingBucket',
+        labelBn: 'বকেয়া বয়স সীমা',
+        labelEn: 'Aging Bucket',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: false,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'status',
+        labelBn: 'স্ট্যাটাস',
+        labelEn: 'Status',
+        dataType: 'enum',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq'],
+      },
     ],
   },
   {
@@ -126,12 +326,66 @@ const BUILTIN_DATASETS: DatasetItem[] = [
     category: 'Exams',
     defaultFields: ['examId', 'studentId', 'obtainedMarks', 'gpa', 'letterGrade', 'isPass'],
     fields: [
-      { id: 'examId', labelBn: 'পরীক্ষা আইডি', labelEn: 'Exam ID', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: false, allowedOperators: ['eq'] },
-      { id: 'studentId', labelBn: 'শিক্ষার্থী আইডি', labelEn: 'Student ID', dataType: 'string', sensitivity: 'INTERNAL', filterable: true, sortable: false, allowedOperators: ['eq'] },
-      { id: 'obtainedMarks', labelBn: 'প্রাপ্ত নম্বর', labelEn: 'Marks', dataType: 'number', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['gt', 'lt'] },
-      { id: 'gpa', labelBn: 'জিপিএ', labelEn: 'GPA', dataType: 'number', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['gt', 'lt'] },
-      { id: 'letterGrade', labelBn: 'লেটার গ্রেড', labelEn: 'Grade', dataType: 'string', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq'] },
-      { id: 'isPass', labelBn: 'উত্তীর্ণের অবস্থা', labelEn: 'Pass Status', dataType: 'boolean', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq'] },
+      {
+        id: 'examId',
+        labelBn: 'পরীক্ষা আইডি',
+        labelEn: 'Exam ID',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: false,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'studentId',
+        labelBn: 'শিক্ষার্থী আইডি',
+        labelEn: 'Student ID',
+        dataType: 'string',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: false,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'obtainedMarks',
+        labelBn: 'প্রাপ্ত নম্বর',
+        labelEn: 'Marks',
+        dataType: 'number',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['gt', 'lt'],
+      },
+      {
+        id: 'gpa',
+        labelBn: 'জিপিএ',
+        labelEn: 'GPA',
+        dataType: 'number',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['gt', 'lt'],
+      },
+      {
+        id: 'letterGrade',
+        labelBn: 'লেটার গ্রেড',
+        labelEn: 'Grade',
+        dataType: 'string',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'isPass',
+        labelBn: 'উত্তীর্ণের অবস্থা',
+        labelEn: 'Pass Status',
+        dataType: 'boolean',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq'],
+      },
     ],
   },
   {
@@ -143,11 +397,57 @@ const BUILTIN_DATASETS: DatasetItem[] = [
     category: 'HR',
     defaultFields: ['nameBn', 'nameEn', 'designation', 'status'],
     fields: [
-      { id: 'nameBn', labelBn: 'নাম (বাংলা)', labelEn: 'Teacher Name', dataType: 'string', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['contains'] },
-      { id: 'nameEn', labelBn: 'নাম (ইংরেজি)', labelEn: 'Teacher Name (En)', dataType: 'string', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['contains'] },
-      { id: 'designation', labelBn: 'পদবি', labelEn: 'Designation', dataType: 'string', sensitivity: 'PUBLIC', filterable: true, sortable: true, allowedOperators: ['eq'] },
-      { id: 'status', labelBn: 'অবস্থা', labelEn: 'Status', dataType: 'enum', sensitivity: 'INTERNAL', filterable: true, sortable: true, allowedOperators: ['eq'] },
-      { id: 'salaryAmountPoisha', labelBn: 'বেতন কাঠামো (গোপনীয়)', labelEn: 'Salary', dataType: 'number', sensitivity: 'SENSITIVE', requiredPermission: 'report.sensitive', filterable: false, sortable: false, allowedOperators: [] },
+      {
+        id: 'nameBn',
+        labelBn: 'নাম (বাংলা)',
+        labelEn: 'Teacher Name',
+        dataType: 'string',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['contains'],
+      },
+      {
+        id: 'nameEn',
+        labelBn: 'নাম (ইংরেজি)',
+        labelEn: 'Teacher Name (En)',
+        dataType: 'string',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['contains'],
+      },
+      {
+        id: 'designation',
+        labelBn: 'পদবি',
+        labelEn: 'Designation',
+        dataType: 'string',
+        sensitivity: 'PUBLIC',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'status',
+        labelBn: 'অবস্থা',
+        labelEn: 'Status',
+        dataType: 'enum',
+        sensitivity: 'INTERNAL',
+        filterable: true,
+        sortable: true,
+        allowedOperators: ['eq'],
+      },
+      {
+        id: 'salaryAmountPoisha',
+        labelBn: 'বেতন কাঠামো (গোপনীয়)',
+        labelEn: 'Salary',
+        dataType: 'number',
+        sensitivity: 'SENSITIVE',
+        requiredPermission: 'report.sensitive',
+        filterable: false,
+        sortable: false,
+        allowedOperators: [],
+      },
     ],
   },
 ];
@@ -155,13 +455,17 @@ const BUILTIN_DATASETS: DatasetItem[] = [
 export default function ReportsPage() {
   const { user } = useAuth();
   const { locale, bi } = useDashboardI18n();
-  const [activeTab, setActiveTab] = useState<'builder' | 'saved' | 'queue' | 'dashboards'>('builder');
+  const [activeTab, setActiveTab] = useState<'builder' | 'saved' | 'queue' | 'dashboards'>(
+    'builder',
+  );
 
   // Permission checks
-  const canSensitive = user?.role === 'SUPER_ADMIN' || user?.permissions.includes('report.sensitive');
-  const canBuild = user?.role === 'SUPER_ADMIN' || user?.permissions.includes('report.build');
-  const canExport = user?.role === 'SUPER_ADMIN' || user?.permissions.includes('report.export');
-  const canSchedule = user?.role === 'SUPER_ADMIN' || user?.permissions.includes('report.schedule');
+  const canSensitive =
+    user?.role === 'SUPER_ADMIN' || user?.permissions.includes('report.sensitive');
+  const _canBuild = user?.role === 'SUPER_ADMIN' || user?.permissions.includes('report.build');
+  const _canExport = user?.role === 'SUPER_ADMIN' || user?.permissions.includes('report.export');
+  const _canSchedule =
+    user?.role === 'SUPER_ADMIN' || user?.permissions.includes('report.schedule');
 
   // Builder state
   const [selectedDatasetId, setSelectedDatasetId] = useState<string>('students_enrollment');
@@ -174,7 +478,9 @@ export default function ReportsPage() {
   const [previewError, setPreviewError] = useState<string | null>(null);
 
   // Filter & sort criteria
-  const [filters, setFilters] = useState<Array<{ field: string; operator: string; value: string }>>([]);
+  const [filters, setFilters] = useState<Array<{ field: string; operator: string; value: string }>>(
+    [],
+  );
   const [newFilterField, setNewFilterField] = useState<string>('gender');
   const [newFilterOp, setNewFilterOp] = useState<string>('eq');
   const [newFilterVal, setNewFilterVal] = useState<string>('MALE');
@@ -197,14 +503,17 @@ export default function ReportsPage() {
 
   // Saved reports
   const [savedReports, setSavedReports] = useState<SavedReportItem[]>([]);
-  const [schedulesList, setSchedulesList] = useState<ScheduledItem[]>([]);
+  const [_schedulesList, _setSchedulesList] = useState<ScheduledItem[]>([]);
 
   // Role dashboard state
-  const [dashboardRole, setDashboardRole] = useState<'PRINCIPAL' | 'ACCOUNTANT' | 'TEACHER' | 'OWNER'>('PRINCIPAL');
-  const [dashboardMetrics, setDashboardMetrics] = useState<Record<string, unknown> | null>(null);
+  const [dashboardRole, setDashboardRole] = useState<
+    'PRINCIPAL' | 'ACCOUNTANT' | 'TEACHER' | 'OWNER'
+  >('PRINCIPAL');
+  const [_dashboardMetrics, setDashboardMetrics] = useState<Record<string, unknown> | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
 
-  const currentDataset = BUILTIN_DATASETS.find((d) => d.datasetId === selectedDatasetId) || BUILTIN_DATASETS[0]!;
+  const currentDataset =
+    BUILTIN_DATASETS.find((d) => d.datasetId === selectedDatasetId) || BUILTIN_DATASETS[0]!;
 
   // When dataset changes, reset default fields
   const handleDatasetChange = (dsId: string) => {
@@ -301,7 +610,10 @@ export default function ReportsPage() {
       setExportNotice(
         err instanceof ApiClientError
           ? err.userMessage
-          : bi('An error occurred while creating the export file.', 'এক্সপোর্ট ফাইল তৈরিতে ত্রুটি ঘটেছে।'),
+          : bi(
+              'An error occurred while creating the export file.',
+              'এক্সপোর্ট ফাইল তৈরিতে ত্রুটি ঘটেছে।',
+            ),
       );
     }
   };
@@ -345,8 +657,30 @@ export default function ReportsPage() {
   const handleScheduleReport = async () => {
     if (!scheduleEmail.trim()) return;
     try {
+      let reportDefinitionId = savedReports[0]?.id ?? '';
+      if (!reportDefinitionId) {
+        try {
+          const saved = await apiClient.get<
+            Array<{ id: string }> | { data?: Array<{ id: string }> }
+          >('/api/v1/reporting/saved');
+          const list = Array.isArray(saved) ? saved : (saved?.data ?? []);
+          reportDefinitionId = list[0]?.id ?? '';
+        } catch {
+          reportDefinitionId = '';
+        }
+      }
+      if (!reportDefinitionId) {
+        const created = await apiClient.post<{ id?: string }>('/api/v1/reporting/saved', {
+          name: `Scheduled ${selectedDatasetId} Report`,
+          datasetId: selectedDatasetId,
+          selectedFields,
+          includeSensitive: canSensitive && includeSensitive,
+          isPublic: false,
+        });
+        reportDefinitionId = created?.id ?? '';
+      }
       await apiClient.post('/api/v1/reporting/schedules', {
-        reportDefinitionId: '00000000-0000-0000-0000-000000000001',
+        reportDefinitionId,
         frequency: scheduleFreq,
         format: scheduleFormat,
         recipientEmails: [scheduleEmail.trim()],
@@ -377,7 +711,9 @@ export default function ReportsPage() {
   const loadDashboard = async (role: typeof dashboardRole) => {
     setDashboardLoading(true);
     try {
-      const data = await apiClient.get<Record<string, unknown>>(`/api/v1/reporting/dashboards/${role}`);
+      const data = await apiClient.get<Record<string, unknown>>(
+        `/api/v1/reporting/dashboards/${role}`,
+      );
       setDashboardMetrics(data);
     } catch {
       setDashboardMetrics(null);
@@ -527,7 +863,10 @@ export default function ReportsPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  {bi('2. Select Column Fields (Field Picker)', '২. কলাম ফিল্ড নির্বাচন করুন (Field Picker)')}
+                  {bi(
+                    '2. Select Column Fields (Field Picker)',
+                    '২. কলাম ফিল্ড নির্বাচন করুন (Field Picker)',
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {bi(
@@ -557,7 +896,8 @@ export default function ReportsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {currentDataset.fields.map((f) => {
-                const isRestricted = f.sensitivity === 'SENSITIVE' || f.sensitivity === 'RESTRICTED';
+                const isRestricted =
+                  f.sensitivity === 'SENSITIVE' || f.sensitivity === 'RESTRICTED';
                 const isLocked = isRestricted && !canSensitive;
                 const isChecked = selectedFields.includes(f.id);
 
@@ -569,8 +909,8 @@ export default function ReportsPage() {
                       isLocked
                         ? 'bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed'
                         : isChecked
-                        ? 'border-brand-primary bg-brand-primary/5 text-slate-900 font-semibold'
-                        : 'border-slate-200 hover:border-slate-300 text-slate-700'
+                          ? 'border-brand-primary bg-brand-primary/5 text-slate-900 font-semibold'
+                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
                     }`}
                   >
                     <input
@@ -666,7 +1006,10 @@ export default function ReportsPage() {
                 type="button"
                 onClick={() => {
                   if (newFilterVal.trim()) {
-                    setFilters([...filters, { field: newFilterField, operator: newFilterOp, value: newFilterVal.trim() }]);
+                    setFilters([
+                      ...filters,
+                      { field: newFilterField, operator: newFilterOp, value: newFilterVal.trim() },
+                    ]);
                     setNewFilterVal('');
                   }
                 }}
@@ -810,7 +1153,10 @@ export default function ReportsPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="min-w-full divide-y divide-slate-200 text-xs text-left" data-testid="report-preview-table">
+                <table
+                  className="min-w-full divide-y divide-slate-200 text-xs text-left"
+                  data-testid="report-preview-table"
+                >
                   <thead className="bg-slate-50 text-slate-700 font-semibold">
                     <tr>
                       {selectedFields.map((fId) => {
@@ -861,7 +1207,10 @@ export default function ReportsPage() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {savedReports.map((r) => (
-                  <div key={r.id} className="p-4 border border-slate-200 rounded-lg bg-slate-50/50 space-y-2">
+                  <div
+                    key={r.id}
+                    className="p-4 border border-slate-200 rounded-lg bg-slate-50/50 space-y-2"
+                  >
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-sm text-slate-900">{r.name}</span>
                       <span className="text-[10px] bg-slate-200 px-2 py-0.5 rounded font-mono">
@@ -887,7 +1236,10 @@ export default function ReportsPage() {
       {/* TAB 3: EXPORT QUEUE & DOWNLOAD */}
       {/* ========================================================================= */}
       {activeTab === 'queue' && (
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4" data-testid="export-queue-section">
+        <div
+          className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4"
+          data-testid="export-queue-section"
+        >
           <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
             <div>
               <h3 className="text-base font-bold text-slate-900">
@@ -962,16 +1314,18 @@ export default function ReportsPage() {
                 type="button"
                 onClick={() => setDashboardRole(r)}
                 className={`px-3 py-1.5 rounded-md transition ${
-                  dashboardRole === r ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  dashboardRole === r
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {r === 'PRINCIPAL'
                   ? bi('Principal', 'অধ্যক্ষ (Principal)')
                   : r === 'ACCOUNTANT'
-                  ? bi('Accountant', 'হিসাবরক্ষক (Accountant)')
-                  : r === 'TEACHER'
-                  ? bi('Teacher', 'শিক্ষক (Teacher)')
-                  : bi('Owner / Governing Body', 'মালিক / গভর্নিং বডি')}
+                    ? bi('Accountant', 'হিসাবরক্ষক (Accountant)')
+                    : r === 'TEACHER'
+                      ? bi('Teacher', 'শিক্ষক (Teacher)')
+                      : bi('Owner / Governing Body', 'মালিক / গভর্নিং বডি')}
               </button>
             ))}
           </div>
@@ -1120,8 +1474,15 @@ export default function ReportsPage() {
       {/* MODAL: SAVE REPORT DEFINITION */}
       {/* ========================================================================= */}
       {saveModalOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={() => setSaveModalOpen(false)} />
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+            onClick={() => setSaveModalOpen(false)}
+          />
           <div className="relative bg-white rounded-2xl shadow-xl max-w-md w-full p-6 z-10 space-y-4">
             <h3 className="text-base font-bold text-slate-900">
               {bi('Save Report Configuration', 'রিপোর্ট কনফিগারেশন সংরক্ষণ করুন')}
@@ -1159,7 +1520,10 @@ export default function ReportsPage() {
                   rows={2}
                   value={saveDesc}
                   onChange={(e) => setSaveDesc(e.target.value)}
-                  placeholder={bi('Report purpose and description...', 'রিপোর্টের উদ্দেশ্য ও বিবরণ...')}
+                  placeholder={bi(
+                    'Report purpose and description...',
+                    'রিপোর্টের উদ্দেশ্য ও বিবরণ...',
+                  )}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                 />
               </div>
@@ -1206,8 +1570,15 @@ export default function ReportsPage() {
       {/* MODAL: SCHEDULE AUTOMATED REPORT */}
       {/* ========================================================================= */}
       {scheduleModalOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={() => setScheduleModalOpen(false)} />
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+            onClick={() => setScheduleModalOpen(false)}
+          />
           <div className="relative bg-white rounded-2xl shadow-xl max-w-md w-full p-6 z-10 space-y-4">
             <h3 className="text-base font-bold text-slate-900">
               {bi('Create Automated Schedule', 'স্বয়ংক্রিয় শিডিউল তৈরি করুন')}
@@ -1226,7 +1597,7 @@ export default function ReportsPage() {
                 </label>
                 <select
                   value={scheduleFreq}
-                  onChange={(e) => setScheduleFreq(e.target.value as any)}
+                  onChange={(e) => setScheduleFreq(e.target.value as typeof scheduleFreq)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
                 >
                   <option value="DAILY">{bi('Daily', 'দৈনিক (Daily)')}</option>
@@ -1241,7 +1612,7 @@ export default function ReportsPage() {
                 </label>
                 <select
                   value={scheduleFormat}
-                  onChange={(e) => setScheduleFormat(e.target.value as any)}
+                  onChange={(e) => setScheduleFormat(e.target.value as typeof scheduleFormat)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
                 >
                   <option value="CSV">CSV</option>

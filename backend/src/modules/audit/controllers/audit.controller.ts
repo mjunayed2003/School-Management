@@ -2,6 +2,7 @@ import { Controller, ForbiddenException, Get, Inject, Query, Req, UseGuards } fr
 import type { Request } from 'express';
 import type { HashChainVerificationResult } from '../../../core/audit/audit.types.js';
 import { TenantAuthGuard } from '../../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import { AuditQueryDto } from '../dto/audit-query.dto.js';
 import { AuditQueryService, type PaginatedAuditResult } from '../services/audit-query.service.js';
 
@@ -15,10 +16,18 @@ interface AuthenticatedRequest extends Request {
   };
 }
 
-const AUTHORIZED_AUDIT_ROLES = ['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'AUDITOR', 'ACCOUNTANT'];
+const AUTHORIZED_AUDIT_ROLES = [
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'PRINCIPAL',
+  'HEADMASTER',
+  'AUDITOR',
+  'ACCOUNTANT',
+];
 
 @Controller({ path: 'audit-logs', version: '1' })
-@UseGuards(TenantAuthGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard)
 export class AuditController {
   constructor(
     @Inject(AuditQueryService)

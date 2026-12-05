@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -57,10 +58,7 @@ export default function TenantSupportPage() {
           },
           {
             id: 'm-2',
-            sender: bi(
-              'Shariful Hasan (Support Specialist)',
-              'শরীফুল হাসান (সাপোর্ট স্পেশালিস্ট)',
-            ),
+            sender: bi('Shariful Hasan (Support Specialist)', 'শরীফুল হাসান (সাপোর্ট স্পেশালিস্ট)'),
             role: 'SUPPORT_AGENT',
             body: bi(
               'Your ticket has been received. We are auditing your configuration and will provide an update shortly.',
@@ -254,6 +252,7 @@ export default function TenantSupportPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/support/tickets" label="Support Tickets API" />
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -442,7 +441,7 @@ export default function TenantSupportPage() {
               id="ticketCat"
               label={bi('Category', 'ক্যাটাগরি')}
               value={formCategory}
-              onChange={(e) => setFormCategory(e.target.value as any)}
+              onChange={(e) => setFormCategory(e.target.value as typeof formCategory)}
               options={[
                 { value: 'ACADEMIC', label: bi('Academic & Grading', 'একাডেমিক ও গ্রেডিং') },
                 {
@@ -466,7 +465,7 @@ export default function TenantSupportPage() {
               id="ticketPriority"
               label={bi('Priority', 'অগ্রাধিকার')}
               value={formPriority}
-              onChange={(e) => setFormPriority(e.target.value as any)}
+              onChange={(e) => setFormPriority(e.target.value as typeof formPriority)}
               options={[
                 { value: 'LOW', label: bi('Low', 'সাধারণ (Low)') },
                 { value: 'MEDIUM', label: bi('Medium', 'মধ্যম (Medium)') },
@@ -571,7 +570,10 @@ export default function TenantSupportPage() {
                   >
                     {bi('Close', 'বন্ধ করুন')}
                   </Button>
-                  <Button type="submit" className="bg-brand-primary text-white font-semibold text-xs">
+                  <Button
+                    type="submit"
+                    className="bg-brand-primary text-white font-semibold text-xs"
+                  >
                     {bi('Send Reply', 'উত্তর পাঠান')}
                   </Button>
                 </div>

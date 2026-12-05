@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { AssetsPermissionGuard, RequireAssetPermission } from './guards/assets-permission.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { AssetCategoryService } from './services/asset-category.service.js';
@@ -41,7 +42,7 @@ interface RequestWithPrincipal {
 }
 
 @Controller(['assets', 'api/assets', 'api/v1/assets'])
-@UseGuards(TenantAuthGuard, AssetsPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, AssetsPermissionGuard)
 export class AssetsController {
   constructor(
     private readonly categoryService: AssetCategoryService,

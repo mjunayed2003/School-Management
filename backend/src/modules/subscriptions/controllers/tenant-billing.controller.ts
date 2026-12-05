@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { RequestWithPrincipal } from '../subscriptions.types.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import {
   BillingPermissionGuard,
   RequireBillingPermission,
@@ -25,7 +26,7 @@ import { submitManualPaymentSchema, paymentWebhookSchema } from '../dto/payment.
 import { createRefundRequestSchema } from '../dto/refund.dto.js';
 
 @Controller(['billing', 'api/v1/billing'])
-@UseGuards(BillingPermissionGuard)
+@UseGuards(JwtAuthGuard, BillingPermissionGuard)
 export class TenantBillingController {
   constructor(
     private readonly subscriptionsService: TenantSubscriptionsService,

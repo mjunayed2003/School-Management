@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RequiresFeatureGuard } from '../../core/feature-flags/requires-feature.guard.js';
 import { RequiresFeature } from '../../core/feature-flags/requires-feature.decorator.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
@@ -52,7 +53,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['semester-system', 'api/v1/semester-system'])
-@UseGuards(TenantAuthGuard, RequiresFeatureGuard, SemesterSystemPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, RequiresFeatureGuard, SemesterSystemPermissionGuard)
 @RequiresFeature('SEMESTER_SYSTEM')
 export class SemesterSystemController {
   constructor(

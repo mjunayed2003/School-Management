@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   DevicePermissionGuard,
@@ -71,7 +72,7 @@ export class DevicesController {
   // ==========================================================================
 
   @Post()
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
   async registerDevice(@Req() req: RequestWithPrincipal, @Body() dto: RegisterDeviceDto) {
     const principal = req.user!;
@@ -79,7 +80,7 @@ export class DevicesController {
   }
 
   @Get()
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.read')
   async listDevices(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -87,7 +88,7 @@ export class DevicesController {
   }
 
   @Get(':id')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.read')
   async getDevice(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -95,7 +96,7 @@ export class DevicesController {
   }
 
   @Post(':id/rotate-secret')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
   async rotateSecret(
     @Req() req: RequestWithPrincipal,
@@ -107,7 +108,7 @@ export class DevicesController {
   }
 
   @Post(':id/revoke')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
   async revokeDevice(
     @Req() req: RequestWithPrincipal,
@@ -123,7 +124,7 @@ export class DevicesController {
   // ==========================================================================
 
   @Post('cards/enroll')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
   async enrollCard(@Req() req: RequestWithPrincipal, @Body() dto: EnrollCardDto) {
     const principal = req.user!;
@@ -131,7 +132,7 @@ export class DevicesController {
   }
 
   @Post('cards/:id/deactivate')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
   async deactivateCard(
     @Req() req: RequestWithPrincipal,
@@ -143,7 +144,7 @@ export class DevicesController {
   }
 
   @Post('cards/:id/lost')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
   async reportLostCard(
     @Req() req: RequestWithPrincipal,
@@ -155,7 +156,7 @@ export class DevicesController {
   }
 
   @Get('cards/list')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.read')
   async listCards(
     @Req() req: RequestWithPrincipal,
@@ -176,7 +177,7 @@ export class DevicesController {
   // ==========================================================================
 
   @Post('mappings')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
   async createMapping(@Req() req: RequestWithPrincipal, @Body() dto: CreatePersonMappingDto) {
     const principal = req.user!;
@@ -184,7 +185,7 @@ export class DevicesController {
   }
 
   @Get('mappings')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.read')
   async listMappings(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -192,7 +193,7 @@ export class DevicesController {
   }
 
   @Delete('mappings/:id')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
   async deleteMapping(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
@@ -205,7 +206,7 @@ export class DevicesController {
   // ==========================================================================
 
   @Get('anomalies')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.events.review')
   async listAnomalies(
     @Req() req: RequestWithPrincipal,
@@ -226,7 +227,7 @@ export class DevicesController {
   }
 
   @Patch('anomalies/:id/review')
-  @UseGuards(TenantAuthGuard, DevicePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.events.review')
   async reviewAnomaly(
     @Req() req: RequestWithPrincipal,

@@ -31,6 +31,7 @@ export interface NavItem {
   permission?: string;
   anyPermissions?: string[];
   role?: string;
+  institutionTypes?: string[];
   badge?: string;
   children?: NavItem[];
 }

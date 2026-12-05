@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
   DonationPermissionGuard,
   RequireDonationPermission,
@@ -22,7 +23,7 @@ interface RequestWithPrincipal {
 }
 
 @Controller(['donations', 'api/donations', 'api/v1/donations'])
-@UseGuards(TenantAuthGuard, DonationPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, DonationPermissionGuard)
 export class DonationsController {
   constructor(
     private readonly fundService: DonationsFundService,

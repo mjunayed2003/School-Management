@@ -17,6 +17,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import { EventsPermissionGuard, RequireEventPermission } from './guards/events-permission.guard.js';
@@ -71,7 +72,7 @@ export class EventsCalendarController {
    * Generates or rotates an unguessable 64-character iCal feed token.
    */
   @Post('ical/token')
-  @UseGuards(TenantAuthGuard, EventsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, EventsPermissionGuard)
   @RequireEventPermission('event.read')
   async generateIcalToken(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -82,7 +83,7 @@ export class EventsCalendarController {
    * Revokes the current user's active iCal feed token.
    */
   @Delete('ical/token')
-  @UseGuards(TenantAuthGuard, EventsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, EventsPermissionGuard)
   @RequireEventPermission('event.read')
   async revokeIcalToken(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -93,7 +94,7 @@ export class EventsCalendarController {
    * Creates a calendar event (holiday, exam, meeting, activity).
    */
   @Post()
-  @UseGuards(TenantAuthGuard, EventsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, EventsPermissionGuard)
   @RequireEventPermission('event.manage')
   async createEvent(@Body() dto: CreateEventDto, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -104,7 +105,7 @@ export class EventsCalendarController {
    * Updates an existing calendar event.
    */
   @Put(':id')
-  @UseGuards(TenantAuthGuard, EventsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, EventsPermissionGuard)
   @RequireEventPermission('event.manage')
   async updateEvent(
     @Param('id') eventId: string,
@@ -120,7 +121,7 @@ export class EventsCalendarController {
    */
   @Delete(':id')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(TenantAuthGuard, EventsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, EventsPermissionGuard)
   @RequireEventPermission('event.manage')
   async deleteEvent(@Param('id') eventId: string, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -131,7 +132,7 @@ export class EventsCalendarController {
    * Lists events in date range respecting user's targeted audience.
    */
   @Get()
-  @UseGuards(TenantAuthGuard, EventsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, EventsPermissionGuard)
   @RequireEventPermission('event.read')
   async listEvents(@Query() query: QueryEventsDto, @Req() req: RequestWithPrincipal) {
     const principal = req.user!;
@@ -142,7 +143,7 @@ export class EventsCalendarController {
    * Gets a specific event by ID, enforcing audience check.
    */
   @Get(':id')
-  @UseGuards(TenantAuthGuard, EventsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, EventsPermissionGuard)
   @RequireEventPermission('event.read')
   async getEventById(
     @Param('id') eventId: string,
@@ -163,7 +164,7 @@ export class EventsCalendarController {
    * Responds to an event RSVP (ATTENDING, DECLINED, MAYBE).
    */
   @Post(':id/rsvp')
-  @UseGuards(TenantAuthGuard, EventsPermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, EventsPermissionGuard)
   @RequireEventPermission('event.read')
   async respondRsvp(
     @Param('id') eventId: string,

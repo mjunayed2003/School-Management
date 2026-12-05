@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   RequireTimetablePermission,
@@ -61,7 +62,7 @@ export class TimetableController {
   // ==========================================================================
 
   @Post('rooms')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async createRoom(@Req() req: RequestWithPrincipal, @Body() dto: CreateRoomDto) {
     const principal = req.user!;
@@ -69,14 +70,14 @@ export class TimetableController {
   }
 
   @Get('rooms')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async listRooms(@Req() req: RequestWithPrincipal, @Query('roomType') roomType?: string) {
     const principal = req.user!;
     return this.roomShiftService.listRooms(principal.tenantId, roomType);
   }
 
   @Get('rooms/:id')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async getRoom(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.roomShiftService.getRoomById(principal.tenantId, id);
@@ -87,7 +88,7 @@ export class TimetableController {
   // ==========================================================================
 
   @Post('shifts')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async createShift(@Req() req: RequestWithPrincipal, @Body() dto: CreateShiftDto) {
     const principal = req.user!;
@@ -95,14 +96,14 @@ export class TimetableController {
   }
 
   @Get('shifts')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async listShifts(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
     return this.roomShiftService.listShifts(principal.tenantId);
   }
 
   @Post('shifts/:id/periods')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async addPeriod(
     @Req() req: RequestWithPrincipal,
@@ -114,7 +115,7 @@ export class TimetableController {
   }
 
   @Get('shifts/:id/periods')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async listPeriods(@Req() req: RequestWithPrincipal, @Param('id') shiftId: string) {
     const principal = req.user!;
     return this.roomShiftService.listPeriods(principal.tenantId, shiftId);
@@ -125,7 +126,7 @@ export class TimetableController {
   // ==========================================================================
 
   @Post('teacher-availability')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async setTeacherAvailability(
     @Req() req: RequestWithPrincipal,
@@ -136,7 +137,7 @@ export class TimetableController {
   }
 
   @Get('teacher-availability')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async listTeacherAvailability(
     @Req() req: RequestWithPrincipal,
     @Query('teacherId') teacherId?: string,
@@ -150,7 +151,7 @@ export class TimetableController {
   // ==========================================================================
 
   @Post('teaching-loads')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async createTeachingLoad(@Req() req: RequestWithPrincipal, @Body() dto: CreateTeachingLoadDto) {
     const principal = req.user!;
@@ -158,7 +159,7 @@ export class TimetableController {
   }
 
   @Get('teaching-loads')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async listTeachingLoads(
     @Req() req: RequestWithPrincipal,
     @Query('academicYearId') academicYearId?: string,
@@ -177,7 +178,7 @@ export class TimetableController {
   // ==========================================================================
 
   @Post()
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async createTimetable(@Req() req: RequestWithPrincipal, @Body() dto: CreateTimetableDto) {
     const principal = req.user!;
@@ -185,7 +186,7 @@ export class TimetableController {
   }
 
   @Get()
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async listTimetables(
     @Req() req: RequestWithPrincipal,
     @Query('academicYearId') academicYearId?: string,
@@ -196,14 +197,14 @@ export class TimetableController {
   }
 
   @Get(':id')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async getTimetable(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.timetableService.getTimetableById(principal.tenantId, id);
   }
 
   @Post(':id/generate')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async generateRoutine(
     @Req() req: RequestWithPrincipal,
@@ -220,7 +221,7 @@ export class TimetableController {
   }
 
   @Post(':id/slots')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async addSlot(
     @Req() req: RequestWithPrincipal,
@@ -232,7 +233,7 @@ export class TimetableController {
   }
 
   @Put(':id/slots/:slotId')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async updateSlot(
     @Req() req: RequestWithPrincipal,
@@ -244,7 +245,7 @@ export class TimetableController {
   }
 
   @Delete(':id/slots/:slotId')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.manage')
   async deleteSlot(@Req() req: RequestWithPrincipal, @Param('slotId') slotId: string) {
     const principal = req.user!;
@@ -252,7 +253,7 @@ export class TimetableController {
   }
 
   @Post(':id/publish')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('timetable.publish')
   async publishTimetable(
     @Req() req: RequestWithPrincipal,
@@ -268,7 +269,7 @@ export class TimetableController {
   // ==========================================================================
 
   @Get('substitutes/suggest')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('substitute.assign')
   async suggestSubstitutes(
     @Req() req: RequestWithPrincipal,
@@ -288,7 +289,7 @@ export class TimetableController {
   }
 
   @Post('substitutes/assign')
-  @UseGuards(TenantAuthGuard, TimetablePermissionGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
   @RequireTimetablePermission('substitute.assign')
   async assignSubstitute(@Req() req: RequestWithPrincipal, @Body() dto: AssignSubstituteDto) {
     const principal = req.user!;
@@ -300,14 +301,14 @@ export class TimetableController {
   // ==========================================================================
 
   @Get('view/teacher/:teacherId')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async getTeacherRoutine(@Req() req: RequestWithPrincipal, @Param('teacherId') teacherId: string) {
     const principal = req.user!;
     return this.timetableService.getTeacherRoutine(principal.tenantId, teacherId, principal);
   }
 
   @Get('view/section/:sectionId')
-  @UseGuards(TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async getSectionRoutine(@Req() req: RequestWithPrincipal, @Param('sectionId') sectionId: string) {
     const principal = req.user!;
     return this.timetableService.getSectionRoutine(principal.tenantId, sectionId, principal);

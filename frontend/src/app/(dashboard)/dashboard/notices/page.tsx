@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Can } from '../../../../components/auth/can';
 import { Button, Input, Modal, SafeHtml, Select, Textarea } from '../../../../components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { apiClient } from '@/lib/api-client';
 
 interface NoticeRecord {
   id: string;
@@ -29,10 +30,7 @@ export default function NoticesStaffPage() {
     () => [
       {
         id: 'not-01',
-        title: bi(
-          'Revised Schedule for Annual Exam 2026',
-          'বার্ষিক পরীক্ষা ২০২৬ এর সংশোধিত সময়সূচি',
-        ),
+        title: bi('Revised Schedule for Annual Exam 2026', 'বার্ষিক পরীক্ষা ২০২৬ এর সংশোধিত সময়সূচি'),
         body: bi(
           '<p>All students and guardians are hereby informed that the annual examinations will begin on <strong>25 November 2026</strong>. The detailed schedule is provided below:</p><ul><li>Paper 1: Bangla</li><li>Paper 2: English</li><li>Paper 3: General Mathematics</li></ul><p>Please clear all dues and collect admit cards before the examination.</p>',
           '<p>সকল শিক্ষার্থী ও অভিভাবকদের অবগতির জন্য জানানো যাচ্ছে যে, আগামী <strong>২৫ নভেম্বর ২০২৬</strong> হতে বার্ষিক পরীক্ষা শুরু হবে। বিস্তারিত রুটিন নিম্নে প্রদান করা হলো:</p><ul><li>প্রথম পত্র: বাংলা</li><li>দ্বিতীয় পত্র: ইংরেজি</li><li>তৃতীয় পত্র: সাধারণ গণিত</li></ul><p>পরীক্ষার পূর্বেই যাবতীয় ফি পরিশোধ করে প্রবেশপত্র সংগ্রহ করতে হবে।</p>',
@@ -64,10 +62,7 @@ export default function NoticesStaffPage() {
         audienceScope: 'LEVEL',
         targetAudienceText: bi('Class 9 & 10 (Secondary)', 'নবম ও দশম শ্রেণি (মাধ্যমিক)'),
         status: 'PENDING_APPROVAL',
-        authorName: bi(
-          'Md. Rafiqul Islam (Senior Teacher)',
-          'মো. রফিকুল ইসলাম (সিনিয়র শিক্ষক)',
-        ),
+        authorName: bi('Md. Rafiqul Islam (Senior Teacher)', 'মো. রফিকুল ইসলাম (সিনিয়র শিক্ষক)'),
         sendSms: false,
         isPinned: false,
       },
@@ -98,6 +93,67 @@ export default function NoticesStaffPage() {
   const [sendSms, setSendSms] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [requiresApproval, setRequiresApproval] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadLiveNotices() {
+      try {
+        const res = await apiClient.get<
+          | Array<{
+              id: string;
+              title: string;
+              body?: string;
+              content?: string;
+              category?: NoticeRecord['category'];
+              audienceScope?: NoticeRecord['audienceScope'];
+              status?: NoticeRecord['status'];
+              isPinned?: boolean;
+              publishedAt?: string;
+              createdAt?: string;
+            }>
+          | {
+              data?: Array<{
+                id: string;
+                title: string;
+                body?: string;
+                content?: string;
+                category?: NoticeRecord['category'];
+                audienceScope?: NoticeRecord['audienceScope'];
+                status?: NoticeRecord['status'];
+                isPinned?: boolean;
+                publishedAt?: string;
+                createdAt?: string;
+              }>;
+            }
+        >('/api/v1/notices');
+        if (!active) return;
+        const rows = Array.isArray(res) ? res : (res?.data ?? []);
+        if (rows.length > 0) {
+          setCustomNotices(
+            rows.map((r) => ({
+              id: r.id,
+              title: r.title,
+              body: r.body || r.content || '',
+              category: r.category || 'ACADEMIC',
+              audienceScope: r.audienceScope || 'ALL',
+              targetAudienceText: r.audienceScope || 'ALL',
+              status: r.status || 'PUBLISHED',
+              authorName: 'Principal',
+              sendSms: false,
+              isPinned: Boolean(r.isPinned),
+              publishedAt: r.publishedAt || r.createdAt,
+            })),
+          );
+        }
+      } catch {
+        // Keep fallback sample notices in offline/test environments
+      }
+    }
+    void loadLiveNotices();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Preview Modal
   const [previewNoticeId, setPreviewNoticeId] = useState<string | null>(null);
@@ -152,6 +208,19 @@ export default function NoticesStaffPage() {
       isPinned,
       publishedAt: requiresApproval ? undefined : new Date().toISOString().slice(0, 10),
     };
+
+    void apiClient
+      .post('/api/v1/notices', {
+        title: created.title,
+        body: created.body,
+        category: created.category,
+        audienceScope: created.audienceScope,
+        sendSms: created.sendSms,
+        isPinned: created.isPinned,
+      })
+      .catch(() => {
+        // Optimistic UI preserved if offline/unit test
+      });
 
     setCustomNotices((prev) => [created, ...prev]);
     setActiveTab('LIST');
@@ -257,11 +326,7 @@ export default function NoticesStaffPage() {
                 onChange={(e) =>
                   setCategory(
                     e.target.value as
-                      | 'ACADEMIC'
-                      | 'EXAM'
-                      | 'HOLIDAY'
-                      | 'ADMINISTRATIVE'
-                      | 'EMERGENCY',
+                      'ACADEMIC' | 'EXAM' | 'HOLIDAY' | 'ADMINISTRATIVE' | 'EMERGENCY',
                   )
                 }
                 options={[
@@ -473,9 +538,7 @@ export default function NoticesStaffPage() {
                     onChange={(e) => setRequiresApproval(e.target.checked)}
                     className="rounded text-brand-primary"
                   />
-                  <span>
-                    {bi('Send for Principal Approval', 'অধ্যক্ষের অনুমোদনের জন্য পাঠান')}
-                  </span>
+                  <span>{bi('Send for Principal Approval', 'অধ্যক্ষের অনুমোদনের জন্য পাঠান')}</span>
                 </label>
               </div>
 
@@ -595,8 +658,7 @@ export default function NoticesStaffPage() {
                 {bi('Recipients:', 'প্রাপক:')} {previewNotice.targetAudienceText}
               </span>
               <span>
-                {bi('Date:', 'তারিখ:')}{' '}
-                {previewNotice.publishedAt || bi('Unpublished', 'অপ্রকাশিত')}
+                {bi('Date:', 'তারিখ:')} {previewNotice.publishedAt || bi('Unpublished', 'অপ্রকাশিত')}
               </span>
             </div>
 

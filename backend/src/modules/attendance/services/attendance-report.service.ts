@@ -386,4 +386,121 @@ export class AttendanceReportService {
       };
     });
   }
+
+  /**
+   * Returns daily attendance percentage breakdown across ALL classes & sections for a given date.
+   */
+  async getDailyByClassReport(tenantId: string, date: string) {
+    const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(date || '')
+      ? date
+      : new Date().toISOString().slice(0, 10);
+    const targetDate = new Date(safeDate);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const [sections, records] = await Promise.all([
+        tx.section.findMany({
+          where: { tenantId },
+          include: {
+            level: { select: { id: true, name: true, nameBn: true } },
+          },
+          take: 200,
+        }),
+        tx.studentAttendanceRecord.findMany({
+          where: { tenantId, date: targetDate },
+          select: { sectionId: true, status: true },
+          take: 5000,
+        }),
+      ]);
+
+      const bySection = new Map<
+        string,
+        {
+          present: number;
+          absent: number;
+          late: number;
+          halfDay: number;
+          leave: number;
+          holiday: number;
+          total: number;
+        }
+      >();
+
+      for (const r of records) {
+        let bucket = bySection.get(r.sectionId);
+        if (!bucket) {
+          bucket = { present: 0, absent: 0, late: 0, halfDay: 0, leave: 0, holiday: 0, total: 0 };
+          bySection.set(r.sectionId, bucket);
+        }
+        bucket.total++;
+        if (r.status === 'PRESENT') bucket.present++;
+        else if (r.status === 'ABSENT') bucket.absent++;
+        else if (r.status === 'LATE') bucket.late++;
+        else if (r.status === 'HALF_DAY') bucket.halfDay++;
+        else if (r.status === 'LEAVE') bucket.leave++;
+        else if (r.status === 'HOLIDAY') bucket.holiday++;
+      }
+
+      const classes = sections
+        .sort((a, b) => (a.level?.name || '').localeCompare(b.level?.name || ''))
+        .map((sec) => {
+          const b = bySection.get(sec.id) ?? {
+            present: 0,
+            absent: 0,
+            late: 0,
+            halfDay: 0,
+            leave: 0,
+            holiday: 0,
+            total: 0,
+          };
+          const eligible = b.total - b.holiday;
+          const attended = b.present + b.late + b.halfDay * 0.5;
+          const attendancePercentage =
+            eligible > 0 ? Math.round((attended / eligible) * 1000) / 10 : 0;
+
+          return {
+            levelId: sec.levelId,
+            levelName: sec.level?.name || 'Class',
+            levelNameBn: sec.level?.nameBn || sec.level?.name || 'শ্রেণি',
+            sectionId: sec.id,
+            sectionName: sec.name,
+            totalStudents: b.total,
+            presentCount: b.present,
+            absentCount: b.absent,
+            lateCount: b.late,
+            leaveCount: b.leave,
+            attendancePercentage,
+          };
+        });
+
+      const overallTotals = classes.reduce(
+        (acc, c) => {
+          acc.totalStudents += c.totalStudents;
+          acc.presentCount += c.presentCount;
+          acc.absentCount += c.absentCount;
+          acc.lateCount += c.lateCount;
+          acc.leaveCount += c.leaveCount;
+          return acc;
+        },
+        { totalStudents: 0, presentCount: 0, absentCount: 0, lateCount: 0, leaveCount: 0 },
+      );
+
+      const overallPercentage =
+        overallTotals.totalStudents > 0
+          ? Math.round(
+              ((overallTotals.presentCount + overallTotals.lateCount) /
+                overallTotals.totalStudents) *
+                1000,
+            ) / 10
+          : 0;
+
+      return {
+        date: safeDate,
+        overall: {
+          ...overallTotals,
+          attendancePercentage: overallPercentage,
+        },
+        classes,
+      };
+    });
+  }
 }

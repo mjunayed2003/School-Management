@@ -15,7 +15,14 @@ export const DISCIPLINE_PERMISSION_KEY = 'discipline_permission_action';
 export const RequireDisciplinePermission = (action: DisciplinePermissionAction) =>
   SetMetadata(DISCIPLINE_PERMISSION_KEY, action);
 
-const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'VICE_PRINCIPAL']);
+const ADMIN_ROLES = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'PRINCIPAL',
+  'HEADMASTER',
+  'VICE_PRINCIPAL',
+]);
 const STAFF_WRITE_ROLES = new Set([
   'SUPER_ADMIN',
   'OWNER',

@@ -15,6 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import fs from 'node:fs';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RequestReportExportSchema } from './dto/export-report.dto.js';
@@ -41,7 +42,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['reporting', 'api/v1/reporting'])
-@UseGuards(ReportingPermissionGuard)
+@UseGuards(JwtAuthGuard, ReportingPermissionGuard)
 export class ReportingController {
   constructor(
     @Inject(DatasetRegistryService)

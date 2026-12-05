@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
   CanteenPermissionGuard,
   RequireCanteenPermission,
@@ -21,7 +22,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller('canteen')
-@UseGuards(TenantAuthGuard, CanteenPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, CanteenPermissionGuard)
 export class CanteenController {
   constructor(
     private readonly menuService: CanteenMenuService,

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Can } from '@/components/auth/can';
@@ -121,13 +122,13 @@ export default function KgMilestonesPage() {
     }
   };
 
-  const resolveName = (s: StudentMilestoneRow) =>
-    locale === 'bn' ? (s.nameBn ?? s.name) : s.name;
+  const resolveName = (s: StudentMilestoneRow) => (locale === 'bn' ? (s.nameBn ?? s.name) : s.name);
   const resolveSection = (s: StudentMilestoneRow) =>
     locale === 'bn' ? (s.sectionBn ?? s.section) : s.section;
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/kg/milestones/domains" label="KG Milestones API" />
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
@@ -137,10 +138,7 @@ export default function KgMilestonesPage() {
             </Link>
             <span className="text-slate-300">/</span>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-              {bi(
-                'Milestone & Skill Assessment',
-                'মাইলস্টোন ও দক্ষতা মূল্যায়ন (Milestone Assessment)',
-              )}
+              {bi('Milestone & Skill Assessment', 'মাইলস্টোন ও দক্ষতা মূল্যায়ন (Milestone Assessment)')}
             </h1>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -156,10 +154,7 @@ export default function KgMilestonesPage() {
       <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-xl text-xs flex justify-between items-center">
         <div>
           <p className="font-bold">
-            {bi(
-              '5 Developmental Domains:',
-              '৫টি বিকাশমূলক ডোমেইন (5 Developmental Domains):',
-            )}
+            {bi('5 Developmental Domains:', '৫টি বিকাশমূলক ডোমেইন (5 Developmental Domains):')}
           </p>
           <p className="text-emerald-800 mt-0.5">
             {bi(

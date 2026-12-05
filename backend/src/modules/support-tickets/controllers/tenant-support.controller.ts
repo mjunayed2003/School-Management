@@ -14,6 +14,7 @@ import {
   SupportPermissionGuard,
 } from '../guards/support-permission.guard.js';
 import { SUPPORT_PERMISSIONS } from '../support-tickets.constants.js';
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import { TenantSupportService } from '../services/tenant-support.service.js';
 import { createTicketSchema } from '../dto/create-ticket.dto.js';
 import { createTicketMessageSchema } from '../dto/ticket-message.dto.js';
@@ -22,7 +23,7 @@ import type { RequestWithPrincipal } from '../support-tickets.types.js';
 import type { TicketStatus } from '@prisma/client';
 
 @Controller(['support/tickets', 'api/v1/support/tickets'])
-@UseGuards(SupportPermissionGuard)
+@UseGuards(JwtAuthGuard, SupportPermissionGuard)
 export class TenantSupportController {
   constructor(private readonly supportService: TenantSupportService) {}
 

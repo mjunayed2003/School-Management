@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { useAuth } from '@/lib/auth/auth-context';
-import { Button, Input, Select, Modal, ConfirmDialog, Checkbox } from '@/components/ui/index';
+import { Button, Input, Select, Modal } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
@@ -109,6 +109,8 @@ export default function UsersAndRolesPage() {
   const [invitePhone, setInvitePhone] = useState('');
   const [inviteRole, setInviteRole] = useState('TEACHER');
   const [isInviting, setIsInviting] = useState(false);
+  const [lastInviteLink, setLastInviteLink] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
   // 2. Custom Role Editor State
   // SECURITY RULE: A user cannot grant permissions they do not possess themselves!
@@ -135,7 +137,7 @@ export default function UsersAndRolesPage() {
 
   // 3. Audit Log Viewer State
   const [auditFilterAction, setAuditFilterAction] = useState('');
-  const [auditLogs] = useState<AuditLogEntry[]>([
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([
     {
       id: 'aud-01',
       action: 'PII_REVEAL',
@@ -171,6 +173,67 @@ export default function UsersAndRolesPage() {
     },
   ]);
 
+  useEffect(() => {
+    let active = true;
+    async function loadLiveAuditLogs() {
+      try {
+        const res = await apiClient.get<
+          | Array<{
+              id: string;
+              action: string;
+              entityType?: string;
+              entityId?: string;
+              actorEmail?: string;
+              actorId?: string;
+              actorRole?: string;
+              ipAddress?: string;
+              createdAt?: string;
+              summary?: string;
+            }>
+          | {
+              data?: Array<{
+                id: string;
+                action: string;
+                entityType?: string;
+                entityId?: string;
+                actorEmail?: string;
+                actorId?: string;
+                actorRole?: string;
+                ipAddress?: string;
+                createdAt?: string;
+                summary?: string;
+              }>;
+            }
+        >('/api/v1/audit-logs?limit=50');
+        if (!active) return;
+        const rows = Array.isArray(res) ? res : (res?.data ?? []);
+        if (rows.length > 0) {
+          setAuditLogs(
+            rows.map((r) => ({
+              id: r.id,
+              action: r.action,
+              entityName: `${r.entityType || 'Record'}${r.entityId ? ` (${r.entityId.slice(0, 8)})` : ''}`,
+              actorEmail: r.actorEmail || r.actorId || 'system',
+              actorRole: r.actorRole || 'STAFF',
+              ipAddress: r.ipAddress || '-',
+              timestamp: r.createdAt
+                ? new Date(r.createdAt).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })
+                : '-',
+              diffSummary: r.summary || r.action,
+              diffSummaryEn: r.summary || r.action,
+            })),
+          );
+        }
+      } catch {
+        // Keep graceful fallback in offline/test environments
+      }
+    }
+    void loadLiveAuditLogs();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleTogglePermission = (perm: string) => {
     setSelectedPermissions((prev) =>
       prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
@@ -184,16 +247,24 @@ export default function UsersAndRolesPage() {
     setErrorRequestId(null);
 
     try {
-      await apiClient.post('/api/auth/invitations', {
+      const res = await apiClient.post<{
+        invitation?: { id?: string; email?: string; invitationToken?: string };
+      }>('/api/auth/invitations', {
         email: inviteEmail.trim(),
-        phone: invitePhone.trim() || undefined,
+        ...(invitePhone.trim() ? { phone: invitePhone.trim() } : {}),
         role: inviteRole,
       });
+
+      const token = res?.invitation?.invitationToken;
+      if (token && typeof window !== 'undefined') {
+        setLastInviteLink(`${window.location.origin}/invite/${token}`);
+        setCopiedInvite(false);
+      }
 
       setUsers((prev) => [
         ...prev,
         {
-          id: `u-${Date.now()}`,
+          id: res?.invitation?.id || `u-${Date.now()}`,
           name: 'আমন্ত্রিত ব্যবহারকারী',
           nameEn: 'Invited User',
           email: inviteEmail.trim(),
@@ -205,8 +276,8 @@ export default function UsersAndRolesPage() {
       ]);
       setSuccessMessage(
         bi(
-          `Invitation sent successfully to "${inviteEmail}"!`,
-          `আমন্ত্রণপত্র "${inviteEmail}"-এ সফলভাবে পাঠানো হয়েছে!`,
+          `Invitation created for "${inviteEmail}" (${inviteRole})! Share the activation link below.`,
+          `"${inviteEmail}" (${inviteRole})-এর জন্য আমন্ত্রণপত্র তৈরি হয়েছে! নিচের লিংকটি শেয়ার করুন।`,
         ),
       );
       setShowInviteModal(false);
@@ -310,8 +381,38 @@ export default function UsersAndRolesPage() {
         )}
 
         {successMessage && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-medium">
-            {successMessage}
+          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-medium space-y-2">
+            <p>{successMessage}</p>
+            {lastInviteLink && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-emerald-200">
+                <input
+                  type="text"
+                  readOnly
+                  value={lastInviteLink}
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 font-mono text-xs text-slate-800"
+                />
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(lastInviteLink);
+                      setCopiedInvite(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {copiedInvite ? bi('✓ Copied', '✓ কপি হয়েছে') : bi('Copy Link', 'লিংক কপি করুন')}
+                  </button>
+                  <a
+                    href={lastInviteLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1.5 rounded-lg border border-emerald-400 bg-white hover:bg-emerald-100 text-emerald-900 text-xs font-semibold"
+                  >
+                    {bi('Open Link', 'লিংক খুলুন')}
+                  </a>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -373,14 +474,20 @@ export default function UsersAndRolesPage() {
               <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-4 font-semibold">{bi('Name & Email', 'নাম ও ইমেইল')}</th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {bi('Name & Email', 'নাম ও ইমেইল')}
+                    </th>
                     <th className="py-2.5 px-4 font-semibold">{bi('Phone Number', 'ফোন নম্বর')}</th>
-                    <th className="py-2.5 px-4 font-semibold">{bi('Assigned Role', 'বরাদ্দকৃত রোল')}</th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {bi('Assigned Role', 'বরাদ্দকৃত রোল')}
+                    </th>
                     <th className="py-2.5 px-4 font-semibold text-center">
                       {bi('2-Step Verification (2FA)', '২-স্টেপ ভেরিফিকেশন (2FA)')}
                     </th>
                     <th className="py-2.5 px-4 font-semibold">{bi('Status', 'স্ট্যাটাস')}</th>
-                    <th className="py-2.5 px-4 font-semibold text-right">{bi('2FA Control', '২FA নিয়ন্ত্রণ')}</th>
+                    <th className="py-2.5 px-4 font-semibold text-right">
+                      {bi('2FA Control', '২FA নিয়ন্ত্রণ')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -431,11 +538,19 @@ export default function UsersAndRolesPage() {
                           }`}
                           title={
                             u.twoFactorEnrolled
-                              ? bi('Click to disable 2FA for this user', 'ইউজারের ২FA বন্ধ করতে ক্লিক করুন')
-                              : bi('Click to enable 2FA for this user', 'ইউজারের ২FA চালু করতে ক্লিক করুন')
+                              ? bi(
+                                  'Click to disable 2FA for this user',
+                                  'ইউজারের ২FA বন্ধ করতে ক্লিক করুন',
+                                )
+                              : bi(
+                                  'Click to enable 2FA for this user',
+                                  'ইউজারের ২FA চালু করতে ক্লিক করুন',
+                                )
                           }
                         >
-                          {u.twoFactorEnrolled ? bi('Disable 2FA', '২FA বন্ধ করুন') : bi('Enable 2FA', '২FA চালু করুন')}
+                          {u.twoFactorEnrolled
+                            ? bi('Disable 2FA', '২FA বন্ধ করুন')
+                            : bi('Enable 2FA', '২FA চালু করুন')}
                         </button>
                       </td>
                     </tr>
@@ -476,7 +591,10 @@ export default function UsersAndRolesPage() {
                 label={bi('Role Description', 'রোলের বিবরণ')}
                 value={customRoleDescription}
                 onChange={(e) => setCustomRoleDescription(e.target.value)}
-                placeholder={bi('Briefly describe responsibilities and scope...', 'দায়িত্ব ও পরিধি সংক্ষেপে লিখুন...')}
+                placeholder={bi(
+                  'Briefly describe responsibilities and scope...',
+                  'দায়িত্ব ও পরিধি সংক্ষেপে লিখুন...',
+                )}
               />
 
               <div className="space-y-2 pt-2">
@@ -536,9 +654,24 @@ export default function UsersAndRolesPage() {
                 onChange={(e) => setAuditFilterAction(e.target.value)}
                 options={[
                   { value: '', label: bi('All Actions', 'সকল অ্যাকশন (All Actions)') },
-                  { value: 'PII_REVEAL', label: bi('PII_REVEAL (Personal Data Reveal)', 'PII_REVEAL (ব্যক্তিগত তথ্য উন্মোচন)') },
-                  { value: 'RESULTS_PUBLISH', label: bi('RESULTS_PUBLISH (Results Published)', 'RESULTS_PUBLISH (ফলাফল প্রকাশ)') },
-                  { value: 'PAYMENT_COLLECT', label: bi('PAYMENT_COLLECT (Fee Collected)', 'PAYMENT_COLLECT (ফি সংগ্রহ)') },
+                  {
+                    value: 'PII_REVEAL',
+                    label: bi(
+                      'PII_REVEAL (Personal Data Reveal)',
+                      'PII_REVEAL (ব্যক্তিগত তথ্য উন্মোচন)',
+                    ),
+                  },
+                  {
+                    value: 'RESULTS_PUBLISH',
+                    label: bi(
+                      'RESULTS_PUBLISH (Results Published)',
+                      'RESULTS_PUBLISH (ফলাফল প্রকাশ)',
+                    ),
+                  },
+                  {
+                    value: 'PAYMENT_COLLECT',
+                    label: bi('PAYMENT_COLLECT (Fee Collected)', 'PAYMENT_COLLECT (ফি সংগ্রহ)'),
+                  },
                 ]}
               />
             </div>
@@ -549,10 +682,16 @@ export default function UsersAndRolesPage() {
                   <tr>
                     <th className="py-2.5 px-4 font-semibold">{bi('Timestamp', 'টাইমস্ট্যাম্প')}</th>
                     <th className="py-2.5 px-4 font-semibold">{bi('Action', 'অ্যাকশন')}</th>
-                    <th className="py-2.5 px-4 font-semibold">{bi('Target Entity', 'লক্ষ্য এনটিটি')}</th>
-                    <th className="py-2.5 px-4 font-semibold">{bi('User & Role', 'ব্যবহারকারী ও রোল')}</th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {bi('Target Entity', 'লক্ষ্য এনটিটি')}
+                    </th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {bi('User & Role', 'ব্যবহারকারী ও রোল')}
+                    </th>
                     <th className="py-2.5 px-4 font-semibold">{bi('IP Address', 'আইপি ঠিকানা')}</th>
-                    <th className="py-2.5 px-4 font-semibold">{bi('Description / Details', 'বিবরণ / ডিটেইলস')}</th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {bi('Description / Details', 'বিবরণ / ডিটেইলস')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -573,7 +712,9 @@ export default function UsersAndRolesPage() {
                         </td>
                         <td className="py-2.5 px-4 font-mono text-slate-600">{log.ipAddress}</td>
                         <td className="py-2.5 px-4 text-xs text-slate-700 max-w-xs">
-                          {locale === 'bn' ? log.diffSummary : (log.diffSummaryEn ?? log.diffSummary)}
+                          {locale === 'bn'
+                            ? log.diffSummary
+                            : (log.diffSummaryEn ?? log.diffSummary)}
                         </td>
                       </tr>
                     ))}
@@ -612,8 +753,14 @@ export default function UsersAndRolesPage() {
               onChange={(e) => setInviteRole(e.target.value)}
               options={[
                 { value: 'TEACHER', label: bi('Teacher', 'শিক্ষক (Teacher)') },
-                { value: 'CLASS_TEACHER', label: bi('Class Teacher', 'শ্রেণি শিক্ষক (Class Teacher)') },
-                { value: 'ACCOUNTANT', label: bi('Accountant (Mandatory 2FA)', 'হিসাবরক্ষক (Accountant - Mandatory 2FA)') },
+                {
+                  value: 'CLASS_TEACHER',
+                  label: bi('Class Teacher', 'শ্রেণি শিক্ষক (Class Teacher)'),
+                },
+                {
+                  value: 'ACCOUNTANT',
+                  label: bi('Accountant (Mandatory 2FA)', 'হিসাবরক্ষক (Accountant - Mandatory 2FA)'),
+                },
                 { value: 'LIBRARIAN', label: bi('Librarian', 'গ্রন্থাগারিক (Librarian)') },
               ]}
             />

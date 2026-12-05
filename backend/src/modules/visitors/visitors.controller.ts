@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import {
@@ -39,7 +40,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller('visitors')
-@UseGuards(TenantAuthGuard, VisitorsPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, VisitorsPermissionGuard)
 export class VisitorsController {
   constructor(
     @Inject(VisitorsService)

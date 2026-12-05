@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 interface ColumnMappingRow {
@@ -28,12 +28,16 @@ export default function TenantOnboardingWizardPage() {
 
   // Step 2: Template
   const [selectedTemplate, setSelectedTemplate] = useState('SCHOOL');
-  const [templateApplied, setTemplateApplied] = useState(true);
+  const [_templateApplied, setTemplateApplied] = useState(true);
 
   // Step 5: Legacy Data Migration Tool State
-  const [migrationFileType, setMigrationFileType] = useState<'STUDENTS' | 'TEACHERS' | 'GUARDIANS'>('STUDENTS');
-  const [isTemplateDownloaded, setIsTemplateDownloaded] = useState(false);
-  const [uploadedFileName, setUploadedFileName] = useState<string | null>('legacy_students_2025.xlsx');
+  const [migrationFileType, _setMigrationFileType] = useState<
+    'STUDENTS' | 'TEACHERS' | 'GUARDIANS'
+  >('STUDENTS');
+  const [_isTemplateDownloaded, setIsTemplateDownloaded] = useState(false);
+  const [_uploadedFileName, _setUploadedFileName] = useState<string | null>(
+    'legacy_students_2025.xlsx',
+  );
   const columnMapping: ColumnMappingRow[] = [
     { headerEn: 'Name (Bangla)', headerBn: 'নাম (বাংলা)', targetField: 'nameBn' },
     { headerEn: 'Name (English)', headerBn: 'Name (English)', targetField: 'nameEn' },
@@ -153,6 +157,7 @@ export default function TenantOnboardingWizardPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/onboarding/checklist" label="Onboarding Checklist API" />
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -281,7 +286,10 @@ export default function TenantOnboardingWizardPage() {
         {currentStep === 2 && (
           <div className="space-y-4 max-w-2xl">
             <h3 className="text-base font-bold text-slate-900">
-              {bi('2. Standard Academic Structure Template', '২. স্ট্যান্ডার্ড একাডেমিক কাঠামো টেমপ্লেট')}
+              {bi(
+                '2. Standard Academic Structure Template',
+                '২. স্ট্যান্ডার্ড একাডেমিক কাঠামো টেমপ্লেট',
+              )}
             </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
               {bi(
@@ -298,13 +306,19 @@ export default function TenantOnboardingWizardPage() {
                 },
                 {
                   id: 'MADRASA',
-                  label: bi('Madrasa & Hifz (Ebtedayee - Dakhil)', 'মাদ্রাসা ও হিফজ (ইবতেদায়ী - দাখিল)'),
+                  label: bi(
+                    'Madrasa & Hifz (Ebtedayee - Dakhil)',
+                    'মাদ্রাসা ও হিফজ (ইবতেদায়ী - দাখিল)',
+                  ),
                   count: bi('Arabic, Hifzul Quran', 'আরবি, হিফজুল কুরআন'),
                 },
                 {
                   id: 'COLLEGE',
                   label: bi('College Structure (XI - XII)', 'কলেজ কাঠামো (একাদশ - দ্বাদশ)'),
-                  count: bi('Science, Humanities, Business Studies', 'বিজ্ঞান, মানবিক, ব্যবসায় শিক্ষা'),
+                  count: bi(
+                    'Science, Humanities, Business Studies',
+                    'বিজ্ঞান, মানবিক, ব্যবসায় শিক্ষা',
+                  ),
                 },
                 {
                   id: 'POLYTECHNIC',
@@ -365,15 +379,21 @@ export default function TenantOnboardingWizardPage() {
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5 text-xs text-slate-700">
               <div className="flex justify-between">
                 <span>{bi('80% - 100%:', '৮০% - ১০০%:')}</span>
-                <span className="font-bold font-mono text-emerald-600">{bi('A+ (5.00)', 'A+ (৫.০০)')}</span>
+                <span className="font-bold font-mono text-emerald-600">
+                  {bi('A+ (5.00)', 'A+ (৫.০০)')}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>{bi('70% - 79%:', '৭০% - ৭৯%:')}</span>
-                <span className="font-bold font-mono text-emerald-600">{bi('A (4.00)', 'A (৪.০০)')}</span>
+                <span className="font-bold font-mono text-emerald-600">
+                  {bi('A (4.00)', 'A (৪.০০)')}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>{bi('Below 33%:', '৩৩% এর নিচে:')}</span>
-                <span className="font-bold font-mono text-rose-600">{bi('F (0.00 - Fail)', 'F (০.০০ - ফেল)')}</span>
+                <span className="font-bold font-mono text-rose-600">
+                  {bi('F (0.00 - Fail)', 'F (০.০০ - ফেল)')}
+                </span>
               </div>
             </div>
             <div className="pt-4 flex justify-between">
@@ -407,7 +427,9 @@ export default function TenantOnboardingWizardPage() {
                 <span className="font-medium text-slate-800">
                   {bi('Monthly Tuition Fee:', 'মাসিক বেতন (Tuition Fee):')}
                 </span>
-                <span className="font-bold font-mono">{bi('৳ 500 - ৳ 1,200', '৳ ৫০০ - ৳ ১,২০০')}</span>
+                <span className="font-bold font-mono">
+                  {bi('৳ 500 - ৳ 1,200', '৳ ৫০০ - ৳ ১,২০০')}
+                </span>
               </div>
               <div className="flex justify-between items-center py-1 border-b border-slate-200">
                 <span className="font-medium text-slate-800">
@@ -419,7 +441,9 @@ export default function TenantOnboardingWizardPage() {
                 <span className="font-medium text-slate-800">
                   {bi('ID Card & Digital Service Fee:', 'আইডি কার্ড ও ডিজিটাল সেবা ফি:')}
                 </span>
-                <span className="font-bold font-mono">{bi('৳ 100 (Annual)', '৳ ১০০ (বার্ষিক)')}</span>
+                <span className="font-bold font-mono">
+                  {bi('৳ 100 (Annual)', '৳ ১০০ (বার্ষিক)')}
+                </span>
               </div>
             </div>
             <div className="pt-4 flex justify-between">
@@ -447,7 +471,10 @@ export default function TenantOnboardingWizardPage() {
           <div className="space-y-6 max-w-3xl" data-testid="onboarding-step-migration">
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                {bi('5. Legacy Data Migration Tool (Excel / CSV)', '৫. লেগ্যাসি ডাটা মাইগ্রেশন টুল (Excel / CSV)')}
+                {bi(
+                  '5. Legacy Data Migration Tool (Excel / CSV)',
+                  '৫. লেগ্যাসি ডাটা মাইগ্রেশন টুল (Excel / CSV)',
+                )}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 {bi(
@@ -460,7 +487,10 @@ export default function TenantOnboardingWizardPage() {
             {/* Template Download Buttons */}
             <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
               <span className="text-xs font-semibold text-slate-800 block">
-                {bi('Step 1: Download Standard Excel Template', 'ধাপ ১: স্ট্যান্ডার্ড এক্সেল টেমপ্লেট সংগ্রহ করুন')}
+                {bi(
+                  'Step 1: Download Standard Excel Template',
+                  'ধাপ ১: স্ট্যান্ডার্ড এক্সেল টেমপ্লেট সংগ্রহ করুন',
+                )}
               </span>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -485,15 +515,22 @@ export default function TenantOnboardingWizardPage() {
             {/* Column Mapping UI */}
             <div className="space-y-3">
               <span className="text-xs font-semibold text-slate-800 block">
-                {bi('Step 2: Column Mapping (Column Mapping UI)', 'ধাপ ২: কলাম ম্যাপিং (Column Mapping UI)')}
+                {bi(
+                  'Step 2: Column Mapping (Column Mapping UI)',
+                  'ধাপ ২: কলাম ম্যাপিং (Column Mapping UI)',
+                )}
               </span>
               <div className="border border-slate-200 rounded-xl overflow-hidden text-xs">
                 <table className="w-full text-left">
                   <thead className="bg-slate-100 text-slate-600 text-[11px]">
                     <tr>
-                      <th className="p-2.5">{bi('Your Excel File Header', 'আপনার এক্সেল ফাইলের হেডার')}</th>
+                      <th className="p-2.5">
+                        {bi('Your Excel File Header', 'আপনার এক্সেল ফাইলের হেডার')}
+                      </th>
                       <th className="p-2.5">{bi('Mapping Arrow', 'ম্যাপিং তীর')}</th>
-                      <th className="p-2.5">{bi('Smart Campus Database Field', 'স্মার্ট ক্যাম্পাস ডাটাবেজ ফিল্ড')}</th>
+                      <th className="p-2.5">
+                        {bi('Smart Campus Database Field', 'স্মার্ট ক্যাম্পাস ডাটাবেজ ফিল্ড')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -528,7 +565,10 @@ export default function TenantOnboardingWizardPage() {
                       {bi(`Valid: ${dryRunReport.validRows}`, `বৈধ: ${dryRunReport.validRows} টি`)}
                     </span>
                     <span className="text-rose-600 font-semibold font-mono">
-                      {bi(`Errors: ${dryRunReport.invalidRows}`, `ভুল: ${dryRunReport.invalidRows} টি`)}
+                      {bi(
+                        `Errors: ${dryRunReport.invalidRows}`,
+                        `ভুল: ${dryRunReport.invalidRows} টি`,
+                      )}
                     </span>
                   </div>
                 </div>
@@ -622,7 +662,9 @@ export default function TenantOnboardingWizardPage() {
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-xs">
               <div className="flex justify-between">
                 <span>{bi('Current Balance:', 'বর্তমান ব্যালেন্স:')}</span>
-                <span className="font-bold text-emerald-600 font-mono">{bi('0 SMS', '০ টি এসএমএস')}</span>
+                <span className="font-bold text-emerald-600 font-mono">
+                  {bi('0 SMS', '০ টি এসএমএস')}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>{bi('Starter Free Trial Pack:', 'প্রারম্ভিক ফ্রি ট্রায়াল প্যাক:')}</span>
@@ -720,13 +762,22 @@ export default function TenantOnboardingWizardPage() {
                 {bi('Onboarding Completion Summary:', 'অনবোর্ডিং সমাপ্তি সারসংক্ষেপ:')}
               </span>
               <p className="text-emerald-700">
-                {bi('✓ Branding & academic curriculum completed', '✓ ব্র্যান্ডিং ও একাডেমিক কারিকুলাম সম্পন্ন')}
+                {bi(
+                  '✓ Branding & academic curriculum completed',
+                  '✓ ব্র্যান্ডিং ও একাডেমিক কারিকুলাম সম্পন্ন',
+                )}
               </p>
               <p className="text-emerald-700">
-                {bi('✓ Grading policy & fee structure defined', '✓ গ্রেডিং পলিসি ও ফি কাঠামো সংজ্ঞায়িত')}
+                {bi(
+                  '✓ Grading policy & fee structure defined',
+                  '✓ গ্রেডিং পলিসি ও ফি কাঠামো সংজ্ঞায়িত',
+                )}
               </p>
               <p className="text-emerald-700">
-                {bi('✓ Legacy student data imported successfully', '✓ লেগ্যাসি শিক্ষার্থী ডাটা ইমপোর্ট সফল')}
+                {bi(
+                  '✓ Legacy student data imported successfully',
+                  '✓ লেগ্যাসি শিক্ষার্থী ডাটা ইমপোর্ট সফল',
+                )}
               </p>
               <p className="text-emerald-700">
                 {bi('✓ Test notification verified', '✓ পরীক্ষামূলক নোটিফিকেশন যাচাইকৃত')}

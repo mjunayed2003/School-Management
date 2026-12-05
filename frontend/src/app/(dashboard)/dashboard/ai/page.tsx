@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -61,7 +62,9 @@ export default function AiGeneratorDashboardPage() {
   const [qLanguage, setQLanguage] = useState<'BANGLA' | 'ENGLISH'>(
     locale === 'bn' ? 'BANGLA' : 'ENGLISH',
   );
-  const [qType, setQType] = useState<'MCQ' | 'MULTIPLE_SELECT' | 'TRUE_FALSE' | 'SHORT_ANSWER'>('MCQ');
+  const [qType, setQType] = useState<'MCQ' | 'MULTIPLE_SELECT' | 'TRUE_FALSE' | 'SHORT_ANSWER'>(
+    'MCQ',
+  );
   const [qCount, setQCount] = useState(5);
   const [qSyllabus, setQSyllabus] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -82,7 +85,8 @@ export default function AiGeneratorDashboardPage() {
       id: 'ai-q-draft-1',
       type: 'MCQ',
       text: 'কোনো বস্তুর আদিবেগ u, ত্বরণ a এবং সময় t হলে অতিক্রান্ত দূরত্ব s-এর সঠিক সূত্র কোনটি?',
-      textEn: 'If an object has initial velocity u, acceleration a, and time t, what is the correct formula for distance traveled s?',
+      textEn:
+        'If an object has initial velocity u, acceleration a, and time t, what is the correct formula for distance traveled s?',
       options: [
         { id: 'opt-1', text: 's = ut + (1/2)at²', isCorrect: true },
         { id: 'opt-2', text: 's = vt + at²', isCorrect: false },
@@ -101,9 +105,11 @@ export default function AiGeneratorDashboardPage() {
       id: 'ai-q-draft-2',
       type: 'SHORT_ANSWER',
       text: 'নিউটনের গতির দ্বিতীয় সূত্রটি বিবৃত কর এবং F = ma সমীকরণটি কীভাবে পাওয়া যায় তা সংক্ষেপে লেখ।',
-      textEn: 'State Newton’s second law of motion and briefly explain how the equation F = ma is derived.',
+      textEn:
+        'State Newton’s second law of motion and briefly explain how the equation F = ma is derived.',
       explanation: 'বস্তুর ভরবেগের পরিবর্তনের হার তার উপর প্রযুক্ত বলের সমানুপাতিক...',
-      explanationEn: 'The rate of change of momentum of an object is proportional to the applied force...',
+      explanationEn:
+        'The rate of change of momentum of an object is proportional to the applied force...',
       points: 4,
       difficulty: 'HARD',
       language: 'BANGLA',
@@ -118,7 +124,8 @@ export default function AiGeneratorDashboardPage() {
       title: 'ত্রিকোণমিতির মৌলিক ধারণা ও অনুপাত',
       titleEn: 'Fundamentals & Ratios of Trigonometry',
       overview: 'সমকোণী ত্রিভুজের বাহুগুলোর অনুপাত (sin, cos, tan) এর বাস্তব প্রয়োগ ও সমাধান।',
-      overviewEn: 'Practical applications and problem-solving using side ratios (sin, cos, tan) of right-angled triangles.',
+      overviewEn:
+        'Practical applications and problem-solving using side ratios (sin, cos, tan) of right-angled triangles.',
       objectives: [
         'সমকোণী ত্রিভুজের অতিভুজ, লম্ব ও ভূমি সনাক্ত করতে পারবে',
         'sin, cos, tan অনুপাত নির্ণয় করতে পারবে',
@@ -159,7 +166,10 @@ export default function AiGeneratorDashboardPage() {
   ]);
 
   // Modal State for Reject or Edit
-  const [rejectingItem, setRejectingItem] = useState<{ id: string; type: 'question' | 'lesson' } | null>(null);
+  const [rejectingItem, setRejectingItem] = useState<{
+    id: string;
+    type: 'question' | 'lesson';
+  } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [editingQuestion, setEditingQuestion] = useState<QuestionDraft | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -279,19 +289,24 @@ export default function AiGeneratorDashboardPage() {
       prev.map((q) => (q.id === editingQuestion.id ? editingQuestion : q)),
     );
     setEditingQuestion(null);
-    setSuccessMessage(bi('Draft question updated successfully.', 'খসড়া প্রশ্নটি সফলভাবে আপডেট করা হয়েছে।'));
+    setSuccessMessage(
+      bi('Draft question updated successfully.', 'খসড়া প্রশ্নটি সফলভাবে আপডেট করা হয়েছে।'),
+    );
     setTimeout(() => setSuccessMessage(null), 3000);
   };
 
   return (
     <Can anyPermissions={['ai.use', 'ai.review', 'ai.admin']}>
       <div className="space-y-6 max-w-7xl mx-auto pb-12">
+        <LiveApiSyncBadge endpoint="/api/v1/ai/drafts" label="AI Drafts & Generators API" />
         {/* Header with Privacy Reminder */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2">
-                <span className="p-2 bg-purple-100 text-purple-700 rounded-xl text-lg font-bold">✨</span>
+                <span className="p-2 bg-purple-100 text-purple-700 rounded-xl text-lg font-bold">
+                  ✨
+                </span>
                 <h1 className="text-2xl font-bold text-slate-900">
                   {bi('AI Lesson & Question Generator', 'এআই পাঠ ও প্রশ্ন প্রস্তুতকারক (AI Generator)')}
                 </h1>
@@ -405,14 +420,19 @@ export default function AiGeneratorDashboardPage() {
                       <option value="CLASS_9">{bi('Class 9', '৯ম শ্রেণি')}</option>
                       <option value="CLASS_10">{bi('Class 10', '১০ম শ্রেণি')}</option>
                       <option value="ALIM">{bi('Alim / HSC', 'আলিম / এইচএসসি')}</option>
-                      <option value="POLYTECHNIC">{bi('Polytechnic Diploma', 'পলিটেকনিক ডিপ্লোমা')}</option>
+                      <option value="POLYTECHNIC">
+                        {bi('Polytechnic Diploma', 'পলিটেকনিক ডিপ্লোমা')}
+                      </option>
                     </Select>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {bi('Language', 'ভাষা')}
                     </label>
-                    <Select value={qLanguage} onChange={(e) => setQLanguage(e.target.value as any)}>
+                    <Select
+                      value={qLanguage}
+                      onChange={(e) => setQLanguage(e.target.value as typeof qLanguage)}
+                    >
                       <option value="BANGLA">{bi('Bangla', 'বাংলা (Bangla)')}</option>
                       <option value="ENGLISH">English</option>
                     </Select>
@@ -424,7 +444,10 @@ export default function AiGeneratorDashboardPage() {
                     {bi('Chapter / Topic', 'অধ্যায় / টপিক')}
                   </label>
                   <Input
-                    placeholder={bi('e.g., Force and Motion, Equations', 'উদাঃ বল ও গতি, সমীকরণসমূহ')}
+                    placeholder={bi(
+                      'e.g., Force and Motion, Equations',
+                      'উদাঃ বল ও গতি, সমীকরণসমূহ',
+                    )}
                     value={qTopic}
                     onChange={(e) => setQTopic(e.target.value)}
                     required
@@ -436,7 +459,10 @@ export default function AiGeneratorDashboardPage() {
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {bi('Question Type', 'প্রশ্নের ধরন')}
                     </label>
-                    <Select value={qType} onChange={(e) => setQType(e.target.value as any)}>
+                    <Select
+                      value={qType}
+                      onChange={(e) => setQType(e.target.value as typeof qType)}
+                    >
                       <option value="MCQ">MCQ</option>
                       <option value="MULTIPLE_SELECT">Multi-Select</option>
                       <option value="TRUE_FALSE">True / False</option>
@@ -447,7 +473,10 @@ export default function AiGeneratorDashboardPage() {
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {bi('Difficulty', 'কঠিনতা')}
                     </label>
-                    <Select value={qDifficulty} onChange={(e) => setQDifficulty(e.target.value as any)}>
+                    <Select
+                      value={qDifficulty}
+                      onChange={(e) => setQDifficulty(e.target.value as typeof qDifficulty)}
+                    >
                       <option value="EASY">{bi('Easy', 'সহজ (Easy)')}</option>
                       <option value="MEDIUM">{bi('Medium', 'মাঝারি (Medium)')}</option>
                       <option value="HARD">{bi('Hard', 'কঠিন (Hard)')}</option>
@@ -469,7 +498,10 @@ export default function AiGeneratorDashboardPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {bi('Syllabus or Textbook Excerpt (Optional)', 'সিলেবাস বা পাঠ্যবইয়ের অনুচ্ছেদ (ঐচ্ছিক)')}
+                    {bi(
+                      'Syllabus or Textbook Excerpt (Optional)',
+                      'সিলেবাস বা পাঠ্যবইয়ের অনুচ্ছেদ (ঐচ্ছিক)',
+                    )}
                   </label>
                   <Textarea
                     rows={3}
@@ -519,8 +551,8 @@ export default function AiGeneratorDashboardPage() {
                     draft.status === 'APPROVED'
                       ? 'border-emerald-200 bg-emerald-50/20'
                       : draft.status === 'REJECTED'
-                      ? 'border-rose-200 bg-rose-50/20 opacity-75'
-                      : 'border-slate-200 shadow-xs'
+                        ? 'border-rose-200 bg-rose-50/20 opacity-75'
+                        : 'border-slate-200 shadow-xs'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3 mb-2">
@@ -545,15 +577,15 @@ export default function AiGeneratorDashboardPage() {
                         draft.status === 'APPROVED'
                           ? 'bg-emerald-100 text-emerald-800'
                           : draft.status === 'REJECTED'
-                          ? 'bg-rose-100 text-rose-800'
-                          : 'bg-amber-100 text-amber-800'
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-amber-100 text-amber-800'
                       }`}
                     >
                       {draft.status === 'APPROVED'
                         ? bi('Approved', 'অনুমোদিত')
                         : draft.status === 'REJECTED'
-                        ? bi('Rejected', 'প্রত্যাখ্যাত')
-                        : bi('Draft', 'খসড়া')}
+                          ? bi('Rejected', 'প্রত্যাখ্যাত')
+                          : bi('Draft', 'খসড়া')}
                     </span>
                   </div>
 
@@ -586,13 +618,16 @@ export default function AiGeneratorDashboardPage() {
                   {draft.explanation && (
                     <div className="mt-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
                       <strong>{bi('Explanation:', 'ব্যাখ্যা:')}</strong>{' '}
-                      {locale === 'bn' ? draft.explanation : (draft.explanationEn ?? draft.explanation)}
+                      {locale === 'bn'
+                        ? draft.explanation
+                        : (draft.explanationEn ?? draft.explanation)}
                     </div>
                   )}
 
                   {draft.rejectionReason && (
                     <div className="mt-2 text-xs text-rose-700 bg-rose-50 p-2 rounded-lg border border-rose-200">
-                      <strong>{bi('Rejection Reason:', 'বাতিলের কারণ:')}</strong> {draft.rejectionReason}
+                      <strong>{bi('Rejection Reason:', 'বাতিলের কারণ:')}</strong>{' '}
+                      {draft.rejectionReason}
                     </div>
                   )}
 
@@ -688,7 +723,10 @@ export default function AiGeneratorDashboardPage() {
 
             <div className="lg:col-span-7 space-y-4">
               {lessonDrafts.map((lesson) => (
-                <div key={lesson.id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+                <div
+                  key={lesson.id}
+                  className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3"
+                >
                   <div className="flex items-center justify-between">
                     <span className="px-2.5 py-1 bg-purple-100 text-purple-800 text-[11px] font-bold rounded-md border border-purple-200">
                       AI-generated draft, review before use
@@ -697,8 +735,8 @@ export default function AiGeneratorDashboardPage() {
                       {lesson.status === 'APPROVED'
                         ? bi('Approved', 'অনুমোদিত')
                         : lesson.status === 'REJECTED'
-                        ? bi('Rejected', 'প্রত্যাখ্যাত')
-                        : bi('Draft', 'খসড়া')}
+                          ? bi('Rejected', 'প্রত্যাখ্যাত')
+                          : bi('Draft', 'খসড়া')}
                     </span>
                   </div>
 
@@ -714,11 +752,12 @@ export default function AiGeneratorDashboardPage() {
                       {bi('Learning Objectives:', 'শিখনফল (Objectives):')}
                     </h4>
                     <ul className="list-disc list-inside text-xs text-slate-600 space-y-1">
-                      {(locale === 'bn' ? lesson.objectives : (lesson.objectivesEn ?? lesson.objectives)).map(
-                        (obj, i) => (
-                          <li key={i}>{obj}</li>
-                        ),
-                      )}
+                      {(locale === 'bn'
+                        ? lesson.objectives
+                        : (lesson.objectivesEn ?? lesson.objectives)
+                      ).map((obj, i) => (
+                        <li key={i}>{obj}</li>
+                      ))}
                     </ul>
                   </div>
 
@@ -727,13 +766,18 @@ export default function AiGeneratorDashboardPage() {
                       {bi('Class Activities & Time Allocation:', 'ক্লাস কার্যক্রম ও সময় বণ্টন:')}
                     </h4>
                     {lesson.activities.map((act) => (
-                      <div key={act.order} className="p-2.5 rounded-lg border border-slate-100 flex items-start justify-between text-xs">
+                      <div
+                        key={act.order}
+                        className="p-2.5 rounded-lg border border-slate-100 flex items-start justify-between text-xs"
+                      >
                         <div>
                           <strong className="text-slate-900">
                             {act.order}. {locale === 'bn' ? act.title : (act.titleEn ?? act.title)}
                           </strong>
                           <p className="text-slate-600 mt-0.5">
-                            {locale === 'bn' ? act.description : (act.descriptionEn ?? act.description)}
+                            {locale === 'bn'
+                              ? act.description
+                              : (act.descriptionEn ?? act.description)}
                           </p>
                         </div>
                         <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-semibold whitespace-nowrap">
@@ -756,7 +800,9 @@ export default function AiGeneratorDashboardPage() {
                       className="bg-emerald-600 hover:bg-emerald-700 text-white"
                       onClick={() => {
                         setLessonDrafts((prev) =>
-                          prev.map((l) => (l.id === lesson.id ? { ...l, status: 'APPROVED' as const } : l)),
+                          prev.map((l) =>
+                            l.id === lesson.id ? { ...l, status: 'APPROVED' as const } : l,
+                          ),
                         );
                         setSuccessMessage(
                           bi(
@@ -834,7 +880,9 @@ export default function AiGeneratorDashboardPage() {
                 <Textarea
                   rows={2}
                   value={editingQuestion.explanation || ''}
-                  onChange={(e) => setEditingQuestion({ ...editingQuestion, explanation: e.target.value })}
+                  onChange={(e) =>
+                    setEditingQuestion({ ...editingQuestion, explanation: e.target.value })
+                  }
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -846,7 +894,10 @@ export default function AiGeneratorDashboardPage() {
                     type="number"
                     value={editingQuestion.points}
                     onChange={(e) =>
-                      setEditingQuestion({ ...editingQuestion, points: parseFloat(e.target.value) || 1 })
+                      setEditingQuestion({
+                        ...editingQuestion,
+                        points: parseFloat(e.target.value) || 1,
+                      })
                     }
                   />
                 </div>
@@ -857,7 +908,10 @@ export default function AiGeneratorDashboardPage() {
                   <Select
                     value={editingQuestion.difficulty}
                     onChange={(e) =>
-                      setEditingQuestion({ ...editingQuestion, difficulty: e.target.value as any })
+                      setEditingQuestion({
+                        ...editingQuestion,
+                        difficulty: e.target.value as typeof editingQuestion.difficulty,
+                      })
                     }
                   >
                     <option value="EASY">{bi('Easy', 'সহজ')}</option>

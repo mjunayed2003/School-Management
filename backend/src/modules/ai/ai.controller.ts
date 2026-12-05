@@ -1,23 +1,11 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Post,
-  Put,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RequiresFeature } from '../../core/feature-flags/requires-feature.decorator.js';
 import { APP_FEATURES } from '../../core/feature-flags/feature-flags.types.js';
 import { RequiresFeatureGuard } from '../../core/feature-flags/requires-feature.guard.js';
-import {
-  AiPermissionGuard,
-  RequireAiPermission,
-} from './guards/ai-permission.guard.js';
+import { AiPermissionGuard, RequireAiPermission } from './guards/ai-permission.guard.js';
 import { AI_PERMISSIONS } from './ai.constants.js';
 import { QuestionGeneratorService } from './services/question-generator.service.js';
 import { LessonPlanGeneratorService } from './services/lesson-plan-generator.service.js';
@@ -27,17 +15,14 @@ import { AiSettingsService } from './services/ai-settings.service.js';
 import { AiGatewayService } from './services/ai-gateway.service.js';
 import { generateQuestionsRequestSchema } from './dto/generate-questions.dto.js';
 import { generateLessonPlanRequestSchema } from './dto/generate-lesson-plan.dto.js';
-import {
-  reviewDraftSchema,
-  updateAiTenantSettingsSchema,
-} from './dto/draft-review.dto.js';
+import { reviewDraftSchema, updateAiTenantSettingsSchema } from './dto/draft-review.dto.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
 @Controller('ai')
-@UseGuards(RequiresFeatureGuard, AiPermissionGuard)
+@UseGuards(JwtAuthGuard, RequiresFeatureGuard, AiPermissionGuard)
 @RequiresFeature(APP_FEATURES.AI_FEATURES)
 export class AiController {
   constructor(
@@ -81,8 +66,10 @@ export class AiController {
   @RequireAiPermission(AI_PERMISSIONS.AI_REVIEW)
   async listDrafts(
     @Req() req: RequestWithPrincipal,
-    @Query('type') type?: any,
-    @Query('status') status?: any,
+    @Query('type')
+    type?: NonNullable<Parameters<QuestionGeneratorService['listDrafts']>[1]>['type'],
+    @Query('status')
+    status?: NonNullable<Parameters<QuestionGeneratorService['listDrafts']>[1]>['status'],
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
@@ -108,7 +95,7 @@ export class AiController {
       principal.tenantId,
       id,
       principal,
-      parsed?.editedContent as any,
+      parsed?.editedContent as Parameters<QuestionGeneratorService['approveQuestionDraft']>[3],
     );
   }
 
@@ -145,7 +132,7 @@ export class AiController {
       principal.tenantId,
       studentId,
       principal,
-      body as any,
+      body as Parameters<RiskIndicatorService['computeStudentRisk']>[3],
     );
   }
 

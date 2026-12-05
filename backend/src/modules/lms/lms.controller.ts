@@ -11,15 +11,13 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { RequiresFeature } from '../../core/feature-flags/requires-feature.decorator.js';
 import { APP_FEATURES } from '../../core/feature-flags/feature-flags.types.js';
 import { RequiresFeatureGuard } from '../../core/feature-flags/requires-feature.guard.js';
 import { LmsPublishStatus } from '@prisma/client';
-import {
-  LmsPermissionGuard,
-  RequireLmsPermission,
-} from './guards/lms-permission.guard.js';
+import { LmsPermissionGuard, RequireLmsPermission } from './guards/lms-permission.guard.js';
 import { LmsCourseService } from './services/lms-course.service.js';
 import { LmsLessonService } from './services/lms-lesson.service.js';
 import { LmsMaterialService } from './services/lms-material.service.js';
@@ -27,11 +25,7 @@ import { LmsAssignmentService } from './services/lms-assignment.service.js';
 import { LmsLiveService } from './services/lms-live.service.js';
 import { LmsProgressService } from './services/lms-progress.service.js';
 import { LmsDiscussionService } from './services/lms-discussion.service.js';
-import {
-  CreateCourseDto,
-  UpdateCourseDto,
-  CourseQueryDto,
-} from './dto/course.dto.js';
+import { CreateCourseDto, UpdateCourseDto, CourseQueryDto } from './dto/course.dto.js';
 import {
   CreateModuleDto,
   UpdateModuleDto,
@@ -45,10 +39,7 @@ import {
   SubmitAssignmentDto,
   GradeSubmissionDto,
 } from './dto/assignment.dto.js';
-import {
-  CreateLiveSessionDto,
-  RecordLiveSessionAttendanceDto,
-} from './dto/live-session.dto.js';
+import { CreateLiveSessionDto, RecordLiveSessionAttendanceDto } from './dto/live-session.dto.js';
 import {
   CreateDiscussionQuestionDto,
   CreateDiscussionReplyDto,
@@ -61,7 +52,7 @@ interface RequestWithPrincipal {
 }
 
 @Controller('lms')
-@UseGuards(RequiresFeatureGuard, LmsPermissionGuard)
+@UseGuards(JwtAuthGuard, RequiresFeatureGuard, LmsPermissionGuard)
 @RequiresFeature(APP_FEATURES.LMS)
 export class LmsController {
   constructor(
@@ -80,30 +71,21 @@ export class LmsController {
 
   @Post('courses')
   @RequireLmsPermission('lms.teach')
-  async createCourse(
-    @Req() req: RequestWithPrincipal,
-    @Body() dto: CreateCourseDto,
-  ) {
+  async createCourse(@Req() req: RequestWithPrincipal, @Body() dto: CreateCourseDto) {
     const principal = req.user!;
     return this.courseService.createCourse(principal.tenantId, dto, principal);
   }
 
   @Get('courses')
   @RequireLmsPermission('lms.read')
-  async listCourses(
-    @Req() req: RequestWithPrincipal,
-    @Query() query: CourseQueryDto,
-  ) {
+  async listCourses(@Req() req: RequestWithPrincipal, @Query() query: CourseQueryDto) {
     const principal = req.user!;
     return this.courseService.listCourses(principal.tenantId, query, principal);
   }
 
   @Get('courses/:id')
   @RequireLmsPermission('lms.read')
-  async getCourse(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') courseId: string,
-  ) {
+  async getCourse(@Req() req: RequestWithPrincipal, @Param('id') courseId: string) {
     const principal = req.user!;
     return this.courseService.getCourse(principal.tenantId, courseId, principal);
   }
@@ -121,10 +103,7 @@ export class LmsController {
 
   @Post('courses/:id/publish')
   @RequireLmsPermission('lms.teach')
-  async publishCourse(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') courseId: string,
-  ) {
+  async publishCourse(@Req() req: RequestWithPrincipal, @Param('id') courseId: string) {
     const principal = req.user!;
     return this.courseService.setPublishStatus(
       principal.tenantId,
@@ -184,10 +163,7 @@ export class LmsController {
 
   @Get('lessons/:id')
   @RequireLmsPermission('lms.read')
-  async getLesson(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') lessonId: string,
-  ) {
+  async getLesson(@Req() req: RequestWithPrincipal, @Param('id') lessonId: string) {
     const principal = req.user!;
     return this.lessonService.getLesson(principal.tenantId, lessonId, principal);
   }
@@ -209,16 +185,9 @@ export class LmsController {
 
   @Get('attachments/:id/download-token')
   @RequireLmsPermission('lms.read')
-  async getDownloadToken(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') attachmentId: string,
-  ) {
+  async getDownloadToken(@Req() req: RequestWithPrincipal, @Param('id') attachmentId: string) {
     const principal = req.user!;
-    return this.materialService.generateDownloadToken(
-      principal.tenantId,
-      attachmentId,
-      principal,
-    );
+    return this.materialService.generateDownloadToken(principal.tenantId, attachmentId, principal);
   }
 
   @Get('attachments/:id/download')
@@ -227,8 +196,10 @@ export class LmsController {
     @Query('token') token: string,
     @Res() res: Response,
   ) {
-    const { buffer, fileName, mimeType } =
-      await this.materialService.verifyAndRetrieveAttachment(attachmentId, token);
+    const { buffer, fileName, mimeType } = await this.materialService.verifyAndRetrieveAttachment(
+      attachmentId,
+      token,
+    );
 
     res.setHeader('Content-Type', mimeType);
     res.setHeader('Content-Length', buffer.length);
@@ -261,35 +232,31 @@ export class LmsController {
     @Body() dto: UpdateAssignmentDto,
   ) {
     const principal = req.user!;
-    return this.assignmentService.updateAssignment(principal.tenantId, assignmentId, dto, principal);
+    return this.assignmentService.updateAssignment(
+      principal.tenantId,
+      assignmentId,
+      dto,
+      principal,
+    );
   }
 
   @Post('assignments/:id/publish')
   @RequireLmsPermission('lms.teach')
-  async publishAssignment(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') assignmentId: string,
-  ) {
+  async publishAssignment(@Req() req: RequestWithPrincipal, @Param('id') assignmentId: string) {
     const principal = req.user!;
     return this.assignmentService.publishAssignment(principal.tenantId, assignmentId, principal);
   }
 
   @Post('assignments/:id/release-grades')
   @RequireLmsPermission('lms.teach')
-  async releaseGrades(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') assignmentId: string,
-  ) {
+  async releaseGrades(@Req() req: RequestWithPrincipal, @Param('id') assignmentId: string) {
     const principal = req.user!;
     return this.assignmentService.releaseGrades(principal.tenantId, assignmentId, principal);
   }
 
   @Get('assignments/:id')
   @RequireLmsPermission('lms.read')
-  async getAssignment(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') assignmentId: string,
-  ) {
+  async getAssignment(@Req() req: RequestWithPrincipal, @Param('id') assignmentId: string) {
     const principal = req.user!;
     return this.assignmentService.getAssignment(principal.tenantId, assignmentId, principal);
   }
@@ -302,7 +269,12 @@ export class LmsController {
     @Body() dto: SubmitAssignmentDto,
   ) {
     const principal = req.user!;
-    return this.assignmentService.submitAssignment(principal.tenantId, assignmentId, dto, principal);
+    return this.assignmentService.submitAssignment(
+      principal.tenantId,
+      assignmentId,
+      dto,
+      principal,
+    );
   }
 
   @Post('submissions/:id/grade')
@@ -333,10 +305,7 @@ export class LmsController {
 
   @Get('live-sessions/:id')
   @RequireLmsPermission('lms.read')
-  async getLiveSession(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') sessionId: string,
-  ) {
+  async getLiveSession(@Req() req: RequestWithPrincipal, @Param('id') sessionId: string) {
     const principal = req.user!;
     return this.liveService.getLiveSession(principal.tenantId, sessionId, principal);
   }
@@ -358,10 +327,7 @@ export class LmsController {
 
   @Post('lessons/:id/progress')
   @RequireLmsPermission('lms.read')
-  async markLessonCompleted(
-    @Req() req: RequestWithPrincipal,
-    @Param('id') lessonId: string,
-  ) {
+  async markLessonCompleted(@Req() req: RequestWithPrincipal, @Param('id') lessonId: string) {
     const principal = req.user!;
     return this.progressService.markLessonCompleted(principal.tenantId, lessonId, principal);
   }
@@ -413,10 +379,7 @@ export class LmsController {
 
   @Get('courses/:courseId/discussions')
   @RequireLmsPermission('lms.read')
-  async listQuestions(
-    @Req() req: RequestWithPrincipal,
-    @Param('courseId') courseId: string,
-  ) {
+  async listQuestions(@Req() req: RequestWithPrincipal, @Param('courseId') courseId: string) {
     const principal = req.user!;
     return this.discussionService.listQuestions(principal.tenantId, courseId, principal);
   }
@@ -456,12 +419,7 @@ export class LmsController {
     @Body() dto: ReportDiscussionDto,
   ) {
     const principal = req.user!;
-    return this.discussionService.reportDiscussion(
-      principal.tenantId,
-      dto,
-      { replyId },
-      principal,
-    );
+    return this.discussionService.reportDiscussion(principal.tenantId, dto, { replyId }, principal);
   }
 
   @Post('discussions/:id/moderate')
@@ -472,11 +430,6 @@ export class LmsController {
     @Body() dto: ModerateDiscussionDto,
   ) {
     const principal = req.user!;
-    return this.discussionService.moderateQuestion(
-      principal.tenantId,
-      questionId,
-      dto,
-      principal,
-    );
+    return this.discussionService.moderateQuestion(principal.tenantId, questionId, dto, principal);
   }
 }

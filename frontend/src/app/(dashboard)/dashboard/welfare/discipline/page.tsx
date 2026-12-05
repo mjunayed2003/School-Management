@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
@@ -183,6 +184,7 @@ export default function DisciplinePage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/discipline" label="Student Discipline Records API" />
       {/* Notice Banner */}
       <SensitiveAccessNotice
         moduleName={bi('Discipline & Behavior', 'শৃঙ্খলা ও আচরণিক (Discipline)')}
@@ -296,13 +298,15 @@ export default function DisciplinePage() {
                           {bi('Notified', 'অবহিত করা হয়েছে')}
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-400">
-                          {bi('Internal', 'অভ্যন্তরীণ')}
-                        </span>
+                        <span className="text-xs text-slate-400">{bi('Internal', 'অভ্যন্তরীণ')}</span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <Button size="sm" variant="ghost" onClick={() => setSelectedIncidentId(inc.id)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSelectedIncidentId(inc.id)}
+                      >
                         {bi('Details ↗', 'বিস্তারিত ↗')}
                       </Button>
                     </td>
@@ -349,7 +353,10 @@ export default function DisciplinePage() {
                 onChange={(e) => setIncidentTypeInput(e.target.value as IncidentType)}
                 options={[
                   { label: bi('Fighting', 'মারামারি (FIGHTING)'), value: 'FIGHTING' },
-                  { label: bi('Bullying / Verbal Abuse', 'বুলিং বা কটূক্তি (BULLYING)'), value: 'BULLYING' },
+                  {
+                    label: bi('Bullying / Verbal Abuse', 'বুলিং বা কটূক্তি (BULLYING)'),
+                    value: 'BULLYING',
+                  },
                   {
                     label: bi('Classroom Disruption', 'শ্রেণিকক্ষে বিশৃঙ্খলা (DISRUPTION)'),
                     value: 'DISRUPTION',

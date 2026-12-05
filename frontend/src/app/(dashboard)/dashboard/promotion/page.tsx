@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, ConfirmDialog } from '@/components/ui/index';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -235,6 +236,10 @@ export default function PromotionWizardPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge
+        endpoint="/api/v1/academic-structure/levels"
+        label="Academic Levels & Promotion API"
+      />
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -320,7 +325,7 @@ export default function PromotionWizardPage() {
               <Select
                 label={bi('Roll Assignment Rule', 'রোল নির্ধারণ নীতি')}
                 value={rollAssignmentRule}
-                onChange={(e) => setRollAssignmentRule(e.target.value as any)}
+                onChange={(e) => setRollAssignmentRule(e.target.value as typeof rollAssignmentRule)}
                 options={[
                   { label: bi('Merit Order', 'মেধা তালিকা অনুসারে (Merit)'), value: 'MERIT_ORDER' },
                   {
@@ -410,7 +415,10 @@ export default function PromotionWizardPage() {
                         <td className="py-3 px-4">
                           {c.duesAmountMinor > 0 ? (
                             <span className="text-rose-600 font-medium">
-                              ৳{(c.duesAmountMinor / 100).toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US')}
+                              ৳
+                              {(c.duesAmountMinor / 100).toLocaleString(
+                                locale === 'bn' ? 'bn-BD' : 'en-US',
+                              )}
                             </span>
                           ) : (
                             <span className="text-emerald-600">{bi('Paid', 'পরিশোধিত')}</span>

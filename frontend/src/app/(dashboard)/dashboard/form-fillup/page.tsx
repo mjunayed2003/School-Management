@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
@@ -183,6 +184,10 @@ export default function FormFillupDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge
+        endpoint="/api/v1/form-fillup/windows"
+        label="Board Form Fill-up Windows API"
+      />
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4">
         <div>
@@ -396,10 +401,7 @@ export default function FormFillupDashboardPage() {
                 onClick={handleBatchIssueAdmitCards}
                 className="px-4 py-2 bg-emerald-600 text-white text-xs font-semibold rounded hover:bg-emerald-700"
               >
-                {bi(
-                  'Issue All Paid Admit Cards',
-                  'সকল পরিশোধিত প্রবেশপত্র একসাথে ইস্যু করুন',
-                )}
+                {bi('Issue All Paid Admit Cards', 'সকল পরিশোধিত প্রবেশপত্র একসাথে ইস্যু করুন')}
               </button>
             </Can>
           </div>

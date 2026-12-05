@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   MadrasaPermissionGuard,
@@ -49,7 +50,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['madrasa', 'api/v1/madrasa'])
-@UseGuards(TenantAuthGuard, MadrasaPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, MadrasaPermissionGuard)
 export class MadrasaController {
   constructor(
     private readonly hifzService: MadrasaHifzService,

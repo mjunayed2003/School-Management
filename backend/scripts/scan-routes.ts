@@ -64,11 +64,12 @@ export function scanAllControllers(): {
         for (const dec of classDecorators) {
           const decText = dec.getText(sourceFile);
           if (decText.startsWith('@Controller')) {
-            const match = /@Controller\(\s*(?:['"`](.*?)['"`]|{\s*path:\s*['"`](.*?)['"`])?/.exec(
-              decText,
-            );
+            const match =
+              /@Controller\(\s*(?:\[\s*['"`](.*?)['"`]|['"`](.*?)['"`]|{\s*path:\s*['"`](.*?)['"`])?/.exec(
+                decText,
+              );
             if (match) {
-              controllerPath = match[1] || match[2] || '';
+              controllerPath = match[1] || match[2] || match[3] || '';
             }
           } else if (decText.startsWith('@UseGuards')) {
             classGuards.push(decText);
@@ -121,6 +122,7 @@ export function scanAllControllers(): {
                 publicJustification = 'Kubernetes container liveness & readiness health probes';
               } else if (
                 fullPath === '/auth/login' ||
+                fullPath === '/auth/logout' ||
                 fullPath === '/auth/2fa/verify' ||
                 fullPath === '/auth/refresh' ||
                 fullPath === '/auth/password-reset/request' ||
@@ -131,7 +133,19 @@ export function scanAllControllers(): {
               ) {
                 isPublic = true;
                 publicJustification =
-                  'Public authentication, MFA challenge completion, token refresh, and invite acceptance';
+                  'Public authentication, logout cookie revocation, MFA challenge completion, token refresh, and invite acceptance';
+              } else if (
+                className.includes('TenantApplicationsPublic') ||
+                fullPath === '/public/v1/tenant-applications' ||
+                fullPath === '/public/v1/plans'
+              ) {
+                isPublic = true;
+                publicJustification =
+                  'Public prospective institution onboarding application submission and pricing catalog (rate-limited)';
+              } else if (fullPath === '/hr/documents/:docId/download') {
+                isPublic = true;
+                publicJustification =
+                  'Signed HR document download authenticated via single-use cryptographic token';
               } else if (fullPath.startsWith('/cms/public') || className.includes('CmsPublic')) {
                 isPublic = true;
                 publicJustification = 'Public institutional website content and published notices';

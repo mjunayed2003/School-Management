@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '../../../../components/auth/can';
 import { Button, Input, Modal, Select, Textarea } from '../../../../components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -128,10 +129,7 @@ export default function EvaluationsDashboardPage() {
 
   const handleOpenQuestionModal = () => {
     setNewQuestionOptions(
-      bi(
-        'Very Satisfied, Satisfied, Neutral, Dissatisfied',
-        'খুব সন্তুষ্ট, সন্তুষ্ট, সাধারণ, অসন্তুষ্ট',
-      ),
+      bi('Very Satisfied, Satisfied, Neutral, Dissatisfied', 'খুব সন্তুষ্ট, সন্তুষ্ট, সাধারণ, অসন্তুষ্ট'),
     );
     setIsQuestionModalOpen(true);
   };
@@ -223,6 +221,7 @@ export default function EvaluationsDashboardPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/hr/staff" label="Staff Evaluations API" />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -263,10 +262,7 @@ export default function EvaluationsDashboardPage() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          {bi(
-            `Active Survey Forms (${forms.length})`,
-            `সক্রিয় জরিপ ফরমসমূহ (${forms.length})`,
-          )}
+          {bi(`Active Survey Forms (${forms.length})`, `সক্রিয় জরিপ ফরমসমূহ (${forms.length})`)}
         </button>
         {selectedForm && (
           <button
@@ -319,7 +315,10 @@ export default function EvaluationsDashboardPage() {
                   )
                 }
                 options={[
-                  { value: 'ALL', label: bi('All (Guardians & Students)', 'সকল (অভিভাবক ও শিক্ষার্থী)') },
+                  {
+                    value: 'ALL',
+                    label: bi('All (Guardians & Students)', 'সকল (অভিভাবক ও শিক্ষার্থী)'),
+                  },
                   { value: 'STUDENTS', label: bi('Students Only', 'শুধু শিক্ষার্থী') },
                   { value: 'GUARDIANS', label: bi('Guardians Only', 'শুধু অভিভাবক') },
                   { value: 'TEACHERS', label: bi('Teachers Only', 'শুধু শিক্ষকবৃন্দ') },
@@ -347,12 +346,7 @@ export default function EvaluationsDashboardPage() {
                     `প্রশ্নাবলি (Questions - ${questions.length})`,
                   )}
                 </h3>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleOpenQuestionModal}
-                >
+                <Button type="button" variant="outline" size="sm" onClick={handleOpenQuestionModal}>
                   {bi('+ Add Question', '+ প্রশ্ন যোগ করুন')}
                 </Button>
               </div>
@@ -384,7 +378,9 @@ export default function EvaluationsDashboardPage() {
                           </span>
                         )}
                         <span>
-                          {q.isRequired ? bi('• Required', '• বাধ্যতামূলক') : bi('• Optional', '• ঐচ্ছিক')}
+                          {q.isRequired
+                            ? bi('• Required', '• বাধ্যতামূলক')
+                            : bi('• Optional', '• ঐচ্ছিক')}
                         </span>
                       </div>
                     </div>
@@ -606,12 +602,18 @@ export default function EvaluationsDashboardPage() {
               setNewQuestionType(e.target.value as 'RATING_5' | 'MULTIPLE_CHOICE' | 'TEXT')
             }
             options={[
-              { value: 'RATING_5', label: bi('⭐ 5-Star Rating (1 to 5 Stars)', '⭐ ৫-স্টার রেটিং (1 to 5 Stars)') },
+              {
+                value: 'RATING_5',
+                label: bi('⭐ 5-Star Rating (1 to 5 Stars)', '⭐ ৫-স্টার রেটিং (1 to 5 Stars)'),
+              },
               {
                 value: 'MULTIPLE_CHOICE',
                 label: bi('🔘 Multiple Choice', '🔘 বহু-নির্বাচনী (Multiple Choice)'),
               },
-              { value: 'TEXT', label: bi('📝 Open Text Comment', '📝 লিখিত উন্মুক্ত মন্তব্য (Open Text)') },
+              {
+                value: 'TEXT',
+                label: bi('📝 Open Text Comment', '📝 লিখিত উন্মুক্ত মন্তব্য (Open Text)'),
+              },
             ]}
           />
 

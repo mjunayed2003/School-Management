@@ -12,6 +12,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { Request } from 'express';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 
@@ -35,7 +36,7 @@ import { CmsNewsService } from './services/cms-news.service.js';
 import { CmsPageService } from './services/cms-page.service.js';
 
 @Controller('cms')
-@UseGuards(CmsPermissionGuard)
+@UseGuards(JwtAuthGuard, CmsPermissionGuard)
 export class CmsController {
   constructor(
     private readonly pageService: CmsPageService,

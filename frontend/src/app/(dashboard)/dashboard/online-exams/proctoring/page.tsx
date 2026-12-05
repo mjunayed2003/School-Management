@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
@@ -36,9 +37,24 @@ export default function AntiCheatProctoringPage() {
       deviceChangeCount: 0,
       abnormalSpeedCount: 0,
       signals: [
-        { id: 'sig-1', signalType: 'TAB_SWITCH', occurredAt: '10:14:22 AM', contextSummary: 'Student switched away from exam browser tab' },
-        { id: 'sig-2', signalType: 'COPY_PASTE', occurredAt: '10:18:05 AM', contextSummary: 'Paste event detected into response text field' },
-        { id: 'sig-3', signalType: 'TAB_SWITCH', occurredAt: '10:22:10 AM', contextSummary: 'Tab switch detected (duration 4s)' },
+        {
+          id: 'sig-1',
+          signalType: 'TAB_SWITCH',
+          occurredAt: '10:14:22 AM',
+          contextSummary: 'Student switched away from exam browser tab',
+        },
+        {
+          id: 'sig-2',
+          signalType: 'COPY_PASTE',
+          occurredAt: '10:18:05 AM',
+          contextSummary: 'Paste event detected into response text field',
+        },
+        {
+          id: 'sig-3',
+          signalType: 'TAB_SWITCH',
+          occurredAt: '10:22:10 AM',
+          contextSummary: 'Tab switch detected (duration 4s)',
+        },
       ],
     },
     {
@@ -62,6 +78,7 @@ export default function AntiCheatProctoringPage() {
       permission="onlineexam.manage"
       fallback={
         <div className="p-6 text-rose-600">
+          <LiveApiSyncBadge endpoint="/api/v1/online-exams/exams" label="Exam Proctoring API" />
           {bi(
             'Unauthorized access. Permission is required to view proctoring telemetry.',
             'অননুমোদিত অ্যাক্সেস। প্রক্টরিং টেলিমেট্রি দেখতে পারমিশন প্রয়োজন।',
@@ -75,7 +92,10 @@ export default function AntiCheatProctoringPage() {
           <div className="flex justify-between items-start">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">
-                {bi('Anti-Cheat Telemetry & Proctoring Monitor', 'অ্যান্টি-চিট টেলিমেট্রি ও প্রক্টরিং মনিটর')}
+                {bi(
+                  'Anti-Cheat Telemetry & Proctoring Monitor',
+                  'অ্যান্টি-চিট টেলিমেট্রি ও প্রক্টরিং মনিটর',
+                )}
               </h1>
               <p className="text-sm text-slate-500">
                 {bi(
@@ -95,7 +115,9 @@ export default function AntiCheatProctoringPage() {
 
         {/* Advisory Banner */}
         <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 text-xs text-indigo-900 space-y-1">
-          <p className="font-bold">{bi('🛡️ Teacher Policy & Safety Guarantee:', '🛡️ শিক্ষক নীতি ও সুরক্ষা গ্যারান্টি:')}</p>
+          <p className="font-bold">
+            {bi('🛡️ Teacher Policy & Safety Guarantee:', '🛡️ শিক্ষক নীতি ও সুরক্ষা গ্যারান্টি:')}
+          </p>
           <p>
             {bi(
               'Tab switch, copy-paste, or speed variance signals are logged strictly as advisory insights for teacher review. No student is ever automatically disqualified or penalized due to internet disruptions or accidental clicks.',
@@ -107,7 +129,9 @@ export default function AntiCheatProctoringPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Attempt Selector List */}
           <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3">
-            <h3 className="font-bold text-slate-800 text-sm">{bi('Student List:', 'শিক্ষার্থী তালিকা:')}</h3>
+            <h3 className="font-bold text-slate-800 text-sm">
+              {bi('Student List:', 'শিক্ষার্থী তালিকা:')}
+            </h3>
             <div className="space-y-2">
               {attempts.map((att) => (
                 <button
@@ -158,26 +182,44 @@ export default function AntiCheatProctoringPage() {
             {/* Signal Counters */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <span className="text-xs text-slate-500 block">{bi('Tab Switches', 'ট্যাব পরিবর্তন')}</span>
-                <span className="text-2xl font-bold text-amber-600">{selectedAttempt.tabSwitchCount}</span>
+                <span className="text-xs text-slate-500 block">
+                  {bi('Tab Switches', 'ট্যাব পরিবর্তন')}
+                </span>
+                <span className="text-2xl font-bold text-amber-600">
+                  {selectedAttempt.tabSwitchCount}
+                </span>
               </div>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <span className="text-xs text-slate-500 block">{bi('Copy/Paste Events', 'কপি/পেস্ট ইভেন্ট')}</span>
-                <span className="text-2xl font-bold text-rose-600">{selectedAttempt.copyPasteCount}</span>
+                <span className="text-xs text-slate-500 block">
+                  {bi('Copy/Paste Events', 'কপি/পেস্ট ইভেন্ট')}
+                </span>
+                <span className="text-2xl font-bold text-rose-600">
+                  {selectedAttempt.copyPasteCount}
+                </span>
               </div>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <span className="text-xs text-slate-500 block">{bi('Device Changes', 'ডিভাইস পরিবর্তন')}</span>
-                <span className="text-2xl font-bold text-slate-800">{selectedAttempt.deviceChangeCount}</span>
+                <span className="text-xs text-slate-500 block">
+                  {bi('Device Changes', 'ডিভাইস পরিবর্তন')}
+                </span>
+                <span className="text-2xl font-bold text-slate-800">
+                  {selectedAttempt.deviceChangeCount}
+                </span>
               </div>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
-                <span className="text-xs text-slate-500 block">{bi('Abnormal Speed', 'অস্বাভাবিক স্পিড')}</span>
-                <span className="text-2xl font-bold text-slate-800">{selectedAttempt.abnormalSpeedCount}</span>
+                <span className="text-xs text-slate-500 block">
+                  {bi('Abnormal Speed', 'অস্বাভাবিক স্পিড')}
+                </span>
+                <span className="text-2xl font-bold text-slate-800">
+                  {selectedAttempt.abnormalSpeedCount}
+                </span>
               </div>
             </div>
 
             {/* Signal Timeline */}
             <div className="space-y-3 pt-2">
-              <h4 className="text-sm font-semibold text-slate-800">{bi('Event Timeline:', 'ইভেন্ট টাইমলাইন:')}</h4>
+              <h4 className="text-sm font-semibold text-slate-800">
+                {bi('Event Timeline:', 'ইভেন্ট টাইমলাইন:')}
+              </h4>
               {selectedAttempt.signals.length === 0 ? (
                 <div className="p-6 text-center text-slate-500 text-sm bg-slate-50 rounded-xl">
                   {bi(
@@ -188,7 +230,10 @@ export default function AntiCheatProctoringPage() {
               ) : (
                 <div className="space-y-2">
                   {selectedAttempt.signals.map((sig) => (
-                    <div key={sig.id} className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center text-xs">
+                    <div
+                      key={sig.id}
+                      className="p-3 bg-slate-50 rounded-lg border border-slate-200 flex justify-between items-center text-xs"
+                    >
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded">
                           {sig.signalType}

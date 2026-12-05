@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -52,14 +53,46 @@ const INITIAL_API_KEYS: ApiKeyItem[] = [
 ];
 
 const AVAILABLE_SCOPES = [
-  { id: 'students:read', labelBn: 'শিক্ষার্থী তথ্য পঠন (students:read)', labelEn: 'Read Student Data (students:read)' },
-  { id: 'students:write', labelBn: 'শিক্ষার্থী তথ্য লিখন (students:write)', labelEn: 'Write Student Data (students:write)' },
-  { id: 'attendance:read', labelBn: 'উপস্থিতি রেকর্ড পঠন (attendance:read)', labelEn: 'Read Attendance Records (attendance:read)' },
-  { id: 'attendance:write', labelBn: 'হাজিরা রেকর্ড সংরক্ষণ (attendance:write)', labelEn: 'Write Attendance Records (attendance:write)' },
-  { id: 'fees:read', labelBn: 'ফি ও ইনভয়েস পঠন (fees:read)', labelEn: 'Read Fees & Invoices (fees:read)' },
-  { id: 'fees:write', labelBn: 'ফি কালেকশন লিখন (fees:write)', labelEn: 'Write Fee Collection (fees:write)' },
-  { id: 'exams:read', labelBn: 'পরীক্ষা ও ফলাফল পঠন (exams:read)', labelEn: 'Read Exams & Results (exams:read)' },
-  { id: 'branches:read', labelBn: 'ক্যাম্পাস ও শাখা তথ্য (branches:read)', labelEn: 'Read Campus & Branch Info (branches:read)' },
+  {
+    id: 'students:read',
+    labelBn: 'শিক্ষার্থী তথ্য পঠন (students:read)',
+    labelEn: 'Read Student Data (students:read)',
+  },
+  {
+    id: 'students:write',
+    labelBn: 'শিক্ষার্থী তথ্য লিখন (students:write)',
+    labelEn: 'Write Student Data (students:write)',
+  },
+  {
+    id: 'attendance:read',
+    labelBn: 'উপস্থিতি রেকর্ড পঠন (attendance:read)',
+    labelEn: 'Read Attendance Records (attendance:read)',
+  },
+  {
+    id: 'attendance:write',
+    labelBn: 'হাজিরা রেকর্ড সংরক্ষণ (attendance:write)',
+    labelEn: 'Write Attendance Records (attendance:write)',
+  },
+  {
+    id: 'fees:read',
+    labelBn: 'ফি ও ইনভয়েস পঠন (fees:read)',
+    labelEn: 'Read Fees & Invoices (fees:read)',
+  },
+  {
+    id: 'fees:write',
+    labelBn: 'ফি কালেকশন লিখন (fees:write)',
+    labelEn: 'Write Fee Collection (fees:write)',
+  },
+  {
+    id: 'exams:read',
+    labelBn: 'পরীক্ষা ও ফলাফল পঠন (exams:read)',
+    labelEn: 'Read Exams & Results (exams:read)',
+  },
+  {
+    id: 'branches:read',
+    labelBn: 'ক্যাম্পাস ও শাখা তথ্য (branches:read)',
+    labelEn: 'Read Campus & Branch Info (branches:read)',
+  },
 ];
 
 export default function ApiKeysSettingsPage() {
@@ -70,7 +103,10 @@ export default function ApiKeysSettingsPage() {
 
   // Form state
   const [keyName, setKeyName] = useState('');
-  const [selectedScopes, setSelectedScopes] = useState<string[]>(['attendance:write', 'students:read']);
+  const [selectedScopes, setSelectedScopes] = useState<string[]>([
+    'attendance:write',
+    'students:read',
+  ]);
   const [isSandbox, setIsSandbox] = useState(false);
   const [rateLimitRpm, setRateLimitRpm] = useState('60');
   const [ipAllowlist, setIpAllowlist] = useState('');
@@ -138,7 +174,9 @@ export default function ApiKeysSettingsPage() {
   const handleConfirmRevoke = () => {
     if (!selectedKeyForRevoke) return;
     const keyDisplayName =
-      locale === 'bn' ? selectedKeyForRevoke.name : (selectedKeyForRevoke.nameEn ?? selectedKeyForRevoke.name);
+      locale === 'bn'
+        ? selectedKeyForRevoke.name
+        : (selectedKeyForRevoke.nameEn ?? selectedKeyForRevoke.name);
     setApiKeys((prev) => prev.filter((k) => k.id !== selectedKeyForRevoke.id));
     setIsRevokeModalOpen(false);
     setNotification(
@@ -158,6 +196,7 @@ export default function ApiKeysSettingsPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/integrations/api-keys" label="API Keys Management API" />
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -198,7 +237,9 @@ export default function ApiKeysSettingsPage() {
 
       {/* Security Best Practices Card */}
       <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-xl text-indigo-900 text-xs leading-relaxed space-y-1">
-        <span className="font-bold block">{bi('🔒 API Security Policy:', '🔒 এপিআই নিরাপত্তা নীতিমালা:')}</span>
+        <span className="font-bold block">
+          {bi('🔒 API Security Policy:', '🔒 এপিআই নিরাপত্তা নীতিমালা:')}
+        </span>
         <p>
           {bi(
             '• API keys are stored in the database strictly as one-way HMAC-SHA256 hashes. The key is displayed only once upon creation.',
@@ -216,7 +257,9 @@ export default function ApiKeysSettingsPage() {
       {/* API Keys Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-900">{bi('Active API Keys', 'সক্রিয় এপিআই কি তালিকা')}</h3>
+          <h3 className="text-sm font-bold text-slate-900">
+            {bi('Active API Keys', 'সক্রিয় এপিআই কি তালিকা')}
+          </h3>
           <span className="text-xs text-slate-500 font-mono">
             {bi(`Total ${apiKeys.length}`, `মোট ${apiKeys.length}টি`)}
           </span>
@@ -271,9 +314,12 @@ export default function ApiKeysSettingsPage() {
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-500">
                     {key.lastUsedAt
-                      ? new Date(key.lastUsedAt).toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US', {
-                          timeZone: 'Asia/Dhaka',
-                        })
+                      ? new Date(key.lastUsedAt).toLocaleString(
+                          locale === 'bn' ? 'bn-BD' : 'en-US',
+                          {
+                            timeZone: 'Asia/Dhaka',
+                          },
+                        )
                       : bi('Never used', 'ব্যবহৃত হয়নি')}
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -311,13 +357,17 @@ export default function ApiKeysSettingsPage() {
             required
             value={keyName}
             onChange={(e) => setKeyName(e.target.value)}
-            placeholder={bi('e.g., Gate 1 Biometric Attendance Machine', 'যেমন: গেট ১ বায়োমেট্রিক হাজিরা মেশিন')}
+            placeholder={bi(
+              'e.g., Gate 1 Biometric Attendance Machine',
+              'যেমন: গেট ১ বায়োমেট্রিক হাজিরা মেশিন',
+            )}
             className="text-xs"
           />
 
           <div>
             <label className="block text-slate-700 mb-1 font-medium">
-              {bi('Select Permitted Scopes', 'অনুমোদিত স্কোপ নির্বাচন করুন')} <span className="text-rose-500">*</span>
+              {bi('Select Permitted Scopes', 'অনুমোদিত স্কোপ নির্বাচন করুন')}{' '}
+              <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 bg-slate-50 rounded-lg border border-slate-200">
               {AVAILABLE_SCOPES.map((sc) => (
@@ -339,15 +389,23 @@ export default function ApiKeysSettingsPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-700 mb-1 font-medium">{bi('Rate Limit (RPM)', 'রেট লিমিট (RPM)')}</label>
+              <label className="block text-slate-700 mb-1 font-medium">
+                {bi('Rate Limit (RPM)', 'রেট লিমিট (RPM)')}
+              </label>
               <Select
                 value={rateLimitRpm}
                 onChange={(e) => setRateLimitRpm(e.target.value)}
                 options={[
                   { value: '30', label: bi('30 requests/min', '৩০ রিকোয়েস্ট/মিনিট') },
-                  { value: '60', label: bi('60 requests/min (Default)', '৬০ রিকোয়েস্ট/মিনিট (ডিফল্ট)') },
+                  {
+                    value: '60',
+                    label: bi('60 requests/min (Default)', '৬০ রিকোয়েস্ট/মিনিট (ডিফল্ট)'),
+                  },
                   { value: '120', label: bi('120 requests/min', '১২০ রিকোয়েস্ট/মিনিট') },
-                  { value: '300', label: bi('300 requests/min (High)', '৩০০ রিকোয়েস্ট/মিনিট (উচ্চ)') },
+                  {
+                    value: '300',
+                    label: bi('300 requests/min (High)', '৩০০ রিকোয়েস্ট/মিনিট (উচ্চ)'),
+                  },
                 ]}
                 className="text-xs"
               />
@@ -414,8 +472,8 @@ export default function ApiKeysSettingsPage() {
                 <>
                   ⚠️ <span className="font-bold">গুরুত্বপূর্ণ সতর্কতা:</span> এটি{' '}
                   <span className="font-bold underline">শুধুমাত্র একবারই</span> দেখানো হবে। এটি কপি করে
-                  আপনার পাসওয়ার্ড ম্যানেজার বা সার্ভার সিক্রেটে সংরক্ষণ করুন। এই উইন্ডো বন্ধ করলে বা
-                  রিফ্রেশ করলে কী-টি মেমরি থেকে মুছে যাবে এবং আর কখনোই এটি দেখতে পারবেন না।
+                  আপনার পাসওয়ার্ড ম্যানেজার বা সার্ভার সিক্রেটে সংরক্ষণ করুন। এই উইন্ডো বন্ধ করলে বা রিফ্রেশ
+                  করলে কী-টি মেমরি থেকে মুছে যাবে এবং আর কখনোই এটি দেখতে পারবেন না।
                 </>
               ) : (
                 <>
@@ -478,9 +536,10 @@ export default function ApiKeysSettingsPage() {
             <p className="text-slate-700 leading-relaxed">
               {locale === 'bn' ? (
                 <>
-                  আপনি কি নিশ্চিত যে <span className="font-bold text-slate-900">{selectedKeyForRevoke.name}</span>{' '}
-                  ({selectedKeyForRevoke.keyPrefix}) তাৎক্ষণিকভাবে বাতিল (Revoke) করতে চান? এটি বাতিল করলে
-                  এই কি ব্যবহারকারী সমস্ত ডিভাইস বা ইন্টিগ্রেশন থেকে আর কোনো রিকোয়েস্ট সফল হবে না।
+                  আপনি কি নিশ্চিত যে{' '}
+                  <span className="font-bold text-slate-900">{selectedKeyForRevoke.name}</span> (
+                  {selectedKeyForRevoke.keyPrefix}) তাৎক্ষণিকভাবে বাতিল (Revoke) করতে চান? এটি বাতিল
+                  করলে এই কি ব্যবহারকারী সমস্ত ডিভাইস বা ইন্টিগ্রেশন থেকে আর কোনো রিকোয়েস্ট সফল হবে না।
                 </>
               ) : (
                 <>

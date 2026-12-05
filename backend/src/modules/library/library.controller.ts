@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   LibraryPermissionGuard,
@@ -30,7 +31,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller('library')
-@UseGuards(TenantAuthGuard, LibraryPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, LibraryPermissionGuard)
 export class LibraryController {
   constructor(
     private readonly catalogService: LibraryCatalogService,

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Button, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
@@ -186,6 +187,7 @@ export default function CounselingPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/counseling/sessions" label="Counseling Sessions API" />
       {/* Notice Banner */}
       <SensitiveAccessNotice
         moduleName={bi('Mental Health & Counseling', 'মানসিক স্বাস্থ্য ও কাউন্সেলিং (Counseling)')}
@@ -249,10 +251,7 @@ export default function CounselingPage() {
               onClick={() => setBreakGlassModalOpen(true)}
               className="flex items-center gap-2 shadow-sm font-semibold"
             >
-              {bi(
-                '🔓 Request Emergency Break-Glass',
-                '🔓 জরুরি ব্রেক-গ্লাস অনুরোধ (Break-Glass)',
-              )}
+              {bi('🔓 Request Emergency Break-Glass', '🔓 জরুরি ব্রেক-গ্লাস অনুরোধ (Break-Glass)')}
             </Button>
           )}
         </div>
@@ -419,7 +418,10 @@ export default function CounselingPage() {
                   value: '15',
                 },
                 {
-                  label: bi('30 Minutes (Standard Emergency Meeting)', '৩০ মিনিট (সাধারণ জরুরি মিটিং)'),
+                  label: bi(
+                    '30 Minutes (Standard Emergency Meeting)',
+                    '৩০ মিনিট (সাধারণ জরুরি মিটিং)',
+                  ),
                   value: '30',
                 },
                 {
@@ -453,10 +455,7 @@ export default function CounselingPage() {
                 disabled={breakGlassReason.trim().length < 10}
                 onClick={handleInitiateBreakGlass}
               >
-                {bi(
-                  'Approve Break-Glass & Reveal Notes',
-                  'ব্রেক-গ্লাস অনুমোদন ও নোট প্রকাশ করুন',
-                )}
+                {bi('Approve Break-Glass & Reveal Notes', 'ব্রেক-গ্লাস অনুমোদন ও নোট প্রকাশ করুন')}
               </Button>
             </div>
           </div>
@@ -478,8 +477,8 @@ export default function CounselingPage() {
               <div>
                 <p className="font-bold text-slate-900">{selectedSession.counselorName}</p>
                 <p className="text-slate-500">
-                  {bi('Date:', 'তারিখ:')} {selectedSession.sessionDate} •{' '}
-                  {bi('Session:', 'সেশন:')} {selectedSession.sessionNumber}
+                  {bi('Date:', 'তারিখ:')} {selectedSession.sessionDate} • {bi('Session:', 'সেশন:')}{' '}
+                  {selectedSession.sessionNumber}
                 </p>
               </div>
               <span className="px-2 py-0.5 rounded font-bold bg-purple-100 text-purple-800">
@@ -502,10 +501,7 @@ export default function CounselingPage() {
             {selectedSession.actionPlan && (
               <div>
                 <h4 className="text-xs font-bold text-slate-600 uppercase">
-                  {bi(
-                    'Action Plan & Follow-up',
-                    'কার্যপরিকল্পনা ও ফলো-আপ (Action Plan)',
-                  )}
+                  {bi('Action Plan & Follow-up', 'কার্যপরিকল্পনা ও ফলো-আপ (Action Plan)')}
                 </h4>
                 <p className="mt-1 text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
                   {selectedSession.actionPlan}

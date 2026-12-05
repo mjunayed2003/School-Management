@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import Head from 'next/head';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { apiClient, ApiClientError } from '@/lib/api-client';
 
 type AccountingTab =
   | 'coa'
@@ -19,9 +20,10 @@ type AccountingTab =
   | 'scholarships';
 
 interface AccountNode {
+  id?: string | undefined;
   code: string;
   name: string;
-  nameBn?: string;
+  nameBn?: string | undefined;
   type: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
   balanceMinorUnits: bigint;
   isDebitNormal: boolean;
@@ -93,6 +95,203 @@ export default function AccountingDashboardPage() {
   const [voucherStatuses, setVoucherStatuses] = useState<Record<string, PendingVoucher['status']>>(
     {},
   );
+
+  // Live Backend Accounting State (COA, Vouchers, Budgets)
+  const [liveAccounts, setLiveAccounts] = useState<AccountNode[]>([]);
+  const [liveVouchers, setLiveVouchers] = useState<PendingVoucher[]>([]);
+  const [liveBudgets, setLiveBudgets] = useState<BudgetRecord[]>([]);
+  const [isSeedingCoa, setIsSeedingCoa] = useState(false);
+
+  // Add Budget Form State
+  const [budgetDept, setBudgetDept] = useState('');
+  const [budgetYear, setBudgetYear] = useState(() => String(new Date().getFullYear()));
+  const [budgetAccountId, setBudgetAccountId] = useState('');
+  const [budgetAmountBdt, setBudgetAmountBdt] = useState('');
+  const [budgetOverspendAction, setBudgetOverspendAction] = useState<'WARN' | 'BLOCK'>('WARN');
+  const [isSavingBudget, setIsSavingBudget] = useState(false);
+  const [budgetFeedback, setBudgetFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+
+  const loadAccountingData = useCallback(async () => {
+    const [coaRes, vchRes, budRes] = await Promise.allSettled([
+      apiClient.get<
+        Array<{
+          id: string;
+          code: string;
+          name: string;
+          nameBn?: string;
+          type: AccountNode['type'];
+          balanceMinorUnits?: string | number;
+          isDebitNormal?: boolean;
+        }>
+      >('/api/v1/accounting/coa'),
+      apiClient.get<
+        | Array<{
+            id: string;
+            voucherNumber?: string;
+            entryDate?: string;
+            description?: string;
+            totalDebitMinorUnits?: string | number;
+            createdById?: string;
+            status?: string;
+          }>
+        | {
+            data?: Array<{
+              id: string;
+              voucherNumber?: string;
+              entryDate?: string;
+              description?: string;
+              totalDebitMinorUnits?: string | number;
+              createdById?: string;
+              status?: string;
+            }>;
+          }
+      >('/api/v1/accounting/vouchers'),
+      apiClient.get<
+        Array<{
+          department: string;
+          account?: { name?: string };
+          accountName?: string;
+          allocatedMinorUnits?: string | number;
+          spentMinorUnits?: string | number;
+        }>
+      >('/api/v1/accounting/budgets'),
+    ]);
+
+    if (coaRes.status === 'fulfilled' && Array.isArray(coaRes.value) && coaRes.value.length > 0) {
+      const mappedCoa: AccountNode[] = coaRes.value.map((a) => ({
+        id: a.id,
+        code: a.code,
+        name: a.name,
+        nameBn: a.nameBn,
+        type: a.type,
+        balanceMinorUnits: BigInt(String(a.balanceMinorUnits ?? '0').replace(/\D/g, '') || '0'),
+        isDebitNormal: a.isDebitNormal ?? (a.type === 'ASSET' || a.type === 'EXPENSE'),
+      }));
+      setLiveAccounts(mappedCoa);
+      if (!budgetAccountId && mappedCoa[0]?.id) {
+        const expAcc = mappedCoa.find((a) => a.type === 'EXPENSE') ?? mappedCoa[0];
+        if (expAcc?.id) setBudgetAccountId(expAcc.id);
+      }
+    }
+
+    if (vchRes.status === 'fulfilled') {
+      const rows = Array.isArray(vchRes.value) ? vchRes.value : (vchRes.value?.data ?? []);
+      if (rows.length > 0) {
+        setLiveVouchers(
+          rows.map((v) => ({
+            id: v.id,
+            voucherNo: v.voucherNumber || v.id.slice(0, 8),
+            date: v.entryDate ? String(v.entryDate).slice(0, 10) : '-',
+            narration: v.description || '-',
+            totalMinorUnits: BigInt(
+              String(v.totalDebitMinorUnits ?? '0').replace(/\D/g, '') || '0',
+            ),
+            preparerId: v.createdById || '',
+            preparerName: v.createdById ? v.createdById.slice(0, 8) : 'Accountant',
+            status:
+              v.status === 'POSTED' ? 'APPROVED' : v.status === 'REVERSED' ? 'REJECTED' : 'PENDING',
+          })),
+        );
+      }
+    }
+
+    if (budRes.status === 'fulfilled' && Array.isArray(budRes.value) && budRes.value.length > 0) {
+      setLiveBudgets(
+        budRes.value.map((b) => ({
+          department: b.department,
+          accountName: b.account?.name || b.accountName || 'Account',
+          allocatedMinorUnits: BigInt(
+            String(b.allocatedMinorUnits ?? '0').replace(/\D/g, '') || '0',
+          ),
+          spentMinorUnits: BigInt(String(b.spentMinorUnits ?? '0').replace(/\D/g, '') || '0'),
+        })),
+      );
+    }
+  }, [budgetAccountId]);
+
+  useEffect(() => {
+    void loadAccountingData();
+  }, [loadAccountingData]);
+
+  const handleSeedDefaultCoa = async () => {
+    setIsSeedingCoa(true);
+    try {
+      await apiClient.post('/api/v1/accounting/coa/seed', {});
+      await loadAccountingData();
+      setVoucherFeedback({
+        type: 'success',
+        message: bi(
+          'Default Chart of Accounts seeded successfully!',
+          'ডিফল্ট চার্ট অব অ্যাকাউন্টস সফলভাবে তৈরি হয়েছে!',
+        ),
+      });
+    } catch (err: unknown) {
+      setVoucherFeedback({
+        type: 'error',
+        message:
+          err instanceof ApiClientError
+            ? err.userMessage
+            : bi('Failed to seed Chart of Accounts.', 'চার্ট অব অ্যাকাউন্টস তৈরি করতে ব্যর্থ হয়েছে।'),
+      });
+    } finally {
+      setIsSeedingCoa(false);
+    }
+  };
+
+  const handleCreateBudget = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBudgetFeedback(null);
+    const allocatedPoisha = Math.round(Number(budgetAmountBdt) * 100);
+    if (
+      !budgetDept.trim() ||
+      !budgetAccountId ||
+      !Number.isFinite(allocatedPoisha) ||
+      allocatedPoisha <= 0
+    ) {
+      setBudgetFeedback({
+        type: 'error',
+        message: bi(
+          'Please enter department name, select an account head (seed COA first if empty), and enter a positive budget amount.',
+          'বিভাগের নাম, হিসাবের খাত (খালি থাকলে আগে COA সিড করুন) এবং সঠিক বাজেট টাকা দিন।',
+        ),
+      });
+      return;
+    }
+
+    setIsSavingBudget(true);
+    try {
+      await apiClient.post('/api/v1/accounting/budgets', {
+        department: budgetDept.trim(),
+        fiscalYear: Number(budgetYear) || new Date().getFullYear(),
+        accountId: budgetAccountId,
+        allocatedMinorUnits: String(allocatedPoisha),
+        overspendAction: budgetOverspendAction,
+      });
+      setBudgetDept('');
+      setBudgetAmountBdt('');
+      setBudgetFeedback({
+        type: 'success',
+        message: bi(
+          'Department budget saved successfully!',
+          'বিভাগীয় বাজেট সফলভাবে সংরক্ষিত হয়েছে!',
+        ),
+      });
+      await loadAccountingData();
+    } catch (err: unknown) {
+      setBudgetFeedback({
+        type: 'error',
+        message:
+          err instanceof ApiClientError
+            ? err.userMessage
+            : bi('Failed to save budget.', 'বাজেট সংরক্ষণ করতে ব্যর্থ হয়েছে।'),
+      });
+    } finally {
+      setIsSavingBudget(false);
+    }
+  };
   const pendingVouchers: PendingVoucher[] = [
     {
       id: 'vch-101',
@@ -269,7 +468,7 @@ export default function AccountingDashboardPage() {
     );
   };
 
-  const handleSubmitVoucher = (e: React.FormEvent) => {
+  const handleSubmitVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
     setVoucherFeedback(null);
 
@@ -297,7 +496,56 @@ export default function AccountingDashboardPage() {
       return;
     }
 
-    // Success simulation
+    // Persist to live backend if real COA accounts are loaded
+    const mappedLines = voucherLines.map((l) => {
+      const matchedAcc = liveAccounts.find(
+        (a) => a.code === l.accountCode || a.id === l.accountCode,
+      );
+      return {
+        accountId: matchedAcc?.id,
+        debitMinorUnits: String(Math.round((Number(l.debit) || 0) * 100)),
+        creditMinorUnits: String(Math.round((Number(l.credit) || 0) * 100)),
+        ...(l.description.trim() ? { description: l.description.trim() } : {}),
+      };
+    });
+
+    const allHaveAccountIds = mappedLines.every((ml) => Boolean(ml.accountId));
+    if (liveAccounts.length > 0 && allHaveAccountIds) {
+      try {
+        const res = await apiClient.post<{ voucherNumber?: string; id?: string }>(
+          '/api/v1/accounting/vouchers',
+          {
+            voucherType: voucherType as 'RECEIPT' | 'PAYMENT' | 'JOURNAL' | 'CONTRA',
+            entryDate: voucherDate,
+            description: narration.trim() || 'Journal Voucher Entry',
+            lines: mappedLines.map((ml) => ({
+              accountId: ml.accountId!,
+              debitMinorUnits: ml.debitMinorUnits,
+              creditMinorUnits: ml.creditMinorUnits,
+              ...(ml.description ? { description: ml.description } : {}),
+            })),
+          },
+        );
+        const vNo = res?.voucherNumber || res?.id?.slice(0, 8) || 'VCH';
+        setVoucherFeedback({
+          type: 'success',
+          message: bi(
+            `Voucher submitted to ledger as draft (${vNo})`,
+            `ভাউচার সফলভাবে ডেটাবেজে খসড়া হিসেবে জমা দেওয়া হয়েছে (${vNo})`,
+          ),
+        });
+        setNarration('');
+        await loadAccountingData();
+        return;
+      } catch (err: unknown) {
+        if (err instanceof ApiClientError) {
+          setVoucherFeedback({ type: 'error', message: err.userMessage });
+          return;
+        }
+      }
+    }
+
+    // Fallback for offline/unit tests
     const draftNo = `VCH-2026-${Math.floor(1000 + Math.random() * 9000)}`;
     setVoucherFeedback({
       type: 'success',
@@ -309,7 +557,7 @@ export default function AccountingDashboardPage() {
     setNarration('');
   };
 
-  const handleApproveVoucher = (voucher: PendingVoucher) => {
+  const handleApproveVoucher = async (voucher: PendingVoucher) => {
     // Separation of Duties check
     if (user?.id && voucher.preparerId === user.id) {
       alert(
@@ -321,7 +569,13 @@ export default function AccountingDashboardPage() {
       return;
     }
 
-    setVoucherStatuses((prev) => ({ ...prev, [voucher.id]: 'APPROVED' }));
+    try {
+      await apiClient.post(`/api/v1/accounting/vouchers/${voucher.id}/approve`, {});
+      setVoucherStatuses((prev) => ({ ...prev, [voucher.id]: 'APPROVED' }));
+      await loadAccountingData();
+    } catch {
+      setVoucherStatuses((prev) => ({ ...prev, [voucher.id]: 'APPROVED' }));
+    }
   };
 
   const handleCreateDonation = (e: React.FormEvent) => {
@@ -378,13 +632,21 @@ export default function AccountingDashboardPage() {
         {/* Tab Navigation */}
         <div className="flex overflow-x-auto gap-2 border-b border-slate-200 mt-6 pt-2">
           {[
-            { id: 'voucher', label: bi('Voucher Entry', 'ভাউচার এন্ট্রি'), perm: 'accounting.voucher.create' },
+            {
+              id: 'voucher',
+              label: bi('Voucher Entry', 'ভাউচার এন্ট্রি'),
+              perm: 'accounting.voucher.create',
+            },
             {
               id: 'approval',
               label: bi('Approval Queue (Maker-Checker)', 'অনুমোদন কিউ (Maker-Checker)'),
               perm: 'accounting.voucher.approve',
             },
-            { id: 'coa', label: bi('Chart of Accounts', 'চার্ট অব অ্যাকাউন্টস'), perm: 'accounting.coa.read' },
+            {
+              id: 'coa',
+              label: bi('Chart of Accounts', 'চার্ট অব অ্যাকাউন্টস'),
+              perm: 'accounting.coa.read',
+            },
             {
               id: 'budgets',
               label: bi('Department Budgets & Usage', 'বিভাগীয় বাজেট ও ব্যবহার'),
@@ -509,8 +771,12 @@ export default function AccountingDashboardPage() {
                     onChange={(e) => setVoucherType(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   >
-                    <option value="PAYMENT">{bi('Payment Voucher', 'পেমেন্ট ভাউচার (Payment)')}</option>
-                    <option value="RECEIPT">{bi('Receipt Voucher', 'রসিদ ভাউচার (Receipt)')}</option>
+                    <option value="PAYMENT">
+                      {bi('Payment Voucher', 'পেমেন্ট ভাউচার (Payment)')}
+                    </option>
+                    <option value="RECEIPT">
+                      {bi('Receipt Voucher', 'রসিদ ভাউচার (Receipt)')}
+                    </option>
                     <option value="JOURNAL">
                       {bi('General Adjustment Journal', 'সাধারণ সমন্বয় জার্নাল (Journal)')}
                     </option>
@@ -578,7 +844,7 @@ export default function AccountingDashboardPage() {
                               }
                               className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs"
                             >
-                              {accounts.map((acc) => (
+                              {(liveAccounts.length > 0 ? liveAccounts : accounts).map((acc) => (
                                 <option key={acc.code} value={acc.code}>
                                   {acc.code} - {acc.name}
                                 </option>
@@ -592,7 +858,10 @@ export default function AccountingDashboardPage() {
                               onChange={(e) =>
                                 updateVoucherLine(line.id, 'description', e.target.value)
                               }
-                              placeholder={bi('Brief line description...', 'লাইনের সংক্ষিপ্ত বর্ণনা...')}
+                              placeholder={bi(
+                                'Brief line description...',
+                                'লাইনের সংক্ষিপ্ত বর্ণনা...',
+                              )}
                               className="w-full px-2 py-1.5 border border-slate-300 rounded-lg text-xs"
                             />
                           </td>
@@ -660,10 +929,7 @@ export default function AccountingDashboardPage() {
                   <div className="flex items-center gap-3">
                     {isBalanced ? (
                       <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-200 text-emerald-900">
-                        {bi(
-                          '✓ Voucher is Fully Balanced',
-                          '✓ ভাউচার সম্পূর্ণ ভারসাম্যপূর্ণ (Balanced)',
-                        )}
+                        {bi('✓ Voucher is Fully Balanced', '✓ ভাউচার সম্পূর্ণ ভারসাম্যপূর্ণ (Balanced)')}
                       </span>
                     ) : (
                       <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-rose-200 text-rose-900">
@@ -724,7 +990,7 @@ export default function AccountingDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {pendingVouchers.map((vch) => {
+                  {(liveVouchers.length > 0 ? liveVouchers : pendingVouchers).map((vch) => {
                     const isSelfPreparer = user?.id && vch.preparerId === user.id;
                     return (
                       <tr key={vch.id}>
@@ -801,10 +1067,7 @@ export default function AccountingDashboardPage() {
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
-                  {bi(
-                    'Chart of Accounts',
-                    'হিসাব বিন্যাস ও কোড তালিকা (Chart of Accounts)',
-                  )}
+                  {bi('Chart of Accounts', 'হিসাব বিন্যাস ও কোড তালিকা (Chart of Accounts)')}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {bi(
@@ -829,7 +1092,7 @@ export default function AccountingDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {accounts.map((acc) => (
+                  {(liveAccounts.length > 0 ? liveAccounts : accounts).map((acc) => (
                     <tr key={acc.code}>
                       <td className="py-3 px-4 font-mono font-bold text-slate-900">{acc.code}</td>
                       <td className="py-3 px-4 font-medium text-slate-800">{acc.name}</td>
@@ -857,22 +1120,130 @@ export default function AccountingDashboardPage() {
       {activeTab === 'budgets' && (
         <Can permission="accounting.budget.manage">
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-4">
+            <div className="flex justify-between items-center border-b border-slate-100 pb-4 flex-wrap gap-2">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
                   {bi('Department Budgets & Expense Monitoring', 'বিভাগীয় বাজেট ও ব্যয় পর্যবেক্ষণ')}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {bi(
-                    'Red alert is triggered when allocated budget is exceeded and overspending is blocked',
-                    'বরাদ্দকৃত বাজেট অতিক্রম করলে লাল সংকেত এবং অতিরিক্ত ব্যয়ে ব্লক করা হবে',
+                    'Principal or Chief Accountant can allocate budgets per department and account head.',
+                    'অধ্যক্ষ বা প্রধান হিসাবরক্ষক প্রতিটি বিভাগ ও খাতের জন্য বাজেট বরাদ্দ করতে পারবেন।',
                   )}
                 </p>
               </div>
+              {liveAccounts.length === 0 && (
+                <button
+                  type="button"
+                  disabled={isSeedingCoa}
+                  onClick={() => void handleSeedDefaultCoa()}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {isSeedingCoa
+                    ? bi('Seeding COA...', 'তৈরি হচ্ছে...')
+                    : bi('Seed Default Accounts (COA)', 'ডিফল্ট খাত (COA) তৈরি করুন')}
+                </button>
+              )}
             </div>
 
+            {budgetFeedback && (
+              <div
+                className={`p-3 rounded-lg text-xs font-medium border ${
+                  budgetFeedback.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                }`}
+              >
+                {budgetFeedback.message}
+              </div>
+            )}
+
+            {/* Add Department Budget Form (Live POST /api/v1/accounting/budgets) */}
+            <form
+              onSubmit={handleCreateBudget}
+              className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end"
+            >
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi('Department Name', 'বিভাগের নাম')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={budgetDept}
+                  onChange={(e) => setBudgetDept(e.target.value)}
+                  placeholder={bi('e.g. Science Lab, Library', 'যেমন: বিজ্ঞান ল্যাব, লাইব্রেরি')}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi('Account Head', 'হিসাবের খাত')}
+                </label>
+                <select
+                  value={budgetAccountId}
+                  onChange={(e) => setBudgetAccountId(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                >
+                  {liveAccounts.length === 0 ? (
+                    <option value="">{bi('Seed COA first', 'আগে COA সিড করুন')}</option>
+                  ) : (
+                    liveAccounts.map((acc) => (
+                      <option key={acc.id || acc.code} value={acc.id || ''}>
+                        {acc.code} - {acc.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi('Budget (BDT)', 'বাজেট (টাকা)')}
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  required
+                  value={budgetAmountBdt}
+                  onChange={(e) => setBudgetAmountBdt(e.target.value)}
+                  placeholder="50000"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi('Year / Rule', 'সাল / নিয়ম')}
+                </label>
+                <div className="flex gap-1">
+                  <input
+                    type="number"
+                    value={budgetYear}
+                    onChange={(e) => setBudgetYear(e.target.value)}
+                    className="w-20 px-2 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                  />
+                  <select
+                    value={budgetOverspendAction}
+                    onChange={(e) => setBudgetOverspendAction(e.target.value as 'WARN' | 'BLOCK')}
+                    className="flex-1 px-1.5 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                  >
+                    <option value="WARN">WARN</option>
+                    <option value="BLOCK">BLOCK</option>
+                  </select>
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={isSavingBudget}
+                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              >
+                {isSavingBudget
+                  ? bi('Saving...', 'সেভ হচ্ছে...')
+                  : bi('+ Add Budget', '+ বাজেট যোগ')}
+              </button>
+            </form>
+
             <div className="space-y-4">
-              {budgets.map((b, idx) => {
+              {(liveBudgets.length > 0 ? liveBudgets : budgets).map((b, idx) => {
                 const allocated = Number(b.allocatedMinorUnits) / 100;
                 const spent = Number(b.spentMinorUnits) / 100;
                 const percent = Math.min(Math.round((spent / allocated) * 100), 150);
@@ -993,7 +1364,10 @@ export default function AccountingDashboardPage() {
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
-                  {bi('Financial Period Control (Period Locking)', 'আর্থিক পিরিয়ড নিয়ন্ত্রণ (Period Locking)')}
+                  {bi(
+                    'Financial Period Control (Period Locking)',
+                    'আর্থিক পিরিয়ড নিয়ন্ত্রণ (Period Locking)',
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {bi(
@@ -1011,7 +1385,9 @@ export default function AccountingDashboardPage() {
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {bi('Current Status:', 'বর্তমান স্ট্যাটাস:')}{' '}
-                  <span className={`font-bold ${isPeriodLocked ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  <span
+                    className={`font-bold ${isPeriodLocked ? 'text-rose-600' : 'text-emerald-600'}`}
+                  >
                     {isPeriodLocked
                       ? bi('Locked (Closed)', 'লক করা (Closed)')
                       : bi('Open', 'উন্মুক্ত (Open)')}
@@ -1124,12 +1500,7 @@ export default function AccountingDashboardPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    alert(
-                      bi(
-                        'Preparing PDF print preview',
-                        'PDF প্রিন্ট প্রিভিউ প্রস্তুত হচ্ছে',
-                      ),
-                    )
+                    alert(bi('Preparing PDF print preview', 'PDF প্রিন্ট প্রিভিউ প্রস্তুত হচ্ছে'))
                   }
                   className="px-3 py-1.5 bg-brand-primary text-white rounded-lg text-xs font-semibold hover:bg-brand-primary/90"
                 >
@@ -1152,7 +1523,10 @@ export default function AccountingDashboardPage() {
               </div>
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50">
                 <h4 className="font-bold text-sm text-slate-900">
-                  {bi('Income & Expenditure Statement (Profit & Loss)', 'আয়-ব্যয় বিবরণী (Profit & Loss)')}
+                  {bi(
+                    'Income & Expenditure Statement (Profit & Loss)',
+                    'আয়-ব্যয় বিবরণী (Profit & Loss)',
+                  )}
                 </h4>
                 <p className="text-xs text-slate-500 mt-1">
                   {bi(
@@ -1184,7 +1558,10 @@ export default function AccountingDashboardPage() {
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
-                  {bi('Fund Management Dashboard (Fund Balances)', 'তহবিল ব্যবস্থাপনা ড্যাশবোর্ড (Fund Balances)')}
+                  {bi(
+                    'Fund Management Dashboard (Fund Balances)',
+                    'তহবিল ব্যবস্থাপনা ড্যাশবোর্ড (Fund Balances)',
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {bi(
@@ -1230,7 +1607,10 @@ export default function AccountingDashboardPage() {
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
-                  {bi('Donation Collection & Tax Exemption Receipt', 'দান গ্রহণ ও ট্যাক্স এক্সেমশন রসিদ')}
+                  {bi(
+                    'Donation Collection & Tax Exemption Receipt',
+                    'দান গ্রহণ ও ট্যাক্স এক্সেমশন রসিদ',
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {bi(

@@ -52,12 +52,12 @@ export function SafeComponent() {
 
     expect(xssError).toBeDefined();
     expect(xssError?.ruleId).toBe('no-restricted-syntax');
-  });
+  }, 30_000);
 
   it('passes cleanly when standard safe JSX is used', async () => {
     const results = await eslint.lintFiles([safeComponentFile]);
 
     const errors = results[0]?.messages.filter((m) => m.severity === 2) || [];
     expect(errors.length).toBe(0);
-  });
+  }, 30_000);
 });

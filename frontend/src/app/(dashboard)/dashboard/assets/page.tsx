@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Head from 'next/head';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
@@ -72,7 +73,9 @@ export default function AssetsManagementPage() {
 
   // Stock-take Scanner State
   const [scannedInput, setScannedInput] = useState('');
-  const [scannerCondition, setScannerCondition] = useState<'GOOD' | 'DAMAGED' | 'NEEDS_REPAIR'>('GOOD');
+  const [scannerCondition, setScannerCondition] = useState<'GOOD' | 'DAMAGED' | 'NEEDS_REPAIR'>(
+    'GOOD',
+  );
   const [addedScans, setAddedScans] = useState<ScannedRecord[]>([]);
   const initialStockTakeList: ScannedRecord[] = [
     {
@@ -124,16 +127,15 @@ export default function AssetsManagementPage() {
   ];
 
   // Room Booking Calendar State
-  const [bookingRoomCode, setBookingRoomCode] = useState<'MAIN_AUDITORIUM' | 'SEMINAR_HALL_1' | 'COMPUTER_LAB_2'>('MAIN_AUDITORIUM');
+  const [bookingRoomCode, setBookingRoomCode] = useState<
+    'MAIN_AUDITORIUM' | 'SEMINAR_HALL_1' | 'COMPUTER_LAB_2'
+  >('MAIN_AUDITORIUM');
   const roomBookings: (RoomBookingItem & { roomCode: string })[] = [
     {
       id: 'bk-1',
       roomCode: 'MAIN_AUDITORIUM',
       roomName: bi('Main Auditorium', 'প্রধান অডিটোরিয়াম'),
-      purpose: bi(
-        'Annual Science Fair & Quiz Competition',
-        'বার্ষিক বিজ্ঞান মেলা ও কুইজ প্রতিযোগিতা',
-      ),
+      purpose: bi('Annual Science Fair & Quiz Competition', 'বার্ষিক বিজ্ঞান মেলা ও কুইজ প্রতিযোগিতা'),
       bookedBy: bi('Science Club', 'বিজ্ঞান ক্লাব'),
       startTime: '2026-11-22 09:00',
       endTime: '2026-11-22 13:00',
@@ -143,10 +145,7 @@ export default function AssetsManagementPage() {
       id: 'bk-2',
       roomCode: 'SEMINAR_HALL_1',
       roomName: bi('Seminar Hall-1', 'সেমিনার হল-১'),
-      purpose: bi(
-        'Parents Gathering & Career Counseling',
-        'অভিভাবক সমাবেশ ও ক্যারিয়ার কাউন্সিলিং',
-      ),
+      purpose: bi('Parents Gathering & Career Counseling', 'অভিভাবক সমাবেশ ও ক্যারিয়ার কাউন্সিলিং'),
       bookedBy: bi('HR & Administration', 'এইচআর ও প্রশাসন'),
       startTime: '2026-11-23 10:00',
       endTime: '2026-11-23 12:00',
@@ -215,7 +214,10 @@ export default function AssetsManagementPage() {
       room: matchedAsset ? matchedAsset.locationRoom : bi('Unknown Location', 'অজ্ঞাত স্থান'),
       condition: scannerCondition,
       discrepancy: matchedAsset ? 'MATCHED' : 'UNREGISTERED',
-      scannedAt: new Date().toLocaleTimeString(numberLocale, { hour: '2-digit', minute: '2-digit' }),
+      scannedAt: new Date().toLocaleTimeString(numberLocale, {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
     };
 
     setAddedScans((prev) => [newRecord, ...prev]);
@@ -260,6 +262,7 @@ export default function AssetsManagementPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/assets" label="Fixed Assets Register API" />
       <Head>
         <title>
           {bi('Smart Campus - Assets & Room Booking', 'স্মার্ট ক্যাম্পাস - স্থাবর সম্পদ ও রুম বুকিং')}
@@ -288,7 +291,11 @@ export default function AssetsManagementPage() {
         {/* Tab Navigation */}
         <div className="flex overflow-x-auto gap-2 border-b border-slate-200 mt-6 pt-2">
           {[
-            { id: 'register', label: bi('Asset Register & QR', 'সম্পদ রেজিস্টার ও QR'), perm: 'asset.read' },
+            {
+              id: 'register',
+              label: bi('Asset Register & QR', 'সম্পদ রেজিস্টার ও QR'),
+              perm: 'asset.read',
+            },
             {
               id: 'transfer',
               label: bi('Transfer & Custody Log', 'হস্তান্তর ও স্থানান্তর লগ'),
@@ -346,10 +353,7 @@ export default function AssetsManagementPage() {
                 type="button"
                 onClick={() =>
                   alert(
-                    bi(
-                      'Loading label printer preview sheet',
-                      'লেবেল প্রিন্টার প্রিভিউ শিট লোড হচ্ছে',
-                    ),
+                    bi('Loading label printer preview sheet', 'লেবেল প্রিন্টার প্রিভিউ শিট লোড হচ্ছে'),
                   )
                 }
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold"
@@ -363,9 +367,7 @@ export default function AssetsManagementPage() {
                 <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
                   <tr>
                     <th className="py-3 px-4">{bi('Asset Tag', 'সম্পদ ট্যাগ (Tag)')}</th>
-                    <th className="py-3 px-4">
-                      {bi('Name & Specification', 'নাম ও স্পেসিফিকেশন')}
-                    </th>
+                    <th className="py-3 px-4">{bi('Name & Specification', 'নাম ও স্পেসিফিকেশন')}</th>
                     <th className="py-3 px-4">{bi('Category', 'ক্যাটেগরি')}</th>
                     <th className="py-3 px-4">{bi('Location (Room)', 'অবস্থান (রুম)')}</th>
                     <th className="py-3 px-4">{bi('Custodian', 'জিম্মাদার (Custodian)')}</th>
@@ -391,7 +393,10 @@ export default function AssetsManagementPage() {
                         ৳ {(Number(ast.purchaseCostMinorUnits) / 100).toLocaleString(numberLocale)}
                       </td>
                       <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                        ৳ {(Number(ast.currentBookValueMinorUnits) / 100).toLocaleString(numberLocale)}
+                        ৳{' '}
+                        {(Number(ast.currentBookValueMinorUnits) / 100).toLocaleString(
+                          numberLocale,
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">
@@ -436,7 +441,9 @@ export default function AssetsManagementPage() {
                     <p className="font-mono font-bold text-base text-slate-900">
                       {selectedAssetForQr.assetTag}
                     </p>
-                    <p className="text-xs text-slate-600 font-semibold">{selectedAssetForQr.name}</p>
+                    <p className="text-xs text-slate-600 font-semibold">
+                      {selectedAssetForQr.name}
+                    </p>
                     <p className="text-[11px] text-slate-400">{selectedAssetForQr.locationRoom}</p>
                   </div>
 
@@ -444,12 +451,7 @@ export default function AssetsManagementPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        alert(
-                          bi(
-                            'Label print command sent',
-                            'লেবেল প্রিন্ট কমান্ড পাঠানো হয়েছে',
-                          ),
-                        );
+                        alert(bi('Label print command sent', 'লেবেল প্রিন্ট কমান্ড পাঠানো হয়েছে'));
                         setSelectedAssetQrId(null);
                       }}
                       className="px-4 py-2 bg-brand-primary text-white text-xs font-semibold rounded-lg hover:bg-brand-primary/90"
@@ -617,7 +619,7 @@ export default function AssetsManagementPage() {
                   </label>
                   <select
                     value={scannerCondition}
-                    onChange={(e) => setScannerCondition(e.target.value as any)}
+                    onChange={(e) => setScannerCondition(e.target.value as typeof scannerCondition)}
                     className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
                   >
                     <option value="GOOD">{bi('Good', 'ভালো (Good)')}</option>
@@ -699,10 +701,7 @@ export default function AssetsManagementPage() {
             <div className="flex justify-between items-center border-b border-slate-100 pb-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900">
-                  {bi(
-                    'Maintenance & Work Orders',
-                    'মেরামত ও ওয়ার্ক অর্ডার (Maintenance Orders)',
-                  )}
+                  {bi('Maintenance & Work Orders', 'মেরামত ও ওয়ার্ক অর্ডার (Maintenance Orders)')}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {bi(
@@ -802,15 +801,13 @@ export default function AssetsManagementPage() {
                     </label>
                     <select
                       value={bookingRoomCode}
-                      onChange={(e) => setBookingRoomCode(e.target.value as any)}
+                      onChange={(e) => setBookingRoomCode(e.target.value as typeof bookingRoomCode)}
                       className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
                     >
                       <option value="MAIN_AUDITORIUM">
                         {bi('Main Auditorium', 'প্রধান অডিটোরিয়াম')}
                       </option>
-                      <option value="SEMINAR_HALL_1">
-                        {bi('Seminar Hall-1', 'সেমিনার হল-১')}
-                      </option>
+                      <option value="SEMINAR_HALL_1">{bi('Seminar Hall-1', 'সেমিনার হল-১')}</option>
                       <option value="COMPUTER_LAB_2">
                         {bi('Computer Lab-2', 'কম্পিউটার ল্যাব-২')}
                       </option>

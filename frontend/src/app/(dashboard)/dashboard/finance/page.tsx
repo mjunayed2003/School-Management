@@ -1,46 +1,98 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Modal, ConfirmDialog } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 type FinanceTab = 'collection' | 'invoicing' | 'duelist' | 'maker-checker' | 'cashbook';
+type BackendPaymentMethod =
+  'CASH' | 'BANK_TRANSFER' | 'BKASH_MANUAL' | 'NAGAD_MANUAL' | 'CARD' | 'OTHER';
 
-interface StudentSearchResult {
+interface StudentOption {
   id: string;
-  studentId: string;
-  name: string;
-  level: string;
-  section: string;
-  unpaidInvoices: Array<{
-    id: string;
-    invoiceNo: string;
-    period: string;
-    heads: Array<{ name: string; amountPoisha: number; balancePoisha: number }>;
-    totalDuePoisha: number;
-  }>;
+  studentCode: string;
+  nameEn: string;
+  nameBn: string;
+  roll?: string | number | null | undefined;
+}
+
+interface UnpaidInvoiceItem {
+  id: string;
+  invoiceNo: string;
+  period: string;
+  dueDate?: string | undefined;
+  totalPoisha: number;
+  paidPoisha: number;
+  balancePoisha: number;
+  status: string;
 }
 
 interface DueListItem {
   id: string;
+  invoiceId: string;
+  invoiceNo: string;
+  studentId: string;
   studentName: string;
-  roll: number;
-  level: string;
-  guardianPhone: string;
+  period: string;
+  dueDate: string;
   overdueDays: number;
   duePoisha: number;
+  status: string;
 }
 
 interface PendingAdjustmentItem {
   id: string;
-  type: 'WAIVER' | 'REFUND';
+  type: 'DISCOUNT_WAIVER' | 'REFUND' | string;
+  invoiceId?: string | undefined;
   studentName: string;
   amountPoisha: number;
   reason: string;
   requestedBy: string;
   requestedAt: string;
+  status: string;
+}
+
+interface AcademicYearOption {
+  id: string;
+  name: string;
+  isActive?: boolean;
+  status?: string;
+}
+
+interface FeePlanOption {
+  id: string;
+  name: string;
+  nameBn?: string;
+}
+
+interface CashBookSummaryData {
+  date: string;
+  totalCashPoisha: number;
+  totalBankPoisha: number;
+  totalMobilePoisha: number;
+  totalCollectedPoisha: number;
+  transactionCount: number;
+  isClosed: boolean;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function toIntegerPoisha(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.trunc(raw);
+  if (typeof raw === 'string' && /^-?\d+$/.test(raw.trim())) return Number(raw.trim());
+  return 0;
+}
+
+function formatTakaFromPoisha(poisha: number, numberLocale: string): string {
+  const safe = Number.isFinite(poisha) ? Math.trunc(poisha) : 0;
+  const taka = Math.floor(safe / 100);
+  const rem = Math.abs(safe % 100);
+  if (rem === 0) {
+    return `৳ ${taka.toLocaleString(numberLocale)}`;
+  }
+  return `৳ ${taka.toLocaleString(numberLocale)}.${String(rem).padStart(2, '0')}`;
 }
 
 export default function FinancePage() {
@@ -51,137 +103,479 @@ export default function FinancePage() {
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // 1. Payment Collection State
+  // 1. Payment Collection State (Live Student Search & Unpaid Invoices)
   const [studentSearchInput, setStudentSearchInput] = useState('');
-  const selectedStudent: StudentSearchResult | null = {
-    id: 'st-01',
-    studentId: 'ST-2026-001',
-    name: bi('Abdur Rahman', 'আব্দুর রহমান (Abdur Rahman)'),
-    level: bi('Class 10', 'দশম শ্রেণি'),
-    section: bi('A (Padma)', 'ক (পদ্মা)'),
-    unpaidInvoices: [
-      {
-        id: 'inv-101',
-        invoiceNo: 'INV-2026-00101',
-        period: bi('November 2026', 'নভেম্বর ২০২৬'),
-        heads: [
-          {
-            name: bi('Monthly Tuition', 'মাসিক বেতন (Monthly Tuition)'),
-            amountPoisha: 120000,
-            balancePoisha: 120000,
-          },
-          {
-            name: bi('ICT Lab Fee', 'আইসিটি ল্যাব ফি'),
-            amountPoisha: 40000,
-            balancePoisha: 40000,
-          },
-        ],
-        totalDuePoisha: 160000,
-      },
-    ],
-  };
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'BANK' | 'BKASH' | 'NAGAD'>('CASH');
+  const [studentResults, setStudentResults] = useState<StudentOption[]>([]);
+  const [isSearchingStudents, setIsSearchingStudents] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState<StudentOption | null>(null);
+  const [studentInvoices, setStudentInvoices] = useState<UnpaidInvoiceItem[]>([]);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string>('');
+  const [isLoadingStudentInvoices, setIsLoadingStudentInvoices] = useState(false);
+
+  const [paymentMethod, setPaymentMethod] = useState<BackendPaymentMethod>('CASH');
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymentReference, setPaymentReference] = useState('');
-  const [collectAmountBDT, setCollectAmountBDT] = useState('1600');
+  const [paymentNotes, setPaymentNotes] = useState('');
+  const [collectAmountBDT, setCollectAmountBDT] = useState('');
   const [isCollecting, setIsCollecting] = useState(false);
   const [receiptDetails, setReceiptDetails] = useState<{
+    paymentId?: string | undefined;
     receiptNo: string;
     studentName: string;
     amountPoisha: number;
     method: string;
     date: string;
-    qrData: string;
   } | null>(null);
 
-  // 2. Invoice Generation Preview State
-  const [invoicePeriod, setInvoicePeriod] = useState('DEC-2026');
-  const [invoiceLevel, setInvoiceLevel] = useState('ALL');
+  // 2. Invoice Generation State (Live Academic Years & Fee Plans)
+  const [academicYears, setAcademicYears] = useState<AcademicYearOption[]>([]);
+  const [feePlans, setFeePlans] = useState<FeePlanOption[]>([]);
+  const [selectedYearId, setSelectedYearId] = useState('');
+  const [selectedFeePlanId, setSelectedFeePlanId] = useState('');
+  const [invoicePeriod, setInvoicePeriod] = useState(() => {
+    const now = new Date();
+    const months = [
+      'JAN',
+      'FEB',
+      'MAR',
+      'APR',
+      'MAY',
+      'JUN',
+      'JUL',
+      'AUG',
+      'SEP',
+      'OCT',
+      'NOV',
+      'DEC',
+    ];
+    return `${months[now.getMonth()]}-${now.getFullYear()}`;
+  });
+  const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(() =>
+    new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  );
+  const [invoicePreviewResult, setInvoicePreviewResult] = useState<{
+    generatedCount?: number;
+    skippedCount?: number;
+    totalAmountPoisha?: number;
+  } | null>(null);
   const [showGenerateConfirm, setShowGenerateConfirm] = useState(false);
   const [isGeneratingInvoices, setIsGeneratingInvoices] = useState(false);
 
-  // 3. Due List State
-  const dueList: DueListItem[] = [
-    {
-      id: 'd-1',
-      studentName: bi('Tanvir Hasan', 'তানভীর হাসান'),
-      roll: 3,
-      level: bi('Class 10', 'দশম শ্রেণি'),
-      guardianPhone: '019****3456',
-      overdueDays: 45,
-      duePoisha: 320000,
-    },
-    {
-      id: 'd-2',
-      studentName: bi('Sakib Mahmud', 'সাকিব মাহমুদ'),
-      roll: 5,
-      level: bi('Class 9', 'নবম শ্রেণি'),
-      guardianPhone: '017****8899',
-      overdueDays: 15,
-      duePoisha: 160000,
-    },
-  ];
+  // 3. Due List State (Live from GET /api/v1/finance/reports/due-list)
+  const [dueList, setDueList] = useState<DueListItem[]>([]);
+  const [isLoadingDueList, setIsLoadingDueList] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(false);
 
-  // 4. Maker-Checker Approvals State
-  const [dismissedAdjustmentIds, setDismissedAdjustmentIds] = useState<string[]>([]);
-  const pendingAdjustments: PendingAdjustmentItem[] = (
-    [
-      {
-        id: 'adj-01',
-        type: 'WAIVER',
-        studentName: bi('Nusrat Jahan', 'নুসরাত জাহান'),
-        amountPoisha: 50000,
-        reason: bi(
-          'Meritorious & underprivileged student quota 50% waiver',
-          'মেধাবী ও অসচ্ছল শিক্ষার্থী কোটা ৫০% মওকুফ',
-        ),
-        requestedBy: bi('Md. Accounts Assistant', 'মোঃ হিসাব সহকারী'),
-        requestedAt: '2026-11-16 14:30',
-      },
-      {
-        id: 'adj-02',
-        type: 'REFUND',
-        studentName: bi('Rakib Ahmed', 'রাকিব আহমেদ'),
-        amountPoisha: 80000,
-        reason: bi(
-          'Accidental double payment adjustment & refund',
-          'ভুলবশত ডাবল পেমেন্ট সমন্বয় ও ফেরত',
-        ),
-        requestedBy: bi('Md. Chief Accountant', 'মোঃ প্রধান হিসাবরক্ষক'),
-        requestedAt: '2026-11-17 09:15',
-      },
-    ] satisfies PendingAdjustmentItem[]
-  ).filter((item) => !dismissedAdjustmentIds.includes(item.id));
+  // 4. Maker-Checker Approvals State (Live from GET/POST /api/v1/finance/adjustments)
+  const [pendingAdjustments, setPendingAdjustments] = useState<PendingAdjustmentItem[]>([]);
+  const [isLoadingAdjustments, setIsLoadingAdjustments] = useState(false);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [showNewAdjustmentModal, setShowNewAdjustmentModal] = useState(false);
+  const [adjInvoiceId, setAdjInvoiceId] = useState('');
+  const [adjStudentId, setAdjStudentId] = useState('');
+  const [adjType, setAdjType] = useState<'DISCOUNT_WAIVER' | 'REFUND'>('DISCOUNT_WAIVER');
+  const [adjAmountBdt, setAdjAmountBdt] = useState('');
+  const [adjReason, setAdjReason] = useState('');
+  const [isCreatingAdjustment, setIsCreatingAdjustment] = useState(false);
+  const [isRunningLateFines, setIsRunningLateFines] = useState(false);
 
-  // 5. Cash-Book Closing State
+  // 5. Cash-Book Closing State (Live from GET/POST /api/v1/finance/cash-book/*)
+  const [cashBookDate, setCashBookDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cashBookNotes, setCashBookNotes] = useState('');
+  const [cashBookSummary, setCashBookSummary] = useState<CashBookSummaryData | null>(null);
+  const [isLoadingCashBook, setIsLoadingCashBook] = useState(false);
   const [showCloseCashBookConfirm, setShowCloseCashBookConfirm] = useState(false);
   const [isClosingCashBook, setIsClosingCashBook] = useState(false);
 
+  // Load initial students + academic years + fee plans
+  useEffect(() => {
+    let active = true;
+    async function loadInitialMetadata() {
+      const [studentsRes, yearsRes, plansRes] = await Promise.allSettled([
+        apiClient.get<{
+          data?: Array<{
+            id: string;
+            studentCode?: string;
+            nameEn?: string;
+            nameBn?: string;
+            currentRollNumber?: string | number | null;
+          }>;
+        }>('/api/students?page=1&limit=20'),
+        apiClient.get<AcademicYearOption[]>('/api/academic-structure/years'),
+        apiClient.get<FeePlanOption[] | { data?: FeePlanOption[] }>('/api/v1/fee-structure/plans'),
+      ]);
+
+      if (!active) return;
+
+      if (studentsRes.status === 'fulfilled' && Array.isArray(studentsRes.value?.data)) {
+        const mapped = studentsRes.value.data.map((s) => ({
+          id: s.id,
+          studentCode: s.studentCode || s.id.slice(0, 8),
+          nameEn: s.nameEn || s.nameBn || 'Student',
+          nameBn: s.nameBn || s.nameEn || 'শিক্ষার্থী',
+          roll: s.currentRollNumber,
+        }));
+        setStudentResults(mapped);
+        if (mapped.length > 0 && !selectedStudent) {
+          setSelectedStudent(mapped[0]!);
+        }
+      }
+
+      if (yearsRes.status === 'fulfilled' && Array.isArray(yearsRes.value)) {
+        setAcademicYears(yearsRes.value);
+        const activeYear =
+          yearsRes.value.find((y) => y.isActive || y.status === 'ACTIVE') ?? yearsRes.value[0];
+        if (activeYear) setSelectedYearId(activeYear.id);
+      }
+
+      if (plansRes.status === 'fulfilled') {
+        const list = Array.isArray(plansRes.value) ? plansRes.value : (plansRes.value?.data ?? []);
+        setFeePlans(list);
+        if (list.length > 0) setSelectedFeePlanId(list[0]!.id);
+      }
+    }
+    void loadInitialMetadata();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Search students live
+  const handleSearchStudents = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setIsSearchingStudents(true);
+    try {
+      const qs = new URLSearchParams({ page: '1', limit: '20' });
+      if (studentSearchInput.trim()) qs.set('search', studentSearchInput.trim());
+      const res = await apiClient.get<{
+        data?: Array<{
+          id: string;
+          studentCode?: string;
+          nameEn?: string;
+          nameBn?: string;
+          currentRollNumber?: string | number | null;
+        }>;
+      }>(`/api/students?${qs.toString()}`);
+
+      if (res && Array.isArray(res.data)) {
+        const mapped = res.data.map((s) => ({
+          id: s.id,
+          studentCode: s.studentCode || s.id.slice(0, 8),
+          nameEn: s.nameEn || s.nameBn || 'Student',
+          nameBn: s.nameBn || s.nameEn || 'শিক্ষার্থী',
+          roll: s.currentRollNumber,
+        }));
+        setStudentResults(mapped);
+        if (mapped.length > 0) {
+          setSelectedStudent(mapped[0]!);
+        }
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+      }
+    } finally {
+      setIsSearchingStudents(false);
+    }
+  };
+
+  // Load selected student's unpaid invoices
+  const loadStudentUnpaidInvoices = useCallback(async (studentId: string) => {
+    if (!UUID_REGEX.test(studentId)) return;
+    setIsLoadingStudentInvoices(true);
+    try {
+      const res = await apiClient.get<{
+        items?: Array<{
+          id: string;
+          invoiceNumber?: string;
+          period?: string;
+          dueDate?: string;
+          totalAmountPoisha?: string | number;
+          paidAmountPoisha?: string | number;
+          balancePoisha?: string | number;
+          status?: string;
+        }>;
+        data?: Array<{
+          id: string;
+          invoiceNumber?: string;
+          period?: string;
+          dueDate?: string;
+          totalAmountPoisha?: string | number;
+          paidAmountPoisha?: string | number;
+          balancePoisha?: string | number;
+          status?: string;
+        }>;
+      }>(`/api/v1/finance/reports/due-list?studentId=${encodeURIComponent(studentId)}&limit=50`);
+
+      const rows = Array.isArray(res?.items) ? res.items : Array.isArray(res?.data) ? res.data : [];
+      const mapped: UnpaidInvoiceItem[] = rows.map((inv) => {
+        const total = toIntegerPoisha(inv.totalAmountPoisha);
+        const paid = toIntegerPoisha(inv.paidAmountPoisha);
+        const bal =
+          inv.balancePoisha !== undefined
+            ? toIntegerPoisha(inv.balancePoisha)
+            : Math.max(0, total - paid);
+        return {
+          id: inv.id,
+          invoiceNo: inv.invoiceNumber || inv.id.slice(0, 8),
+          period: inv.period || '-',
+          dueDate: inv.dueDate ? String(inv.dueDate).slice(0, 10) : undefined,
+          totalPoisha: total,
+          paidPoisha: paid,
+          balancePoisha: bal,
+          status: inv.status || 'UNPAID',
+        };
+      });
+      setStudentInvoices(mapped);
+      if (mapped.length > 0) {
+        setSelectedInvoiceId(mapped[0]!.id);
+        setCollectAmountBDT(String(Math.floor(mapped[0]!.balancePoisha / 100)));
+      } else {
+        setSelectedInvoiceId('');
+      }
+    } catch {
+      setStudentInvoices([]);
+    } finally {
+      setIsLoadingStudentInvoices(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selectedStudent?.id) {
+      void loadStudentUnpaidInvoices(selectedStudent.id);
+    }
+  }, [selectedStudent?.id, loadStudentUnpaidInvoices]);
+
+  // Load Due List tab
+  const loadDueList = useCallback(async () => {
+    setIsLoadingDueList(true);
+    setErrorMessage(null);
+    try {
+      const qs = new URLSearchParams({ page: '1', limit: '50' });
+      if (overdueOnly) qs.set('overdueOnly', 'true');
+      const res = await apiClient.get<{
+        items?: Array<{
+          id: string;
+          invoiceNumber?: string;
+          studentId: string;
+          student?: { nameEn?: string; nameBn?: string };
+          studentName?: string;
+          period?: string;
+          dueDate?: string;
+          balancePoisha?: string | number;
+          totalAmountPoisha?: string | number;
+          paidAmountPoisha?: string | number;
+          status?: string;
+        }>;
+        data?: Array<{
+          id: string;
+          invoiceNumber?: string;
+          studentId: string;
+          student?: { nameEn?: string; nameBn?: string };
+          studentName?: string;
+          period?: string;
+          dueDate?: string;
+          balancePoisha?: string | number;
+          totalAmountPoisha?: string | number;
+          paidAmountPoisha?: string | number;
+          status?: string;
+        }>;
+      }>(`/api/v1/finance/reports/due-list?${qs.toString()}`);
+
+      const rows = Array.isArray(res?.items) ? res.items : Array.isArray(res?.data) ? res.data : [];
+      const nowMs = Date.now();
+      setDueList(
+        rows.map((r) => {
+          const dueIso = r.dueDate ? String(r.dueDate).slice(0, 10) : '-';
+          const overdueDays =
+            r.dueDate && new Date(r.dueDate).getTime() < nowMs
+              ? Math.floor((nowMs - new Date(r.dueDate).getTime()) / (24 * 60 * 60 * 1000))
+              : 0;
+          const total = toIntegerPoisha(r.totalAmountPoisha);
+          const paid = toIntegerPoisha(r.paidAmountPoisha);
+          const duePoisha =
+            r.balancePoisha !== undefined
+              ? toIntegerPoisha(r.balancePoisha)
+              : Math.max(0, total - paid);
+
+          return {
+            id: r.id,
+            invoiceId: r.id,
+            invoiceNo: r.invoiceNumber || r.id.slice(0, 8),
+            studentId: r.studentId,
+            studentName:
+              (locale === 'bn'
+                ? r.student?.nameBn || r.student?.nameEn
+                : r.student?.nameEn || r.student?.nameBn) ||
+              r.studentName ||
+              r.studentId.slice(0, 8),
+            period: r.period || '-',
+            dueDate: dueIso,
+            overdueDays,
+            duePoisha,
+            status: r.status || 'UNPAID',
+          };
+        }),
+      );
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+      }
+    } finally {
+      setIsLoadingDueList(false);
+    }
+  }, [overdueOnly, locale]);
+
+  useEffect(() => {
+    if (activeTab === 'duelist') {
+      void loadDueList();
+    }
+  }, [activeTab, loadDueList]);
+
+  // Load Maker-Checker Adjustments tab
+  const loadPendingAdjustments = useCallback(async () => {
+    setIsLoadingAdjustments(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiClient.get<
+        Array<{
+          id: string;
+          type: string;
+          invoiceId?: string;
+          amountPoisha?: string | number;
+          reason?: string;
+          status?: string;
+          createdAt?: string;
+          requestedById?: string;
+          student?: { nameEn?: string; nameBn?: string };
+        }>
+      >('/api/v1/finance/adjustments?status=PENDING');
+
+      if (Array.isArray(res)) {
+        setPendingAdjustments(
+          res.map((a) => ({
+            id: a.id,
+            type: a.type || 'DISCOUNT_WAIVER',
+            invoiceId: a.invoiceId,
+            studentName:
+              (locale === 'bn'
+                ? a.student?.nameBn || a.student?.nameEn
+                : a.student?.nameEn || a.student?.nameBn) ||
+              a.invoiceId?.slice(0, 8) ||
+              'Student',
+            amountPoisha: toIntegerPoisha(a.amountPoisha),
+            reason: a.reason || '-',
+            requestedBy: a.requestedById?.slice(0, 8) || 'Accountant',
+            requestedAt: a.createdAt
+              ? new Date(a.createdAt).toLocaleString(numberLocale, { timeZone: 'Asia/Dhaka' })
+              : '-',
+            status: a.status || 'PENDING',
+          })),
+        );
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+      }
+    } finally {
+      setIsLoadingAdjustments(false);
+    }
+  }, [locale, numberLocale]);
+
+  useEffect(() => {
+    if (activeTab === 'maker-checker') {
+      void loadPendingAdjustments();
+    }
+  }, [activeTab, loadPendingAdjustments]);
+
+  // Load Cash-Book Summary tab
+  const loadCashBookSummary = useCallback(async () => {
+    setIsLoadingCashBook(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiClient.get<Record<string, unknown>>(
+        `/api/v1/finance/cash-book/summary?date=${encodeURIComponent(cashBookDate)}`,
+      );
+      if (res && typeof res === 'object') {
+        setCashBookSummary({
+          date: cashBookDate,
+          totalCashPoisha: toIntegerPoisha(res['totalCashPoisha'] ?? res['cashTotalPoisha']),
+          totalBankPoisha: toIntegerPoisha(res['totalBankPoisha'] ?? res['bankTotalPoisha']),
+          totalMobilePoisha: toIntegerPoisha(res['totalMobilePoisha'] ?? res['mfsTotalPoisha']),
+          totalCollectedPoisha: toIntegerPoisha(
+            res['totalCollectedPoisha'] ?? res['grandTotalPoisha'] ?? res['totalAmountPoisha'],
+          ),
+          transactionCount: Number(res['transactionCount'] ?? res['paymentCount'] ?? 0),
+          isClosed: Boolean(res['isClosed'] ?? res['closed']),
+        });
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+      }
+    } finally {
+      setIsLoadingCashBook(false);
+    }
+  }, [cashBookDate]);
+
+  useEffect(() => {
+    if (activeTab === 'cashbook') {
+      void loadCashBookSummary();
+    }
+  }, [activeTab, loadCashBookSummary]);
+
+  // Collect Payment (Live POST /api/v1/finance/payments/collect)
   const handleCollectPayment = async () => {
-    if (!selectedStudent) return;
+    if (!selectedStudent) {
+      setErrorMessage(
+        bi('Please select a student first.', 'অনুগ্রহ করে প্রথমে একজন শিক্ষার্থী নির্বাচন করুন।'),
+      );
+      return;
+    }
+    const parsedBdt = Number(collectAmountBDT);
+    const amountPoisha = Math.round(parsedBdt * 100);
+    if (!Number.isFinite(amountPoisha) || amountPoisha <= 0) {
+      setErrorMessage(
+        bi('Please enter a valid positive payment amount.', 'সঠিক টাকার পরিমাণ লিখুন।'),
+      );
+      return;
+    }
+
     setIsCollecting(true);
     setErrorMessage(null);
     setErrorRequestId(null);
+    setSuccessMessage(null);
 
-    const amountPoisha = Math.round(parseFloat(collectAmountBDT) * 100);
+    const idempotencyKey = `pay-${selectedStudent.id.slice(0, 8)}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     try {
-      // In production calls POST /api/v1/finance/payments/collect
-      const res = await apiClient.post<any>('/api/v1/finance/payments/collect', {
+      const res = await apiClient.post<{
+        id?: string;
+        receiptNumber?: string;
+        receiptNo?: string;
+      }>('/api/v1/finance/payments/collect', {
         studentId: selectedStudent.id,
+        ...(selectedInvoiceId && UUID_REGEX.test(selectedInvoiceId)
+          ? { invoiceId: selectedInvoiceId }
+          : {}),
         amountPoisha,
         paymentMethod,
-        reference: paymentReference || undefined,
-        allocations: [{ invoiceId: selectedStudent.unpaidInvoices[0]?.id, amountPoisha }],
+        ...(paymentDate ? { paidAt: new Date(`${paymentDate}T12:00:00.000Z`).toISOString() } : {}),
+        ...(paymentReference.trim() ? { referenceNumber: paymentReference.trim() } : {}),
+        ...(paymentNotes.trim() ? { notes: paymentNotes.trim() } : {}),
+        idempotencyKey,
       });
 
-      const receiptNo = res?.receiptNo || `REC-2026-${Math.floor(10000 + Math.random() * 90000)}`;
+      const receiptNo =
+        res?.receiptNumber || res?.receiptNo || `REC-${Date.now().toString().slice(-6)}`;
       setReceiptDetails({
+        paymentId: res?.id,
         receiptNo,
-        studentName: selectedStudent.name,
+        studentName: locale === 'bn' ? selectedStudent.nameBn : selectedStudent.nameEn,
         amountPoisha,
         method: paymentMethod,
         date: new Date().toISOString().slice(0, 10),
-        qrData: `SMART-CAMPUS-RECEIPT-${receiptNo}`,
       });
       setSuccessMessage(
         bi(
@@ -189,69 +583,197 @@ export default function FinancePage() {
           `পেমেন্ট সফলভাবে গ্রহণ করা হয়েছে! মানি রসিদ নং: ${receiptNo}`,
         ),
       );
+      setPaymentReference('');
+      setPaymentNotes('');
+      await loadStudentUnpaidInvoices(selectedStudent.id);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
         setErrorRequestId(err.requestId || null);
       } else {
-        // Fallback simulation for sandbox E2E tests
-        const receiptNo = `REC-2026-${Math.floor(10000 + Math.random() * 90000)}`;
-        setReceiptDetails({
-          receiptNo,
-          studentName: selectedStudent.name,
-          amountPoisha,
-          method: paymentMethod,
-          date: new Date().toISOString().slice(0, 10),
-          qrData: `SMART-CAMPUS-RECEIPT-${receiptNo}`,
-        });
-        setSuccessMessage(
-          bi(
-            `Payment collected successfully! Money Receipt No: ${receiptNo}`,
-            `পেমেন্ট সফলভাবে গ্রহণ করা হয়েছে! মানি রসিদ নং: ${receiptNo}`,
-          ),
-        );
+        setErrorMessage(bi('Failed to collect payment.', 'পেমেন্ট গ্রহণ করতে ব্যর্থ হয়েছে।'));
       }
     } finally {
       setIsCollecting(false);
     }
   };
 
-  const handleCommitInvoiceGeneration = async () => {
-    setIsGeneratingInvoices(true);
-    setTimeout(() => {
-      setIsGeneratingInvoices(false);
-      setShowGenerateConfirm(false);
-      setSuccessMessage(
+  // Generate or Preview Bulk Invoices (Live POST /api/v1/finance/invoices/generate)
+  const handleRunInvoiceGeneration = async (previewOnly: boolean) => {
+    if (!UUID_REGEX.test(selectedYearId) || !UUID_REGEX.test(selectedFeePlanId)) {
+      setErrorMessage(
         bi(
-          'Invoices generated successfully for 120 students for December 2026.',
-          'ডিসেম্বর ২০২৬ মেয়াদের ১২০ জন শিক্ষার্থীর জন্য ইনভয়েস সফলভাবে জেনারেট করা হয়েছে।',
+          'Please select a valid Academic Year and Fee Plan first (configure Fee Plans in Setup if empty).',
+          'অনুগ্রহ করে শিক্ষাবর্ষ ও ফি প্ল্যান নির্বাচন করুন।',
         ),
       );
-    }, 700);
+      return;
+    }
+
+    setIsGeneratingInvoices(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const res = await apiClient.post<{
+        generatedCount?: number;
+        skippedCount?: number;
+        totalAmountPoisha?: string | number;
+      }>('/api/v1/finance/invoices/generate', {
+        academicYearId: selectedYearId,
+        feePlanId: selectedFeePlanId,
+        period: invoicePeriod.trim().replace(/[^A-Za-z0-9_-]/g, '-'),
+        issueDate,
+        dueDate,
+        previewOnly,
+      });
+
+      setInvoicePreviewResult({
+        generatedCount: res?.generatedCount ?? 0,
+        skippedCount: res?.skippedCount ?? 0,
+        totalAmountPoisha: toIntegerPoisha(res?.totalAmountPoisha),
+      });
+
+      if (!previewOnly) {
+        setShowGenerateConfirm(false);
+        setSuccessMessage(
+          bi(
+            `Generated ${res?.generatedCount ?? 0} invoice(s) for ${invoicePeriod} (${res?.skippedCount ?? 0} skipped).`,
+            `${invoicePeriod} মেয়াদের ${res?.generatedCount ?? 0} টি ইনভয়েস জেনারেট হয়েছে।`,
+          ),
+        );
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+        setErrorRequestId(err.requestId || null);
+      }
+    } finally {
+      setIsGeneratingInvoices(false);
+    }
   };
 
-  const handleReviewAdjustment = (id: string, action: 'APPROVE' | 'REJECT') => {
-    setDismissedAdjustmentIds((prev) => [...prev, id]);
-    setSuccessMessage(
-      bi(
-        `Request has been ${action === 'APPROVE' ? 'approved' : 'rejected'} successfully.`,
-        `আবেদনটি সফলভাবে ${action === 'APPROVE' ? 'অনুমোদিত' : 'বাতিল'} করা হয়েছে।`,
-      ),
-    );
+  // Maker-Checker Review (Live POST /api/v1/finance/adjustments/:id/review)
+  const handleReviewAdjustment = async (id: string, status: 'APPROVED' | 'REJECTED') => {
+    setReviewingId(id);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      await apiClient.post(`/api/v1/finance/adjustments/${id}/review`, {
+        status,
+      });
+      setPendingAdjustments((prev) => prev.filter((item) => item.id !== id));
+      setSuccessMessage(
+        bi(
+          `Adjustment request ${status === 'APPROVED' ? 'approved' : 'rejected'} successfully.`,
+          `আবেদনটি সফলভাবে ${status === 'APPROVED' ? 'অনুমোদিত' : 'বাতিল'} করা হয়েছে।`,
+        ),
+      );
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+        setErrorRequestId(err.requestId || null);
+      }
+    } finally {
+      setReviewingId(null);
+    }
   };
 
-  const handleConfirmCloseCashBook = () => {
+  // Create New Waiver / Refund Request (Live POST /api/v1/finance/adjustments)
+  const handleCreateAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountPoisha = Math.round(Number(adjAmountBdt) * 100);
+    if (
+      !UUID_REGEX.test(adjInvoiceId) ||
+      !UUID_REGEX.test(adjStudentId) ||
+      amountPoisha <= 0 ||
+      adjReason.trim().length < 5
+    ) {
+      setErrorMessage(
+        bi(
+          'Please provide a valid Invoice, Student, positive amount, and reason (min 5 characters).',
+          'সঠিক ইনভয়েস, শিক্ষার্থী, টাকার পরিমাণ ও অন্তত ৫ অক্ষরের কারণ লিখুন।',
+        ),
+      );
+      return;
+    }
+    setIsCreatingAdjustment(true);
+    setErrorMessage(null);
+    try {
+      await apiClient.post('/api/v1/finance/adjustments', {
+        invoiceId: adjInvoiceId,
+        studentId: adjStudentId,
+        type: adjType,
+        amountPoisha,
+        reason: adjReason.trim(),
+      });
+      setShowNewAdjustmentModal(false);
+      setAdjAmountBdt('');
+      setAdjReason('');
+      setSuccessMessage(
+        bi(
+          'Adjustment request submitted for checker approval.',
+          'মওকুফ/রিফান্ড আবেদন অনুমোদনের জন্য জমা দেওয়া হয়েছে।',
+        ),
+      );
+      await loadPendingAdjustments();
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+        setErrorRequestId(err.requestId || null);
+      }
+    } finally {
+      setIsCreatingAdjustment(false);
+    }
+  };
+
+  // Run Late Fines Job (Live POST /api/v1/finance/jobs/late-fines)
+  const handleRunLateFines = async () => {
+    setIsRunningLateFines(true);
+    setErrorMessage(null);
+    try {
+      await apiClient.post('/api/v1/finance/jobs/late-fines', {});
+      setSuccessMessage(
+        bi(
+          'Late fines job executed for overdue invoices.',
+          'মেয়াদোত্তীর্ণ ইনভয়েসগুলোর বিলম্ব জরিমানা হালনাগাদ হয়েছে।',
+        ),
+      );
+      await loadDueList();
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+      }
+    } finally {
+      setIsRunningLateFines(false);
+    }
+  };
+
+  // Cash-Book Close (Live POST /api/v1/finance/cash-book/close)
+  const handleConfirmCloseCashBook = async () => {
     setIsClosingCashBook(true);
-    setTimeout(() => {
-      setIsClosingCashBook(false);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      await apiClient.post('/api/v1/finance/cash-book/close', {
+        date: cashBookDate,
+        ...(cashBookNotes.trim() ? { notes: cashBookNotes.trim() } : {}),
+      });
       setShowCloseCashBookConfirm(false);
       setSuccessMessage(
         bi(
-          "Today's cash-book has been closed successfully. Immutable day-end report is ready.",
-          'আজকের দিনের ক্যাশ-বুক সফলভাবে ক্লোজ করা হয়েছে। অপরিবর্তনীয় ডে-এন্ড রিপোর্ট প্রস্তুত।',
+          `Cash-book for ${cashBookDate} closed successfully. Immutable day-end ledger is sealed.`,
+          `${cashBookDate} তারিখের ক্যাশ-বুক সফলভাবে ক্লোজ করা হয়েছে।`,
         ),
       );
-    }, 600);
+      await loadCashBookSummary();
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+        setErrorRequestId(err.requestId || null);
+      }
+    } finally {
+      setIsClosingCashBook(false);
+    }
   };
 
   return (
@@ -279,8 +801,8 @@ export default function FinancePage() {
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
               {bi(
-                'Fee collection receipts, invoice generation, due list & cash-book closing',
-                'ফি কালেকশন রসিদ, ইনভয়েস জেনারেশন, বকেয়া তালিকা ও ক্যাশ-বুক সমাপনী',
+                'Fee collection receipts, bulk invoice generation, due list, maker-checker approvals & cash-book closing',
+                'ফি কালেকশন রসিদ, ইনভয়েস জেনারেশন, বকেয়া তালিকা, অনুমোদন ও ক্যাশ-বুক সমাপনী',
               )}
             </p>
           </div>
@@ -306,542 +828,794 @@ export default function FinancePage() {
           </div>
         )}
 
-        {/* Navigation Tabs - Mobile Scrollable */}
+        {/* Navigation Tabs */}
         <div className="flex border-b border-slate-200 overflow-x-auto no-scrollbar space-x-2 rtl:space-x-reverse pb-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('collection')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
-              activeTab === 'collection'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {bi('Payment Collection', 'ফি কালেকশন (Payment Collection)')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('invoicing')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
-              activeTab === 'invoicing'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {bi('Invoice Preview', 'ইনভয়েস জেনারেশন (Invoice Preview)')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('duelist')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
-              activeTab === 'duelist'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {bi('Due List', 'বকেয়া তালিকা (Due List)')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('maker-checker')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
-              activeTab === 'maker-checker'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {bi('Waiver & Refund Approvals', 'মওকুফ ও রিফান্ড কিউ (Approvals)')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('cashbook')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
-              activeTab === 'cashbook'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {bi('Daily Cash-Book Closing', 'দৈনিক ক্যাশ-বুক সমাপনী (Cash-Book)')}
-          </button>
+          {[
+            {
+              id: 'collection' as const,
+              en: 'Payment Collection',
+              bn: 'ফি কালেকশন (Payment Collection)',
+            },
+            {
+              id: 'invoicing' as const,
+              en: 'Invoice Generation',
+              bn: 'ইনভয়েস জেনারেশন (Invoice Preview)',
+            },
+            { id: 'duelist' as const, en: 'Due List', bn: 'বকেয়া তালিকা (Due List)' },
+            {
+              id: 'maker-checker' as const,
+              en: 'Maker-Checker Approvals',
+              bn: 'মওকুফ ও রিফান্ড অনুমোদন',
+            },
+            { id: 'cashbook' as const, en: 'Cash-Book Closing', bn: 'ক্যাশ-বুক সমাপনী' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setErrorMessage(null);
+                setSuccessMessage(null);
+                setActiveTab(tab.id);
+              }}
+              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+                activeTab === tab.id
+                  ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {bi(tab.en, tab.bn)}
+            </button>
+          ))}
         </div>
 
-        {/* Tab 1: Collection Screen */}
+        {/* Tab 1: Payment Collection */}
         {activeTab === 'collection' && (
-          <Can
-            permission="payment.collect"
-            fallback={
-              <p className="text-slate-500 text-sm">
-                {bi('No permission to collect payments.', 'পেমেন্ট সংগ্রহের অনুমতি নেই।')}
-              </p>
-            }
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Left Column: Student & Invoice Details */}
-              <div className="lg:col-span-2 space-y-4">
-                <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
-                  <h2 className="text-base font-bold text-slate-900">
-                    {bi('Student Search & Unpaid Invoices', 'শিক্ষার্থী অনুসন্ধান ও বকেয়া ইনভয়েস')}
-                  </h2>
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder={bi('Enter student ID or name...', 'শিক্ষার্থীর আইডি বা নাম লিখুন...')}
-                      value={studentSearchInput}
-                      onChange={(e) => setStudentSearchInput(e.target.value)}
-                      className="flex-1"
-                    />
-                    <Button type="button" variant="outline">
-                      {bi('Search', 'খুঁজুন')}
-                    </Button>
-                  </div>
-
-                  {selectedStudent && (
-                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-                      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                        <div>
-                          <p className="font-bold text-slate-900 text-sm">{selectedStudent.name}</p>
-                          <p className="text-xs text-slate-500 font-mono">
-                            {bi(
-                              `ID: ${selectedStudent.studentId} • Class: ${selectedStudent.level}`,
-                              `আইডি: ${selectedStudent.studentId} • শ্রেণি: ${selectedStudent.level}`,
-                            )}
-                          </p>
-                        </div>
-                        <span className="text-xs bg-rose-50 text-rose-700 font-bold px-2.5 py-1 rounded-full border border-rose-200">
-                          {bi('Unpaid Invoice', 'বকেয়া ইনভয়েস')}
-                        </span>
-                      </div>
-
-                      {selectedStudent.unpaidInvoices.map((inv) => (
-                        <div key={inv.id} className="space-y-2 text-xs">
-                          <div className="flex justify-between font-semibold text-slate-700">
-                            <span>
-                              {bi('Invoice No:', 'ইনভয়েস নং:')} {inv.invoiceNo} ({inv.period})
-                            </span>
-                            <span className="font-mono text-slate-900">
-                              {bi('Total Due:', 'মোট বকেয়া:')} ৳{' '}
-                              {(inv.totalDuePoisha / 100).toLocaleString(numberLocale)}
-                            </span>
-                          </div>
-                          <div className="divide-y divide-slate-200/60 bg-white rounded-lg border border-slate-200 p-2.5">
-                            {inv.heads.map((h, i) => (
-                              <div key={i} className="py-1.5 flex justify-between">
-                                <span className="text-slate-600">{h.name}</span>
-                                <span className="font-mono font-medium text-slate-800">
-                                  ৳ {(h.balancePoisha / 100).toLocaleString(numberLocale)}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Column: Collection Form */}
-              <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4 h-fit">
-                <h2 className="text-base font-bold text-slate-900">
-                  {bi('Fee Collection Form', 'ফি গ্রহণ ফরম (Collection)')}
-                </h2>
-                <div className="space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Left: Live Student Search & Unpaid Invoices */}
+            <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <form onSubmit={handleSearchStudents} className="flex gap-2">
+                <div className="flex-1">
                   <Input
-                    label={bi('Amount Collected (BDT)', 'আদায়কৃত টাকার পরিমাণ (BDT)')}
-                    type="number"
-                    value={collectAmountBDT}
-                    onChange={(e) => setCollectAmountBDT(e.target.value)}
-                    required
+                    placeholder={bi(
+                      'Search student by name, ID or roll...',
+                      'শিক্ষার্থীর নাম, আইডি বা রোল দিয়ে খুঁজুন...',
+                    )}
+                    value={studentSearchInput}
+                    onChange={(e) => setStudentSearchInput(e.target.value)}
                   />
-                  <Select
-                    label={bi('Payment Method', 'পেমেন্ট মাধ্যম')}
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value as any)}
-                    options={[
-                      { value: 'CASH', label: bi('Cash', 'নগদ ক্যাশ (Cash)') },
-                      {
-                        value: 'BKASH',
-                        label: bi('bKash Manual Reference', 'বিকাশ ম্যানুয়াল (bKash Reference)'),
-                      },
-                      {
-                        value: 'NAGAD',
-                        label: bi('Nagad Wallet Reference', 'নগদ ওয়ালেট (Nagad Reference)'),
-                      },
-                      {
-                        value: 'BANK',
-                        label: bi('Bank Deposit / Cheque', 'ব্যাংক জমা / চেক (Bank Deposit)'),
-                      },
-                    ]}
-                  />
-                  {paymentMethod !== 'CASH' && (
-                    <Input
-                      label={bi(
-                        'Transaction / Slip Reference No.',
-                        'ট্রানজেকশন / স্লিপ রেফারেন্স নম্বর',
-                      )}
-                      value={paymentReference}
-                      onChange={(e) => setPaymentReference(e.target.value)}
-                      placeholder="TRX12345678"
-                      required
-                    />
-                  )}
-
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="lg"
-                    className="w-full mt-2"
-                    isLoading={isCollecting}
-                    onClick={handleCollectPayment}
-                  >
-                    {bi('Collect Fee & Generate Receipt', 'ফি সংগ্রহ ও রসিদ তৈরি')}
-                  </Button>
                 </div>
+                <Button type="submit" variant="outline" isLoading={isSearchingStudents}>
+                  {bi('Search', 'খুঁজুন')}
+                </Button>
+              </form>
 
-                {/* Print Receipt Section */}
-                {receiptDetails && (
-                  <div className="mt-4 p-4 bg-emerald-50 border border-emerald-200 rounded-xl space-y-3 text-center">
-                    <div className="text-2xl">🧾</div>
-                    <div>
-                      <p className="font-bold text-emerald-950 text-sm">
-                        {bi('Money Receipt No:', 'মানি রসিদ নং:')} {receiptDetails.receiptNo}
-                      </p>
-                      <p className="text-xs text-emerald-800 font-mono mt-0.5">
-                        {bi('Amount:', 'পরিমাণ:')} ৳{' '}
-                        {(receiptDetails.amountPoisha / 100).toLocaleString(numberLocale)} (
-                        {receiptDetails.method})
-                      </p>
-                    </div>
-                    {/* Simulated Verification QR */}
-                    <div className="p-2 bg-white rounded-lg border border-emerald-200 inline-block">
-                      <div className="w-20 h-20 bg-slate-900 text-white text-[8px] flex items-center justify-center font-mono break-all p-1">
-                        [QR: {receiptDetails.receiptNo}]
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => window.print()}
-                    >
-                      {bi('Print Receipt', 'রসিদ প্রিন্ট করুন (Print Receipt)')}
-                    </Button>
+              {studentResults.length > 0 && (
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-slate-600">
+                    {bi('Select Student', 'শিক্ষার্থী নির্বাচন করুন')}
+                  </label>
+                  <select
+                    value={selectedStudent?.id || ''}
+                    onChange={(e) => {
+                      const found = studentResults.find((s) => s.id === e.target.value) || null;
+                      setSelectedStudent(found);
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                  >
+                    {studentResults.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {locale === 'bn' ? s.nameBn : s.nameEn} ({s.studentCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {bi('Unpaid Invoices', 'বকেয়া ইনভয়েসসমূহ')}
+                </h2>
+                {isLoadingStudentInvoices ? (
+                  <p className="text-xs text-slate-400 py-4">
+                    {bi('Loading invoices...', 'ইনভয়েস লোড হচ্ছে...')}
+                  </p>
+                ) : studentInvoices.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4">
+                    {bi(
+                      'No unpaid invoices found for this student. You can still collect an advance/general payment or generate invoices in the Invoice Generation tab.',
+                      'এই শিক্ষার্থীর কোনো বকেয়া ইনভয়েস নেই। আপনি অগ্রিম পেমেন্ট গ্রহণ করতে পারেন অথবা ইনভয়েস জেনারেট করতে পারেন।',
+                    )}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {studentInvoices.map((inv) => (
+                      <label
+                        key={inv.id}
+                        className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer text-xs ${
+                          selectedInvoiceId === inv.id
+                            ? 'border-brand-primary bg-emerald-50/40'
+                            : 'border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="radio"
+                            name="selectedInvoice"
+                            checked={selectedInvoiceId === inv.id}
+                            onChange={() => {
+                              setSelectedInvoiceId(inv.id);
+                              setCollectAmountBDT(String(Math.floor(inv.balancePoisha / 100)));
+                            }}
+                          />
+                          <div>
+                            <p className="font-bold text-slate-900">
+                              {inv.invoiceNo} • {inv.period}
+                            </p>
+                            <p className="text-slate-500">
+                              {bi('Status:', 'অবস্থা:')} {inv.status}
+                              {inv.dueDate ? ` • ${bi('Due:', 'শেষ তারিখ:')} ${inv.dueDate}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-mono font-bold text-rose-700">
+                          {formatTakaFromPoisha(inv.balancePoisha, numberLocale)}
+                        </span>
+                      </label>
+                    ))}
                   </div>
                 )}
               </div>
             </div>
-          </Can>
+
+            {/* Right: Collect Payment Form */}
+            <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <h2 className="text-sm font-bold text-slate-900">
+                {bi('Collect Payment & Issue Receipt', 'ফি সংগ্রহ ও রসিদ তৈরি')}
+              </h2>
+
+              <Input
+                label={bi('Amount to Collect (BDT)', 'গ্রহণের পরিমাণ (টাকা)')}
+                type="number"
+                min="1"
+                value={collectAmountBDT}
+                onChange={(e) => setCollectAmountBDT(e.target.value)}
+                placeholder="1500"
+              />
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  {bi('Payment Date', 'পেমেন্টের তারিখ')}
+                </label>
+                <input
+                  type="date"
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
+                  className="w-full px-3 py-2 border rounded-lg shadow-sm text-sm border-slate-300 text-slate-900 bg-white"
+                />
+              </div>
+
+              <Select
+                label={bi('Payment Method', 'পেমেন্ট মাধ্যম')}
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as BackendPaymentMethod)}
+                options={[
+                  { value: 'CASH', label: bi('Cash Counter', 'নগদ (Cash)') },
+                  { value: 'BKASH_MANUAL', label: bi('bKash', 'বিকাশ (bKash)') },
+                  { value: 'NAGAD_MANUAL', label: bi('Nagad', 'নগদ মোবাইল (Nagad)') },
+                  { value: 'BANK_TRANSFER', label: bi('Bank Transfer', 'ব্যাংক ট্রান্সফার') },
+                  { value: 'CARD', label: bi('Card POS', 'কার্ড (Card)') },
+                ]}
+              />
+
+              <Input
+                label={bi(
+                  'Transaction / Reference No. (Optional)',
+                  'ট্রানজেকশন / রেফারেন্স নং (ঐচ্ছিক)',
+                )}
+                value={paymentReference}
+                onChange={(e) => setPaymentReference(e.target.value)}
+                placeholder="TRX-..."
+              />
+
+              <Input
+                label={bi('Remarks (Optional)', 'মন্তব্য (ঐচ্ছিক)')}
+                value={paymentNotes}
+                onChange={(e) => setPaymentNotes(e.target.value)}
+              />
+
+              <Can permission="payment.collect">
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="w-full"
+                  isLoading={isCollecting}
+                  onClick={() => void handleCollectPayment()}
+                >
+                  {bi('Collect Fee & Generate Receipt', 'ফি সংগ্রহ ও রসিদ তৈরি')}
+                </Button>
+              </Can>
+            </div>
+          </div>
         )}
 
-        {/* Tab 2: Invoice Generation Preview */}
+        {/* Tab 2: Bulk Invoice Generation */}
         {activeTab === 'invoicing' && (
           <Can
             permission="invoice.generate"
             fallback={
-              <p className="text-slate-500 text-sm">
-                {bi('No permission to generate invoices.', 'ইনভয়েস তৈরির অনুমতি নেই।')}
+              <p className="text-xs text-slate-500">
+                {bi(
+                  'You do not have permission to generate invoices.',
+                  'ইনভয়েস জেনারেট করার অনুমতি নেই।',
+                )}
               </p>
             }
           >
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 max-w-3xl">
               <h2 className="text-base font-bold text-slate-900">
-                {bi(
-                  'Monthly & Term Invoice Bulk Generation Preview',
-                  'মাসিক ও টার্ম ইনভয়েস বাল্ক জেনারেশন প্রিভিউ',
-                )}
+                {bi('Monthly / Term Bulk Invoice Generator', 'মাসিক / টার্ম বাল্ক ইনভয়েস জেনারেশন')}
               </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Select
-                  label={bi('Billing Period', 'বিলিং মেয়াদ')}
+                  label={bi('Academic Year', 'শিক্ষাবর্ষ')}
+                  value={selectedYearId}
+                  onChange={(e) => setSelectedYearId(e.target.value)}
+                  options={
+                    academicYears.length > 0
+                      ? academicYears.map((y) => ({ value: y.id, label: y.name }))
+                      : [{ value: '', label: bi('No academic years found', 'কোনো শিক্ষাবর্ষ নেই') }]
+                  }
+                />
+                <Select
+                  label={bi('Fee Plan', 'ফি প্ল্যান')}
+                  value={selectedFeePlanId}
+                  onChange={(e) => setSelectedFeePlanId(e.target.value)}
+                  options={
+                    feePlans.length > 0
+                      ? feePlans.map((p) => ({
+                          value: p.id,
+                          label: locale === 'bn' ? p.nameBn || p.name : p.name,
+                        }))
+                      : [
+                          {
+                            value: '',
+                            label: bi('No fee plans configured yet', 'কোনো ফি প্ল্যান নেই'),
+                          },
+                        ]
+                  }
+                />
+                <Input
+                  label={bi('Billing Period (e.g. DEC-2026)', 'বিলিং মেয়াদ (যেমন DEC-2026)')}
                   value={invoicePeriod}
                   onChange={(e) => setInvoicePeriod(e.target.value)}
-                  options={[
-                    { value: 'DEC-2026', label: bi('December 2026', 'ডিসেম্বর ২০২৬ (December 2026)') },
-                    { value: 'JAN-2027', label: bi('January 2027', 'জানুয়ারি ২০২৭ (January 2027)') },
-                  ]}
                 />
-                <Select
-                  label={bi('Class Filter', 'শ্রেণি ফিল্টার')}
-                  value={invoiceLevel}
-                  onChange={(e) => setInvoiceLevel(e.target.value)}
-                  options={[
-                    { value: 'ALL', label: bi('All Classes', 'সকল শ্রেণি (All Classes)') },
-                    { value: 'CLS-10', label: bi('Class 10', 'দশম শ্রেণি') },
-                  ]}
-                />
-              </div>
-
-              {/* Pre-commit preview card */}
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-                <h3 className="font-bold text-slate-900 text-xs sm:text-sm">
-                  {bi(
-                    'Billing Summary & Calculation Preview',
-                    'বিলিং সারাংশ ও পূর্বরূপ (Calculation Preview)',
-                  )}
-                </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs text-slate-700">
+                <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <span className="text-slate-500 block">
-                      {bi('Total Students', 'মোট শিক্ষার্থী')}
-                    </span>
-                    <span className="font-bold text-slate-900 text-sm font-mono">
-                      {bi('120', '১২০ জন')}
-                    </span>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      {bi('Issue Date', 'ইস্যু তারিখ')}
+                    </label>
+                    <input
+                      type="date"
+                      value={issueDate}
+                      onChange={(e) => setIssueDate(e.target.value)}
+                      className="w-full px-3 py-2 border rounded-lg text-sm border-slate-300"
+                    />
                   </div>
                   <div>
-                    <span className="text-slate-500 block">
-                      {bi('Monthly Tuition Fee', 'মাসিক টিউশন ফি')}
-                    </span>
-                    <span className="font-bold text-slate-900 text-sm font-mono">
-                      {bi('৳ 144,000', '৳ ১,৪৪,০০০')}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">
-                      {bi('Special Discount / Waiver', 'বিশেষ ছাড়/মওকুফ')}
-                    </span>
-                    <span className="font-bold text-rose-600 text-sm font-mono">
-                      {bi('- ৳ 6,000', '- ৳ ৬,০০০')}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">
-                      {bi('Net Payable Billing', 'নিট প্রদেয় বিলিং')}
-                    </span>
-                    <span className="font-bold text-emerald-700 text-base font-mono">
-                      {bi('৳ 138,000', '৳ ১,৩৮,০০০')}
-                    </span>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      {bi('Due Date', 'শেষ তারিখ')}
+                    </label>
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      className="w-full px-3 py-2 border rounded-lg text-sm border-slate-300"
+                    />
                   </div>
                 </div>
               </div>
 
-              <Button type="button" variant="primary" onClick={() => setShowGenerateConfirm(true)}>
-                {bi('Generate & Commit Invoices', 'ইনভয়েস জেনারেট ও কমিট করুন')}
-              </Button>
+              {invoicePreviewResult && (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap gap-6">
+                  <div>
+                    <span className="text-slate-500 block">
+                      {bi('Invoices to Generate', 'ইনভয়েস সংখ্যা')}
+                    </span>
+                    <strong className="text-base text-slate-900">
+                      {invoicePreviewResult.generatedCount ?? 0}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">
+                      {bi('Skipped (Already Billed)', 'বাদ (আগেই তৈরি)')}
+                    </span>
+                    <strong className="text-base text-amber-700">
+                      {invoicePreviewResult.skippedCount ?? 0}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">
+                      {bi('Total Billed Amount', 'মোট বিল')}
+                    </span>
+                    <strong className="text-base text-emerald-700">
+                      {formatTakaFromPoisha(
+                        invoicePreviewResult.totalAmountPoisha ?? 0,
+                        numberLocale,
+                      )}
+                    </strong>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-3 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  isLoading={isGeneratingInvoices}
+                  onClick={() => void handleRunInvoiceGeneration(true)}
+                >
+                  {bi('Dry-Run Preview', 'প্রিভিউ দেখুন')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  isLoading={isGeneratingInvoices}
+                  onClick={() => setShowGenerateConfirm(true)}
+                >
+                  {bi('Generate & Post Invoices', 'ইনভয়েস জেনারেট করুন')}
+                </Button>
+              </div>
             </div>
           </Can>
         )}
 
-        {/* Tab 3: Due List */}
+        {/* Tab 3: Live Due List */}
         {activeTab === 'duelist' && (
-          <Can
-            permission="invoice.read"
-            fallback={
-              <p className="text-slate-500 text-sm">
-                {bi('No permission to view this section.', 'এই অংশ দেখার অনুমতি নেই।')}
-              </p>
-            }
-          >
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">
-                {bi('Due Fee List & Overdue Notices', 'বকেয়া ফি তালিকা ও বিলম্ব নোটিশ')}
+                {bi('Student Fee Due List', 'বকেয়া ফি তালিকা')}
               </h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
-                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={overdueOnly}
+                    onChange={(e) => setOverdueOnly(e.target.checked)}
+                  />
+                  {bi('Overdue only', 'শুধু মেয়াদোত্তীর্ণ')}
+                </label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  isLoading={isRunningLateFines}
+                  onClick={() => void handleRunLateFines()}
+                >
+                  {bi('Apply Late Fines', 'বিলম্ব জরিমানা প্রয়োগ')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadDueList()}
+                >
+                  {bi('Refresh', 'রিফ্রেশ')}
+                </Button>
+              </div>
+            </div>
+
+            {isLoadingDueList ? (
+              <p className="py-8 text-center text-xs text-slate-400">
+                {bi('Loading due list...', 'বকেয়া তালিকা লোড হচ্ছে...')}
+              </p>
+            ) : dueList.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">
+                {bi('No unpaid or overdue invoices found.', 'কোনো বকেয়া ইনভয়েস পাওয়া যায়নি।')}
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full text-xs sm:text-sm text-left">
+                  <thead className="bg-slate-50 text-slate-700 border-b">
                     <tr>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('Student Name & Roll', 'শিক্ষার্থীর নাম ও রোল')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold">{bi('Class', 'শ্রেণি')}</th>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('Guardian Phone', 'অভিভাবকের ফোন')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('Overdue (Days)', 'বকেয়ার বয়স (Days)')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold text-right rtl:text-left">
-                        {bi('Due Amount', 'বকেয়া পরিমাণ')}
-                      </th>
+                      <th className="py-2.5 px-3">{bi('Invoice', 'ইনভয়েস')}</th>
+                      <th className="py-2.5 px-3">{bi('Student', 'শিক্ষার্থী')}</th>
+                      <th className="py-2.5 px-3">{bi('Period', 'মেয়াদ')}</th>
+                      <th className="py-2.5 px-3">{bi('Due Date', 'শেষ তারিখ')}</th>
+                      <th className="py-2.5 px-3 text-right">{bi('Balance Due', 'বকেয়া')}</th>
+                      <th className="py-2.5 px-3 text-center">{bi('Action', 'কার্যক্রম')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {dueList.map((d) => (
-                      <tr key={d.id} className="hover:bg-slate-50/50">
-                        <td className="py-2.5 px-4 font-semibold text-slate-900">
-                          {d.studentName} ({bi(`Roll ${d.roll}`, `রোল ${d.roll}`)})
+                    {dueList.map((item) => (
+                      <tr key={item.id}>
+                        <td className="py-2.5 px-3 font-mono font-semibold text-indigo-700">
+                          {item.invoiceNo}
                         </td>
-                        <td className="py-2.5 px-4 text-slate-600">{d.level}</td>
-                        <td className="py-2.5 px-4 font-mono text-slate-700">{d.guardianPhone}</td>
-                        <td className="py-2.5 px-4">
-                          <span
-                            className={`text-[11px] font-bold px-2 py-0.5 rounded ${d.overdueDays > 30 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'}`}
+                        <td className="py-2.5 px-3 font-medium text-slate-900">
+                          {item.studentName}
+                        </td>
+                        <td className="py-2.5 px-3">{item.period}</td>
+                        <td className="py-2.5 px-3 font-mono text-slate-600">
+                          {item.dueDate}
+                          {item.overdueDays > 0 && (
+                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                              +{item.overdueDays}d
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-700">
+                          {formatTakaFromPoisha(item.duePoisha, numberLocale)}
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              const found = studentResults.find((s) => s.id === item.studentId);
+                              setSelectedStudent(
+                                found ?? {
+                                  id: item.studentId,
+                                  studentCode: item.studentId.slice(0, 8),
+                                  nameEn: item.studentName,
+                                  nameBn: item.studentName,
+                                },
+                              );
+                              setSelectedInvoiceId(item.invoiceId);
+                              setCollectAmountBDT(String(Math.floor(item.duePoisha / 100)));
+                              setActiveTab('collection');
+                            }}
                           >
-                            {d.overdueDays} {bi('days', 'দিন')}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-right rtl:text-left font-mono font-bold text-rose-700">
-                          ৳ {(d.duePoisha / 100).toLocaleString(numberLocale)}
+                            {bi('Collect', 'সংগ্রহ')}
+                          </Button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            </div>
-          </Can>
+            )}
+          </div>
         )}
 
-        {/* Tab 4: Maker-Checker Queue */}
+        {/* Tab 4: Maker-Checker Adjustments */}
         {activeTab === 'maker-checker' && (
           <Can
             permission="payment.approve"
             fallback={
-              <p className="text-slate-500 text-sm">
-                {bi('No permission to approve adjustments.', 'অনুমোদন দেওয়ার অনুমতি নেই।')}
+              <p className="text-xs text-slate-500">
+                {bi('You do not have permission to approve adjustments.', 'অনুমোদনের অনুমতি নেই।')}
               </p>
             }
           >
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
-              <h2 className="text-base font-bold text-slate-900">
-                {bi(
-                  'Fee Waiver & Refund Approval Queue (Maker-Checker)',
-                  'ফি মওকুফ ও রিফান্ড অনুমোদন কিউ (Maker-Checker Queue)',
-                )}
-              </h2>
-              <div className="divide-y divide-slate-100">
-                {pendingAdjustments.map((adj) => (
-                  <div
-                    key={adj.id}
-                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h2 className="text-base font-bold text-slate-900">
+                  {bi(
+                    'Pending Waiver & Refund Approvals (Maker-Checker)',
+                    'মওকুফ ও রিফান্ড অনুমোদন তালিকা',
+                  )}
+                </h2>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      if (selectedStudent) setAdjStudentId(selectedStudent.id);
+                      if (selectedInvoiceId) setAdjInvoiceId(selectedInvoiceId);
+                      setShowNewAdjustmentModal(true);
+                    }}
                   >
-                    <div>
-                      <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded ${adj.type === 'WAIVER' ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'}`}
-                        >
-                          {adj.type === 'WAIVER'
-                            ? bi('Waiver', 'মওকুফ')
-                            : bi('Refund', 'রিফান্ড')}
-                        </span>
-                        <span className="font-bold text-slate-900 text-sm">{adj.studentName}</span>
-                        <span className="font-mono font-bold text-slate-800 text-xs">
-                          ৳ {(adj.amountPoisha / 100).toLocaleString(numberLocale)}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-600 mt-1">
-                        {bi('Reason:', 'কারণ:')} {adj.reason}
-                      </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        {bi('Requested by:', 'আবেদনকারী:')} {adj.requestedBy} • {adj.requestedAt}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        onClick={() => handleReviewAdjustment(adj.id, 'APPROVE')}
-                      >
-                        {bi('Approve', 'অনুমোদন')}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="text-rose-600 hover:text-rose-700"
-                        onClick={() => handleReviewAdjustment(adj.id, 'REJECT')}
-                      >
-                        {bi('Reject', 'বাতিল')}
-                      </Button>
-                    </div>
-                  </div>
-                ))}
+                    + {bi('Request Waiver / Refund', 'নতুন মওকুফ / রিফান্ড আবেদন')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void loadPendingAdjustments()}
+                  >
+                    {bi('Refresh', 'রিফ্রেশ')}
+                  </Button>
+                </div>
               </div>
+
+              {isLoadingAdjustments ? (
+                <p className="py-8 text-center text-xs text-slate-400">
+                  {bi('Loading...', 'লোড হচ্ছে...')}
+                </p>
+              ) : pendingAdjustments.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-500">
+                  {bi(
+                    'No pending waiver or refund requests.',
+                    'অপেক্ষমাণ কোনো মওকুফ বা রিফান্ড আবেদন নেই।',
+                  )}
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {pendingAdjustments.map((adj) => (
+                    <div
+                      key={adj.id}
+                      className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                            {adj.type}
+                          </span>
+                          <span className="font-bold text-slate-900 text-sm">
+                            {adj.studentName}
+                          </span>
+                          <span className="font-mono font-bold text-emerald-700 text-sm">
+                            {formatTakaFromPoisha(adj.amountPoisha, numberLocale)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-1">{adj.reason}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {bi('Requested at:', 'আবেদনের সময়:')} {adj.requestedAt}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          isLoading={reviewingId === adj.id}
+                          onClick={() => void handleReviewAdjustment(adj.id, 'APPROVED')}
+                        >
+                          {bi('Approve', 'অনুমোদন')}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="text-rose-600"
+                          isLoading={reviewingId === adj.id}
+                          onClick={() => void handleReviewAdjustment(adj.id, 'REJECTED')}
+                        >
+                          {bi('Reject', 'বাতিল')}
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </Can>
         )}
 
         {/* Tab 5: Cash-Book Closing */}
         {activeTab === 'cashbook' && (
-          <Can
-            permission="report.finance"
-            fallback={
-              <p className="text-slate-500 text-sm">
-                {bi('No permission to view cash-book.', 'ক্যাশ-বুক দেখার অনুমতি নেই।')}
-              </p>
-            }
-          >
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6 max-w-xl">
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  {bi('Daily Collection & Cash-Book Closing', 'দৈনিক কালেকশন ও ক্যাশ-বুক সমাপনী')}
+                  {bi('Daily Cash-Book Reconciliation & Closing', 'দৈনিক ক্যাশ-বুক সমাপনী')}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500">
                   {bi(
-                    "Reconcile today's total collected amount with accounts and close the day",
-                    'আজকের মোট সংগৃহীত অর্থ হিসাবের সাথে সমন্বয় করে দিন সমাপ্ত করুন',
+                    'Review total collections by channel before sealing the day-end cash book.',
+                    'দিনের শেষে মোট আদায় যাচাই করে ক্যাশ-বুক ক্লোজ করুন।',
                   )}
                 </p>
               </div>
-
-              <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
-                <div className="flex justify-between text-xs text-slate-700">
-                  <span>{bi('Cash Collection:', 'নগদ কালেকশন (Cash):')}</span>
-                  <span className="font-mono font-bold">{bi('৳ 25,200.00', '৳ ২৫,২০০.০০')}</span>
-                </div>
-                <div className="flex justify-between text-xs text-slate-700">
-                  <span>
-                    {bi('bKash/Nagad Digital Collection:', 'বিকাশ/নগদ ডিজিটাল কালেকশন:')}
-                  </span>
-                  <span className="font-mono font-bold">{bi('৳ 18,400.00', '৳ ১৮,৪০০.০০')}</span>
-                </div>
-                <div className="flex justify-between text-xs text-slate-700">
-                  <span>{bi('Bank Deposits (Bank Slips):', 'ব্যাংক জমা (Bank Slips):')}</span>
-                  <span className="font-mono font-bold">{bi('৳ 50,000.00', '৳ ৫০,০০০.০০')}</span>
-                </div>
-                <div className="pt-2 border-t border-slate-200 flex justify-between font-bold text-sm text-slate-900">
-                  <span>{bi("Today's Grand Total Collected:", 'আজকের সর্বমোট সংগৃহীত:')}</span>
-                  <span className="font-mono text-emerald-700">
-                    {bi('৳ 93,600.00', '৳ ৯৩,৬০০.০০')}
-                  </span>
-                </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={cashBookDate}
+                  onChange={(e) => setCashBookDate(e.target.value)}
+                  className="px-3 py-2 border rounded-lg text-sm border-slate-300"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadCashBookSummary()}
+                >
+                  {bi('Refresh', 'রিফ্রেশ')}
+                </Button>
               </div>
-
-              <Button
-                type="button"
-                variant="danger"
-                onClick={() => setShowCloseCashBookConfirm(true)}
-              >
-                {bi(
-                  "🔒 Close Today's Cash-Book",
-                  '🔒 আজকের ক্যাশ-বুক সমাপনী (Close Cash-Book)',
-                )}
-              </Button>
             </div>
-          </Can>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-500">{bi('Total Collected', 'মোট আদায়')}</p>
+                <p className="text-xl font-bold font-mono text-emerald-700 mt-1">
+                  {isLoadingCashBook
+                    ? '...'
+                    : formatTakaFromPoisha(
+                        cashBookSummary?.totalCollectedPoisha ?? 0,
+                        numberLocale,
+                      )}
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-500">{bi('Cash Counter', 'নগদ কাউন্টার')}</p>
+                <p className="text-xl font-bold font-mono text-slate-900 mt-1">
+                  {isLoadingCashBook
+                    ? '...'
+                    : formatTakaFromPoisha(cashBookSummary?.totalCashPoisha ?? 0, numberLocale)}
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-500">{bi('Bank / MFS', 'ব্যাংক / বিকাশ-নগদ')}</p>
+                <p className="text-xl font-bold font-mono text-indigo-700 mt-1">
+                  {isLoadingCashBook
+                    ? '...'
+                    : formatTakaFromPoisha(
+                        (cashBookSummary?.totalBankPoisha ?? 0) +
+                          (cashBookSummary?.totalMobilePoisha ?? 0),
+                        numberLocale,
+                      )}
+                </p>
+              </div>
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <p className="text-xs text-slate-500">{bi('Status', 'অবস্থা')}</p>
+                <p className="text-base font-bold mt-1">
+                  {cashBookSummary?.isClosed ? (
+                    <span className="text-emerald-700">🔒 {bi('Closed', 'ক্লোজড')}</span>
+                  ) : (
+                    <span className="text-amber-700">🔓 {bi('Open', 'খোলা')}</span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {!cashBookSummary?.isClosed && (
+              <div className="flex flex-col sm:flex-row gap-3 items-end pt-2 border-t border-slate-100">
+                <div className="flex-1 w-full">
+                  <Input
+                    label={bi('Closing Notes (Optional)', 'সমাপনী মন্তব্য (ঐচ্ছিক)')}
+                    value={cashBookNotes}
+                    onChange={(e) => setCashBookNotes(e.target.value)}
+                  />
+                </div>
+                <Can permission="payment.collect">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    isLoading={isClosingCashBook}
+                    onClick={() => setShowCloseCashBookConfirm(true)}
+                  >
+                    {bi('Close Cash-Book', 'ক্যাশ-বুক ক্লোজ করুন')}
+                  </Button>
+                </Can>
+              </div>
+            )}
+          </div>
         )}
 
-        {/* Invoice Generation Confirmation Dialog */}
+        {/* New Waiver / Refund Request Modal */}
+        <Modal
+          isOpen={showNewAdjustmentModal}
+          onClose={() => setShowNewAdjustmentModal(false)}
+          title={bi('Request Waiver or Refund', 'মওকুফ বা রিফান্ডের আবেদন')}
+          size="md"
+        >
+          <form onSubmit={handleCreateAdjustment} className="space-y-3">
+            <Select
+              label={bi('Adjustment Type', 'ধরন')}
+              value={adjType}
+              onChange={(e) => setAdjType(e.target.value as 'DISCOUNT_WAIVER' | 'REFUND')}
+              options={[
+                { value: 'DISCOUNT_WAIVER', label: bi('Discount / Waiver', 'মওকুফ (Waiver)') },
+                { value: 'REFUND', label: bi('Refund', 'ফেরত (Refund)') },
+              ]}
+            />
+            <Input
+              label={bi('Student UUID', 'শিক্ষার্থীর আইডি (UUID)')}
+              value={adjStudentId}
+              onChange={(e) => setAdjStudentId(e.target.value)}
+              required
+            />
+            <Input
+              label={bi('Invoice UUID', 'ইনভয়েস আইডি (UUID)')}
+              value={adjInvoiceId}
+              onChange={(e) => setAdjInvoiceId(e.target.value)}
+              required
+            />
+            <Input
+              label={bi('Amount (BDT)', 'টাকার পরিমাণ')}
+              type="number"
+              min="1"
+              value={adjAmountBdt}
+              onChange={(e) => setAdjAmountBdt(e.target.value)}
+              required
+            />
+            <Input
+              label={bi('Audit Reason (min 5 chars)', 'কারণ (কমপক্ষে ৫ অক্ষর)')}
+              value={adjReason}
+              onChange={(e) => setAdjReason(e.target.value)}
+              required
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowNewAdjustmentModal(false)}
+              >
+                {bi('Cancel', 'বাতিল')}
+              </Button>
+              <Button type="submit" variant="primary" isLoading={isCreatingAdjustment}>
+                {bi('Submit Request', 'আবেদন জমা দিন')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* Money Receipt Modal */}
+        <Modal
+          isOpen={Boolean(receiptDetails)}
+          onClose={() => setReceiptDetails(null)}
+          title={bi('Official Money Receipt', 'অফিশিয়াল মানি রসিদ')}
+          size="md"
+        >
+          {receiptDetails && (
+            <div className="space-y-4 text-xs">
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
+                <p className="font-bold text-emerald-900 text-sm">
+                  {bi('Receipt No:', 'রসিদ নং:')}{' '}
+                  <span className="font-mono">{receiptDetails.receiptNo}</span>
+                </p>
+                <p>
+                  {bi('Student:', 'শিক্ষার্থী:')} <strong>{receiptDetails.studentName}</strong>
+                </p>
+                <p>
+                  {bi('Amount Paid:', 'পরিশোধিত টাকা:')}{' '}
+                  <strong className="font-mono">
+                    {formatTakaFromPoisha(receiptDetails.amountPoisha, numberLocale)}
+                  </strong>
+                </p>
+                <p>
+                  {bi('Method:', 'মাধ্যম:')} {receiptDetails.method} • {bi('Date:', 'তারিখ:')}{' '}
+                  {receiptDetails.date}
+                </p>
+              </div>
+              <div className="flex justify-end gap-2">
+                {receiptDetails.paymentId && (
+                  <a
+                    href={`/api/v1/finance/payments/${receiptDetails.paymentId}/receipt-pdf?locale=${locale}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2 rounded-lg bg-brand-primary text-white font-semibold"
+                  >
+                    {bi('Download PDF Receipt', 'পিডিএফ রসিদ ডাউনলোড')}
+                  </a>
+                )}
+                <Button type="button" variant="outline" onClick={() => setReceiptDetails(null)}>
+                  {bi('Close', 'বন্ধ করুন')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Modal>
+
+        {/* Confirm Bulk Invoice Generation */}
         <ConfirmDialog
           isOpen={showGenerateConfirm}
           onCancel={() => setShowGenerateConfirm(false)}
-          onConfirm={handleCommitInvoiceGeneration}
-          title={bi('Confirm Bulk Invoice Generation', 'বাল্ক ইনভয়েস জেনারেশন নিশ্চিতকরণ')}
+          onConfirm={() => void handleRunInvoiceGeneration(false)}
+          title={bi('Confirm Bulk Invoice Generation', 'বাল্ক ইনভয়েস জেনারেশন নিশ্চিতকরণ')}
           message={bi(
-            'Invoices for 120 students will be generated for the selected period. Are you sure?',
-            'নির্বাচিত মেয়াদের জন্য ১২০ জন শিক্ষার্থীর ইনভয়েস জেনারেট হবে। আপনি কি নিশ্চিত?',
+            `Generate and post official fee invoices for period ${invoicePeriod}? This action is audited.`,
+            `${invoicePeriod} মেয়াদের জন্য সকল শিক্ষার্থীর ইনভয়েস তৈরি করতে চান?`,
           )}
-          confirmLabel={bi('Yes, Generate', 'হ্যাঁ, জেনারেট করুন')}
-          cancelLabel={bi('Cancel', 'বাতিল')}
-          isDestructive={false}
+          confirmLabel={bi('Generate Invoices', 'জেনারেট করুন')}
           isLoading={isGeneratingInvoices}
         />
 
-        {/* Cash Book Close Confirmation Dialog */}
+        {/* Confirm Cash-Book Close */}
         <ConfirmDialog
           isOpen={showCloseCashBookConfirm}
           onCancel={() => setShowCloseCashBookConfirm(false)}
-          onConfirm={handleConfirmCloseCashBook}
-          title={bi('Confirm Cash-Book Closing', 'ক্যাশ-বুক সমাপনী নিশ্চিতকরণ')}
+          onConfirm={() => void handleConfirmCloseCashBook()}
+          title={bi('Confirm Cash-Book Closing', 'ক্যাশ-বুক ক্লোজ নিশ্চিতকরণ')}
           message={bi(
-            "After closing the cash-book, no more fee collection entries can be made for today's date. All records will be locked in the audit log.",
-            'ক্যাশ-বুক ক্লোজ করার পর আজকের তারিখে আর কোনো ফি কালেকশন এন্ট্রি দেয়া যাবে না। সমস্ত রেকর্ড অডিট লগে লক হয়ে যাবে।',
+            `Once closed, no further cash edits can be made for ${cashBookDate}. Proceed?`,
+            `${cashBookDate} তারিখের ক্যাশ-বুক ক্লোজ করলে আর পরিবর্তন করা যাবে না। নিশ্চিত?`,
           )}
-          confirmLabel={bi('Yes, Close Cash-Book', 'হ্যাঁ, ক্যাশ-বুক বন্ধ করুন')}
-          cancelLabel={bi('Cancel', 'বাতিল')}
-          isDestructive={true}
+          confirmLabel={bi('Close Cash-Book', 'ক্লোজ করুন')}
           isLoading={isClosingCashBook}
         />
       </div>

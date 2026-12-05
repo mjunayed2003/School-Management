@@ -94,13 +94,13 @@ export default function AdmissionsPage() {
 
   const [activeTab, setActiveTab] = useState<AdmissionTab>('applications');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
+  const [errorRequestId, _setErrorRequestId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [currentPage, _setCurrentPage] = useState(1);
   const pageSize = 10;
 
   // Applications list
@@ -171,6 +171,56 @@ export default function AdmissionsPage() {
   const [testMarksInput, setTestMarksInput] = useState<string>('80');
   const [isSavingTestMarks, setIsSavingTestMarks] = useState(false);
 
+  // Workflow Settings (Auto Enroll / Send to Review toggleable ON/OFF) & Score Sorting
+  const [workflowSettings, setWorkflowSettings] = useState<{
+    enabled: boolean;
+    autoShowEnroll: boolean;
+    autoShowReview: boolean;
+  }>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = window.localStorage.getItem('sc_admission_workflow_settings');
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<{
+            enabled: boolean;
+            autoShowEnroll: boolean;
+            autoShowReview: boolean;
+          }>;
+          return {
+            enabled: parsed.enabled ?? true,
+            autoShowEnroll: parsed.autoShowEnroll ?? true,
+            autoShowReview: parsed.autoShowReview ?? true,
+          };
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return { enabled: true, autoShowEnroll: true, autoShowReview: true };
+  });
+  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
+  const [scoreSort, setScoreSort] = useState<'desc' | 'asc'>('desc');
+
+  const updateWorkflowSettings = (
+    updater: (prev: { enabled: boolean; autoShowEnroll: boolean; autoShowReview: boolean }) => {
+      enabled: boolean;
+      autoShowEnroll: boolean;
+      autoShowReview: boolean;
+    },
+  ) => {
+    setWorkflowSettings((prev) => {
+      const next = updater(prev);
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem('sc_admission_workflow_settings', JSON.stringify(next));
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return next;
+    });
+  };
+
   // Load Metadata (Cycles & Sections & Academic Structure)
   const loadMetadata = useCallback(async () => {
     setIsLoadingCycles(true);
@@ -203,22 +253,48 @@ export default function AdmissionsPage() {
     try {
       const queryParams = new URLSearchParams();
       if (statusFilter) queryParams.set('status', statusFilter);
-      const res = await apiClient.get<Array<any>>(`/api/admissions/applications?${queryParams.toString()}`);
+      interface RawAdmissionApplication {
+        id: string;
+        trackingCode: string;
+        nameEn?: string;
+        nameBn?: string;
+        cycle?: { level?: { name?: string; nameBn?: string } };
+        guardianNameEn?: string;
+        guardianNameBn?: string;
+        guardianPhone?: string;
+        guardianRelationship?: string;
+        gender?: string;
+        dateOfBirth?: string;
+        birthRegNo?: string;
+        religion?: string;
+        bloodGroup?: string;
+        previousSchool?: string;
+        previousGpa?: number | string | null;
+        quotaApplied?: string | null;
+        testMarks?: number | string | null;
+        meritScore?: number | string | null;
+        status: ApplicationItem['status'];
+        createdAt?: string;
+        cycleId?: string;
+      }
+      const res = await apiClient.get<RawAdmissionApplication[]>(
+        `/api/admissions/applications?${queryParams.toString()}`,
+      );
       if (Array.isArray(res) && res.length > 0) {
         const mapped: ApplicationItem[] = res.map((a) => ({
           id: a.id,
           trackingCode: a.trackingCode,
-          applicantName: a.nameEn || a.nameBn,
-          applicantNameBn: a.nameBn || a.nameEn,
-          applicantNameEn: a.nameEn,
+          applicantName: a.nameEn || a.nameBn || '',
+          applicantNameBn: a.nameBn || a.nameEn || '',
+          applicantNameEn: a.nameEn || a.nameBn || '',
           appliedClass: a.cycle?.level?.name || a.cycle?.level?.nameBn || 'Class',
           appliedClassBn: a.cycle?.level?.nameBn || a.cycle?.level?.name || 'শ্রেণি',
-          guardianName: a.guardianNameEn || a.guardianNameBn,
-          guardianNameBn: a.guardianNameBn || a.guardianNameEn,
+          guardianName: a.guardianNameEn || a.guardianNameBn || '',
+          guardianNameBn: a.guardianNameBn || a.guardianNameEn || '',
           guardianPhone: a.guardianPhone || '017********',
           guardianRelationship: a.guardianRelationship || 'FATHER',
           gender: a.gender || 'MALE',
-          dateOfBirth: a.dateOfBirth ? a.dateOfBirth.split('T')[0] : '',
+          dateOfBirth: a.dateOfBirth ? a.dateOfBirth.split('T')[0] || '' : '',
           birthRegNo: a.birthRegNo || '',
           religion: a.religion || '',
           bloodGroup: a.bloodGroup || '',
@@ -227,9 +303,13 @@ export default function AdmissionsPage() {
           quotaApplied: a.quotaApplied || null,
           testScore: a.testMarks ? Number(a.testMarks) : a.meritScore ? Number(a.meritScore) : 0,
           status: a.status,
-          appliedDate: a.createdAt ? new Date(a.createdAt).toISOString().split('T')[0]! : '2026-11-01',
-          appliedDateBn: a.createdAt ? new Date(a.createdAt).toISOString().split('T')[0]! : '২০২৬-১১-০১',
-          cycleId: a.cycleId,
+          appliedDate: a.createdAt
+            ? new Date(a.createdAt).toISOString().split('T')[0]!
+            : '2026-11-01',
+          appliedDateBn: a.createdAt
+            ? new Date(a.createdAt).toISOString().split('T')[0]!
+            : '২০২৬-১১-০১',
+          cycleId: a.cycleId || '',
         }));
         setApplications(mapped);
       } else {
@@ -431,9 +511,7 @@ export default function AdmissionsPage() {
               : a,
           ),
         );
-        setSuccessMessage(
-          bi('Details updated successfully!', 'তথ্য সফলভাবে হালনাগাদ করা হয়েছে!'),
-        );
+        setSuccessMessage(bi('Details updated successfully!', 'তথ্য সফলভাবে হালনাগাদ করা হয়েছে!'));
         setEditingApp(null);
       }
     } finally {
@@ -442,7 +520,11 @@ export default function AdmissionsPage() {
   };
 
   // Update Status
-  const handleUpdateStatus = async (appId: string, newStatus: ApplicationItem['status'], note?: string) => {
+  const handleUpdateStatus = async (
+    appId: string,
+    newStatus: ApplicationItem['status'],
+    note?: string,
+  ) => {
     try {
       await apiClient.post(`/api/admissions/applications/${appId}/status`, {
         toStatus: newStatus,
@@ -501,13 +583,23 @@ export default function AdmissionsPage() {
   // Enroll Applicant
   const handleConfirmEnroll = async () => {
     if (!selectedApp) return;
-    const displayApplicantName = pickName(selectedApp.applicantNameEn || selectedApp.applicantName, selectedApp.applicantNameBn);
+    const displayApplicantName = pickName(
+      selectedApp.applicantNameEn || selectedApp.applicantName,
+      selectedApp.applicantNameBn,
+    );
     setIsEnrolling(true);
     setErrorMessage(null);
     try {
+      const isDirectEnroll =
+        workflowSettings.enabled &&
+        workflowSettings.autoShowEnroll &&
+        selectedApp.status !== 'SELECTED' &&
+        selectedApp.status !== 'ACCEPTED';
+
       await apiClient.post(`/api/admissions/applications/${selectedApp.id}/enroll`, {
         sectionId: enrollSection,
         rollNumber: enrollRoll,
+        ...(isDirectEnroll ? { allowDirectEnroll: true } : {}),
       });
 
       setSuccessMessage(
@@ -562,7 +654,9 @@ export default function AdmissionsPage() {
       // Local fallback
       setApplications((prev) =>
         prev.map((a) =>
-          a.id === selectedApp.id ? { ...a, testScore: parseFloat(testMarksInput), status: 'TEST_RESULT_ENTERED' } : a,
+          a.id === selectedApp.id
+            ? { ...a, testScore: parseFloat(testMarksInput), status: 'TEST_RESULT_ENTERED' }
+            : a,
         ),
       );
       setSuccessMessage(
@@ -614,7 +708,9 @@ export default function AdmissionsPage() {
   const handleToggleLevelSelection = (lvlId: string) => {
     setCycleForm((prev) => {
       const exists = prev.levelIds.includes(lvlId);
-      const updated = exists ? prev.levelIds.filter((id) => id !== lvlId) : [...prev.levelIds, lvlId];
+      const updated = exists
+        ? prev.levelIds.filter((id) => id !== lvlId)
+        : [...prev.levelIds, lvlId];
       return {
         ...prev,
         levelIds: updated,
@@ -643,9 +739,7 @@ export default function AdmissionsPage() {
   const handleSaveCycle = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cycleForm.academicYearId) {
-      setErrorMessage(
-        bi('Please select an academic year.', 'অনুগ্রহ করে শিক্ষাবর্ষ নির্বাচন করুন।'),
-      );
+      setErrorMessage(bi('Please select an academic year.', 'অনুগ্রহ করে শিক্ষাবর্ষ নির্বাচন করুন।'));
       return;
     }
 
@@ -693,9 +787,7 @@ export default function AdmissionsPage() {
           const matchedLvl = levels.find((l) => l.id === lvlId);
           const lvlName = pickName(matchedLvl?.name, matchedLvl?.nameBn);
           const cycleName =
-            cycleForm.levelIds.length === 1
-              ? cycleForm.name
-              : `${cycleForm.name} - ${lvlName}`;
+            cycleForm.levelIds.length === 1 ? cycleForm.name : `${cycleForm.name} - ${lvlName}`;
 
           const payload = {
             name: cycleName,
@@ -738,9 +830,9 @@ export default function AdmissionsPage() {
     }
   };
 
-  // Filter applications by search and status
+  // Filter & Sort applications by search, status, and score (Highest Marks first by default)
   const filteredApplications = useMemo(() => {
-    return applications.filter((app) => {
+    const filtered = applications.filter((app) => {
       const q = searchQuery.toLowerCase();
       const matchesSearch =
         searchQuery === '' ||
@@ -754,7 +846,20 @@ export default function AdmissionsPage() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [applications, searchQuery, statusFilter]);
+
+    return [...filtered].sort((a, b) => {
+      const scoreA = typeof a.testScore === 'number' && a.testScore > 0 ? a.testScore : -1;
+      const scoreB = typeof b.testScore === 'number' && b.testScore > 0 ? b.testScore : -1;
+      if (scoreSort === 'desc') {
+        return scoreB - scoreA;
+      }
+      // In ascending mode, still keep ungraded (-1) at the bottom
+      if (scoreA === -1 && scoreB === -1) return 0;
+      if (scoreA === -1) return 1;
+      if (scoreB === -1) return -1;
+      return scoreA - scoreB;
+    });
+  }, [applications, searchQuery, statusFilter, scoreSort]);
 
   // Format Status Badge
   const getStatusBadge = (status: ApplicationItem['status']) => {
@@ -835,10 +940,7 @@ export default function AdmissionsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            {bi(
-              'Admissions & Application Management',
-              'ভর্তি কার্যক্রম ও আবেদন ব্যবস্থাপনা',
-            )}
+            {bi('Admissions & Application Management', 'ভর্তি কার্যক্রম ও আবেদন ব্যবস্থাপনা')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {bi(
@@ -942,9 +1044,130 @@ export default function AdmissionsPage() {
           }
         >
           <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+            {/* Admission Workflow Settings Bar (Auto Enroll / Review Toggle) */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <span className="text-xs font-bold text-slate-800">
+                    ⚙️ {bi('Enrollment & Review Settings', 'ভর্তি ও রিভিউ অ্যাকশন সেটিংস')}
+                  </span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                      workflowSettings.enabled
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {workflowSettings.enabled
+                      ? bi('Auto Actions: ON', 'অটো অ্যাকশন: চালু')
+                      : bi('Auto Actions: OFF', 'অটো অ্যাকশন: বন্ধ')}
+                  </span>
+                  {workflowSettings.enabled && (
+                    <span className="text-[11px] text-slate-500">
+                      {workflowSettings.autoShowEnroll &&
+                        bi('Direct Enroll (any score)', 'কম নম্বরেও সরাসরি ভর্তি')}
+                      {workflowSettings.autoShowEnroll && workflowSettings.autoShowReview
+                        ? ' • '
+                        : ''}
+                      {workflowSettings.autoShowReview && bi('Re-send to Review', 'পুনরায় রিভিউ')}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="toggle-workflow-master"
+                    onClick={() =>
+                      updateWorkflowSettings((prev) => ({ ...prev, enabled: !prev.enabled }))
+                    }
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      workflowSettings.enabled
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
+                    }`}
+                  >
+                    {workflowSettings.enabled
+                      ? bi('Turn OFF', 'বন্ধ করুন')
+                      : bi('Turn ON', 'চালু করুন')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="toggle-settings-panel"
+                    onClick={() => setShowSettingsPanel((v) => !v)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer"
+                  >
+                    {showSettingsPanel
+                      ? bi('Hide Options', 'অপশন লুকান')
+                      : bi('Configure', 'কনফিগার করুন')}
+                  </button>
+                </div>
+              </div>
+
+              {showSettingsPanel && (
+                <div className="pt-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      data-testid="setting-auto-enroll"
+                      checked={workflowSettings.autoShowEnroll}
+                      disabled={!workflowSettings.enabled}
+                      onChange={(e) =>
+                        updateWorkflowSettings((prev) => ({
+                          ...prev,
+                          autoShowEnroll: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <div className="text-xs">
+                      <span className="font-semibold text-slate-800 block">
+                        {bi(
+                          'Auto-Show Direct Enroll (No Mark Increase Needed)',
+                          'সরাসরি ভর্তি বাটন দেখান (নম্বর না বাড়িয়েও)',
+                        )}
+                      </span>
+                      <span className="text-slate-500">
+                        {bi(
+                          'Allow enrolling applicants with lower marks directly from Submitted / Under Review / Marks Entered.',
+                          'কম নম্বর পাওয়া আবেদনকারীদেরও নম্বর না বাড়িয়ে সরাসরি ভর্তি করার সুযোগ দিন।',
+                        )}
+                      </span>
+                    </div>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-white border border-slate-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      data-testid="setting-auto-review"
+                      checked={workflowSettings.autoShowReview}
+                      disabled={!workflowSettings.enabled}
+                      onChange={(e) =>
+                        updateWorkflowSettings((prev) => ({
+                          ...prev,
+                          autoShowReview: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                    />
+                    <div className="text-xs">
+                      <span className="font-semibold text-slate-800 block">
+                        {bi('Auto-Show Send to Review Action', 'রিভিউতে পাঠানোর বাটন দেখান')}
+                      </span>
+                      <span className="text-slate-500">
+                        {bi(
+                          'Allow moving selected, waitlisted, or rejected applicants back into Under Review.',
+                          'নির্বাচিত, অপেক্ষমাণ বা বাতিল আবেদনকারীদের পুনরায় যাচাইাধীন (Review) অবস্থায় পাঠান।',
+                        )}
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              )}
+            </div>
+
             {/* Filter Bar */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-              <div className="sm:col-span-8">
+              <div className="sm:col-span-6">
                 <Input
                   placeholder={bi(
                     'Search by tracking code, applicant name or mobile...',
@@ -954,7 +1177,7 @@ export default function AdmissionsPage() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              <div className="sm:col-span-4">
+              <div className="sm:col-span-3">
                 <Select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
@@ -976,6 +1199,22 @@ export default function AdmissionsPage() {
                   ]}
                 />
               </div>
+              <div className="sm:col-span-3">
+                <Select
+                  value={scoreSort}
+                  onChange={(e) => setScoreSort(e.target.value as 'desc' | 'asc')}
+                  options={[
+                    {
+                      value: 'desc',
+                      label: bi('Score: High → Low', 'নম্বর: বেশি → কম (উপরে বেশি)'),
+                    },
+                    {
+                      value: 'asc',
+                      label: bi('Score: Low → High', 'নম্বর: কম → বেশি'),
+                    },
+                  ]}
+                />
+              </div>
             </div>
 
             {/* Table */}
@@ -983,15 +1222,9 @@ export default function AdmissionsPage() {
               <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                 <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
                   <tr>
-                    <th className="py-3 px-3.5 font-bold">
-                      {bi('Tracking Code', 'ট্র্যাকিং কোড')}
-                    </th>
-                    <th className="py-3 px-3.5 font-bold">
-                      {bi('Applicant', 'আবেদনকারী')}
-                    </th>
-                    <th className="py-3 px-3.5 font-bold">
-                      {bi('Applied Class', 'আবেদিত শ্রেণি')}
-                    </th>
+                    <th className="py-3 px-3.5 font-bold">{bi('Tracking Code', 'ট্র্যাকিং কোড')}</th>
+                    <th className="py-3 px-3.5 font-bold">{bi('Applicant', 'আবেদনকারী')}</th>
+                    <th className="py-3 px-3.5 font-bold">{bi('Applied Class', 'আবেদিত শ্রেণি')}</th>
                     <th className="py-3 px-3.5 font-bold">{bi('Score', 'স্কোর')}</th>
                     <th className="py-3 px-3.5 font-bold">{bi('Status', 'স্ট্যাটাস')}</th>
                     <th className="py-3 px-3.5 font-bold text-center">
@@ -1020,7 +1253,10 @@ export default function AdmissionsPage() {
                         </td>
                         <td className="py-3 px-3.5">
                           <p className="font-bold text-slate-900">
-                            {pickName(app.applicantNameEn || app.applicantName, app.applicantNameBn)}
+                            {pickName(
+                              app.applicantNameEn || app.applicantName,
+                              app.applicantNameBn,
+                            )}
                           </p>
                           <p className="text-[11px] text-slate-500 font-mono">
                             {bi('Guardian:', 'অভিভাবক:')}{' '}
@@ -1064,9 +1300,13 @@ export default function AdmissionsPage() {
                               )}
                             </Can>
 
-                            {/* Review Button */}
+                            {/* Review Button (Start Review or Re-send to Review when Auto-Review is ON) */}
                             <Can permission="admission.review">
-                              {app.status === 'SUBMITTED' && (
+                              {(app.status === 'SUBMITTED' ||
+                                (workflowSettings.enabled &&
+                                  workflowSettings.autoShowReview &&
+                                  app.status !== 'UNDER_REVIEW' &&
+                                  app.status !== 'ENROLLED')) && (
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -1074,7 +1314,9 @@ export default function AdmissionsPage() {
                                   onClick={() => handleUpdateStatus(app.id, 'UNDER_REVIEW')}
                                   className="text-xs px-2.5 py-1 border-indigo-200 text-indigo-700 hover:bg-indigo-50"
                                 >
-                                  {bi('Start Review', 'যাচাই শুরু')}
+                                  {app.status === 'SUBMITTED'
+                                    ? bi('Start Review', 'যাচাই শুরু')
+                                    : bi('Send to Review', 'রিভিউতে দিন')}
                                 </Button>
                               )}
                             </Can>
@@ -1088,7 +1330,9 @@ export default function AdmissionsPage() {
                                   size="sm"
                                   onClick={() => {
                                     setSelectedApp(app);
-                                    setTestMarksInput(app.testScore > 0 ? String(app.testScore) : '80');
+                                    setTestMarksInput(
+                                      app.testScore > 0 ? String(app.testScore) : '80',
+                                    );
                                     setShowTestMarksModal(true);
                                   }}
                                   className="text-xs px-2.5 py-1 border-cyan-200 text-cyan-800 hover:bg-cyan-50"
@@ -1098,9 +1342,14 @@ export default function AdmissionsPage() {
                               )}
                             </Can>
 
-                            {/* Enroll Button */}
+                            {/* Enroll Button (Allowed for low marks without inflating score when Auto-Enroll is ON) */}
                             <Can permission="admission.enroll">
-                              {(app.status === 'SELECTED' || app.status === 'ACCEPTED') && (
+                              {(app.status === 'SELECTED' ||
+                                app.status === 'ACCEPTED' ||
+                                (workflowSettings.enabled &&
+                                  workflowSettings.autoShowEnroll &&
+                                  app.status !== 'ENROLLED' &&
+                                  app.status !== 'REJECTED')) && (
                                 <Button
                                   type="button"
                                   variant="primary"
@@ -1177,10 +1426,7 @@ export default function AdmissionsPage() {
           permission="admission.manage"
           fallback={
             <p className="text-slate-500 text-sm">
-              {bi(
-                'You do not have permission to view this section.',
-                'এই অংশ দেখার অনুমতি নেই।',
-              )}
+              {bi('You do not have permission to view this section.', 'এই অংশ দেখার অনুমতি নেই।')}
             </p>
           }
         >
@@ -1206,8 +1452,7 @@ export default function AdmissionsPage() {
                 onClick={handleOpenCreateCycle}
                 className="flex items-center gap-1.5 self-start sm:self-auto"
               >
-                <span>+</span>{' '}
-                {bi('Create New Circular / Cycle', 'নতুন সার্কুলার / সেশন তৈরি করুন')}
+                <span>+</span> {bi('Create New Circular / Cycle', 'নতুন সার্কুলার / সেশন তৈরি করুন')}
               </Button>
             </div>
 
@@ -1218,7 +1463,10 @@ export default function AdmissionsPage() {
                 </div>
               ) : cycles.length > 0 ? (
                 cycles.map((c) => (
-                  <div key={c.id} className="p-5 bg-slate-50 rounded-xl border border-slate-200 space-y-4 hover:border-slate-300 transition-colors">
+                  <div
+                    key={c.id}
+                    className="p-5 bg-slate-50 rounded-xl border border-slate-200 space-y-4 hover:border-slate-300 transition-colors"
+                  >
                     <div className="flex items-center justify-between">
                       <div>
                         <span className="font-bold text-slate-900 text-sm block">
@@ -1239,19 +1487,19 @@ export default function AdmissionsPage() {
                             c.status === 'OPEN'
                               ? 'bg-emerald-100 text-emerald-800'
                               : c.status === 'DRAFT'
-                              ? 'bg-slate-200 text-slate-700'
-                              : c.status === 'CLOSED'
-                              ? 'bg-rose-100 text-rose-800'
-                              : 'bg-amber-100 text-amber-800'
+                                ? 'bg-slate-200 text-slate-700'
+                                : c.status === 'CLOSED'
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-amber-100 text-amber-800'
                           }`}
                         >
                           {c.status === 'OPEN'
                             ? bi('Open', 'চলমান (Open)')
                             : c.status === 'DRAFT'
-                            ? bi('Draft', 'খসড়া (Draft)')
-                            : c.status === 'CLOSED'
-                            ? bi('Closed', 'বন্ধ (Closed)')
-                            : bi('Archived', 'সংরক্ষিত (Archived)')}
+                              ? bi('Draft', 'খসড়া (Draft)')
+                              : c.status === 'CLOSED'
+                                ? bi('Closed', 'বন্ধ (Closed)')
+                                : bi('Archived', 'সংরক্ষিত (Archived)')}
                         </span>
                       </div>
                     </div>
@@ -1278,10 +1526,7 @@ export default function AdmissionsPage() {
                           {bi('Application Fee', 'আবেদন ফি')}
                         </span>
                         <span className="font-semibold text-slate-800 font-mono">
-                          {bi(
-                            `BDT ${c.applicationFee ?? 0}`,
-                            `৳ ${c.applicationFee ?? '০'}`,
-                          )}
+                          {bi(`BDT ${c.applicationFee ?? 0}`, `৳ ${c.applicationFee ?? '০'}`)}
                         </span>
                       </div>
                       <div>
@@ -1321,12 +1566,7 @@ export default function AdmissionsPage() {
                       'ভর্তি আবেদনের তারিখ ও ফি নির্ধারণ করতে নতুন সার্কুলার তৈরি করুন।',
                     )}
                   </p>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={handleOpenCreateCycle}
-                  >
+                  <Button type="button" variant="primary" size="sm" onClick={handleOpenCreateCycle}>
                     {bi('+ Create New Circular', '+ নতুন সার্কুলার তৈরি করুন')}
                   </Button>
                 </div>
@@ -1342,10 +1582,7 @@ export default function AdmissionsPage() {
           permission="admission.manage"
           fallback={
             <p className="text-slate-500 text-sm">
-              {bi(
-                'You do not have permission to view this section.',
-                'এই অংশ দেখার অনুমতি নেই।',
-              )}
+              {bi('You do not have permission to view this section.', 'এই অংশ দেখার অনুমতি নেই।')}
             </p>
           }
         >
@@ -1367,10 +1604,7 @@ export default function AdmissionsPage() {
                 variant="primary"
                 onClick={() => setShowFreezeMeritConfirm(true)}
               >
-                {bi(
-                  '🔒 Freeze Merit List (Finalize)',
-                  '🔒 মেধাতালিকা ফ্রিজ (চূড়ান্ত) করুন',
-                )}
+                {bi('🔒 Freeze Merit List (Finalize)', '🔒 মেধাতালিকা ফ্রিজ (চূড়ান্ত) করুন')}
               </Button>
             </div>
 
@@ -1383,9 +1617,14 @@ export default function AdmissionsPage() {
                 .filter((a) => a.testScore > 0)
                 .sort((a, b) => b.testScore - a.testScore)
                 .map((app, idx) => (
-                  <div key={app.id} className="p-3.5 flex items-center justify-between hover:bg-slate-50/60">
+                  <div
+                    key={app.id}
+                    className="p-3.5 flex items-center justify-between hover:bg-slate-50/60"
+                  >
                     <div className="flex items-center gap-3">
-                      <span className="font-mono font-bold text-indigo-700 text-base w-6">{idx + 1}.</span>
+                      <span className="font-mono font-bold text-indigo-700 text-base w-6">
+                        {idx + 1}.
+                      </span>
                       <div>
                         <span className="font-bold text-slate-900 text-sm">
                           {pickName(app.applicantNameEn || app.applicantName, app.applicantNameBn)}
@@ -1463,7 +1702,9 @@ export default function AdmissionsPage() {
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">{bi('Date of Birth:', 'জন্ম তারিখ:')}</span>
-                  <span className="font-semibold text-slate-800">{viewingApp.dateOfBirth || '—'}</span>
+                  <span className="font-semibold text-slate-800">
+                    {viewingApp.dateOfBirth || '—'}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">{bi('Gender:', 'লিঙ্গ:')}</span>
@@ -1473,11 +1714,15 @@ export default function AdmissionsPage() {
                   <span className="text-slate-500">
                     {bi('Birth Reg (BRN):', 'জন্ম নিবন্ধন (BRN):')}
                   </span>
-                  <span className="font-mono font-semibold text-slate-800">{viewingApp.birthRegNo || '—'}</span>
+                  <span className="font-mono font-semibold text-slate-800">
+                    {viewingApp.birthRegNo || '—'}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">{bi('Blood Group:', 'রক্তের গ্রুপ:')}</span>
-                  <span className="font-semibold text-slate-800">{viewingApp.bloodGroup || '—'}</span>
+                  <span className="font-semibold text-slate-800">
+                    {viewingApp.bloodGroup || '—'}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1">
                   <span className="text-slate-500">
@@ -1496,20 +1741,22 @@ export default function AdmissionsPage() {
                   {bi('Guardian & Other Details', 'অভিভাবক ও অন্যান্য বিবরণ')}
                 </h4>
                 <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-500">
-                    {bi('Guardian Name:', 'অভিভাবকের নাম:')}
-                  </span>
+                  <span className="text-slate-500">{bi('Guardian Name:', 'অভিভাবকের নাম:')}</span>
                   <span className="font-semibold text-slate-800">
                     {pickName(viewingApp.guardianName, viewingApp.guardianNameBn)}
                   </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">{bi('Relationship:', 'সম্পর্ক:')}</span>
-                  <span className="font-semibold text-slate-800">{viewingApp.guardianRelationship}</span>
+                  <span className="font-semibold text-slate-800">
+                    {viewingApp.guardianRelationship}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">{bi('Mobile Number:', 'মোবাইল নম্বর:')}</span>
-                  <span className="font-mono font-semibold text-slate-800">{viewingApp.guardianPhone}</span>
+                  <span className="font-mono font-semibold text-slate-800">
+                    {viewingApp.guardianPhone}
+                  </span>
                 </div>
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">{bi('Quota Applied:', 'কোটা আবেদন:')}</span>
@@ -1658,7 +1905,12 @@ export default function AdmissionsPage() {
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <Button type="button" variant="outline" onClick={() => setEditingApp(null)} disabled={isUpdatingApp}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditingApp(null)}
+                disabled={isUpdatingApp}
+              >
                 {bi('Cancel', 'বাতিল')}
               </Button>
               <Button type="submit" variant="primary" isLoading={isUpdatingApp}>
@@ -1734,10 +1986,7 @@ export default function AdmissionsPage() {
       >
         <div className="space-y-4">
           <Input
-            label={bi(
-              'Reason for Rejection',
-              'বাতিলের লিখিত কারণ (Reason for rejection)',
-            )}
+            label={bi('Reason for Rejection', 'বাতিলের লিখিত কারণ (Reason for rejection)')}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             placeholder={bi(
@@ -1837,10 +2086,7 @@ export default function AdmissionsPage() {
                 label={bi('Circular / Cycle Name *', 'সার্কুলার / সেশনের নাম *')}
                 value={cycleForm.name}
                 onChange={(e) => setCycleForm({ ...cycleForm, name: e.target.value })}
-                placeholder={bi(
-                  'e.g. General Admission Cycle 2026',
-                  'যেমন: সাধারণ ভর্তি সেশন ২০২৬',
-                )}
+                placeholder={bi('e.g. General Admission Cycle 2026', 'যেমন: সাধারণ ভর্তি সেশন ২০২৬')}
                 required
               />
             </div>
@@ -1855,9 +2101,7 @@ export default function AdmissionsPage() {
                 onChange={(e) => setCycleForm({ ...cycleForm, academicYearId: e.target.value })}
                 required
               >
-                <option value="">
-                  {bi('Select Academic Year', 'শিক্ষাবর্ষ নির্বাচন করুন')}
-                </option>
+                <option value="">{bi('Select Academic Year', 'শিক্ষাবর্ষ নির্বাচন করুন')}</option>
                 {academicYears.map((y) => (
                   <option key={y.id} value={y.id}>
                     {y.name}
@@ -1985,7 +2229,9 @@ export default function AdmissionsPage() {
                 type="number"
                 min="1"
                 value={cycleForm.seatCount}
-                onChange={(e) => setCycleForm({ ...cycleForm, seatCount: parseInt(e.target.value, 10) || 0 })}
+                onChange={(e) =>
+                  setCycleForm({ ...cycleForm, seatCount: parseInt(e.target.value, 10) || 0 })
+                }
                 required
               />
             </div>
@@ -1996,7 +2242,9 @@ export default function AdmissionsPage() {
                 type="number"
                 min="0"
                 value={cycleForm.applicationFee}
-                onChange={(e) => setCycleForm({ ...cycleForm, applicationFee: parseInt(e.target.value, 10) || 0 })}
+                onChange={(e) =>
+                  setCycleForm({ ...cycleForm, applicationFee: parseInt(e.target.value, 10) || 0 })
+                }
                 required
               />
             </div>
@@ -2008,7 +2256,9 @@ export default function AdmissionsPage() {
               <select
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-primary"
                 value={cycleForm.status}
-                onChange={(e) => setCycleForm({ ...cycleForm, status: e.target.value as any })}
+                onChange={(e) =>
+                  setCycleForm({ ...cycleForm, status: e.target.value as typeof cycleForm.status })
+                }
               >
                 <option value="OPEN">
                   {bi(
@@ -2017,16 +2267,10 @@ export default function AdmissionsPage() {
                   )}
                 </option>
                 <option value="DRAFT">
-                  {bi(
-                    'Draft (DRAFT - Not published yet)',
-                    'খসড়া (DRAFT - এখনো প্রকাশ হয়নি)',
-                  )}
+                  {bi('Draft (DRAFT - Not published yet)', 'খসড়া (DRAFT - এখনো প্রকাশ হয়নি)')}
                 </option>
                 <option value="CLOSED">
-                  {bi(
-                    'Closed (CLOSED - Applications closed)',
-                    'বন্ধ (CLOSED - আবেদন গ্রহণ বন্ধ)',
-                  )}
+                  {bi('Closed (CLOSED - Applications closed)', 'বন্ধ (CLOSED - আবেদন গ্রহণ বন্ধ)')}
                 </option>
                 <option value="ARCHIVED">{bi('Archived (ARCHIVED)', 'সংরক্ষিত (ARCHIVED)')}</option>
               </select>

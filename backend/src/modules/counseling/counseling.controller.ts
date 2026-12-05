@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   CounselingPermissionGuard,
@@ -31,7 +32,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller('counseling')
-@UseGuards(TenantAuthGuard, CounselingPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, CounselingPermissionGuard)
 export class CounselingController {
   constructor(
     @Inject(CounselingService)

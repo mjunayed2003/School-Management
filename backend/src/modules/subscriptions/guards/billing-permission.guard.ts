@@ -40,7 +40,12 @@ export class BillingPermissionGuard implements CanActivate {
       throw new ForbiddenException('Authentication required for billing operations');
     }
 
-    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
+    if (
+      user.role === 'SUPER_ADMIN' ||
+      user.role === 'ADMIN' ||
+      user.role === 'PRINCIPAL' ||
+      user.role === 'HEADMASTER'
+    ) {
       return true;
     }
 

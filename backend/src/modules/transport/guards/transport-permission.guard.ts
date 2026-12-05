@@ -39,7 +39,12 @@ export class TransportPermissionGuard implements CanActivate {
     }
 
     // Platform Super Admin / Tenant Admin has all permissions
-    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
+    if (
+      user.role === 'SUPER_ADMIN' ||
+      user.role === 'ADMIN' ||
+      user.role === 'PRINCIPAL' ||
+      user.role === 'HEADMASTER'
+    ) {
       return true;
     }
 

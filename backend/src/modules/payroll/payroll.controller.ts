@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   PayrollPermissionGuard,
@@ -37,7 +38,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller('payroll')
-@UseGuards(TenantAuthGuard, PayrollPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, PayrollPermissionGuard)
 export class PayrollController {
   constructor(
     private readonly structureService: SalaryStructureService,

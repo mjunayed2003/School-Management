@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '../../../../components/auth/can';
 import { Button, Modal, Select, Textarea } from '../../../../components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -68,10 +69,7 @@ export default function ComplaintsStaffInboxPage() {
         type: 'COMPLAINT',
         category: 'CANTEEN',
         priority: 'HIGH',
-        title: bi(
-          'Canteen food being kept uncovered',
-          'ক্যান্টিনের খাবার ঢাকনা ছাড়া রাখা হচ্ছে',
-        ),
+        title: bi('Canteen food being kept uncovered', 'ক্যান্টিনের খাবার ঢাকনা ছাড়া রাখা হচ্ছে'),
         description: bi(
           'Flies are landing on food during lunch service and proper hygiene is not being maintained.',
           'দুপুরের খাবার পরিবেশনের সময় মাছি পড়ছে এবং হাইজিন রক্ষা করা হচ্ছে না।',
@@ -206,6 +204,7 @@ export default function ComplaintsStaffInboxPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/complaints" label="Complaints & Grievance API" />
       {/* Header */}
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -511,7 +510,11 @@ export default function ComplaintsStaffInboxPage() {
               />
 
               <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setSelectedComplaintId(null)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSelectedComplaintId(null)}
+                >
                   {bi('Close', 'বন্ধ করুন')}
                 </Button>
                 <Button type="button" onClick={handleUpdateStatusAndResolution}>

@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import {
   PromotionPermissionGuard,
@@ -31,7 +32,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller(['promotion', 'api/v1/promotion'])
-@UseGuards(TenantAuthGuard, PromotionPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, PromotionPermissionGuard)
 export class PromotionController {
   constructor(private readonly promotionService: PromotionService) {}
 

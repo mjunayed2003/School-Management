@@ -183,6 +183,7 @@ export const enrollApplicantSchema = z
     rollNumber: z.string().min(1).max(50).optional().nullable(),
     studentCode: z.string().max(50).optional().nullable(),
     calculateFeeBreakdown: z.boolean().optional().default(true),
+    allowDirectEnroll: z.boolean().optional().default(false),
   })
   .strict();
 

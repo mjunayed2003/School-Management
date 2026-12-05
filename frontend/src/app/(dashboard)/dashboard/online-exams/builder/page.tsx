@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Modal } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -36,8 +37,12 @@ export default function ExamBuilderPage() {
   const [title, setTitle] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(45);
   const [negativeMarkingRate, setNegativeMarkingRate] = useState(0.25);
-  const [concurrencySetting, setConcurrencySetting] = useState<'BLOCK_NEW' | 'INVALIDATE_EXISTING'>('BLOCK_NEW');
-  const [showResultsPolicy, setShowResultsPolicy] = useState<'IMMEDIATELY' | 'AFTER_EXAM_END' | 'MANUAL_RELEASE'>('AFTER_EXAM_END');
+  const [concurrencySetting, setConcurrencySetting] = useState<'BLOCK_NEW' | 'INVALIDATE_EXISTING'>(
+    'BLOCK_NEW',
+  );
+  const [showResultsPolicy, setShowResultsPolicy] = useState<
+    'IMMEDIATELY' | 'AFTER_EXAM_END' | 'MANUAL_RELEASE'
+  >('AFTER_EXAM_END');
 
   // Dynamic Rule state
   const [rules, setRules] = useState<ExamRule[]>([
@@ -86,6 +91,10 @@ export default function ExamBuilderPage() {
       permission="onlineexam.manage"
       fallback={
         <div className="p-6 text-rose-600">
+          <LiveApiSyncBadge
+            endpoint="/api/v1/online-exams/exams"
+            label="Online Exams Builder API"
+          />
           {bi(
             'Unauthorized access. Permission is required to manage online exams.',
             'অননুমোদিত অ্যাক্সেস। অনলাইন পরীক্ষা পরিচালনা করতে পারমিশন প্রয়োজন।',
@@ -115,20 +124,28 @@ export default function ExamBuilderPage() {
         {/* Existing Exams */}
         <div className="grid grid-cols-1 gap-4">
           {exams.map((exam) => (
-            <div key={exam.id} className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4">
+            <div
+              key={exam.id}
+              className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-4"
+            >
               <div className="flex flex-wrap justify-between items-start gap-4">
                 <div>
                   <div className="flex items-center gap-3">
                     <h3 className="text-lg font-bold text-slate-900">{exam.title}</h3>
-                    <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
-                      exam.status === 'PUBLISHED' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
-                    }`}>
+                    <span
+                      className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
+                        exam.status === 'PUBLISHED'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
                       {exam.status}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    {bi('Subject:', 'বিষয়:')} {exam.subject} | {bi('Duration:', 'সময়:')} {exam.durationMinutes}{' '}
-                    {bi('mins', 'মিনিট')} | {bi('Total Marks:', 'পূর্ণমান:')} {exam.totalMarks}
+                    {bi('Subject:', 'বিষয়:')} {exam.subject} | {bi('Duration:', 'সময়:')}{' '}
+                    {exam.durationMinutes} {bi('mins', 'মিনিট')} | {bi('Total Marks:', 'পূর্ণমান:')}{' '}
+                    {exam.totalMarks}
                   </p>
                 </div>
 
@@ -137,7 +154,9 @@ export default function ExamBuilderPage() {
                     <Button
                       variant="primary"
                       onClick={() => {
-                        setExams(exams.map((e) => e.id === exam.id ? { ...e, status: 'PUBLISHED' } : e));
+                        setExams(
+                          exams.map((e) => (e.id === exam.id ? { ...e, status: 'PUBLISHED' } : e)),
+                        );
                       }}
                     >
                       {bi('Publish Exam', 'পরীক্ষা প্রকাশ করুন (Publish)')}
@@ -146,7 +165,9 @@ export default function ExamBuilderPage() {
                     <Button
                       variant="outline"
                       onClick={() => {
-                        setExams(exams.map((e) => e.id === exam.id ? { ...e, status: 'CLOSED' } : e));
+                        setExams(
+                          exams.map((e) => (e.id === exam.id ? { ...e, status: 'CLOSED' } : e)),
+                        );
                       }}
                     >
                       {bi('Close Exam', 'পরীক্ষা সমাপ্ত করুন (Close)')}
@@ -158,21 +179,32 @@ export default function ExamBuilderPage() {
               {/* Policy Settings Matrix */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 bg-slate-50 rounded-xl text-xs">
                 <div>
-                  <span className="text-slate-500 block">{bi('Negative Marking:', 'নেগেটিভ মার্কিং:')}</span>
+                  <span className="text-slate-500 block">
+                    {bi('Negative Marking:', 'নেগেটিভ মার্কিং:')}
+                  </span>
                   <span className="font-bold text-slate-800">
-                    {bi(`${exam.negativeMarkingRate * 100}% deduction`, `${exam.negativeMarkingRate * 100}% হারে কর্তন`)}
+                    {bi(
+                      `${exam.negativeMarkingRate * 100}% deduction`,
+                      `${exam.negativeMarkingRate * 100}% হারে কর্তন`,
+                    )}
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">{bi('Session Control Policy:', 'সেশন কন্ট্রোল নীতি:')}</span>
+                  <span className="text-slate-500 block">
+                    {bi('Session Control Policy:', 'সেশন কন্ট্রোল নীতি:')}
+                  </span>
                   <span className="font-bold text-indigo-700">{exam.concurrencySetting}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">{bi('Results Release Policy:', 'ফলাফল প্রদর্শন নীতি:')}</span>
+                  <span className="text-slate-500 block">
+                    {bi('Results Release Policy:', 'ফলাফল প্রদর্শন নীতি:')}
+                  </span>
                   <span className="font-bold text-slate-800">{exam.showResultsPolicy}</span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block">{bi('Server-Timer Policy:', 'সার্ভার-টাইমার নীতি:')}</span>
+                  <span className="text-slate-500 block">
+                    {bi('Server-Timer Policy:', 'সার্ভার-টাইমার নীতি:')}
+                  </span>
                   <span className="font-bold text-emerald-700">Strict Server-Side Only</span>
                 </div>
               </div>
@@ -189,9 +221,13 @@ export default function ExamBuilderPage() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {rules.map((r) => (
-                    <span key={r.id} className="text-xs bg-indigo-50 border border-indigo-200 text-indigo-800 px-3 py-1 rounded-lg">
+                    <span
+                      key={r.id}
+                      className="text-xs bg-indigo-50 border border-indigo-200 text-indigo-800 px-3 py-1 rounded-lg"
+                    >
                       {bi('Tag:', 'ট্যাগ:')} <strong>#{r.tag}</strong> ({r.difficulty}) —{' '}
-                      <strong>{bi(`${r.count} Questions`, `${r.count} টি প্রশ্ন`)}</strong> ({bi(`${r.points} Marks`, `${r.points} মার্কস`)})
+                      <strong>{bi(`${r.count} Questions`, `${r.count} টি প্রশ্ন`)}</strong> (
+                      {bi(`${r.points} Marks`, `${r.points} মার্কস`)})
                     </span>
                   ))}
                 </div>
@@ -241,9 +277,15 @@ export default function ExamBuilderPage() {
                     value={negativeMarkingRate.toString()}
                     onChange={(e) => setNegativeMarkingRate(parseFloat(e.target.value))}
                   >
-                    <option value="0.0">{bi('0.0 (No negative marking)', '0.0 (নেগেটিভ মার্কিং নেই)')}</option>
-                    <option value="0.25">{bi('0.25 (25% deducted per mistake)', '0.25 (প্রতি ভুলে ২৫% কর্তন)')}</option>
-                    <option value="0.50">{bi('0.50 (50% deducted per mistake)', '0.50 (প্রতি ভুলে ৫০% কর্তন)')}</option>
+                    <option value="0.0">
+                      {bi('0.0 (No negative marking)', '0.0 (নেগেটিভ মার্কিং নেই)')}
+                    </option>
+                    <option value="0.25">
+                      {bi('0.25 (25% deducted per mistake)', '0.25 (প্রতি ভুলে ২৫% কর্তন)')}
+                    </option>
+                    <option value="0.50">
+                      {bi('0.50 (50% deducted per mistake)', '0.50 (প্রতি ভুলে ৫০% কর্তন)')}
+                    </option>
                   </Select>
                 </div>
               </div>
@@ -255,11 +297,18 @@ export default function ExamBuilderPage() {
                   </label>
                   <Select
                     value={concurrencySetting}
-                    onChange={(e) => setConcurrencySetting(e.target.value as any)}
+                    onChange={(e) =>
+                      setConcurrencySetting(e.target.value as typeof concurrencySetting)
+                    }
                   >
-                    <option value="BLOCK_NEW">{bi('BLOCK_NEW (Block second device)', 'BLOCK_NEW (দ্বিতীয় ডিভাইস ব্লক)')}</option>
+                    <option value="BLOCK_NEW">
+                      {bi('BLOCK_NEW (Block second device)', 'BLOCK_NEW (দ্বিতীয় ডিভাইস ব্লক)')}
+                    </option>
                     <option value="INVALIDATE_EXISTING">
-                      {bi('INVALIDATE_EXISTING (Invalidate previous session)', 'INVALIDATE_EXISTING (পূর্বের সেশন বাতিল)')}
+                      {bi(
+                        'INVALIDATE_EXISTING (Invalidate previous session)',
+                        'INVALIDATE_EXISTING (পূর্বের সেশন বাতিল)',
+                      )}
                     </option>
                   </Select>
                 </div>
@@ -269,11 +318,25 @@ export default function ExamBuilderPage() {
                   </label>
                   <Select
                     value={showResultsPolicy}
-                    onChange={(e) => setShowResultsPolicy(e.target.value as any)}
+                    onChange={(e) =>
+                      setShowResultsPolicy(e.target.value as typeof showResultsPolicy)
+                    }
                   >
-                    <option value="IMMEDIATELY">{bi('IMMEDIATELY (Upon submission)', 'IMMEDIATELY (জমার সাথে সাথে)')}</option>
-                    <option value="AFTER_EXAM_END">{bi('AFTER_EXAM_END (After exam window ends)', 'AFTER_EXAM_END (পরীক্ষার মেয়াদ শেষে)')}</option>
-                    <option value="MANUAL_RELEASE">{bi('MANUAL_RELEASE (When teacher releases)', 'MANUAL_RELEASE (শিক্ষক রিলিজ দিলে)')}</option>
+                    <option value="IMMEDIATELY">
+                      {bi('IMMEDIATELY (Upon submission)', 'IMMEDIATELY (জমার সাথে সাথে)')}
+                    </option>
+                    <option value="AFTER_EXAM_END">
+                      {bi(
+                        'AFTER_EXAM_END (After exam window ends)',
+                        'AFTER_EXAM_END (পরীক্ষার মেয়াদ শেষে)',
+                      )}
+                    </option>
+                    <option value="MANUAL_RELEASE">
+                      {bi(
+                        'MANUAL_RELEASE (When teacher releases)',
+                        'MANUAL_RELEASE (শিক্ষক রিলিজ দিলে)',
+                      )}
+                    </option>
                   </Select>
                 </div>
               </div>
@@ -292,7 +355,10 @@ export default function ExamBuilderPage() {
                     value={newRuleTag}
                     onChange={(e) => setNewRuleTag(e.target.value)}
                   />
-                  <Select value={newRuleDifficulty} onChange={(e) => setNewRuleDifficulty(e.target.value)}>
+                  <Select
+                    value={newRuleDifficulty}
+                    onChange={(e) => setNewRuleDifficulty(e.target.value)}
+                  >
                     <option value="EASY">Easy</option>
                     <option value="MEDIUM">Medium</option>
                     <option value="HARD">Hard</option>

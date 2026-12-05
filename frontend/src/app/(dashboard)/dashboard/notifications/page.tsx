@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Textarea } from '@/components/ui/index';
-import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 type NotificationTab = 'wallet' | 'templates' | 'logs';
@@ -61,10 +61,7 @@ export default function NotificationsPage() {
     () => [
       {
         id: 'tpl-1',
-        name: bi(
-          'Daily Absence Notice',
-          'দৈনিক অনুপস্থিতি নোটিশ (Absent Notice)',
-        ),
+        name: bi('Daily Absence Notice', 'দৈনিক অনুপস্থিতি নোটিশ (Absent Notice)'),
         language: locale === 'bn' ? 'bn' : 'en',
         content: bi(
           'Dear Guardian, your child {student_name} is absent from school today ({date}).',
@@ -74,10 +71,7 @@ export default function NotificationsPage() {
       },
       {
         id: 'tpl-2',
-        name: bi(
-          'Monthly Fee Due Notice',
-          'মাসিক ফি বকেয়া নোটিশ (Fee Due Notice)',
-        ),
+        name: bi('Monthly Fee Due Notice', 'মাসিক ফি বকেয়া নোটিশ (Fee Due Notice)'),
         language: locale === 'bn' ? 'bn' : 'en',
         content: bi(
           'Dear Guardian, please pay the current month due of BDT {due_amount} for {student_name}.',
@@ -101,7 +95,7 @@ export default function NotificationsPage() {
   // Bangla / Unicode SMS Calculation:
   // If contains Unicode (Bangla): single = 70 chars, multipart = 67 chars per segment.
   // Standard GSM-7: single = 160 chars, multipart = 153 chars per segment.
-  const isUnicode = /[^\u0000-\u007F]/.test(calculatorText);
+  const isUnicode = Array.from(calculatorText).some((ch) => ch.charCodeAt(0) > 127);
   const charLimitSingle = isUnicode ? 70 : 160;
   const charLimitMulti = isUnicode ? 67 : 153;
   const charCount = calculatorText.length;
@@ -181,6 +175,10 @@ export default function NotificationsPage() {
       }
     >
       <div className="space-y-6">
+        <LiveApiSyncBadge
+          endpoint="/api/v1/notifications/wallet"
+          label="SMS Wallet & Notifications API"
+        />
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -240,10 +238,7 @@ export default function NotificationsPage() {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {bi(
-              'Templates & Segment Calculator',
-              'টেমপ্লেট ও সেগমেন্ট হিসাবক (Templates)',
-            )}
+            {bi('Templates & Segment Calculator', 'টেমপ্লেট ও সেগমেন্ট হিসাবক (Templates)')}
           </button>
           <button
             type="button"
@@ -309,7 +304,7 @@ export default function NotificationsPage() {
                   <Select
                     label={bi('Payment Method', 'পেমেন্ট মাধ্যম')}
                     value={topupMethod}
-                    onChange={(e) => setTopupMethod(e.target.value as any)}
+                    onChange={(e) => setTopupMethod(e.target.value as typeof topupMethod)}
                     options={[
                       {
                         value: 'BKASH',

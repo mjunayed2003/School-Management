@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
   InventoryPermissionGuard,
   RequireInventoryPermission,
@@ -27,7 +28,7 @@ interface RequestWithPrincipal extends Request {
 }
 
 @Controller('inventory')
-@UseGuards(TenantAuthGuard, InventoryPermissionGuard)
+@UseGuards(JwtAuthGuard, TenantAuthGuard, InventoryPermissionGuard)
 export class InventoryController {
   constructor(
     private readonly catalogService: InventoryCatalogService,

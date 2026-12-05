@@ -66,7 +66,8 @@ export function verifyMigrationsStatically(): { valid: boolean; violations: stri
     const tableName = match[1]!;
     const tableBody = match[2]!;
 
-    if (/tenant_id/i.test(tableBody)) {
+    // Exclude platform-level master tables whose nullable tenant_id only references a provisioned tenant
+    if (/tenant_id/i.test(tableBody) && tableName !== 'tenant_applications') {
       tenantTables.add(tableName);
     }
     if (/branch_id/i.test(tableBody) || /from_branch_id/i.test(tableBody)) {

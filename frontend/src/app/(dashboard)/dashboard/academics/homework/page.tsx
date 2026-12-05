@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '../../../../../components/auth/can';
 import { Button, Input, Modal, Select, Textarea } from '../../../../../components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -226,14 +227,12 @@ export default function HomeworkManagementPage() {
 
   return (
     <div className="space-y-6">
+      <LiveApiSyncBadge endpoint="/api/v1/lms/courses" label="Homework & Assignments API" />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            {bi(
-              'Homework & Grading Portal',
-              'হোমওয়ার্ক ও মূল্যায়ন পোর্টাল (Homework & Grading)',
-            )}
+            {bi('Homework & Grading Portal', 'হোমওয়ার্ক ও মূল্যায়ন পোর্টাল (Homework & Grading)')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {bi(
@@ -268,10 +267,7 @@ export default function HomeworkManagementPage() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          {bi(
-            `Homework List (${assignments.length})`,
-            `হোমওয়ার্ক সূচি (${assignments.length})`,
-          )}
+          {bi(`Homework List (${assignments.length})`, `হোমওয়ার্ক সূচি (${assignments.length})`)}
         </button>
         {selectedHw && (
           <button
@@ -283,10 +279,7 @@ export default function HomeworkManagementPage() {
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            {bi(
-              `Submissions & Grading: ${selectedHw.title}`,
-              `জমা ও গ্রেডিং: ${selectedHw.title}`,
-            )}
+            {bi(`Submissions & Grading: ${selectedHw.title}`, `জমা ও গ্রেডিং: ${selectedHw.title}`)}
           </button>
         )}
       </div>
@@ -472,7 +465,9 @@ export default function HomeworkManagementPage() {
               <table className="w-full text-left text-xs text-slate-600">
                 <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200 text-[11px] uppercase tracking-wider">
                   <tr>
-                    <th className="px-5 py-3">{bi('Roll & Student Name', 'রোল ও শিক্ষার্থীর নাম')}</th>
+                    <th className="px-5 py-3">
+                      {bi('Roll & Student Name', 'রোল ও শিক্ষার্থীর নাম')}
+                    </th>
                     <th className="px-4 py-3">{bi('Submitted At', 'জমার সময়')}</th>
                     <th className="px-4 py-3">{bi('Attachment', 'সংযুক্তি ফাইল')}</th>
                     <th className="px-4 py-3 text-center">{bi('Status', 'স্থিতি (Status)')}</th>
@@ -598,11 +593,7 @@ export default function HomeworkManagementPage() {
             />
 
             <div className="flex justify-end gap-2 pt-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setGradingSubmissionId(null)}
-              >
+              <Button type="button" variant="outline" onClick={() => setGradingSubmissionId(null)}>
                 {bi('Cancel', 'বাতিল')}
               </Button>
               <Button type="button" onClick={handleSaveGrade}>

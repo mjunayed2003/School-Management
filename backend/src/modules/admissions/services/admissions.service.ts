@@ -579,7 +579,8 @@ export class AdmissionsService {
       if (dto.previousGpa !== undefined) updateData.previousGpa = dto.previousGpa;
       if (dto.guardianNameEn !== undefined) updateData.guardianNameEn = dto.guardianNameEn;
       if (dto.guardianNameBn !== undefined) updateData.guardianNameBn = dto.guardianNameBn;
-      if (dto.guardianRelationship !== undefined) updateData.guardianRelationship = dto.guardianRelationship;
+      if (dto.guardianRelationship !== undefined)
+        updateData.guardianRelationship = dto.guardianRelationship;
       if (dto.quotaApplied !== undefined) updateData.quotaApplied = dto.quotaApplied;
 
       if (dto.birthRegNo !== undefined) {
@@ -919,9 +920,17 @@ export class AdmissionsService {
         throw new ConflictException('Applicant has already been enrolled');
       }
 
-      if (application.status !== 'SELECTED' && application.status !== 'ACCEPTED') {
+      if (application.status === 'REJECTED' || application.status === 'WITHDRAWN') {
         throw new BadRequestException(
-          `Candidate cannot be enrolled from status '${application.status}'. Candidate must be in 'SELECTED' or 'ACCEPTED' status.`,
+          `Candidate cannot be enrolled from terminal status '${application.status}'. Re-open to 'UNDER_REVIEW' first.`,
+        );
+      }
+
+      const isStandardEnrollable =
+        application.status === 'SELECTED' || application.status === 'ACCEPTED';
+      if (!isStandardEnrollable && !dto.allowDirectEnroll) {
+        throw new BadRequestException(
+          `Candidate cannot be enrolled from status '${application.status}'. Candidate must be in 'SELECTED' or 'ACCEPTED' status, or enable direct enrollment.`,
         );
       }
 
