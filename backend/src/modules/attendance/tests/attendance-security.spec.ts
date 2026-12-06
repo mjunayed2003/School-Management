@@ -146,6 +146,9 @@ describe('Attendance Module Security & Adversarial Test Suite', () => {
             absentSmsTemplateCode: 'STUDENT_ABSENT',
           }),
         },
+        attendanceHoliday: {
+          findFirst: vi.fn().mockResolvedValue(null),
+        },
         userRole: {
           count: vi.fn().mockResolvedValue(0),
         },
@@ -225,6 +228,9 @@ describe('Attendance Module Security & Adversarial Test Suite', () => {
             enableAbsentSms: false,
             absentSmsTemplateCode: 'STUDENT_ABSENT',
           }),
+        },
+        attendanceHoliday: {
+          findFirst: vi.fn().mockResolvedValue(null),
         },
         userRole: {
           count: vi.fn().mockResolvedValue(0),

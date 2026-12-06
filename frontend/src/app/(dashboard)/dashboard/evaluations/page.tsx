@@ -1,644 +1,542 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
-import { Can } from '../../../../components/auth/can';
-import { Button, Input, Modal, Select, Textarea } from '../../../../components/ui';
+import { Can } from '@/components/auth/can';
+import { Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { apiClient } from '@/lib/api-client';
 
-interface EvaluationQuestion {
-  id: string;
-  prompt: string;
-  type: 'RATING_5' | 'MULTIPLE_CHOICE' | 'TEXT';
-  options?: string[] | undefined;
-  isRequired: boolean;
-}
-
-interface EvaluationForm {
+interface PerformanceCycle {
   id: string;
   title: string;
-  description: string;
-  targetAudience: 'STUDENTS' | 'GUARDIANS' | 'TEACHERS' | 'ALL';
-  status: 'ACTIVE' | 'DRAFT' | 'CLOSED';
-  questionsCount: number;
-  responsesCount: number;
-  averageRating?: number | undefined;
+  cycleType: 'ANNUAL' | 'MID_YEAR' | 'PROBATION' | 'SPECIAL';
+  status: 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
+  startDate: string;
+  endDate: string;
+  selfReviewDeadline?: string | null;
+  managerReviewDeadline?: string | null;
+  _count?: { reviews?: number };
+}
+
+interface StaffProfileOption {
+  id: string;
+  name?: string;
+  employeeId?: string;
+  designation?: string;
+}
+
+interface PerformanceReviewItem {
+  id: string;
+  cycleId: string;
+  status: string;
+  overallScore?: number | null;
+  overallRating?: string | null;
+  recommendations?: string | null;
+  cycle?: { title?: string };
+  staffProfile?: { name?: string; employeeId?: string; designation?: string };
+  reviewerProfile?: { name?: string; employeeId?: string };
+}
+
+function unwrapArray<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const rec = res as Record<string, unknown>;
+    if (Array.isArray(rec.data)) return rec.data as T[];
+    if (Array.isArray(rec.items)) return rec.items as T[];
+  }
+  return [];
 }
 
 export default function EvaluationsDashboardPage() {
   const { bi } = useDashboardI18n();
-  const [activeTab, setActiveTab] = useState<'FORMS' | 'RESULTS' | 'BUILDER'>('FORMS');
+  const [activeTab, setActiveTab] = useState<'CYCLES' | 'REVIEWS'>('CYCLES');
 
-  const seedForms = useMemo<EvaluationForm[]>(
-    () => [
-      {
-        id: 'eval-01',
-        title: bi(
-          'Annual Teaching Quality & Classroom Environment Evaluation 2026',
-          'বার্ষিক শিক্ষণ মান ও শ্রেণিকক্ষ পরিবেশ মূল্যায়ন ২০২৬',
-        ),
-        description: bi(
-          'Guardian and student feedback on teacher-student interaction, teaching quality, and lab facilities.',
-          'শিক্ষক-শিক্ষার্থী মিথস্ক্রিয়া, পাঠদানের মান ও ল্যাব সুবিধা সংক্রান্ত অভিভাবক ও শিক্ষার্থী মতামত।',
-        ),
-        targetAudience: 'ALL',
-        status: 'ACTIVE',
-        questionsCount: 5,
-        responsesCount: 142,
-        averageRating: 4.6,
-      },
-      {
-        id: 'eval-02',
-        title: bi(
-          'Canteen & Nutritious Food Service Feedback',
-          'ক্যান্টিন ও পুষ্টিকর খাবার পরিবেশন ফিডব্যাক',
-        ),
-        description: bi(
-          'Student survey on school canteen food quality, cleanliness, and pricing.',
-          'স্কুল ক্যান্টিনের খাবারের মান, পরিচ্ছন্নতা ও মূল্য সংক্রান্ত শিক্ষার্থী জরিপ।',
-        ),
-        targetAudience: 'STUDENTS',
-        status: 'ACTIVE',
-        questionsCount: 4,
-        responsesCount: 88,
-        averageRating: 3.9,
-      },
-    ],
-    [bi],
+  const [cycles, setCycles] = useState<PerformanceCycle[]>([]);
+  const [staffList, setStaffList] = useState<StaffProfileOption[]>([]);
+  const [myReviews, setMyReviews] = useState<PerformanceReviewItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Create Cycle Modal
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [cycleType, setCycleType] = useState<'ANNUAL' | 'MID_YEAR' | 'PROBATION' | 'SPECIAL'>(
+    'ANNUAL',
   );
+  const today = new Date().toISOString().split('T')[0]!;
+  const [startDate, setStartDate] = useState(today);
+  const [endDate, setEndDate] = useState(() => {
+    const d = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    return d.toISOString().split('T')[0]!;
+  });
 
-  const [createdForms, setCreatedForms] = useState<EvaluationForm[]>([]);
-  const forms = useMemo(() => [...createdForms, ...seedForms], [createdForms, seedForms]);
+  // Assign Reviewer Modal
+  const [assignCycleId, setAssignCycleId] = useState<string | null>(null);
+  const [staffProfileId, setStaffProfileId] = useState('');
+  const [reviewerStaffProfileId, setReviewerStaffProfileId] = useState('');
 
-  const [selectedFormId, setSelectedFormId] = useState<string | null>('eval-01');
-  const selectedForm = forms.find((f) => f.id === selectedFormId) || null;
+  // Manager Review / Finalize Modal
+  const [reviewingItem, setReviewingItem] = useState<PerformanceReviewItem | null>(null);
+  const [reviewScore, setReviewScore] = useState('85');
+  const [reviewRating, setReviewRating] = useState('EXCEEDS_EXPECTATIONS');
+  const [reviewNotes, setReviewNotes] = useState('');
 
-  // Form builder state
-  const [builderTitle, setBuilderTitle] = useState('');
-  const [builderDesc, setBuilderDesc] = useState('');
-  const [builderAudience, setBuilderAudience] = useState<
-    'STUDENTS' | 'GUARDIANS' | 'TEACHERS' | 'ALL'
-  >('ALL');
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [cyclesRes, staffRes, reviewsRes] = await Promise.all([
+        apiClient.get<unknown>('/api/v1/hr/performance/cycles'),
+        apiClient.get<unknown>('/api/v1/hr/staff?limit=100').catch(() => []),
+        apiClient.get<unknown>('/api/v1/hr/performance/reviews/me').catch(() => []),
+      ]);
+      setCycles(unwrapArray<PerformanceCycle>(cyclesRes));
+      const staff = unwrapArray<StaffProfileOption>(staffRes);
+      setStaffList(staff);
+      setMyReviews(unwrapArray<PerformanceReviewItem>(reviewsRes));
 
-  const seedQuestions = useMemo<EvaluationQuestion[]>(
-    () => [
-      {
-        id: 'q-1',
-        prompt: bi(
-          "How satisfied are you with the teacher's clarity of instruction and support in class?",
-          'শ্রেণিকক্ষে শিক্ষকের পাঠদানের স্পষ্টতা ও সহায়তা আপনার কাছে কেমন লেগেছে?',
-        ),
-        type: 'RATING_5',
-        isRequired: true,
-      },
-      {
-        id: 'q-2',
-        prompt: bi(
-          'Your satisfaction level with school security and gate control:',
-          'বিদ্যালয়ের নিরাপত্তাব্যবস্থা ও গেট নিয়ন্ত্রণ সংক্রান্ত আপনার সন্তুষ্টির মাত্রা:',
-        ),
-        type: 'RATING_5',
-        isRequired: true,
-      },
-      {
-        id: 'q-3',
-        prompt: bi(
-          'Your valuable suggestions for overall improvement of the institution:',
-          'প্রতিষ্ঠানটির সার্বিক মানোন্নয়নে আপনার মূল্যবান পরামর্শ:',
-        ),
-        type: 'TEXT',
-        isRequired: false,
-      },
-    ],
-    [bi],
-  );
+      if (staff.length > 0 && !staffProfileId) setStaffProfileId(staff[0]!.id);
+      if (staff.length > 1 && !reviewerStaffProfileId) setReviewerStaffProfileId(staff[1]!.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load staff evaluations');
+    } finally {
+      setLoading(false);
+    }
+  }, [staffProfileId, reviewerStaffProfileId]);
 
-  const [addedQuestions, setAddedQuestions] = useState<EvaluationQuestion[]>([]);
-  const [removedQuestionIds, setRemovedQuestionIds] = useState<Record<string, boolean>>({});
-  const questions = useMemo(
-    () => [...seedQuestions, ...addedQuestions].filter((q) => !removedQuestionIds[q.id]),
-    [seedQuestions, addedQuestions, removedQuestionIds],
-  );
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
-  const [newQuestionPrompt, setNewQuestionPrompt] = useState('');
-  const [newQuestionType, setNewQuestionType] = useState<'RATING_5' | 'MULTIPLE_CHOICE' | 'TEXT'>(
-    'RATING_5',
-  );
-  const [newQuestionOptions, setNewQuestionOptions] = useState('');
-  const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
-
-  const handleOpenQuestionModal = () => {
-    setNewQuestionOptions(
-      bi('Very Satisfied, Satisfied, Neutral, Dissatisfied', 'খুব সন্তুষ্ট, সন্তুষ্ট, সাধারণ, অসন্তুষ্ট'),
-    );
-    setIsQuestionModalOpen(true);
+  const handleCreateCycle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post('/api/v1/hr/performance/cycles', {
+        title: title.trim(),
+        cycleType,
+        startDate,
+        endDate,
+      });
+      setCreateModalOpen(false);
+      setTitle('');
+      setFeedback(
+        bi('Evaluation cycle created successfully!', 'মূল্যায়ন সাইকেল সফলভাবে তৈরি হয়েছে!'),
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create evaluation cycle');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleAddQuestion = () => {
-    if (!newQuestionPrompt.trim()) return;
-
-    const newQ: EvaluationQuestion = {
-      id: `q-${Date.now()}`,
-      prompt: newQuestionPrompt.trim(),
-      type: newQuestionType,
-      options:
-        newQuestionType === 'MULTIPLE_CHOICE'
-          ? newQuestionOptions
-              .split(',')
-              .map((o) => o.trim())
-              .filter(Boolean)
-          : undefined,
-      isRequired: true,
-    };
-
-    setAddedQuestions([...addedQuestions, newQ]);
-    setNewQuestionPrompt('');
-    setIsQuestionModalOpen(false);
+  const handleUpdateCycleStatus = async (cycleId: string, status: 'ACTIVE' | 'COMPLETED') => {
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.patch(`/api/v1/hr/performance/cycles/${encodeURIComponent(cycleId)}`, {
+        status,
+      });
+      setFeedback(
+        status === 'ACTIVE'
+          ? bi('Evaluation cycle activated!', 'মূল্যায়ন সাইকেল সক্রিয় করা হয়েছে!')
+          : bi('Evaluation cycle marked completed!', 'মূল্যায়ন সাইকেল সম্পন্ন করা হয়েছে!'),
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update cycle status');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleRemoveQuestion = (id: string) => {
-    setRemovedQuestionIds((prev) => ({ ...prev, [id]: true }));
+  const handleAssignPair = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignCycleId || !staffProfileId || !reviewerStaffProfileId) return;
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post(
+        `/api/v1/hr/performance/cycles/${encodeURIComponent(assignCycleId)}/assign`,
+        {
+          staffProfileId,
+          reviewerStaffProfileId,
+        },
+      );
+      setAssignCycleId(null);
+      setFeedback(bi('Staff evaluation pair assigned!', 'শিক্ষক/স্টাফ মূল্যায়ন জুটি নির্ধারিত হয়েছে!'));
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to assign review pair');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handlePublishForm = () => {
-    if (!builderTitle.trim()) return;
-
-    const created: EvaluationForm = {
-      id: `eval-${Date.now()}`,
-      title: builderTitle.trim(),
-      description: builderDesc.trim(),
-      targetAudience: builderAudience,
-      status: 'ACTIVE',
-      questionsCount: questions.length,
-      responsesCount: 0,
-      averageRating: undefined,
-    };
-
-    setCreatedForms([created, ...createdForms]);
-    setSelectedFormId(created.id);
-    setActiveTab('FORMS');
-    setBuilderTitle('');
-    setBuilderDesc('');
-  };
-
-  // Mock aggregated results for selected form
-  const ratingDistribution = [
-    { stars: 5, count: 85, percentage: 60 },
-    { stars: 4, count: 38, percentage: 27 },
-    { stars: 3, count: 12, percentage: 8 },
-    { stars: 2, count: 5, percentage: 4 },
-    { stars: 1, count: 2, percentage: 1 },
-  ];
-
-  const sampleFeedbacks = useMemo(
-    () => [
-      bi(
-        "Teachers' caring attitude and regular homework monitoring are highly commendable.",
-        'শিক্ষকদের যত্নশীল মনোভাব এবং নিয়মিত বাড়ির কাজ তদারকি অত্যন্ত প্রশংসনীয়।',
-      ),
-      bi(
-        'Science laboratory equipment needs further modernization.',
-        'বিজ্ঞান ল্যাবরেটরির যন্ত্রপাতি আরও আধুনিকীকরণ করা প্রয়োজন।',
-      ),
-      bi(
-        'Drinking water filters on campus should be cleaned regularly.',
-        'ক্যাম্পাসে পানীয় জলের ফিল্টারগুলো নিয়মিত পরিষ্কার রাখলে ভালো হয়।',
-      ),
-      bi(
-        'Regular online guardian-teacher communication helps us receive timely updates.',
-        'অভিভাবক-শিক্ষক নিয়মিত অনলাইন যোগাযোগে সময়মতো আপডেট পাচ্ছি।',
-      ),
-    ],
-    [bi],
-  );
-
-  const audienceLabels: Record<EvaluationForm['targetAudience'], string> = {
-    ALL: bi('All (Guardians & Students)', 'সকল (অভিভাবক ও শিক্ষার্থী)'),
-    STUDENTS: bi('Students Only', 'শুধু শিক্ষার্থী'),
-    GUARDIANS: bi('Guardians Only', 'শুধু অভিভাবক'),
-    TEACHERS: bi('Teachers Only', 'শুধু শিক্ষকবৃন্দ'),
+  const handleSubmitManagerReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewingItem) return;
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post(
+        `/api/v1/hr/performance/reviews/${encodeURIComponent(reviewingItem.id)}/manager-review`,
+        {
+          managerReview: { summary: reviewNotes.trim() || 'Reviewed' },
+          overallScore: Math.min(100, Math.max(0, Number(reviewScore) || 0)),
+          overallRating: reviewRating,
+          ...(reviewNotes.trim() ? { recommendations: reviewNotes.trim() } : {}),
+        },
+      );
+      setReviewingItem(null);
+      setReviewNotes('');
+      setFeedback(bi('Manager evaluation submitted!', 'ম্যানেজার মূল্যায়ন জমা হয়েছে!'));
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to submit manager review');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/hr/staff" label="Staff Evaluations API" />
+      <LiveApiSyncBadge endpoint="/api/v1/hr/performance/cycles" label="Staff Evaluations API" />
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            {bi(
-              'Evaluations & Feedback Surveys',
-              'মূল্যায়ন ও মতামত জরিপ (Evaluations & Feedback Forms)',
-            )}
+          <h1 className="text-2xl font-bold text-slate-900">
+            {bi('Teacher & Staff Performance Evaluations', 'শিক্ষক ও স্টাফ মূল্যায়ন ব্যবস্থাপনা')}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-500 mt-1">
             {bi(
-              'Create student and guardian feedback surveys, review responses, and view overall statistics',
-              'শিক্ষার্থী ও অভিভাবকদের মতামত জরিপ তৈরি, প্রতিক্রিয়া পর্যবেক্ষণ ও সার্বিক পরিসংখ্যান',
+              'Create evaluation cycles, assign reviewers to teachers & staff, and record performance reviews.',
+              'মূল্যায়ন সাইকেল তৈরি, শিক্ষক ও স্টাফদের রিভিউয়ার নির্ধারণ এবং পারফরম্যান্স মূল্যায়ন সংরক্ষণ করুন।',
             )}
           </p>
         </div>
-        <Can permission="evaluation.manage">
-          <Button
-            type="button"
-            onClick={() => setActiveTab(activeTab === 'BUILDER' ? 'FORMS' : 'BUILDER')}
-            variant={activeTab === 'BUILDER' ? 'outline' : 'primary'}
-          >
-            {activeTab === 'BUILDER'
-              ? bi('Survey List', 'ফরমের তালিকা')
-              : bi('+ Create New Evaluation Form', '+ নতুন মূল্যায়ন ফরম তৈরি')}
+        <Can permission="academic.manage">
+          <Button variant="primary" onClick={() => setCreateModalOpen(true)}>
+            {bi('+ Create New Evaluation Cycle', '+ নতুন মূল্যায়ন সাইকেল তৈরি করুন')}
           </Button>
         </Can>
       </div>
 
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+          ⚠️ {error}
+        </div>
+      )}
+      {feedback && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
+          ✅ {feedback}
+        </div>
+      )}
+
       {/* Tabs */}
-      <div className="flex border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => setActiveTab('FORMS')}
-          className={`py-2.5 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-            activeTab === 'FORMS'
-              ? 'border-brand-primary text-brand-primary'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
+      <div className="flex gap-2 border-b border-slate-200 pb-3">
+        <Button
+          variant={activeTab === 'CYCLES' ? 'primary' : 'outline'}
+          onClick={() => setActiveTab('CYCLES')}
         >
-          {bi(`Active Survey Forms (${forms.length})`, `সক্রিয় জরিপ ফরমসমূহ (${forms.length})`)}
-        </button>
-        {selectedForm && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('RESULTS')}
-            className={`py-2.5 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'RESULTS'
-                ? 'border-brand-primary text-brand-primary'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            {bi(
-              `Statistics & Results: ${selectedForm.title.slice(0, 25)}...`,
-              `পরিসংখ্যান ও ফলাফল: ${selectedForm.title.slice(0, 25)}...`,
-            )}
-          </button>
-        )}
+          {bi(`Evaluation Cycles (${cycles.length})`, `মূল্যায়ন সাইকেল (${cycles.length})`)}
+        </Button>
+        <Button
+          variant={activeTab === 'REVIEWS' ? 'primary' : 'outline'}
+          onClick={() => setActiveTab('REVIEWS')}
+        >
+          {bi(`My Assigned Reviews (${myReviews.length})`, `আমার মূল্যায়নসমূহ (${myReviews.length})`)}
+        </Button>
       </div>
 
-      {/* TAB 1: FORM BUILDER */}
-      {activeTab === 'BUILDER' && (
-        <Can permission="evaluation.manage">
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-6 max-w-3xl">
-            <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">
-              {bi(
-                'Evaluation Form Builder (Survey Form Designer)',
-                'মূল্যায়ন ফরম বিল্ডার (Survey Form Designer)',
-              )}
-            </h2>
+      {activeTab === 'CYCLES' ? (
+        loading ? (
+          <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+            {bi('Loading evaluation cycles...', 'মূল্যায়ন সাইকেল লোড হচ্ছে...')}
+          </div>
+        ) : cycles.length === 0 ? (
+          <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+            {bi(
+              'No evaluation cycles created yet. Click "+ Create New Evaluation Cycle" to start.',
+              'এখনো কোনো মূল্যায়ন সাইকেল তৈরি হয়নি। শুরু করতে "+ নতুন মূল্যায়ন সাইকেল তৈরি করুন" ক্লিক করুন।',
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {cycles.map((c) => (
+              <div
+                key={c.id}
+                className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span
+                      className={`inline-flex text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                        c.status === 'ACTIVE'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : c.status === 'COMPLETED'
+                            ? 'bg-blue-100 text-blue-800'
+                            : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {c.status}
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 mt-2">{c.title}</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {c.cycleType} · {c.startDate.split('T')[0]} → {c.endDate.split('T')[0]}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[11px] text-slate-500">{bi('Assigned', 'নির্ধারিত')}</p>
+                    <p className="text-lg font-bold text-slate-900">{c._count?.reviews ?? 0}</p>
+                  </div>
+                </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="sm:col-span-2">
-                <Input
-                  label={bi('Survey or Form Title', 'জরিপ বা ফরমের নাম (Title)')}
-                  value={builderTitle}
-                  onChange={(e) => setBuilderTitle(e.target.value)}
-                  placeholder={bi(
-                    'e.g., Half-Yearly Learning Environment Evaluation',
-                    'উদাঃ অর্ধবার্ষিক শিক্ষা পরিবেশ মূল্যায়ন',
-                  )}
-                  required
-                />
+                <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100 justify-end">
+                  <Can permission="academic.manage">
+                    <Button size="sm" variant="outline" onClick={() => setAssignCycleId(c.id)}>
+                      {bi('+ Assign Staff', '+ শিক্ষক/স্টাফ যুক্ত করুন')}
+                    </Button>
+                    {c.status === 'DRAFT' && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={submitting}
+                        onClick={() => void handleUpdateCycleStatus(c.id, 'ACTIVE')}
+                      >
+                        {bi('Activate', 'সক্রিয় করুন')}
+                      </Button>
+                    )}
+                    {c.status === 'ACTIVE' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={submitting}
+                        onClick={() => void handleUpdateCycleStatus(c.id, 'COMPLETED')}
+                      >
+                        {bi('Complete', 'সম্পন্ন করুন')}
+                      </Button>
+                    )}
+                  </Can>
+                </div>
               </div>
+            ))}
+          </div>
+        )
+      ) : myReviews.length === 0 ? (
+        <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+          {bi(
+            'No reviews assigned to your account yet.',
+            'আপনার অ্যাকাউন্টে এখনো কোনো মূল্যায়ন নির্ধারিত নেই।',
+          )}
+        </div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <table className="w-full text-left border-collapse text-sm">
+            <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
+              <tr>
+                <th className="py-3 px-4">{bi('Cycle', 'সাইকেল')}</th>
+                <th className="py-3 px-4">{bi('Staff Member', 'শিক্ষক / স্টাফ')}</th>
+                <th className="py-3 px-4">{bi('Score / Rating', 'স্কোর / রেটিং')}</th>
+                <th className="py-3 px-4">{bi('Status', 'অবস্থা')}</th>
+                <th className="py-3 px-4 text-right">{bi('Action', 'অ্যাকশন')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {myReviews.map((rev) => (
+                <tr key={rev.id} className="hover:bg-slate-50/70">
+                  <td className="py-3 px-4 font-semibold text-slate-900">
+                    {rev.cycle?.title || rev.cycleId.slice(0, 8)}
+                  </td>
+                  <td className="py-3 px-4 text-xs text-slate-700">
+                    {rev.staffProfile?.name || rev.staffProfile?.employeeId || 'Staff'}
+                  </td>
+                  <td className="py-3 px-4 text-xs font-mono">
+                    {rev.overallScore != null ? `${rev.overallScore}/100` : '—'}{' '}
+                    {rev.overallRating ? `(${rev.overallRating})` : ''}
+                  </td>
+                  <td className="py-3 px-4 text-xs font-semibold">{rev.status}</td>
+                  <td className="py-3 px-4 text-right">
+                    <Button size="sm" variant="outline" onClick={() => setReviewingItem(rev)}>
+                      {bi('Submit Review', 'মূল্যায়ন দিন')}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Create Cycle Modal */}
+      {createModalOpen && (
+        <Modal
+          isOpen={createModalOpen}
+          onClose={() => setCreateModalOpen(false)}
+          title={bi('Create New Evaluation Cycle', 'নতুন মূল্যায়ন সাইকেল তৈরি করুন')}
+        >
+          <form onSubmit={(e) => void handleCreateCycle(e)} className="space-y-4">
+            <Input
+              label={bi('Cycle Title *', 'সাইকেলের শিরোনাম *')}
+              placeholder={bi(
+                'e.g., Annual Teaching Quality Evaluation 2026',
+                'যেমন: বার্ষিক শিক্ষণ মান মূল্যায়ন ২০২৬',
+              )}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+            />
+            <Select
+              label={bi('Cycle Type *', 'সাইকেলের ধরন *')}
+              value={cycleType}
+              onChange={(e) =>
+                setCycleType(e.target.value as 'ANNUAL' | 'MID_YEAR' | 'PROBATION' | 'SPECIAL')
+              }
+              options={[
+                { label: 'ANNUAL', value: 'ANNUAL' },
+                { label: 'MID_YEAR', value: 'MID_YEAR' },
+                { label: 'PROBATION', value: 'PROBATION' },
+                { label: 'SPECIAL', value: 'SPECIAL' },
+              ]}
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label={bi('Start Date *', 'শুরুর তারিখ *')}
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                required
+              />
+              <Input
+                label={bi('End Date *', 'শেষ তারিখ *')}
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setCreateModalOpen(false)}>
+                {bi('Cancel', 'বাতিল')}
+              </Button>
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting
+                  ? bi('Creating...', 'তৈরি হচ্ছে...')
+                  : bi('Create Cycle', 'সাইকেল তৈরি করুন')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Assign Staff Review Pair Modal */}
+      {assignCycleId && (
+        <Modal
+          isOpen={!!assignCycleId}
+          onClose={() => setAssignCycleId(null)}
+          title={bi('Assign Staff & Reviewer', 'শিক্ষক/স্টাফ ও রিভিউয়ার নির্ধারণ')}
+        >
+          <form onSubmit={(e) => void handleAssignPair(e)} className="space-y-4">
+            <Select
+              label={bi('Staff Member to Evaluate *', 'যাঁর মূল্যায়ন হবে *')}
+              value={staffProfileId}
+              onChange={(e) => setStaffProfileId(e.target.value)}
+              required
+              options={[
+                { label: bi('-- Select Staff --', '-- স্টাফ নির্বাচন করুন --'), value: '' },
+                ...staffList.map((s) => ({
+                  value: s.id,
+                  label: `${s.name || s.employeeId || 'Staff'}${s.designation ? ` (${s.designation})` : ''}`,
+                })),
+              ]}
+            />
+            <Select
+              label={bi('Reviewer / Evaluator *', 'মূল্যায়নকারী (Reviewer) *')}
+              value={reviewerStaffProfileId}
+              onChange={(e) => setReviewerStaffProfileId(e.target.value)}
+              required
+              options={[
+                { label: bi('-- Select Reviewer --', '-- রিভিউয়ার নির্বাচন করুন --'), value: '' },
+                ...staffList.map((s) => ({
+                  value: s.id,
+                  label: `${s.name || s.employeeId || 'Staff'}${s.designation ? ` (${s.designation})` : ''}`,
+                })),
+              ]}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setAssignCycleId(null)}>
+                {bi('Cancel', 'বাতিল')}
+              </Button>
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting
+                  ? bi('Assigning...', 'নির্ধারণ হচ্ছে...')
+                  : bi('Assign Pair', 'নির্ধারণ করুন')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Submit Manager Review Modal */}
+      {reviewingItem && (
+        <Modal
+          isOpen={!!reviewingItem}
+          onClose={() => setReviewingItem(null)}
+          title={bi('Submit Manager Performance Review', 'ম্যানেজার পারফরম্যান্স মূল্যায়ন জমা দিন')}
+        >
+          <form onSubmit={(e) => void handleSubmitManagerReview(e)} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label={bi('Overall Score (0-100) *', 'মোট স্কোর (০-১০০) *')}
+                type="number"
+                min={0}
+                max={100}
+                value={reviewScore}
+                onChange={(e) => setReviewScore(e.target.value)}
+                required
+              />
               <Select
-                label={bi('Target Audience', 'কাদের জন্য (Target Audience)')}
-                value={builderAudience}
-                onChange={(e) =>
-                  setBuilderAudience(
-                    e.target.value as 'ALL' | 'STUDENTS' | 'GUARDIANS' | 'TEACHERS',
-                  )
-                }
+                label={bi('Overall Rating *', 'সার্বিক রেটিং *')}
+                value={reviewRating}
+                onChange={(e) => setReviewRating(e.target.value)}
                 options={[
-                  {
-                    value: 'ALL',
-                    label: bi('All (Guardians & Students)', 'সকল (অভিভাবক ও শিক্ষার্থী)'),
-                  },
-                  { value: 'STUDENTS', label: bi('Students Only', 'শুধু শিক্ষার্থী') },
-                  { value: 'GUARDIANS', label: bi('Guardians Only', 'শুধু অভিভাবক') },
-                  { value: 'TEACHERS', label: bi('Teachers Only', 'শুধু শিক্ষকবৃন্দ') },
+                  { label: 'OUTSTANDING', value: 'OUTSTANDING' },
+                  { label: 'EXCEEDS_EXPECTATIONS', value: 'EXCEEDS_EXPECTATIONS' },
+                  { label: 'MEETS_EXPECTATIONS', value: 'MEETS_EXPECTATIONS' },
+                  { label: 'NEEDS_IMPROVEMENT', value: 'NEEDS_IMPROVEMENT' },
                 ]}
               />
             </div>
-
             <Textarea
-              label={bi('Short Description & Purpose', 'সংক্ষিপ্ত বিবরণ ও উদ্দেশ্য')}
-              value={builderDesc}
-              onChange={(e) => setBuilderDesc(e.target.value)}
-              placeholder={bi(
-                'Write the purpose and instructions for this survey...',
-                'এই জরিপের উদ্দেশ্য ও নির্দেশনা লিখুন...',
-              )}
-              rows={2}
+              label={bi('Recommendations / Feedback', 'সুপারিশ / মন্তব্য')}
+              value={reviewNotes}
+              onChange={(e) => setReviewNotes(e.target.value)}
+              rows={3}
             />
-
-            {/* Questions List in Builder */}
-            <div className="space-y-3 pt-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  {bi(
-                    `Questions (${questions.length})`,
-                    `প্রশ্নাবলি (Questions - ${questions.length})`,
-                  )}
-                </h3>
-                <Button type="button" variant="outline" size="sm" onClick={handleOpenQuestionModal}>
-                  {bi('+ Add Question', '+ প্রশ্ন যোগ করুন')}
-                </Button>
-              </div>
-
-              <div className="space-y-2">
-                {questions.map((q, idx) => (
-                  <div
-                    key={q.id}
-                    className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex items-start justify-between gap-3 text-xs"
-                  >
-                    <div className="space-y-1">
-                      <div className="font-semibold text-slate-900">
-                        {idx + 1}. {q.prompt}
-                      </div>
-                      <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                        <span>
-                          {bi('Type:', 'ধরন:')}{' '}
-                          <strong className="text-slate-700">
-                            {q.type === 'RATING_5'
-                              ? bi('⭐ Rating (1-5)', '⭐ রেটিং (১-৫)')
-                              : q.type === 'MULTIPLE_CHOICE'
-                                ? bi('🔘 Multiple Choice', '🔘 বহু-নির্বাচনী')
-                                : bi('📝 Open Text', '📝 লিখিত মতামত')}
-                          </strong>
-                        </span>
-                        {q.options && (
-                          <span>
-                            {bi('Options:', 'বিকল্প:')} {q.options.join(', ')}
-                          </span>
-                        )}
-                        <span>
-                          {q.isRequired
-                            ? bi('• Required', '• বাধ্যতামূলক')
-                            : bi('• Optional', '• ঐচ্ছিক')}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveQuestion(q.id)}
-                      className="text-rose-500 hover:text-rose-700 font-semibold cursor-pointer text-xs"
-                    >
-                      {bi('Remove', 'মুছুন')}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-slate-100 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setActiveTab('FORMS')}>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setReviewingItem(null)}>
                 {bi('Cancel', 'বাতিল')}
               </Button>
-              <Button type="button" onClick={handlePublishForm}>
-                {bi('Save & Activate', 'সংরক্ষণ ও সক্রিয় করুন')}
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting
+                  ? bi('Submitting...', 'জমা হচ্ছে...')
+                  : bi('Submit Review', 'মূল্যায়ন জমা দিন')}
               </Button>
             </div>
-          </div>
-        </Can>
+          </form>
+        </Modal>
       )}
-
-      {/* TAB 2: FORMS LIST */}
-      {activeTab === 'FORMS' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {forms.map((form) => (
-            <div
-              key={form.id}
-              className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:border-brand-primary/40 transition-all flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
-                  <span className="bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold">
-                    {bi('Active Survey', 'সক্রিয় জরিপ')}
-                  </span>
-                  <span className="text-slate-500 font-medium">
-                    {bi('Target:', 'লক্ষ্য:')} {audienceLabels[form.targetAudience]}
-                  </span>
-                </div>
-                <h3 className="text-base font-bold text-slate-900">{form.title}</h3>
-                <p className="text-xs text-slate-600 mt-2 line-clamp-2 leading-relaxed">
-                  {form.description}
-                </p>
-
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center p-3 bg-slate-50 rounded-xl">
-                  <div>
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase">
-                      {bi('Questions', 'প্রশ্ন')}
-                    </div>
-                    <div className="text-base font-extrabold text-slate-800">
-                      {form.questionsCount}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase">
-                      {bi('Responses', 'প্রতিক্রিয়া')}
-                    </div>
-                    <div className="text-base font-extrabold text-brand-primary">
-                      {form.responsesCount}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase">
-                      {bi('Avg Rating', 'গড় রেটিং')}
-                    </div>
-                    <div className="text-base font-extrabold text-amber-500">
-                      {form.averageRating ? `★ ${form.averageRating}` : '—'}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs text-slate-400">
-                  {bi('Status: Active', 'স্ট্যাটাস: সক্রিয়')}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setSelectedFormId(form.id);
-                    setActiveTab('RESULTS');
-                  }}
-                >
-                  {bi('View Result Analytics →', 'ফলাফল বিশ্লেষণ দেখুন →')}
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* TAB 3: AGGREGATE RESULTS */}
-      {activeTab === 'RESULTS' && selectedForm && (
-        <div className="space-y-6">
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <span className="text-xs font-semibold text-brand-primary uppercase">
-                {bi('Survey Statistical Analysis', 'জরিপ পরিসংখ্যান বিশ্লেষণ')}
-              </span>
-              <h2 className="text-lg font-bold text-slate-900 mt-0.5">{selectedForm.title}</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                {bi('Total Responses Collected:', 'সর্বমোট সংগৃহীত প্রতিক্রিয়া:')}{' '}
-                <strong>{selectedForm.responsesCount}</strong>
-              </p>
-            </div>
-            <div className="flex items-center gap-4 bg-amber-50 px-4 py-3 rounded-xl border border-amber-200 text-center">
-              <div>
-                <span className="text-[11px] font-bold text-amber-800 uppercase block">
-                  {bi('Average Satisfaction', 'গড় সন্তুষ্টি')}
-                </span>
-                <span className="text-3xl font-extrabold text-amber-600">
-                  {selectedForm.averageRating || 4.6} {bi('/ 5.0', '/ ৫.০')}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Anonymity Protection Guard (k-anonymity threshold >= 5) */}
-          {selectedForm.responsesCount < 5 ? (
-            <div className="p-8 bg-amber-50 border-2 border-amber-300 rounded-2xl text-center space-y-3">
-              <span className="text-3xl">🔒</span>
-              <h3 className="text-base font-bold text-amber-900">
-                {bi(
-                  'Privacy Protection Threshold',
-                  'মূল্যায়ন গোপনীয়তা ও সুরক্ষা (Privacy Protection Threshold)',
-                )}
-              </h3>
-              <p className="text-xs text-amber-800 max-w-md mx-auto leading-relaxed">
-                {bi(
-                  'To ensure respondent privacy and k-anonymity for students and guardians, results and written comments are not revealed until at least 5 responses are collected.',
-                  'শিক্ষার্থী ও অভিভাবকদের ব্যক্তিগত নিরাপত্তা ও নির্ভরযোগ্য বেনামীকরণ (k-anonymity) নিশ্চিত করতে সর্বনিম্ন ৫টি প্রতিক্রিয়া সংগৃহীত না হওয়া পর্যন্ত ফলাফল ও লিখিত মন্তব্য উন্মুক্ত করা হয় না।',
-                )}{' '}
-                ({bi('Currently collected:', 'বর্তমানে সংগৃহীত:')}{' '}
-                <strong>{selectedForm.responsesCount}</strong>)
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Rating Distribution Bar Chart */}
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                <h3 className="text-sm font-bold text-slate-800">
-                  {bi('Rating Distribution', 'স্টার রেটিং বণ্টন (Rating Distribution)')}
-                </h3>
-                <div className="space-y-3">
-                  {ratingDistribution.map((item) => (
-                    <div key={item.stars} className="space-y-1 text-xs">
-                      <div className="flex justify-between text-slate-600 font-medium">
-                        <span>
-                          ★ {item.stars} {bi('Stars', 'স্টার')}
-                        </span>
-                        <span>
-                          {item.count} {bi('responses', 'জন')} ({item.percentage}%)
-                        </span>
-                      </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                        <div
-                          className="bg-amber-400 h-full rounded-full transition-all duration-500"
-                          style={{ width: `${item.percentage}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Qualitative Feedback Snippets */}
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-                <h3 className="text-sm font-bold text-slate-800">
-                  {bi(
-                    'Anonymized Student & Guardian Comments',
-                    'শিক্ষার্থী ও অভিভাবকদের লিখিত মতামত (Anonymized Comments)',
-                  )}
-                </h3>
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                  {sampleFeedbacks.map((fb, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs text-slate-700 italic leading-relaxed"
-                    >
-                      &ldquo;{fb}&rdquo;
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Add Question Modal */}
-      <Modal
-        isOpen={isQuestionModalOpen}
-        onClose={() => setIsQuestionModalOpen(false)}
-        title={bi('Add New Question', 'নতুন প্রশ্ন যোগ করুন')}
-      >
-        <div className="space-y-4">
-          <Input
-            label={bi('Question Prompt', 'প্রশ্নের বিবরণ (Question Prompt)')}
-            value={newQuestionPrompt}
-            onChange={(e) => setNewQuestionPrompt(e.target.value)}
-            placeholder={bi(
-              'e.g., Your feedback on the use of teaching aids in the classroom:',
-              'উদাঃ শ্রেণিকক্ষে শিক্ষা উপকরণের ব্যবহার সম্পর্কে আপনার মতামত:',
-            )}
-            required
-          />
-
-          <Select
-            label={bi('Question Type', 'উত্তরের ধরন (Question Type)')}
-            value={newQuestionType}
-            onChange={(e) =>
-              setNewQuestionType(e.target.value as 'RATING_5' | 'MULTIPLE_CHOICE' | 'TEXT')
-            }
-            options={[
-              {
-                value: 'RATING_5',
-                label: bi('⭐ 5-Star Rating (1 to 5 Stars)', '⭐ ৫-স্টার রেটিং (1 to 5 Stars)'),
-              },
-              {
-                value: 'MULTIPLE_CHOICE',
-                label: bi('🔘 Multiple Choice', '🔘 বহু-নির্বাচনী (Multiple Choice)'),
-              },
-              {
-                value: 'TEXT',
-                label: bi('📝 Open Text Comment', '📝 লিখিত উন্মুক্ত মন্তব্য (Open Text)'),
-              },
-            ]}
-          />
-
-          {newQuestionType === 'MULTIPLE_CHOICE' && (
-            <Input
-              label={bi('Options (comma-separated)', 'বিকল্পসমূহ (কমা দিয়ে পৃথক করুন)')}
-              value={newQuestionOptions}
-              onChange={(e) => setNewQuestionOptions(e.target.value)}
-              placeholder={bi(
-                'Very Satisfied, Satisfied, Neutral, Dissatisfied',
-                'খুব সন্তুষ্ট, সন্তুষ্ট, সাধারণ, অসন্তুষ্ট',
-              )}
-            />
-          )}
-
-          <div className="flex justify-end gap-2 pt-3">
-            <Button type="button" variant="outline" onClick={() => setIsQuestionModalOpen(false)}>
-              {bi('Cancel', 'বাতিল')}
-            </Button>
-            <Button type="button" onClick={handleAddQuestion}>
-              {bi('Add', 'যোগ করুন')}
-            </Button>
-          </div>
-        </div>
-      </Modal>
     </div>
   );
 }

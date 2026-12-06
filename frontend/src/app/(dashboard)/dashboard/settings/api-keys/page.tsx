@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
+import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -11,46 +12,20 @@ import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 export interface ApiKeyItem {
   id: string;
   name: string;
-  nameEn?: string;
   keyPrefix: string;
   scopes: string[];
-  branchName?: string;
-  branchNameEn?: string;
   isSandbox: boolean;
   rateLimitRpm: number;
   createdAt: string;
-  lastUsedAt?: string;
-  lastUsedIp?: string;
+  lastUsedAt?: string | null;
+  lastUsedIp?: string | null;
+  revokedAt?: string | null;
+  expiresAt?: string | null;
 }
 
-const INITIAL_API_KEYS: ApiKeyItem[] = [
-  {
-    id: 'k-1',
-    name: 'বায়োমেট্রিক হাজিরা মেশিন ইন্টিগ্রেশন',
-    nameEn: 'Biometric Attendance Machine Integration',
-    keyPrefix: 'sc_live_9f81a2b3...',
-    scopes: ['attendance:write', 'attendance:read'],
-    branchName: 'প্রধান ক্যাম্পাস',
-    branchNameEn: 'Main Campus',
-    isSandbox: false,
-    rateLimitRpm: 120,
-    createdAt: '2026-11-20T10:00:00Z',
-    lastUsedAt: '2026-11-22T08:00:00Z',
-    lastUsedIp: '103.145.10.42',
-  },
-  {
-    id: 'k-2',
-    name: 'লাইব্রেরি আরএফআইডি স্ক্যানার',
-    nameEn: 'Library RFID Scanner',
-    keyPrefix: 'sc_live_c4d5e6f7...',
-    scopes: ['students:read'],
-    isSandbox: false,
-    rateLimitRpm: 60,
-    createdAt: '2026-11-21T14:30:00Z',
-    lastUsedAt: '2026-11-22T07:45:00Z',
-    lastUsedIp: '103.145.10.55',
-  },
-];
+interface ApiKeyCreatedResponse extends ApiKeyItem {
+  apiKey: string;
+}
 
 const AVAILABLE_SCOPES = [
   {
@@ -89,15 +64,33 @@ const AVAILABLE_SCOPES = [
     labelEn: 'Read Exams & Results (exams:read)',
   },
   {
+    id: 'exams:write',
+    labelBn: 'পরীক্ষা ও ফলাফল লিখন (exams:write)',
+    labelEn: 'Write Exams & Results (exams:write)',
+  },
+  {
     id: 'branches:read',
     labelBn: 'ক্যাম্পাস ও শাখা তথ্য (branches:read)',
     labelEn: 'Read Campus & Branch Info (branches:read)',
   },
 ];
 
+function extractList<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as T[];
+    if (Array.isArray(obj.data)) return obj.data as T[];
+  }
+  return [];
+}
+
 export default function ApiKeysSettingsPage() {
   const { locale, bi } = useDashboardI18n();
-  const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>(INITIAL_API_KEYS);
+  const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
@@ -119,37 +112,69 @@ export default function ApiKeysSettingsPage() {
   const [selectedKeyForRevoke, setSelectedKeyForRevoke] = useState<ApiKeyItem | null>(null);
   const [isRevokeModalOpen, setIsRevokeModalOpen] = useState(false);
 
-  const handleCreateKey = (e: React.FormEvent) => {
+  const loadApiKeys = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiClient.get<ApiKeyItem[] | { items: ApiKeyItem[] }>(
+        '/api/v1/integrations/api-keys',
+      );
+      const list = extractList<ApiKeyItem>(res).filter((k) => !k.revokedAt);
+      setApiKeys(list);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to load API keys.', 'এপিআই কি তালিকা লোড করতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [bi]);
+
+  useEffect(() => {
+    void loadApiKeys();
+  }, [loadApiKeys]);
+
+  const handleCreateKey = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!keyName.trim() || selectedScopes.length === 0) return;
+    if (keyName.trim().length < 3 || selectedScopes.length === 0) return;
 
-    // Generate simulated 256-bit cryptographically secure key
-    const prefix = isSandbox ? 'sc_test_' : 'sc_live_';
-    const randomHex = Array.from({ length: 48 }, () =>
-      Math.floor(Math.random() * 16).toString(16),
-    ).join('');
-    const fullGeneratedKey = `${prefix}${randomHex}`;
+    const parsedIps = ipAllowlist
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
-    const newKeyItem: ApiKeyItem = {
-      id: `k-${Date.now()}`,
-      name: keyName.trim(),
-      keyPrefix: `${fullGeneratedKey.slice(0, 16)}...`,
-      scopes: selectedScopes,
-      isSandbox,
-      rateLimitRpm: parseInt(rateLimitRpm, 10) || 60,
-      createdAt: new Date().toISOString(),
-    };
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      const created = await apiClient.post<ApiKeyCreatedResponse>('/api/v1/integrations/api-keys', {
+        name: keyName.trim(),
+        scopes: selectedScopes,
+        isSandbox,
+        rateLimitRpm: parseInt(rateLimitRpm, 10) || 60,
+        ...(parsedIps.length > 0 ? { ipAllowlist: parsedIps } : {}),
+      });
 
-    setApiKeys((prev) => [newKeyItem, ...prev]);
-    setIsCreateModalOpen(false);
+      setIsCreateModalOpen(false);
+      // Set plaintext key ONLY into local React memory for the show-once dialog
+      setPlaintextKey(created.apiKey);
+      setCopied(false);
 
-    // Set plaintext key ONLY into local React memory for the show-once dialog
-    setPlaintextKey(fullGeneratedKey);
-    setCopied(false);
-
-    // Reset create form
-    setKeyName('');
-    setSelectedScopes(['attendance:write', 'students:read']);
+      // Reset create form
+      setKeyName('');
+      setSelectedScopes(['attendance:write', 'students:read']);
+      setIpAllowlist('');
+      await loadApiKeys();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to create API key.', 'এপিআই কি তৈরি করতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleCopyKey = () => {
@@ -171,21 +196,31 @@ export default function ApiKeysSettingsPage() {
     );
   };
 
-  const handleConfirmRevoke = () => {
+  const handleConfirmRevoke = async () => {
     if (!selectedKeyForRevoke) return;
-    const keyDisplayName =
-      locale === 'bn'
-        ? selectedKeyForRevoke.name
-        : (selectedKeyForRevoke.nameEn ?? selectedKeyForRevoke.name);
-    setApiKeys((prev) => prev.filter((k) => k.id !== selectedKeyForRevoke.id));
-    setIsRevokeModalOpen(false);
-    setNotification(
-      bi(
-        `${keyDisplayName} API key has been immediately revoked.`,
-        `${keyDisplayName} এপিআই কি সফলভাবে তাৎক্ষণিকভাবে বাতিল (Revoked) করা হয়েছে।`,
-      ),
-    );
-    setSelectedKeyForRevoke(null);
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      await apiClient.delete(`/api/v1/integrations/api-keys/${selectedKeyForRevoke.id}`);
+      const revokedName = selectedKeyForRevoke.name;
+      setIsRevokeModalOpen(false);
+      setSelectedKeyForRevoke(null);
+      setNotification(
+        bi(
+          `${revokedName} API key has been immediately revoked.`,
+          `${revokedName} এপিআই কি সফলভাবে তাৎক্ষণিকভাবে বাতিল (Revoked) করা হয়েছে।`,
+        ),
+      );
+      await loadApiKeys();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to revoke API key.', 'এপিআই কি বাতিল করতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const toggleScope = (scopeId: string) => {
@@ -197,6 +232,7 @@ export default function ApiKeysSettingsPage() {
   return (
     <div className="space-y-6">
       <LiveApiSyncBadge endpoint="/api/v1/integrations/api-keys" label="API Keys Management API" />
+
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -210,7 +246,17 @@ export default function ApiKeysSettingsPage() {
             )}
           </p>
         </div>
-        <div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void loadApiKeys()}
+            disabled={isLoading}
+            className="text-xs h-9 border-slate-300"
+          >
+            {isLoading ? bi('Refreshing...', 'লোড হচ্ছে...') : bi('Refresh', 'রিফ্রেশ')}
+          </Button>
           <Button
             type="button"
             onClick={() => setIsCreateModalOpen(true)}
@@ -221,6 +267,19 @@ export default function ApiKeysSettingsPage() {
           </Button>
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center justify-between">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="text-rose-600 hover:text-rose-900 ml-3"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {notification && (
         <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center justify-between">
@@ -266,80 +325,93 @@ export default function ApiKeysSettingsPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
-              <tr>
-                <th className="px-4 py-3">{bi('Key Name & Prefix', 'কি-এর নাম ও প্রিফিক্স')}</th>
-                <th className="px-4 py-3">{bi('Scopes', 'স্কোপ (Scopes)')}</th>
-                <th className="px-4 py-3">{bi('Environment', 'পরিবেশ')}</th>
-                <th className="px-4 py-3">{bi('Rate Limit', 'রেট লিমিট')}</th>
-                <th className="px-4 py-3">{bi('Last Used', 'সর্বশেষ ব্যবহার')}</th>
-                <th className="px-4 py-3 text-right">{bi('Revoke / Actions', 'বাতিল / অ্যাকশন')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {apiKeys.map((key) => (
-                <tr key={key.id} className="hover:bg-slate-50/80">
-                  <td className="px-4 py-3">
-                    <p className="font-semibold text-slate-900">
-                      {locale === 'bn' ? key.name : (key.nameEn ?? key.name)}
-                    </p>
-                    <p className="font-mono text-slate-500 text-[11px] mt-0.5">{key.keyPrefix}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1 max-w-xs">
-                      {key.scopes.map((sc) => (
-                        <span
-                          key={sc}
-                          className="px-1.5 py-0.2 rounded text-[10px] bg-slate-100 text-slate-700 font-mono border border-slate-200"
-                        >
-                          {sc}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    {key.isSandbox ? (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                        {bi('Sandbox (sc_test_)', 'স্যান্ডবক্স (sc_test_)')}
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {bi('Live (sc_live_)', 'লাইভ (sc_live_)')}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 font-mono font-medium text-slate-800">
-                    {key.rateLimitRpm} RPM
-                  </td>
-                  <td className="px-4 py-3 font-mono text-slate-500">
-                    {key.lastUsedAt
-                      ? new Date(key.lastUsedAt).toLocaleString(
-                          locale === 'bn' ? 'bn-BD' : 'en-US',
-                          {
-                            timeZone: 'Asia/Dhaka',
-                          },
-                        )
-                      : bi('Never used', 'ব্যবহৃত হয়নি')}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setSelectedKeyForRevoke(key);
-                        setIsRevokeModalOpen(true);
-                      }}
-                      className="text-rose-600 border-rose-200 hover:bg-rose-50 text-[11px] h-7"
-                    >
-                      {bi('Revoke', 'বাতিল (Revoke)')}
-                    </Button>
-                  </td>
+          {isLoading ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              {bi('Loading API keys...', 'এপিআই কি লোড হচ্ছে...')}
+            </div>
+          ) : apiKeys.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              {bi(
+                'No active API keys created yet. Click "+ Create New API Key" to generate one.',
+                'এখনো কোনো সক্রিয় এপিআই কি তৈরি করা হয়নি। নতুন তৈরি করতে "+ নতুন API Key তৈরি করুন" ক্লিক করুন।',
+              )}
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
+                <tr>
+                  <th className="px-4 py-3">{bi('Key Name & Prefix', 'কি-এর নাম ও প্রিফিক্স')}</th>
+                  <th className="px-4 py-3">{bi('Scopes', 'স্কোপ (Scopes)')}</th>
+                  <th className="px-4 py-3">{bi('Environment', 'পরিবেশ')}</th>
+                  <th className="px-4 py-3">{bi('Rate Limit', 'রেট লিমিট')}</th>
+                  <th className="px-4 py-3">{bi('Last Used', 'সর্বশেষ ব্যবহার')}</th>
+                  <th className="px-4 py-3 text-right">
+                    {bi('Revoke / Actions', 'বাতিল / অ্যাকশন')}
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {apiKeys.map((key) => (
+                  <tr key={key.id} className="hover:bg-slate-50/80">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-900">{key.name}</p>
+                      <p className="font-mono text-slate-500 text-[11px] mt-0.5">
+                        {key.keyPrefix}...
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap gap-1 max-w-xs">
+                        {(key.scopes ?? []).map((sc) => (
+                          <span
+                            key={sc}
+                            className="px-1.5 py-0.2 rounded text-[10px] bg-slate-100 text-slate-700 font-mono border border-slate-200"
+                          >
+                            {sc}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      {key.isSandbox ? (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          {bi('Sandbox (sc_test_)', 'স্যান্ডবক্স (sc_test_)')}
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {bi('Live (sc_live_)', 'লাইভ (sc_live_)')}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono font-medium text-slate-800">
+                      {key.rateLimitRpm} RPM
+                    </td>
+                    <td className="px-4 py-3 font-mono text-slate-500">
+                      {key.lastUsedAt
+                        ? new Date(key.lastUsedAt).toLocaleString(
+                            locale === 'bn' ? 'bn-BD' : 'en-US',
+                            { timeZone: 'Asia/Dhaka' },
+                          )
+                        : bi('Never used', 'ব্যবহৃত হয়নি')}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSelectedKeyForRevoke(key);
+                          setIsRevokeModalOpen(true);
+                        }}
+                        className="text-rose-600 border-rose-200 hover:bg-rose-50 text-[11px] h-7"
+                      >
+                        {bi('Revoke', 'বাতিল (Revoke)')}
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
 
@@ -350,11 +422,13 @@ export default function ApiKeysSettingsPage() {
         title={bi('Create New API Key', 'নতুন এপিআই কি তৈরি করুন')}
         size="md"
       >
-        <form onSubmit={handleCreateKey} className="space-y-4 text-xs">
+        <form onSubmit={(e) => void handleCreateKey(e)} className="space-y-4 text-xs">
           <Input
             id="keyName"
             label={bi('Descriptive Key Name', 'কি-এর পরিচয়মূলক নাম')}
             required
+            minLength={3}
+            maxLength={100}
             value={keyName}
             onChange={(e) => setKeyName(e.target.value)}
             placeholder={bi(
@@ -389,10 +463,11 @@ export default function ApiKeysSettingsPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-slate-700 mb-1 font-medium">
+              <label htmlFor="rateLimitSelect" className="block text-slate-700 mb-1 font-medium">
                 {bi('Rate Limit (RPM)', 'রেট লিমিট (RPM)')}
               </label>
               <Select
+                id="rateLimitSelect"
                 value={rateLimitRpm}
                 onChange={(e) => setRateLimitRpm(e.target.value)}
                 options={[
@@ -449,10 +524,11 @@ export default function ApiKeysSettingsPage() {
             </Button>
             <Button
               type="submit"
+              disabled={isSubmitting}
               className="bg-brand-primary text-white font-semibold text-xs"
               data-testid="submit-create-key-btn"
             >
-              {bi('Create', 'তৈরি করুন')}
+              {isSubmitting ? bi('Creating...', 'তৈরি হচ্ছে...') : bi('Create', 'তৈরি করুন')}
             </Button>
           </div>
         </form>
@@ -528,7 +604,7 @@ export default function ApiKeysSettingsPage() {
           isOpen={isRevokeModalOpen}
           onClose={() => setIsRevokeModalOpen(false)}
           title={bi(
-            `Revoke API Key - ${selectedKeyForRevoke.nameEn ?? selectedKeyForRevoke.name}`,
+            `Revoke API Key - ${selectedKeyForRevoke.name}`,
             `এপিআই কি বাতিল - ${selectedKeyForRevoke.name}`,
           )}
         >
@@ -538,17 +614,16 @@ export default function ApiKeysSettingsPage() {
                 <>
                   আপনি কি নিশ্চিত যে{' '}
                   <span className="font-bold text-slate-900">{selectedKeyForRevoke.name}</span> (
-                  {selectedKeyForRevoke.keyPrefix}) তাৎক্ষণিকভাবে বাতিল (Revoke) করতে চান? এটি বাতিল
-                  করলে এই কি ব্যবহারকারী সমস্ত ডিভাইস বা ইন্টিগ্রেশন থেকে আর কোনো রিকোয়েস্ট সফল হবে না।
+                  {selectedKeyForRevoke.keyPrefix}...) তাৎক্ষণিকভাবে বাতিল (Revoke) করতে চান? এটি
+                  বাতিল করলে এই কি ব্যবহারকারী সমস্ত ডিভাইস বা ইন্টিগ্রেশন থেকে আর কোনো রিকোয়েস্ট সফল হবে
+                  না।
                 </>
               ) : (
                 <>
                   Are you sure you want to immediately revoke{' '}
-                  <span className="font-bold text-slate-900">
-                    {selectedKeyForRevoke.nameEn ?? selectedKeyForRevoke.name}
-                  </span>{' '}
-                  ({selectedKeyForRevoke.keyPrefix})? Once revoked, any device or integration using
-                  this key will no longer be able to authenticate requests.
+                  <span className="font-bold text-slate-900">{selectedKeyForRevoke.name}</span> (
+                  {selectedKeyForRevoke.keyPrefix}...)? Once revoked, any device or integration
+                  using this key will no longer be able to authenticate requests.
                 </>
               )}
             </p>
@@ -564,10 +639,13 @@ export default function ApiKeysSettingsPage() {
               </Button>
               <Button
                 type="button"
-                onClick={handleConfirmRevoke}
+                disabled={isSubmitting}
+                onClick={() => void handleConfirmRevoke()}
                 className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs"
               >
-                {bi('Yes, Revoke Immediately', 'হ্যাঁ, নিশ্চিত বাতিল করুন')}
+                {isSubmitting
+                  ? bi('Revoking...', 'বাতিল হচ্ছে...')
+                  : bi('Yes, Revoke Immediately', 'হ্যাঁ, নিশ্চিত বাতিল করুন')}
               </Button>
             </div>
           </div>

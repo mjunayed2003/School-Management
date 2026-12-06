@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -25,6 +26,7 @@ import {
   createLeaveRequestSchema,
   dailyReportQuerySchema,
   generateQrTokenSchema,
+  idCardScanAttendanceSchema,
   monthlyReportQuerySchema,
   reviewLeaveRequestSchema,
   scanQrAttendanceSchema,
@@ -114,6 +116,20 @@ export class AttendanceController {
     const principal = req.user!;
     const dto = scanQrAttendanceSchema.parse(body);
     return this.studentAttendanceService.scanQrAttendance(principal.tenantId, dto, principal);
+  }
+
+  @Post('students/id-card-scan')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 180 })
+  async scanIdCardAttendance(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = idCardScanAttendanceSchema.parse(body);
+    return this.studentAttendanceService.markAttendanceByIdCardScan(
+      principal.tenantId,
+      dto,
+      principal,
+    );
   }
 
   // ============================================================================
@@ -242,7 +258,10 @@ export class AttendanceController {
 
   @Delete('holidays/:id')
   @RequireAttendancePermission('mark')
-  async deleteHoliday(@Req() req: RequestWithPrincipal, @Param('id') holidayId: string) {
+  async deleteHoliday(
+    @Req() req: RequestWithPrincipal,
+    @Param('id', ParseUUIDPipe) holidayId: string,
+  ) {
     const principal = req.user!;
     return this.calendarService.deleteHoliday(principal.tenantId, holidayId, principal);
   }

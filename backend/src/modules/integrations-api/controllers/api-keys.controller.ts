@@ -26,7 +26,7 @@ function assertCanManageApiKeys(user?: AuthenticatedPrincipal) {
     throw new ForbiddenException('Authentication required');
   }
   const role = (user.role ?? '').toUpperCase();
-  if (role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'PRINCIPAL') {
+  if (role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'PRINCIPAL' || role === 'HEADMASTER') {
     return;
   }
   const permissions = user.permissions ?? [];

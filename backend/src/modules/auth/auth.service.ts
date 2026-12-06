@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -17,6 +18,7 @@ import {
   UUID_REGEX,
 } from '../../core/database/tenant-db.service.js';
 import { TenantResolverService } from '../../core/tenancy/tenant-resolver.service.js';
+import { PLAN_FEATURE_ENTITLEMENTS } from '../../core/feature-flags/feature-flags.types.js';
 import {
   AUTH_AUDIT_ACTIONS,
   DEFAULT_ROLE_PERMISSIONS,
@@ -1120,9 +1122,61 @@ export class AuthService implements AuthPublicService {
       const tenantRecord = tx.tenant
         ? await tx.tenant.findUnique({
             where: { id: tenantId },
-            select: { institutionType: true },
+            select: {
+              institutionType: true,
+              plan: true,
+              status: true,
+              subscription: {
+                select: {
+                  status: true,
+                  dunningStage: true,
+                  superAdminOverride: true,
+                  overrideExpiresAt: true,
+                  planVersion: {
+                    select: {
+                      includedModules: true,
+                    },
+                  },
+                },
+              },
+            },
           })
         : null;
+
+      const featureOverrides = tx.featureFlag
+        ? await tx.featureFlag.findMany({
+            where: { tenantId },
+            select: { featureKey: true, isEnabled: true },
+          })
+        : [];
+
+      const featureSet = new Set<string>();
+      if (
+        tenantRecord &&
+        (tenantRecord.status === 'ACTIVE' || tenantRecord.status === 'ONBOARDING')
+      ) {
+        const sub = tenantRecord.subscription;
+        const isOverride =
+          sub?.superAdminOverride && sub.overrideExpiresAt && sub.overrideExpiresAt > new Date();
+        const isSuspended =
+          sub && !isOverride && (sub.status === 'SUSPENDED' || sub.dunningStage === 'SUSPENDED');
+
+        if (!isSuspended) {
+          for (const feat of PLAN_FEATURE_ENTITLEMENTS[tenantRecord.plan] ?? []) {
+            featureSet.add(feat);
+          }
+          if (sub?.planVersion?.includedModules && Array.isArray(sub.planVersion.includedModules)) {
+            for (const mod of sub.planVersion.includedModules as string[]) {
+              featureSet.add(String(mod).toUpperCase());
+            }
+          }
+        }
+      }
+      for (const ov of featureOverrides) {
+        const key = ov.featureKey.toUpperCase();
+        if (ov.isEnabled) featureSet.add(key);
+        else featureSet.delete(key);
+      }
 
       return {
         user: {
@@ -1136,6 +1190,7 @@ export class AuthService implements AuthPublicService {
           twoFactorEnabled: user.twoFactorEnabled,
           tenantId,
           institutionType: tenantRecord?.institutionType ?? null,
+          enabledFeatures: Array.from(featureSet),
           activeBranchId: branches.find((b) => b.isDefault)?.id || branches[0]?.id,
           branches,
         },
@@ -1445,6 +1500,81 @@ export class AuthService implements AuthPublicService {
         },
       });
 
+      // Auto-sync Teacher & HR Staff Profile for invited teachers and staff
+      const assignedRole = await tx.role.findFirst({
+        where: { id: invitation.roleId },
+        select: { name: true },
+      });
+      const roleName = assignedRole?.name?.toUpperCase() ?? '';
+      let linkedTeacherId: string | null = null;
+
+      if (roleName === 'TEACHER') {
+        const fallbackPhone = dto.phone?.trim() || '01700000000';
+        const teacherEncryptedPhone =
+          encryptedPhone ??
+          (this.fieldEncryption ? this.fieldEncryption.encryptField(fallbackPhone) : fallbackPhone);
+        const teacherPhoneBidx =
+          phoneBidx ??
+          (this.fieldEncryption
+            ? this.fieldEncryption.blindIndex(fallbackPhone, 'phone')
+            : fallbackPhone);
+
+        const createdTeacher = await tx.teacher.create({
+          data: {
+            tenantId,
+            userId: user.id,
+            nameBn: dto.fullName,
+            nameEn: dto.fullName,
+            designation: 'Assistant Teacher',
+            subjects: [],
+            qualification: 'N/A',
+            joiningDate: new Date(),
+            phone: teacherEncryptedPhone,
+            phoneBidx: teacherPhoneBidx,
+            email: invitation.email,
+            status: 'ACTIVE',
+          },
+        });
+        linkedTeacherId = createdTeacher.id;
+      }
+
+      if (
+        [
+          'TEACHER',
+          'ACCOUNTANT',
+          'HR_MANAGER',
+          'LIBRARIAN',
+          'STAFF',
+          'PRINCIPAL',
+          'HEADMASTER',
+        ].includes(roleName)
+      ) {
+        const empPrefix = roleName === 'TEACHER' ? 'TCH' : 'STF';
+        const empCode = `${empPrefix}-${user.id.slice(0, 8).toUpperCase()}`;
+        const existingHr = await tx.hrStaffProfile.findFirst({
+          where: { tenantId, userId: user.id },
+        });
+        if (!existingHr) {
+          await tx.hrStaffProfile.create({
+            data: {
+              tenantId,
+              userId: user.id,
+              teacherId: linkedTeacherId,
+              employeeId: empCode,
+              employmentType: 'PERMANENT',
+              department: roleName === 'TEACHER' ? 'Academic' : 'Administration',
+              designation:
+                roleName === 'TEACHER' ? 'Assistant Teacher' : roleName.replace(/_/g, ' '),
+              joiningDate: new Date(),
+              status: 'ACTIVE',
+              workEmail: invitation.email,
+              workPhone: dto.phone ?? null,
+              metadata: { name: dto.fullName },
+            },
+          });
+        }
+      }
+
       await this.auditService.record(tx, {
         tenantId,
         userId: user.id,
@@ -1718,6 +1848,189 @@ export class AuthService implements AuthPublicService {
       return {
         success: true,
         message: 'Password changed successfully. Other active sessions have been terminated.',
+      };
+    });
+  }
+
+  /**
+   * Lists tenant staff/users and pending invitations (strictly excluding secrets and raw PII).
+   */
+  async listTenantUsersAndInvitations(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const [users, invitations] = await Promise.all([
+        tx.user.findMany({
+          where: { tenantId, deletedAt: null },
+          orderBy: { createdAt: 'desc' },
+          take: 100,
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            status: true,
+            twoFactorEnabled: true,
+            createdAt: true,
+            userRoles: {
+              select: {
+                role: { select: { name: true } },
+              },
+            },
+          },
+        }),
+        tx.invitation.findMany({
+          where: {
+            tenantId,
+            acceptedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: {
+            id: true,
+            email: true,
+            expiresAt: true,
+            createdAt: true,
+            role: { select: { name: true } },
+          },
+        }),
+      ]);
+
+      return {
+        users: users.map((u) => ({
+          id: u.id,
+          name: u.fullName,
+          email: u.email ?? '',
+          role: u.userRoles[0]?.role?.name ?? 'STAFF',
+          twoFactorEnrolled: u.twoFactorEnabled,
+          status: u.status,
+          createdAt: u.createdAt.toISOString(),
+        })),
+        invitations: invitations.map((inv) => ({
+          id: inv.id,
+          email: inv.email,
+          role: inv.role?.name ?? 'STAFF',
+          expiresAt: inv.expiresAt.toISOString(),
+          createdAt: inv.createdAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Lists tenant roles with their assigned permission codes.
+   */
+  async listTenantRoles(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const roles = await tx.role.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: [{ isSystem: 'desc' }, { name: 'asc' }],
+        take: 50,
+        include: {
+          rolePermissions: {
+            include: {
+              permission: { select: { code: true } },
+            },
+          },
+        },
+      });
+
+      return roles.map((r) => ({
+        id: r.id,
+        name: r.name,
+        description: r.description ?? '',
+        isSystem: r.isSystem,
+        permissions: r.rolePermissions.map((rp) => rp.permission.code),
+      }));
+    });
+  }
+
+  /**
+   * Creates a custom tenant role while enforcing privilege-escalation prevention.
+   */
+  async createCustomRole(
+    tenantId: string,
+    actorUserId: string,
+    actorRole: string,
+    actorPermissions: string[],
+    input: { name: string; description?: string | undefined; permissionCodes: string[] },
+    ipAddress?: string,
+  ) {
+    const cleanName = input.name.trim();
+    if (cleanName.length < 2 || cleanName.length > 100) {
+      throw new BadRequestException('Role name must be between 2 and 100 characters');
+    }
+
+    const roleUpper = actorRole.toUpperCase();
+    const isLeadership =
+      roleUpper === 'SUPER_ADMIN' ||
+      roleUpper === 'ADMIN' ||
+      roleUpper === 'PRINCIPAL' ||
+      roleUpper === 'HEADMASTER';
+
+    if (!isLeadership) {
+      const unauthorized = input.permissionCodes.filter((p) => !actorPermissions.includes(p));
+      if (unauthorized.length > 0) {
+        throw new ForbiddenException(
+          `Cannot grant permissions you do not possess: ${unauthorized.join(', ')}`,
+        );
+      }
+    }
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.role.findFirst({
+        where: { tenantId, name: cleanName, deletedAt: null },
+      });
+      if (existing) {
+        throw new ConflictException(`Role '${cleanName}' already exists`);
+      }
+
+      const matchedPermissions =
+        input.permissionCodes.length > 0
+          ? await tx.permission.findMany({
+              where: { code: { in: input.permissionCodes } },
+              select: { id: true, code: true },
+            })
+          : [];
+
+      const created = await tx.role.create({
+        data: {
+          tenantId,
+          name: cleanName,
+          description: input.description?.trim() || null,
+          isSystem: false,
+          createdBy: actorUserId,
+          ...(matchedPermissions.length > 0
+            ? {
+                rolePermissions: {
+                  create: matchedPermissions.map((p) => ({
+                    tenantId,
+                    permissionId: p.id,
+                  })),
+                },
+              }
+            : {}),
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorUserId,
+        actorRole,
+        action: 'ROLE_CREATED',
+        entityType: 'Role',
+        entityId: created.id,
+        newValues: {
+          name: created.name,
+          permissions: matchedPermissions.map((p) => p.code),
+        },
+        ipAddress: ipAddress ?? null,
+      });
+
+      return {
+        id: created.id,
+        name: created.name,
+        description: created.description ?? '',
+        isSystem: created.isSystem,
+        permissions: matchedPermissions.map((p) => p.code),
       };
     });
   }

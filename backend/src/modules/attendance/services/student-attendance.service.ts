@@ -21,7 +21,11 @@ import type {
   QrScanResult,
   StudentAttendanceStatus,
 } from '../attendance.types.js';
-import type { BulkMarkStudentAttendanceDto, ScanQrAttendanceDto } from '../dto/attendance.dto.js';
+import type {
+  BulkMarkStudentAttendanceDto,
+  IdCardScanAttendanceDto,
+  ScanQrAttendanceDto,
+} from '../dto/attendance.dto.js';
 import { AttendanceEventListener, StudentAbsentEvent } from '../events/attendance.events.js';
 import { generateAttendanceQrToken, verifyAttendanceQrToken } from '../utils/qr-token.util.js';
 import { AttendanceCalendarService } from './attendance-calendar.service.js';
@@ -120,6 +124,11 @@ export class StudentAttendanceService {
     });
 
     const settings = await this.calendarService.getOrCreateSettings(tenantId);
+    const workingDayCheck =
+      typeof this.calendarService.checkDateWorkingDay === 'function'
+        ? await this.calendarService.checkDateWorkingDay(tenantId, input.date)
+        : { isWorkingDay: true };
+    const canDispatchAbsentSms = settings.enableAbsentSms && workingDayCheck.isWorkingDay;
     let markedCount = 0;
     let updatedCount = 0;
     let absentCount = 0;
@@ -129,6 +138,25 @@ export class StudentAttendanceService {
 
     // 3. Process records inside an isolated transaction
     await this.tenantDb.run(tenantId, async (tx) => {
+      // Pre-load students who already have an approved DAILY LEAVE on this date
+      const dailyLeaveSet = new Set<string>();
+      if (typeof tx.studentAttendanceRecord.findMany === 'function') {
+        const studentIds = input.records.map((r) => r.studentId);
+        const dailyLeaves = await tx.studentAttendanceRecord.findMany({
+          where: {
+            tenantId,
+            studentId: { in: studentIds },
+            date: targetDate,
+            period: 'DAILY',
+            status: 'LEAVE',
+          },
+          select: { studentId: true },
+        });
+        for (const dl of dailyLeaves) {
+          dailyLeaveSet.add(dl.studentId);
+        }
+      }
+
       for (const item of input.records) {
         const existing = await tx.studentAttendanceRecord.findUnique({
           where: {
@@ -140,6 +168,17 @@ export class StudentAttendanceService {
             },
           },
         });
+
+        // Safeguard: If another teacher/principal already marked this student LEAVE for this date
+        // (either in this period or DAILY), do NOT accidentally overwrite LEAVE -> ABSENT or send SMS
+        // unless an explicit overrideReason is supplied.
+        const isProtectedLeave =
+          item.status === 'ABSENT' &&
+          !input.overrideReason &&
+          (existing?.status === 'LEAVE' || dailyLeaveSet.has(item.studentId));
+        const effectiveStatus: StudentAttendanceStatus = isProtectedLeave
+          ? 'LEAVE'
+          : (item.status as StudentAttendanceStatus);
 
         if (existing) {
           // Locked edit check
@@ -155,7 +194,7 @@ export class StudentAttendanceService {
           const updated = await tx.studentAttendanceRecord.update({
             where: { tenantId_id: { tenantId, id: existing.id } },
             data: {
-              status: item.status,
+              status: effectiveStatus,
               remarks: item.remarks?.trim() ?? existing.remarks,
               ...(isOverriding
                 ? {
@@ -209,7 +248,7 @@ export class StudentAttendanceService {
               sectionId: input.sectionId,
               date: targetDate,
               period,
-              status: item.status,
+              status: effectiveStatus,
               markMethod: 'MANUAL',
               markedById: principal?.userId ?? null,
               remarks: item.remarks?.trim() ?? null,
@@ -226,35 +265,37 @@ export class StudentAttendanceService {
           });
         }
 
-        // Handle absent alerts
-        if (item.status === 'ABSENT' && settings.enableAbsentSms) {
+        // Handle absent alerts (suppressed on holidays, weekly-off days, and for LEAVE students)
+        if (effectiveStatus === 'ABSENT') {
           absentCount++;
-          const student = await tx.student.findUnique({
-            where: { tenantId_id: { tenantId, id: item.studentId } },
-            include: {
-              guardians: {
-                where: { isEmergencyContact: true },
-                include: { guardian: true },
-                take: 1,
+          if (canDispatchAbsentSms) {
+            const student = await tx.student.findUnique({
+              where: { tenantId_id: { tenantId, id: item.studentId } },
+              include: {
+                guardians: {
+                  where: { isEmergencyContact: true },
+                  include: { guardian: true },
+                  take: 1,
+                },
               },
-            },
-          });
+            });
 
-          if (student) {
-            const primaryGuardian = student.guardians[0]?.guardian;
-            const guardianPhone = primaryGuardian?.phone;
-            const studentName = student.nameEn || student.nameBn;
+            if (student) {
+              const primaryGuardian = student.guardians[0]?.guardian;
+              const guardianPhone = primaryGuardian?.phone;
+              const studentName = student.nameEn || student.nameBn;
 
-            absentEventsToDispatch.push(
-              new StudentAbsentEvent(
-                tenantId,
-                item.studentId,
-                input.sectionId,
-                input.date,
-                studentName,
-                guardianPhone,
-              ),
-            );
+              absentEventsToDispatch.push(
+                new StudentAbsentEvent(
+                  tenantId,
+                  item.studentId,
+                  input.sectionId,
+                  input.date,
+                  studentName,
+                  guardianPhone,
+                ),
+              );
+            }
           }
         }
       }
@@ -436,6 +477,176 @@ export class StudentAttendanceService {
         period: payload.period,
         status: 'PRESENT',
         markedMethod: markMethod,
+        scannedAt: new Date().toISOString(),
+      };
+    });
+  }
+
+  /**
+   * Marks student attendance by scanning a student's ID card QR/barcode via mobile camera or USB scanner.
+   * Strictly tenant-scoped; supports raw studentCode, student UUID, JSON payload, or verify URL.
+   */
+  async markAttendanceByIdCardScan(
+    tenantId: string,
+    input: IdCardScanAttendanceDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    const raw = input.code.trim();
+    let candidate = raw;
+
+    if (raw.startsWith('{') && raw.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const extracted = parsed.studentCode ?? parsed.studentId ?? parsed.code ?? parsed.id ?? '';
+        if (typeof extracted === 'string' && extracted.trim()) {
+          candidate = extracted.trim();
+        }
+      } catch {
+        // Use raw string
+      }
+    } else if (/^https?:\/\//i.test(raw)) {
+      try {
+        const url = new URL(raw);
+        const paramCode =
+          url.searchParams.get('studentCode') ||
+          url.searchParams.get('code') ||
+          url.searchParams.get('studentId');
+        if (paramCode) {
+          candidate = paramCode.trim();
+        } else {
+          const lastSeg = url.pathname.split('/').filter(Boolean).pop();
+          if (lastSeg) candidate = lastSeg.trim();
+        }
+      } catch {
+        // Use raw string
+      }
+    } else if (raw.includes(':')) {
+      const parts = raw.split(':');
+      if (parts.length === 2 && parts[1]?.trim()) {
+        candidate = parts[1].trim();
+      }
+    }
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      candidate,
+    );
+    const dateStr = input.date ?? new Date().toISOString().substring(0, 10);
+    const targetDate = new Date(dateStr);
+    const period = input.period ?? 'DAILY';
+    const status = input.status ?? 'PRESENT';
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const student = await tx.student.findFirst({
+        where: {
+          tenantId,
+          deletedAt: null,
+          ...(isUuid
+            ? { id: candidate }
+            : { studentCode: { equals: candidate, mode: 'insensitive' } }),
+        },
+        select: {
+          id: true,
+          studentCode: true,
+          nameEn: true,
+          nameBn: true,
+          enrollments: {
+            where: { status: 'ACTIVE' },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: {
+              sectionId: true,
+              rollNumber: true,
+              section: {
+                select: {
+                  name: true,
+                  level: { select: { name: true, nameBn: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!student) {
+        throw new BadRequestException(
+          `No active student found for scanned ID card code "${candidate}"`,
+        );
+      }
+
+      const enrollment = student.enrollments[0];
+      if (!enrollment?.sectionId) {
+        throw new BadRequestException(
+          `Student "${student.nameEn || student.nameBn}" is not actively enrolled in any class section`,
+        );
+      }
+
+      const existing = await tx.studentAttendanceRecord.findUnique({
+        where: {
+          tenantId_studentId_date_period: {
+            tenantId,
+            studentId: student.id,
+            date: targetDate,
+            period,
+          },
+        },
+      });
+
+      const alreadyMarked = existing?.status === status;
+
+      if (existing) {
+        await tx.studentAttendanceRecord.update({
+          where: { tenantId_id: { tenantId, id: existing.id } },
+          data: {
+            status,
+            markMethod: 'QR_TEACHER',
+            markedById: principal.userId,
+          },
+        });
+      } else {
+        await tx.studentAttendanceRecord.create({
+          data: {
+            tenantId,
+            studentId: student.id,
+            sectionId: enrollment.sectionId,
+            date: targetDate,
+            period,
+            status,
+            markMethod: 'QR_TEACHER',
+            markedById: principal.userId,
+          },
+        });
+      }
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'ATTENDANCE_ID_CARD_SCANNED',
+        entityType: 'StudentAttendanceRecord',
+        entityId: student.id,
+        newValues: {
+          studentCode: student.studentCode,
+          sectionId: enrollment.sectionId,
+          date: dateStr,
+          period,
+          status,
+        },
+      });
+
+      return {
+        success: true,
+        alreadyMarked,
+        studentId: student.id,
+        studentCode: student.studentCode,
+        nameEn: student.nameEn,
+        nameBn: student.nameBn,
+        rollNumber: enrollment.rollNumber,
+        className: enrollment.section?.level?.name ?? '',
+        sectionName: enrollment.section?.name ?? '',
+        sectionId: enrollment.sectionId,
+        date: dateStr,
+        period,
+        status,
         scannedAt: new Date().toISOString(),
       };
     });

@@ -90,6 +90,20 @@ export class NotificationTemplateService {
   }
 
   /**
+   * Lists active notification templates for a tenant.
+   */
+  async listTemplates(tenantId: string, limit = 50) {
+    const safeLimit = Math.min(50, Math.max(1, limit));
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.notificationTemplate.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: safeLimit,
+      });
+    });
+  }
+
+  /**
    * Retrieves an active template by code and language.
    */
   async getTemplate(tenantId: string, code: string, language = 'bn', version?: number) {

@@ -7,6 +7,7 @@ export interface CurrentUser {
   role: string;
   tenantId?: string;
   institutionType?: string;
+  enabledFeatures?: string[];
   tenantStatus?: 'ACTIVE' | 'SUSPENDED' | 'TRIAL' | 'PAST_DUE' | 'PENDING';
   subscriptionStatus?: 'active' | 'suspended' | 'past_due' | 'trial' | 'cancelled';
   permissions: string[];
@@ -32,6 +33,7 @@ export interface NavItem {
   anyPermissions?: string[];
   role?: string;
   institutionTypes?: string[];
+  requiredFeature?: string;
   badge?: string;
   children?: NavItem[];
 }

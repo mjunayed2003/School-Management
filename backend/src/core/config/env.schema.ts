@@ -82,6 +82,7 @@ const rawEnvSchema = z
     SMTP_PORT: z.coerce.number().optional().default(587),
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
+    SMTP_FROM: z.string().optional().default('Smart Campus <noreply@smartcampus.edu.bd>'),
     SMS_MASKING_RATE_POISHA: z.coerce.number().int().min(1).default(50),
     SMS_NON_MASKING_RATE_POISHA: z.coerce.number().int().min(1).default(25),
     ATTENDANCE_QR_SECRET: z
@@ -150,6 +151,7 @@ export interface AppConfig {
   smtpPort: number;
   smtpUser?: string;
   smtpPass?: Secret<string>;
+  smtpFrom: string;
   smsMaskingRatePoisha: number;
   smsNonMaskingRatePoisha: number;
   attendanceQrSecret: Secret<string>;
@@ -327,6 +329,7 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
     smtpPort: raw.SMTP_PORT ?? 587,
     ...(raw.SMTP_USER ? { smtpUser: raw.SMTP_USER } : {}),
     ...(raw.SMTP_PASS ? { smtpPass: wrapSecret(raw.SMTP_PASS) } : {}),
+    smtpFrom: raw.SMTP_FROM ?? 'Smart Campus <noreply@smartcampus.edu.bd>',
     smsMaskingRatePoisha: raw.SMS_MASKING_RATE_POISHA,
     smsNonMaskingRatePoisha: raw.SMS_NON_MASKING_RATE_POISHA,
   };

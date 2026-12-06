@@ -6,8 +6,9 @@ import { Button, Select, Modal } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { formatDigits } from '@/lib/i18n/formatters';
+import { IdCardCameraScanner } from '@/components/attendance/id-card-scanner';
 
-type AttendanceTab = 'marking' | 'qr' | 'leave' | 'reports';
+type AttendanceTab = 'marking' | 'id-scan' | 'qr' | 'leave' | 'reports';
 type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'LEAVE';
 
 interface AcademicLevelOption {
@@ -886,6 +887,17 @@ export default function AttendancePage() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('id-scan')}
+          className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+            activeTab === 'id-scan'
+              ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          {bi('📷 ID Card Camera Scan', '📷 ক্যামেরা দিয়ে আইডি কার্ড স্ক্যান')}
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('qr')}
           className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
             activeTab === 'qr'
@@ -1113,6 +1125,23 @@ export default function AttendancePage() {
               )}
             </div>
           </div>
+        </Can>
+      )}
+
+      {/* Tab 1.5: Mobile Camera ID Card Scanner */}
+      {activeTab === 'id-scan' && (
+        <Can
+          permission="attendance.mark"
+          fallback={
+            <p className="text-sm text-rose-600 p-6 bg-white rounded-xl border border-slate-200">
+              {bi(
+                'You do not have permission to scan ID cards for attendance.',
+                'আইডি কার্ড স্ক্যান করে উপস্থিতি নেওয়ার অনুমতি আপনার নেই।',
+              )}
+            </p>
+          }
+        >
+          <IdCardCameraScanner date={selectedDate} period={effectivePeriod} />
         </Can>
       )}
 

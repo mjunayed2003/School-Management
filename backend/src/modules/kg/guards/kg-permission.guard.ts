@@ -68,7 +68,8 @@ export class KgPermissionGuard implements CanActivate {
           role === 'TEACHER' ||
           role === 'CLASS_TEACHER' ||
           role === 'ADMIN' ||
-          role === 'PRINCIPAL'
+          role === 'PRINCIPAL' ||
+          role === 'HEADMASTER'
         ) {
           return true;
         }
@@ -81,6 +82,7 @@ export class KgPermissionGuard implements CanActivate {
           role === 'GUARDIAN' ||
           role === 'ADMIN' ||
           role === 'PRINCIPAL' ||
+          role === 'HEADMASTER' ||
           role === 'STAFF'
         ) {
           return true;
@@ -92,7 +94,8 @@ export class KgPermissionGuard implements CanActivate {
           role === 'TEACHER' ||
           role === 'CLASS_TEACHER' ||
           role === 'ADMIN' ||
-          role === 'PRINCIPAL'
+          role === 'PRINCIPAL' ||
+          role === 'HEADMASTER'
         ) {
           return true;
         }
@@ -103,7 +106,8 @@ export class KgPermissionGuard implements CanActivate {
           role === 'TEACHER' ||
           role === 'CLASS_TEACHER' ||
           role === 'ADMIN' ||
-          role === 'PRINCIPAL'
+          role === 'PRINCIPAL' ||
+          role === 'HEADMASTER'
         ) {
           return true;
         }
@@ -115,14 +119,20 @@ export class KgPermissionGuard implements CanActivate {
           role === 'CLASS_TEACHER' ||
           role === 'GUARDIAN' ||
           role === 'ADMIN' ||
-          role === 'PRINCIPAL'
+          role === 'PRINCIPAL' ||
+          role === 'HEADMASTER'
         ) {
           return true;
         }
         break;
 
       case 'kg.pickup.manage':
-        if (role === 'GUARDIAN' || role === 'ADMIN') {
+        if (
+          role === 'GUARDIAN' ||
+          role === 'ADMIN' ||
+          role === 'PRINCIPAL' ||
+          role === 'HEADMASTER'
+        ) {
           return true;
         }
         break;
@@ -133,7 +143,8 @@ export class KgPermissionGuard implements CanActivate {
           role === 'CLASS_TEACHER' ||
           role === 'STAFF' ||
           role === 'ADMIN' ||
-          role === 'PRINCIPAL'
+          role === 'PRINCIPAL' ||
+          role === 'HEADMASTER'
         ) {
           return true;
         }

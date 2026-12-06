@@ -1,904 +1,868 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
-import Head from 'next/head';
-import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
+import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
-type AssetsTab = 'register' | 'transfer' | 'stock-take' | 'maintenance' | 'booking';
+type AssetTab = 'register' | 'transfers' | 'maintenance' | 'bookings';
 
-interface AssetItem {
+interface AssetCategory {
+  id: string;
+  code: string;
+  name: string;
+  depreciationMethod?: string;
+}
+
+interface AssetRecord {
   id: string;
   assetTag: string;
   name: string;
-  category: string;
-  locationRoom: string;
-  custodianName: string;
-  purchaseCostMinorUnits: bigint;
-  currentBookValueMinorUnits: bigint;
-  status: 'IN_USE' | 'IN_STORE' | 'UNDER_MAINTENANCE' | 'DISPOSED' | 'LOST';
+  nameBn?: string | null;
+  category?: { id?: string; name?: string } | null;
+  categoryName?: string;
+  locationDescription?: string | null;
+  department?: string | null;
+  purchaseDate?: string;
+  purchaseCostMinorUnits?: string | number;
+  currentBookValueMinorUnits?: string | number;
+  status: string;
 }
 
-interface ScannedRecord {
-  tag: string;
-  name: string;
-  room: string;
-  condition: 'GOOD' | 'DAMAGED' | 'NEEDS_REPAIR';
-  discrepancy: 'MATCHED' | 'MISPLACED' | 'MISSING' | 'UNREGISTERED';
-  scannedAt: string;
-}
-
-interface MaintenanceOrder {
+interface TransferRecord {
   id: string;
-  assetTag: string;
-  assetName: string;
+  transferredAt?: string;
+  createdAt?: string;
+  fromLocation?: string | null;
+  toLocation?: string | null;
+  reason?: string | null;
+}
+
+interface MaintenanceReminder {
+  id: string;
   title: string;
-  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'EMERGENCY';
-  technician: string;
-  partsCostMinorUnits: bigint;
-  laborCostMinorUnits: bigint;
-  status: 'SUBMITTED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+  nextDueDate?: string;
+  frequencyDays?: number;
 }
 
-interface RoomBookingItem {
+interface RoomBookingRecord {
   id: string;
-  roomName: string;
+  roomId?: string;
+  room?: { name?: string };
   purpose: string;
-  bookedBy: string;
   startTime: string;
   endTime: string;
-  status: 'PENDING' | 'APPROVED' | 'CANCELLED';
+  status: string;
+}
+
+function extractArray<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.data)) return obj.data as T[];
+    if (Array.isArray(obj.items)) return obj.items as T[];
+  }
+  return [];
+}
+
+function formatBdt(minor: string | number | undefined): string {
+  const num = typeof minor === 'string' ? Number(minor) : minor;
+  const safe = typeof num === 'number' && Number.isFinite(num) ? num : 0;
+  return `৳ ${(safe / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export default function AssetsManagementPage() {
-  useAuth();
-  const { locale, bi } = useDashboardI18n();
-  const numberLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
-  const [activeTab, setActiveTab] = useState<AssetsTab>('register');
+  const { bi } = useDashboardI18n();
+  const [activeTab, setActiveTab] = useState<AssetTab>('register');
 
-  // Search & Filter
-  const [searchTag, setSearchTag] = useState('');
-  const [selectedAssetQrId, setSelectedAssetQrId] = useState<string | null>(null);
+  const [categories, setCategories] = useState<AssetCategory[]>([]);
+  const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [transfers, setTransfers] = useState<TransferRecord[]>([]);
+  const [reminders, setReminders] = useState<MaintenanceReminder[]>([]);
+  const [bookings, setBookings] = useState<RoomBookingRecord[]>([]);
 
-  // Transfer State
-  const [transferAssetId, setTransferAssetId] = useState('ast-01');
-  const [newRoomOverride, setNewRoomOverride] = useState<string | null>(null);
-  const [newCustodianOverride, setNewCustodianOverride] = useState<string | null>(null);
-  const newRoom = newRoomOverride ?? bi('Science Lab-101', 'বিজ্ঞান ল্যাব-১০১');
-  const newCustodian = newCustodianOverride ?? bi('Dr. Mostafizur Rahman', 'ড. মোস্তাফিজুর রহমান');
-  const [transferReason, setTransferReason] = useState('');
-  const [transferSuccess, setTransferSuccess] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Stock-take Scanner State
-  const [scannedInput, setScannedInput] = useState('');
-  const [scannerCondition, setScannerCondition] = useState<'GOOD' | 'DAMAGED' | 'NEEDS_REPAIR'>(
-    'GOOD',
+  const [searchQuery, setSearchQuery] = useState('');
+  const [qrModalAsset, setQrModalAsset] = useState<AssetRecord | null>(null);
+
+  // Category Form
+  const [catCode, setCatCode] = useState('');
+  const [catName, setCatName] = useState('');
+  const [catDepMethod, setCatDepMethod] = useState<'STRAIGHT_LINE' | 'REDUCING_BALANCE' | 'NONE'>(
+    'STRAIGHT_LINE',
   );
-  const [addedScans, setAddedScans] = useState<ScannedRecord[]>([]);
-  const initialStockTakeList: ScannedRecord[] = [
-    {
-      tag: 'LAB-COMP-001',
-      name: bi('Computer Workstation', 'কম্পিউটার ওয়ার্কস্টেশন'),
-      room: bi('Computer Lab-2', 'কম্পিউটার ল্যাব-২'),
-      condition: 'GOOD',
-      discrepancy: 'MATCHED',
-      scannedAt: '10:45 AM',
-    },
-    {
-      tag: 'PRJ-RM-204',
-      name: bi('Multimedia Projector', 'মাল্টিমিডিয়া প্রজেক্টর'),
-      room: bi('Room 204 (Found in Room 302)', 'রুম ২০৪ (পাওয়া গেছে রুম ৩০২ তে)'),
-      condition: 'GOOD',
-      discrepancy: 'MISPLACED',
-      scannedAt: '10:48 AM',
-    },
-  ];
-  const stockTakeList = [...addedScans, ...initialStockTakeList];
 
-  // Maintenance Work Orders State
-  const workOrders: MaintenanceOrder[] = [
-    {
-      id: 'wo-101',
-      assetTag: 'LAB-COMP-001',
-      assetName: bi('Computer Workstation', 'কম্পিউটার ওয়ার্কস্টেশন'),
-      title: bi(
-        'Power supply replacement & cooling fan cleaning',
-        'পাওয়ার সাপ্লাই পরিবর্তন ও কুলিং ফ্যান ক্লিনিং',
-      ),
-      priority: 'HIGH',
-      technician: bi('Kamal Hossain (IT Technician)', 'কামাল হোসেন (আইটি টেকনিশিয়ান)'),
-      partsCostMinorUnits: 250000n, // 2,500 BDT
-      laborCostMinorUnits: 100000n, // 1,000 BDT
-      status: 'IN_PROGRESS',
-    },
-    {
-      id: 'wo-102',
-      assetTag: 'AC-AUD-01',
-      assetName: bi('Auditorium AC 2 Ton', 'অডিটোরিয়াম এসি ২ টন'),
-      title: bi('Gas refill & filter servicing', 'গ্যাস রিফিল ও ফিল্টার সার্ভিসিং'),
-      priority: 'MEDIUM',
-      technician: bi('M/S Shitol Electronics', 'মেসার্স শীতল ইলেকট্রনিক্স'),
-      partsCostMinorUnits: 450000n,
-      laborCostMinorUnits: 150000n,
-      status: 'COMPLETED',
-    },
-  ];
+  // Asset Form
+  const [assetTag, setAssetTag] = useState('');
+  const [assetName, setAssetName] = useState('');
+  const [assetCategoryId, setAssetCategoryId] = useState('');
+  const [purchaseDate, setPurchaseDate] = useState(
+    new Date().toISOString().split('T')[0] ?? '2026-01-01',
+  );
+  const [purchaseCostBdt, setPurchaseCostBdt] = useState('');
+  const [locationDesc, setLocationDesc] = useState('');
+  const [department, setDepartment] = useState('');
 
-  // Room Booking Calendar State
-  const [bookingRoomCode, setBookingRoomCode] = useState<
-    'MAIN_AUDITORIUM' | 'SEMINAR_HALL_1' | 'COMPUTER_LAB_2'
-  >('MAIN_AUDITORIUM');
-  const roomBookings: (RoomBookingItem & { roomCode: string })[] = [
-    {
-      id: 'bk-1',
-      roomCode: 'MAIN_AUDITORIUM',
-      roomName: bi('Main Auditorium', 'প্রধান অডিটোরিয়াম'),
-      purpose: bi('Annual Science Fair & Quiz Competition', 'বার্ষিক বিজ্ঞান মেলা ও কুইজ প্রতিযোগিতা'),
-      bookedBy: bi('Science Club', 'বিজ্ঞান ক্লাব'),
-      startTime: '2026-11-22 09:00',
-      endTime: '2026-11-22 13:00',
-      status: 'APPROVED',
-    },
-    {
-      id: 'bk-2',
-      roomCode: 'SEMINAR_HALL_1',
-      roomName: bi('Seminar Hall-1', 'সেমিনার হল-১'),
-      purpose: bi('Parents Gathering & Career Counseling', 'অভিভাবক সমাবেশ ও ক্যারিয়ার কাউন্সিলিং'),
-      bookedBy: bi('HR & Administration', 'এইচআর ও প্রশাসন'),
-      startTime: '2026-11-23 10:00',
-      endTime: '2026-11-23 12:00',
-      status: 'APPROVED',
-    },
-  ];
-  const [bookingConflictMessage, setBookingConflictMessage] = useState<string | null>(null);
+  // Transfer History selected asset
+  const [selectedAssetId, setSelectedAssetId] = useState('');
 
-  // Assets Register List
-  const [assetOverrides, setAssetOverrides] = useState<
-    Record<string, { locationRoom: string; custodianName: string }>
-  >({});
-  const baseAssets: AssetItem[] = [
-    {
-      id: 'ast-01',
-      assetTag: 'LAB-COMP-001',
-      name: bi('Computer Workstation Core i7', 'কম্পিউটার ওয়ার্কস্টেশন Core i7'),
-      category: bi('IT & Computer Equipment', 'আইটি ও কম্পিউটার যন্ত্রপাতি'),
-      locationRoom: bi('Computer Lab-2', 'কম্পিউটার ল্যাব-২'),
-      custodianName: bi('Muhammad Rafiqul Islam', 'মুহাম্মদ রফিকুল ইসলাম'),
-      purchaseCostMinorUnits: 8500000n, // 85,000 BDT
-      currentBookValueMinorUnits: 6800000n, // 68,000 BDT
-      status: 'IN_USE',
-    },
-    {
-      id: 'ast-02',
-      assetTag: 'PRJ-RM-204',
-      name: bi('EPSON Multimedia Projector', 'EPSON মাল্টিমিডিয়া প্রজেক্টর'),
-      category: bi('Audio-Visual Equipment', 'অডিও-ভিজুয়াল সামগ্রী'),
-      locationRoom: bi('Room 204', 'রুম ২০৪'),
-      custodianName: bi('Fatema Begum', 'ফাতেমা বেগম'),
-      purchaseCostMinorUnits: 5500000n,
-      currentBookValueMinorUnits: 4125000n,
-      status: 'IN_USE',
-    },
-    {
-      id: 'ast-03',
-      assetTag: 'AC-AUD-01',
-      name: bi('Auditorium AC 2 Ton', 'অডিটোরিয়াম এসি ২ টন'),
-      category: bi('Electrical & AC Equipment', 'বৈদ্যুতিক ও এসি যন্ত্রপাতি'),
-      locationRoom: bi('Main Auditorium', 'প্রধান অডিটোরিয়াম'),
-      custodianName: bi('Office Administration', 'অফিস প্রশাসন'),
-      purchaseCostMinorUnits: 9500000n,
-      currentBookValueMinorUnits: 7600000n,
-      status: 'IN_USE',
-    },
-  ];
-  const assets = baseAssets.map((a) => ({
-    ...a,
-    ...(assetOverrides[a.id] ?? {}),
-  }));
-  const selectedAssetForQr = assets.find((a) => a.id === selectedAssetQrId) ?? null;
+  // Maintenance Request Form
+  const [maintAssetId, setMaintAssetId] = useState('');
+  const [maintTitle, setMaintTitle] = useState('');
+  const [maintDesc, setMaintDesc] = useState('');
+  const [maintPriority, setMaintPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>(
+    'MEDIUM',
+  );
 
-  const handleScanSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!scannedInput.trim()) return;
-
-    const matchedAsset = assets.find(
-      (a) => a.assetTag.toLowerCase() === scannedInput.trim().toLowerCase(),
-    );
-    const newRecord: ScannedRecord = {
-      tag: scannedInput.trim().toUpperCase(),
-      name: matchedAsset
-        ? matchedAsset.name
-        : bi('Unregistered Asset', 'অনিবন্ধিত সম্পদ (Unregistered)'),
-      room: matchedAsset ? matchedAsset.locationRoom : bi('Unknown Location', 'অজ্ঞাত স্থান'),
-      condition: scannerCondition,
-      discrepancy: matchedAsset ? 'MATCHED' : 'UNREGISTERED',
-      scannedAt: new Date().toLocaleTimeString(numberLocale, {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    };
-
-    setAddedScans((prev) => [newRecord, ...prev]);
-    setScannedInput('');
-  };
-
-  const handleTransferSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAssetOverrides((prev) => ({
-      ...prev,
-      [transferAssetId]: { locationRoom: newRoom, custodianName: newCustodian },
-    }));
-    setTransferSuccess(true);
-    setTimeout(() => setTransferSuccess(false), 3000);
-  };
-
-  const handleCreateBooking = (e: React.FormEvent) => {
-    e.preventDefault();
-    setBookingConflictMessage(null);
-
-    // GiST Overlap exclusion simulation
-    const conflict = roomBookings.find(
-      (b) => b.roomCode === bookingRoomCode && b.startTime.includes('2026-11-22'),
-    );
-
-    if (conflict) {
-      setBookingConflictMessage(
-        bi(
-          'Room booking conflict detected! Per the GiST Exclusion Constraint, this room is already booked for the selected time slot.',
-          'রুম বুকিংয়ে সংঘর্ষ (Conflict Detected)! GiST Exclusion Constraint অনুযায়ী এই সময়ে কক্ষটি ইতোমধ্যে বুক করা রয়েছে।',
-        ),
-      );
-      return;
+  const showMessage = (type: 'success' | 'error', msg: string) => {
+    if (type === 'success') {
+      setSuccess(msg);
+      setError(null);
+    } else {
+      setError(msg);
+      setSuccess(null);
     }
   };
 
-  const filteredAssets = assets.filter(
-    (a) =>
-      a.assetTag.toLowerCase().includes(searchTag.toLowerCase()) ||
-      a.name.toLowerCase().includes(searchTag.toLowerCase()),
-  );
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [cRes, aRes, rRes, bRes] = await Promise.allSettled([
+        apiClient.get<unknown>('/api/v1/assets/categories'),
+        apiClient.get<unknown>('/api/v1/assets?limit=100'),
+        apiClient.get<unknown>('/api/v1/assets/maintenance/preventive-reminders'),
+        apiClient.get<unknown>('/api/v1/assets/bookings/calendar'),
+      ]);
+
+      if (cRes.status === 'fulfilled') {
+        const list = extractArray<AssetCategory>(cRes.value);
+        setCategories(list);
+        if (list.length > 0 && !assetCategoryId) setAssetCategoryId(list[0]!.id);
+      }
+      if (aRes.status === 'fulfilled') {
+        const list = extractArray<AssetRecord>(aRes.value);
+        setAssets(list);
+        if (list.length > 0 && !selectedAssetId) setSelectedAssetId(list[0]!.id);
+        if (list.length > 0 && !maintAssetId) setMaintAssetId(list[0]!.id);
+      }
+      if (rRes.status === 'fulfilled') setReminders(extractArray<MaintenanceReminder>(rRes.value));
+      if (bRes.status === 'fulfilled') setBookings(extractArray<RoomBookingRecord>(bRes.value));
+    } finally {
+      setLoading(false);
+    }
+  }, [assetCategoryId, selectedAssetId, maintAssetId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    if (activeTab !== 'transfers' || !selectedAssetId) return;
+    let active = true;
+    async function loadTransfers() {
+      try {
+        const res = await apiClient.get<unknown>(`/api/v1/assets/${selectedAssetId}/transfers`);
+        if (active) setTransfers(extractArray<TransferRecord>(res));
+      } catch {
+        if (active) setTransfers([]);
+      }
+    }
+    void loadTransfers();
+    return () => {
+      active = false;
+    };
+  }, [activeTab, selectedAssetId]);
+
+  // 1. Create Category
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catCode.trim() || !catName.trim()) return;
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/assets/categories', {
+        code: catCode.trim().toUpperCase(),
+        name: catName.trim(),
+        depreciationMethod: catDepMethod,
+      });
+      setCatCode('');
+      setCatName('');
+      showMessage('success', bi('Asset category created.', 'অ্যাসেট ক্যাটাগরি তৈরি হয়েছে।'));
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to create category.', 'ক্যাটাগরি তৈরি ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 2. Register Asset
+  const handleCreateAsset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assetTag.trim() || !assetName.trim() || !assetCategoryId) return;
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/assets', {
+        assetTag: assetTag.trim().toUpperCase(),
+        name: assetName.trim(),
+        categoryId: assetCategoryId,
+        purchaseDate,
+        purchaseCostMinorUnits: String(Math.round((Number(purchaseCostBdt) || 0) * 100)),
+        ...(locationDesc.trim() ? { locationDescription: locationDesc.trim() } : {}),
+        ...(department.trim() ? { department: department.trim() } : {}),
+      });
+      setAssetTag('');
+      setAssetName('');
+      setPurchaseCostBdt('');
+      setLocationDesc('');
+      setDepartment('');
+      showMessage('success', bi('Asset registered in database.', 'অ্যাসেট ডাটাবেসে সংরক্ষিত হয়েছে।'));
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to register asset.', 'অ্যাসেট সংরক্ষণ ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 3. Submit Maintenance Request
+  const handleCreateMaintenance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!maintAssetId || !maintTitle.trim() || !maintDesc.trim()) return;
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/assets/maintenance/requests', {
+        assetId: maintAssetId,
+        title: maintTitle.trim(),
+        description: maintDesc.trim(),
+        priority: maintPriority,
+      });
+      setMaintTitle('');
+      setMaintDesc('');
+      showMessage('success', bi('Maintenance request submitted.', 'রক্ষণাবেক্ষণ অনুরোধ জমা হয়েছে।'));
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to submit maintenance request.', 'অনুরোধ জমা ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 4. Review Room Booking
+  const handleReviewBooking = async (bookingId: string, status: 'APPROVED' | 'REJECTED') => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/assets/bookings/${bookingId}/review`, { status });
+      showMessage(
+        'success',
+        status === 'APPROVED'
+          ? bi('Room booking approved.', 'কক্ষ বুকিং অনুমোদিত হয়েছে।')
+          : bi('Room booking rejected.', 'কক্ষ বুকিং বাতিল হয়েছে।'),
+      );
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to update booking.', 'বুকিং আপডেট ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const filteredAssets = assets.filter((a) => {
+    const q = searchQuery.toLowerCase();
+    return (
+      a.assetTag.toLowerCase().includes(q) ||
+      a.name.toLowerCase().includes(q) ||
+      (a.locationDescription ?? '').toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="space-y-6">
       <LiveApiSyncBadge endpoint="/api/v1/assets" label="Fixed Assets Register API" />
-      <Head>
-        <title>
-          {bi('Smart Campus - Assets & Room Booking', 'স্মার্ট ক্যাম্পাস - স্থাবর সম্পদ ও রুম বুকিং')}
-        </title>
-      </Head>
 
-      {/* Header Banner */}
-      <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Header & Tabs */}
+      <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-              {bi(
-                'Assets & Facility Management',
-                'স্থাবর সম্পদ ও রুম বুকিং ব্যবস্থাপনা (Assets & Facility)',
-              )}
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+              {bi('Assets & Facility Management', 'সম্পদ ও ফ্যাসিলিটি ব্যবস্থাপনা')}
             </h1>
-            <p className="text-sm text-slate-500 mt-1">
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
               {bi(
-                'Asset register, QR label printing, stock-take scanner, maintenance work orders & room booking',
-                'সম্পদ রেজিস্টার, কিউআর লেবেল প্রিন্ট, স্টক-টেক স্ক্যানার, মেরামত ওয়ার্ক অর্ডার ও কক্ষ বুকিং',
+                'Manage fixed asset categories, QR labels, transfers, maintenance work orders, and room bookings.',
+                'স্থায়ী সম্পদ রেজিস্টার, কিউআর লেবেল, হস্তান্তর, রক্ষণাবেক্ষণ এবং কক্ষ বুকিং পরিচালনা করুন।',
               )}
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+          >
+            {bi('Refresh', 'রিফ্রেশ')}
+          </button>
         </div>
 
-        {/* Tab Navigation */}
-        <div className="flex overflow-x-auto gap-2 border-b border-slate-200 mt-6 pt-2">
-          {[
-            {
-              id: 'register',
-              label: bi('Asset Register & QR', 'সম্পদ রেজিস্টার ও QR'),
-              perm: 'asset.read',
-            },
-            {
-              id: 'transfer',
-              label: bi('Transfer & Custody Log', 'হস্তান্তর ও স্থানান্তর লগ'),
-              perm: 'asset.manage',
-            },
-            {
-              id: 'stock-take',
-              label: bi(
-                'Stock-Take Scanner (Physical Verification)',
-                'স্টক-টেক স্ক্যানার (Physical Verification)',
-              ),
-              perm: 'asset.manage',
-            },
-            {
-              id: 'maintenance',
-              label: bi('Maintenance & Work Orders', 'মেরামত ও ওয়ার্ক অর্ডার'),
-              perm: 'maintenance.manage',
-            },
-            {
-              id: 'booking',
-              label: bi('Room & Facility Booking Calendar', 'কক্ষ ও সুবিধা বুকিং ক্যালেন্ডার'),
-              perm: 'booking.request',
-            },
-          ].map((tab) => (
-            <Can key={tab.id} permission={tab.perm}>
-              <button
-                type="button"
-                onClick={() => setActiveTab(tab.id as AssetsTab)}
-                className={`px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors ${
-                  activeTab === tab.id
-                    ? 'border-brand-primary text-brand-primary font-semibold'
-                    : 'border-transparent text-slate-600 hover:text-slate-900 hover:border-slate-300'
-                }`}
-              >
-                {tab.label}
-              </button>
-            </Can>
+        <div className="flex overflow-x-auto gap-2 border-b border-slate-200 pt-2">
+          {(
+            [
+              { id: 'register', label: bi('1. Asset Register & QR', '১. সম্পদ রেজিস্টার ও QR') },
+              { id: 'transfers', label: bi('2. Transfer & Custody Log', '২. হস্তান্তর ও কাস্টডি লগ') },
+              { id: 'maintenance', label: bi('3. Maintenance & Work Orders', '৩. রক্ষণাবেক্ষণ') },
+              { id: 'bookings', label: bi('4. Room & Facility Bookings', '৪. কক্ষ বুকিং') },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-4 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
+                activeTab === tab.id
+                  ? 'border-emerald-600 text-emerald-700 font-semibold'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
           ))}
         </div>
       </div>
 
-      {/* TAB 1: Asset Register & QR Label */}
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+          {success}
+        </div>
+      )}
+
+      {/* TAB 1: ASSET REGISTER */}
       {activeTab === 'register' && (
-        <Can permission="asset.read">
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between gap-3">
-              <input
-                type="text"
-                placeholder={bi('Search by tag or name...', 'ট্যাগ বা নাম দিয়ে খুঁজুন...')}
-                value={searchTag}
-                onChange={(e) => setSearchTag(e.target.value)}
-                className="w-full sm:w-72 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-primary"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  alert(
-                    bi('Loading label printer preview sheet', 'লেবেল প্রিন্টার প্রিভিউ শিট লোড হচ্ছে'),
-                  )
-                }
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold"
+        <Can
+          permission="asset.read"
+          fallback={
+            <div className="p-6 bg-white rounded-2xl border border-slate-200 text-sm text-rose-700">
+              {bi('You do not have permission to view Assets.', 'সম্পদ দেখার অনুমতি নেই।')}
+            </div>
+          }
+        >
+          <div className="space-y-6">
+            {/* Step 1: Create Category */}
+            <Can permission="asset.manage">
+              <form
+                onSubmit={handleCreateCategory}
+                className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
               >
-                {bi('🖨️ Print All Active QR Labels', '🖨️ সকল সক্রিয় কিউআর লেবেল প্রিন্ট')}
-              </button>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-slate-600">
-                <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
-                  <tr>
-                    <th className="py-3 px-4">{bi('Asset Tag', 'সম্পদ ট্যাগ (Tag)')}</th>
-                    <th className="py-3 px-4">{bi('Name & Specification', 'নাম ও স্পেসিফিকেশন')}</th>
-                    <th className="py-3 px-4">{bi('Category', 'ক্যাটেগরি')}</th>
-                    <th className="py-3 px-4">{bi('Location (Room)', 'অবস্থান (রুম)')}</th>
-                    <th className="py-3 px-4">{bi('Custodian', 'জিম্মাদার (Custodian)')}</th>
-                    <th className="py-3 px-4 text-right">{bi('Purchase Cost', 'ক্রয়মূল্য')}</th>
-                    <th className="py-3 px-4 text-right">
-                      {bi('Current Book Value', 'বর্তমান বইমূল্য')}
-                    </th>
-                    <th className="py-3 px-4">{bi('Status', 'স্ট্যাটাস')}</th>
-                    <th className="py-3 px-4 text-right">{bi('QR Label', 'QR লেবেল')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredAssets.map((ast) => (
-                    <tr key={ast.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-brand-primary">
-                        {ast.assetTag}
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-900">{ast.name}</td>
-                      <td className="py-3 px-4 text-xs">{ast.category}</td>
-                      <td className="py-3 px-4 text-xs">{ast.locationRoom}</td>
-                      <td className="py-3 px-4 text-xs">{ast.custodianName}</td>
-                      <td className="py-3 px-4 text-right font-mono">
-                        ৳ {(Number(ast.purchaseCostMinorUnits) / 100).toLocaleString(numberLocale)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono font-bold text-slate-900">
-                        ৳{' '}
-                        {(Number(ast.currentBookValueMinorUnits) / 100).toLocaleString(
-                          numberLocale,
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">
-                          {ast.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedAssetQrId(ast.id)}
-                          className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 rounded text-xs font-semibold hover:bg-slate-50 shadow-2xs"
-                        >
-                          {bi('View QR 🔍', 'QR দেখুন 🔍')}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* QR Label Print Modal */}
-            {selectedAssetForQr && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-                <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center">
-                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
-                    <h4 className="font-bold text-slate-900 text-sm">
-                      {bi('Asset Barcode / QR Label', 'সম্পদ বারকোড / QR লেবেল')}
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedAssetQrId(null)}
-                      aria-label={bi('Close modal', 'বন্ধ করুন')}
-                      className="text-slate-400 hover:text-slate-600 text-lg font-bold"
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 space-y-2">
-                    <span className="text-6xl block">📱</span>
-                    <p className="font-mono font-bold text-base text-slate-900">
-                      {selectedAssetForQr.assetTag}
-                    </p>
-                    <p className="text-xs text-slate-600 font-semibold">
-                      {selectedAssetForQr.name}
-                    </p>
-                    <p className="text-[11px] text-slate-400">{selectedAssetForQr.locationRoom}</p>
-                  </div>
-
-                  <div className="flex justify-center gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        alert(bi('Label print command sent', 'লেবেল প্রিন্ট কমান্ড পাঠানো হয়েছে'));
-                        setSelectedAssetQrId(null);
-                      }}
-                      className="px-4 py-2 bg-brand-primary text-white text-xs font-semibold rounded-lg hover:bg-brand-primary/90"
-                    >
-                      {bi('Print 🖨️', 'প্রিন্ট করুন 🖨️')}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </Can>
-      )}
-
-      {/* TAB 2: Assignment & Transfer */}
-      {activeTab === 'transfer' && (
-        <Can permission="asset.manage">
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  {bi(
-                    'Asset Transfer & Custody Change (Transfer Log)',
-                    'সম্পদ স্থানান্তর ও জিম্মাদার পরিবর্তন (Transfer Log)',
-                  )}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {bi(
-                    'Transfer records are immutable and automatically saved to the audit trail',
-                    'স্থানান্তর রেকর্ড অপরিবর্তনীয় এবং অডিট ট্রেইলে স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়',
-                  )}
-                </p>
-              </div>
-            </div>
-
-            {transferSuccess && (
-              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-sm font-medium">
-                {bi(
-                  '✓ Asset successfully transferred to new room & custodian!',
-                  '✓ সম্পদ সফলভাবে নতুন রুম ও জিম্মাদারের কাছে হস্তান্তর করা হয়েছে!',
-                )}
-              </div>
-            )}
-
-            <form onSubmit={handleTransferSubmit} className="max-w-xl space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  {bi('Select Asset *', 'সম্পদ নির্বাচন করুন *')}
-                </label>
-                <select
-                  value={transferAssetId}
-                  onChange={(e) => setTransferAssetId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                >
-                  {assets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.assetTag} - {a.name} ({a.locationRoom})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    {bi('New Location (Room) *', 'নতুন অবস্থান (রুম) *')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newRoom}
-                    onChange={(e) => setNewRoomOverride(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    {bi('New Custodian (Staff) *', 'নতুন জিম্মাদার (স্টাফ) *')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newCustodian}
-                    onChange={(e) => setNewCustodianOverride(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-slate-700 block mb-1">
-                  {bi('Transfer Reason *', 'স্থানান্তরের কারণ *')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder={bi(
-                    'e.g., Reallocated for new lab setup',
-                    'যেমন: নতুন ল্যাব সেটআপের জন্য পুনঃবরাদ্দ',
-                  )}
-                  value={transferReason}
-                  onChange={(e) => setTransferReason(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                />
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 bg-brand-primary text-white text-xs font-bold rounded-lg hover:bg-brand-primary/90 shadow-2xs"
-                >
-                  {bi('Confirm & Log Transfer', 'হস্তান্তর নিশ্চিত ও লগ করুন')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </Can>
-      )}
-
-      {/* TAB 3: Stock-Take Scanner Screen */}
-      {activeTab === 'stock-take' && (
-        <Can permission="asset.manage">
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  {bi(
-                    'Physical Verification & Stock-Take Scanner',
-                    'ভৌত যাচাই ও স্ক্যানার স্ক্রিন (Stock-Take Scanner)',
-                  )}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {bi(
-                    'Scan barcodes/QR codes to quickly verify physical location and condition of assets',
-                    'বারকোড/কিউআর স্ক্যান করে দ্রুত সম্পদের শারীরিক অবস্থান ও গুণমান যাচাই করুন',
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <form
-              onSubmit={handleScanSubmit}
-              className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3"
-            >
-              <div className="flex flex-col sm:flex-row gap-3">
-                <div className="flex-1">
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    {bi('Scan / Enter Tag *', 'ট্যাগ স্ক্যান / ইনপুট করুন *')}
-                  </label>
-                  <input
-                    type="text"
-                    autoFocus
-                    placeholder={bi(
-                      'Scanner input or type tag (e.g., LAB-COMP-001)...',
-                      'স্ক্যানার হতে ইনপুট বা ট্যাগ লিখুন (যেমন: LAB-COMP-001)...',
-                    )}
-                    value={scannedInput}
-                    onChange={(e) => setScannedInput(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono focus:ring-2 focus:ring-brand-primary"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-700 block mb-1">
-                    {bi('Physical Condition *', 'শারীরিক অবস্থা *')}
-                  </label>
-                  <select
-                    value={scannerCondition}
-                    onChange={(e) => setScannerCondition(e.target.value as typeof scannerCondition)}
-                    className="px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                  >
-                    <option value="GOOD">{bi('Good', 'ভালো (Good)')}</option>
-                    <option value="NEEDS_REPAIR">
-                      {bi('Needs Repair', 'মেরামত আবশ্যক (Needs Repair)')}
-                    </option>
-                    <option value="DAMAGED">{bi('Damaged', 'ক্ষতিগ্রস্ত (Damaged)')}</option>
-                  </select>
-                </div>
-                <div className="flex items-end">
-                  <button
-                    type="submit"
-                    className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg shadow-2xs"
-                  >
-                    {bi('Verify ⏎', 'যাচাই করুন ⏎')}
-                  </button>
-                </div>
-              </div>
-            </form>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-slate-600">
-                <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
-                  <tr>
-                    <th className="py-3 px-4">{bi('Scan Time', 'স্ক্যান সময়')}</th>
-                    <th className="py-3 px-4">{bi('Asset Tag', 'সম্পদ ট্যাগ')}</th>
-                    <th className="py-3 px-4">{bi('Name', 'নাম')}</th>
-                    <th className="py-3 px-4">{bi('Location', 'অবস্থান')}</th>
-                    <th className="py-3 px-4">{bi('Condition', 'অবস্থা')}</th>
-                    <th className="py-3 px-4">
-                      {bi('Verification Result (Discrepancy)', 'যাচাইকরণ ফলাফল (Discrepancy)')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {stockTakeList.map((rec, i) => (
-                    <tr key={i}>
-                      <td className="py-3 px-4 text-xs font-mono">{rec.scannedAt}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900">{rec.tag}</td>
-                      <td className="py-3 px-4 font-medium text-slate-900">{rec.name}</td>
-                      <td className="py-3 px-4 text-xs">{rec.room}</td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                            rec.condition === 'GOOD'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
-                          {rec.condition}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded text-xs font-bold ${
-                            rec.discrepancy === 'MATCHED'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : rec.discrepancy === 'MISPLACED'
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
-                          {rec.discrepancy}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </Can>
-      )}
-
-      {/* TAB 4: Maintenance Work Orders */}
-      {activeTab === 'maintenance' && (
-        <Can permission="maintenance.manage">
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  {bi('Maintenance & Work Orders', 'মেরামত ও ওয়ার্ক অর্ডার (Maintenance Orders)')}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {bi(
-                    'Manage maintenance with parts cost (inventory linked) & labor cost reconciliation',
-                    'যন্ত্রাংশ খরচ (ইনভেন্টরি লিংক) ও পারিশ্রমিক সমন্বয়সহ রক্ষণাবেক্ষণ পরিচালনা',
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-slate-600">
-                <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
-                  <tr>
-                    <th className="py-3 px-4">{bi('Tag & Asset', 'ট্যাগ ও সম্পদ')}</th>
-                    <th className="py-3 px-4">{bi('Repair Details', 'মেরামত বিবরণ')}</th>
-                    <th className="py-3 px-4">{bi('Technician', 'টেকনিশিয়ান')}</th>
-                    <th className="py-3 px-4 text-right">{bi('Parts Cost', 'যন্ত্রাংশ খরচ')}</th>
-                    <th className="py-3 px-4 text-right">{bi('Labor Cost', 'শ্রম খরচ')}</th>
-                    <th className="py-3 px-4">{bi('Priority', 'অগ্রাধিকার')}</th>
-                    <th className="py-3 px-4">{bi('Status', 'স্ট্যাটাস')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {workOrders.map((wo) => (
-                    <tr key={wo.id}>
-                      <td className="py-3 px-4">
-                        <span className="font-mono font-bold block text-slate-900">
-                          {wo.assetTag}
-                        </span>
-                        <span className="text-xs text-slate-500">{wo.assetName}</span>
-                      </td>
-                      <td className="py-3 px-4 text-xs font-medium text-slate-800">{wo.title}</td>
-                      <td className="py-3 px-4 text-xs">{wo.technician}</td>
-                      <td className="py-3 px-4 text-right font-mono">
-                        ৳ {(Number(wo.partsCostMinorUnits) / 100).toLocaleString(numberLocale)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono">
-                        ৳ {(Number(wo.laborCostMinorUnits) / 100).toLocaleString(numberLocale)}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800">
-                          {wo.priority}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800">
-                          {wo.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </Can>
-      )}
-
-      {/* TAB 5: Room Booking Calendar */}
-      {activeTab === 'booking' && (
-        <Can permission="booking.request">
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-4">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">
-                  {bi('Room & Facility Booking Calendar', 'কক্ষ ও সুযোগ-সুবিধা বুকিং ক্যালেন্ডার')}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {bi(
-                    'Double bookings in the same room are automatically prevented by GiST database exclusion constraints',
-                    'GiST ডেটাবেজ এক্সক্লুশন কনস্ট্রেইন্ট দ্বারা একই কক্ষে দ্বৈত বুকিং স্বয়ংক্রিয়ভাবে প্রতিরোধ করা হয়',
-                  )}
-                </p>
-              </div>
-            </div>
-
-            {bookingConflictMessage && (
-              <div
-                role="alert"
-                className="p-4 bg-rose-50 border border-rose-300 rounded-xl text-rose-900 text-sm font-medium"
-              >
-                ⚠️ {bookingConflictMessage}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Booking Request Form */}
-              <div className="p-5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-4">
-                <h4 className="font-bold text-sm text-slate-900">
-                  {bi('New Booking Request', 'নতুন বুকিং অনুরোধ')}
-                </h4>
-                <form onSubmit={handleCreateBooking} className="space-y-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {bi('Step 1: Create Asset Category', 'ধাপ ১: অ্যাসেট ক্যাটাগরি তৈরি করুন')}
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">
-                      {bi('Select Room *', 'কক্ষ নির্ধারণ করুন *')}
-                    </label>
-                    <select
-                      value={bookingRoomCode}
-                      onChange={(e) => setBookingRoomCode(e.target.value as typeof bookingRoomCode)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    >
-                      <option value="MAIN_AUDITORIUM">
-                        {bi('Main Auditorium', 'প্রধান অডিটোরিয়াম')}
-                      </option>
-                      <option value="SEMINAR_HALL_1">{bi('Seminar Hall-1', 'সেমিনার হল-১')}</option>
-                      <option value="COMPUTER_LAB_2">
-                        {bi('Computer Lab-2', 'কম্পিউটার ল্যাব-২')}
-                      </option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">
-                      {bi('Date & Time (Start) *', 'তারিখ ও সময় (শুরু) *')}
-                    </label>
-                    <input
-                      type="datetime-local"
-                      required
-                      defaultValue="2026-11-22T09:00"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">
-                      {bi('Date & Time (End) *', 'তারিখ ও সময় (সমাপ্তি) *')}
-                    </label>
-                    <input
-                      type="datetime-local"
-                      required
-                      defaultValue="2026-11-22T13:00"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700 block mb-1">
-                      {bi('Booking Purpose *', 'বুকিংয়ের উদ্দেশ্য *')}
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Category Code *', 'ক্যাটাগরি কোড *')}
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder={bi(
-                        'e.g., Annual Science Exhibition',
-                        'যেমন: বার্ষিক বিজ্ঞান প্রদর্শনী',
-                      )}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                      value={catCode}
+                      onChange={(e) => setCatCode(e.target.value)}
+                      placeholder="IT-EQ"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                     />
                   </div>
-
-                  <div className="pt-2">
-                    <button
-                      type="submit"
-                      className="w-full py-2 bg-brand-primary text-white text-xs font-bold rounded-lg hover:bg-brand-primary/90 shadow-2xs"
-                    >
-                      {bi('Submit Booking', 'বুকিং জমা দিন')}
-                    </button>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Category Name *', 'ক্যাটাগরির নাম *')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={catName}
+                      onChange={(e) => setCatName(e.target.value)}
+                      placeholder={bi(
+                        'e.g. IT & Computer Equipment',
+                        'যেমন: আইটি ও কম্পিউটার সামগ্রী',
+                      )}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    />
                   </div>
-                </form>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Depreciation Method', 'অবচয় পদ্ধতি')}
+                    </label>
+                    <select
+                      value={catDepMethod}
+                      onChange={(e) => setCatDepMethod(e.target.value as typeof catDepMethod)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    >
+                      <option value="STRAIGHT_LINE">Straight Line</option>
+                      <option value="REDUCING_BALANCE">Reducing Balance</option>
+                      <option value="NONE">None</option>
+                    </select>
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                >
+                  {bi('+ Save Category', '+ ক্যাটাগরি সংরক্ষণ করুন')}
+                </button>
+              </form>
+
+              {/* Step 2: Register Asset */}
+              <form
+                onSubmit={handleCreateAsset}
+                className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
+              >
+                <h2 className="text-sm font-bold text-slate-900">
+                  {bi('Step 2: Register Fixed Asset', 'ধাপ ২: নতুন স্থায়ী সম্পদ যোগ করুন')}
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Asset Tag *', 'অ্যাসেট ট্যাগ *')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={assetTag}
+                      onChange={(e) => setAssetTag(e.target.value)}
+                      placeholder="LAB-COMP-001"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Asset Name *', 'সম্পদের নাম *')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={assetName}
+                      onChange={(e) => setAssetName(e.target.value)}
+                      placeholder={bi(
+                        'e.g. Computer Workstation Core i7',
+                        'যেমন: কম্পিউটার ওয়ার্কস্টেশন',
+                      )}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Category *', 'ক্যাটাগরি *')}
+                    </label>
+                    <select
+                      required
+                      value={assetCategoryId}
+                      onChange={(e) => setAssetCategoryId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    >
+                      {categories.length === 0 ? (
+                        <option value="">
+                          {bi('Create category above first', 'আগে ক্যাটাগরি তৈরি করুন')}
+                        </option>
+                      ) : (
+                        categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.code})
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Purchase Date *', 'ক্রয়ের তারিখ *')}
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={purchaseDate}
+                      onChange={(e) => setPurchaseDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Purchase Cost (BDT) *', 'ক্রয়মূল্য (টাকা) *')}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      required
+                      value={purchaseCostBdt}
+                      onChange={(e) => setPurchaseCostBdt(e.target.value)}
+                      placeholder="85000"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {bi('Location / Room (Optional)', 'অবস্থান / কক্ষ (ঐচ্ছিক)')}
+                    </label>
+                    <input
+                      type="text"
+                      value={locationDesc}
+                      onChange={(e) => setLocationDesc(e.target.value)}
+                      placeholder="Computer Lab-2"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={submitting || !assetCategoryId}
+                  className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                >
+                  {bi('+ Register Asset', '+ সম্পদ সংরক্ষণ করুন')}
+                </button>
+              </form>
+            </Can>
+
+            {/* Assets Table */}
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {bi(
+                    `Registered Assets (${filteredAssets.length})`,
+                    `নিবন্ধিত সম্পদ (${filteredAssets.length})`,
+                  )}
+                </h2>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={bi('Search by tag or name...', 'ট্যাগ বা নাম দিয়ে খুঁজুন...')}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-full sm:w-64"
+                />
               </div>
 
-              {/* Booking Schedule View */}
-              <div className="md:col-span-2 space-y-3">
-                <h4 className="font-bold text-sm text-slate-900">
-                  {bi('Approved Booking Schedule', 'অনুমোদিত বুকিং সময়সূচি')}
-                </h4>
-                <div className="space-y-3">
-                  {roomBookings.map((b) => (
-                    <div
-                      key={b.id}
-                      className="p-4 rounded-xl border border-slate-200 bg-white shadow-2xs flex justify-between items-center"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h5 className="font-bold text-sm text-slate-900">{b.roomName}</h5>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                            {b.status}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-600 mt-1">{b.purpose}</p>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          {bi('Requested by:', 'আবেদনকারী:')} {b.bookedBy}
-                        </p>
-                      </div>
-                      <div className="text-right text-xs font-mono text-slate-700">
-                        <span className="block font-semibold">{b.startTime}</span>
-                        <span className="text-slate-400 block">{bi('to', 'হতে')}</span>
-                        <span className="block font-semibold">{b.endTime}</span>
-                      </div>
-                    </div>
-                  ))}
+              {loading ? (
+                <p className="text-xs text-slate-400">{bi('Loading assets...', 'লোড হচ্ছে...')}</p>
+              ) : filteredAssets.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center border border-dashed border-slate-200 rounded-xl">
+                  {bi(
+                    'No fixed assets registered in the database yet.',
+                    'ডাটাবেসে এখনো কোনো সম্পদ নিবন্ধিত হয়নি।',
+                  )}
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 text-slate-600 border-b">
+                      <tr>
+                        <th className="py-2.5 px-3">{bi('Asset Tag', 'ট্যাগ')}</th>
+                        <th className="py-2.5 px-3">{bi('Name', 'নাম')}</th>
+                        <th className="py-2.5 px-3">{bi('Location', 'অবস্থান')}</th>
+                        <th className="py-2.5 px-3">{bi('Purchase Cost', 'ক্রয়মূল্য')}</th>
+                        <th className="py-2.5 px-3">{bi('Book Value', 'বর্তমান মূল্য')}</th>
+                        <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
+                        <th className="py-2.5 px-3 text-right">{bi('QR Label', 'QR')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredAssets.map((a) => (
+                        <tr key={a.id}>
+                          <td className="py-2.5 px-3 font-mono font-bold text-emerald-700">
+                            {a.assetTag}
+                          </td>
+                          <td className="py-2.5 px-3 font-medium text-slate-900">{a.name}</td>
+                          <td className="py-2.5 px-3 text-slate-600">
+                            {a.locationDescription || '-'}
+                          </td>
+                          <td className="py-2.5 px-3">{formatBdt(a.purchaseCostMinorUnits)}</td>
+                          <td className="py-2.5 px-3 font-semibold">
+                            {formatBdt(a.currentBookValueMinorUnits ?? a.purchaseCostMinorUnits)}
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                              {a.status}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setQrModalAsset(a)}
+                              className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold"
+                            >
+                              {bi('View QR', 'QR দেখুন')}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </Can>
+      )}
+
+      {/* TAB 2: TRANSFERS */}
+      {activeTab === 'transfers' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-slate-900">
+              {bi('Asset Transfer & Custody History', 'সম্পদ হস্তান্তর ও কাস্টডি ইতিহাস')}
+            </h2>
+            {assets.length > 0 && (
+              <div className="w-full sm:w-72">
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  {bi('Select Asset', 'সম্পদ নির্বাচন করুন')}
+                </label>
+                <select
+                  value={selectedAssetId}
+                  onChange={(e) => setSelectedAssetId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  {assets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.assetTag} — {a.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+          {transfers.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              {bi('No transfer records found for this asset.', 'এই সম্পদের কোনো হস্তান্তর রেকর্ড নেই।')}
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs">
+              {transfers.map((t) => (
+                <div key={t.id} className="py-3 flex justify-between">
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {t.fromLocation || '-'} → {t.toLocation || '-'}
+                    </p>
+                    {t.reason && <p className="text-slate-500 mt-0.5">{t.reason}</p>}
+                  </div>
+                  <span className="text-slate-400">
+                    {t.createdAt ? String(t.createdAt).split('T')[0] : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: MAINTENANCE */}
+      {activeTab === 'maintenance' && (
+        <div className="space-y-6">
+          <form
+            onSubmit={handleCreateMaintenance}
+            className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
+          >
+            <h2 className="text-sm font-bold text-slate-900">
+              {bi('Submit Maintenance / Repair Request', 'রক্ষণাবেক্ষণ / মেরামত অনুরোধ জমা দিন')}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  {bi('Select Asset *', 'সম্পদ নির্বাচন করুন *')}
+                </label>
+                <select
+                  required
+                  value={maintAssetId}
+                  onChange={(e) => setMaintAssetId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  {assets.length === 0 ? (
+                    <option value="">{bi('Register an asset first', 'আগে সম্পদ যোগ করুন')}</option>
+                  ) : (
+                    assets.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.assetTag} — {a.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  {bi('Issue Title *', 'সমস্যার শিরোনাম *')}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={maintTitle}
+                  onChange={(e) => setMaintTitle(e.target.value)}
+                  placeholder={bi('e.g. Projector lamp flickering', 'যেমন: প্রজেক্টর ল্যাম্প সমস্যা')}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  {bi('Priority *', 'অগ্রাধিকার *')}
+                </label>
+                <select
+                  value={maintPriority}
+                  onChange={(e) => setMaintPriority(e.target.value as typeof maintPriority)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="LOW">Low</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="HIGH">High</option>
+                  <option value="URGENT">Urgent</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {bi('Description *', 'বিস্তারিত বিবরণ *')}
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={maintDesc}
+                onChange={(e) => setMaintDesc(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submitting || !maintAssetId}
+              className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+            >
+              {bi('Submit Request', 'অনুরোধ জমা দিন')}
+            </button>
+          </form>
+
+          <div className="bg-white p-6 rounded-2xl border border-slate-200">
+            <h2 className="text-sm font-bold text-slate-900 mb-3">
+              {bi('Upcoming Preventive Maintenance', 'আসন্ন রক্ষণাবেক্ষণ তালিকা')}
+            </h2>
+            {reminders.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                {bi('No upcoming preventive maintenance scheduled.', 'কোনো আসন্ন রক্ষণাবেক্ষণ নেই।')}
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {reminders.map((r) => (
+                  <div key={r.id} className="py-2.5 flex justify-between">
+                    <span className="font-semibold text-slate-900">{r.title}</span>
+                    <span className="text-slate-500">
+                      {r.nextDueDate ? String(r.nextDueDate).split('T')[0] : '-'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: ROOM BOOKINGS */}
+      {activeTab === 'bookings' && (
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
+          <h2 className="text-sm font-bold text-slate-900">
+            {bi('Room & Facility Bookings', 'কক্ষ ও হল বুকিং তালিকা')}
+          </h2>
+          {bookings.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              {bi('No room bookings found in the database.', 'ডাটাবেসে কোনো কক্ষ বুকিং নেই।')}
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {bookings.map((b) => (
+                <div
+                  key={b.id}
+                  className="p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{b.purpose}</p>
+                    <p className="text-xs text-slate-500">
+                      {b.room?.name || b.roomId} • {String(b.startTime).slice(0, 16)} →{' '}
+                      {String(b.endTime).slice(0, 16)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
+                      {b.status}
+                    </span>
+                    {b.status === 'PENDING' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void handleReviewBooking(b.id, 'APPROVED')}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
+                        >
+                          {bi('Approve', 'অনুমোদন')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleReviewBooking(b.id, 'REJECTED')}
+                          className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold"
+                        >
+                          {bi('Reject', 'বাতিল')}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* QR LABEL MODAL */}
+      {qrModalAsset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center space-y-3">
+            <h3 className="text-base font-bold text-slate-900">{qrModalAsset.name}</h3>
+            <p className="font-mono text-sm font-bold text-emerald-700">{qrModalAsset.assetTag}</p>
+            <p className="text-xs text-slate-500">{qrModalAsset.locationDescription || '-'}</p>
+            <div className="flex justify-center gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold"
+              >
+                {bi('Print Label', 'প্রিন্ট করুন')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setQrModalAsset(null)}
+                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold"
+              >
+                {bi('Close', 'বন্ধ করুন')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

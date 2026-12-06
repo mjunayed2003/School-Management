@@ -5,6 +5,7 @@ import {
   Get,
   Inject,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
@@ -69,7 +70,7 @@ export class DisciplineController {
   @RequireDisciplinePermission('discipline.read')
   async getIncidentById(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Query('reasonCode') reasonCode?: string,
   ) {
     const principal = req.user!;
@@ -94,7 +95,7 @@ export class DisciplineController {
   @RequireDisciplinePermission('discipline.write')
   async updateIncident(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -108,7 +109,7 @@ export class DisciplineController {
    */
   @Delete(':id')
   @RequireDisciplinePermission('discipline.write')
-  async deleteIncident(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async deleteIncident(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     return this.disciplineService.softDeleteIncident(tenantId, id, principal);

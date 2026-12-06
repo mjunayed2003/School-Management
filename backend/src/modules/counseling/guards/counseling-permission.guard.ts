@@ -17,13 +17,20 @@ export const RequireCounselingPermission = (action: CounselingPermissionAction) 
   SetMetadata(COUNSELING_PERMISSION_KEY, action);
 
 const WRITE_ROLES = new Set(['COUNSELOR', 'SUPER_ADMIN']);
-const BREAK_GLASS_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'VICE_PRINCIPAL']);
+const BREAK_GLASS_ROLES = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'PRINCIPAL',
+  'VICE_PRINCIPAL',
+  'HEADMASTER',
+]);
 const READ_ROLES = new Set([
   'COUNSELOR',
   'SUPER_ADMIN',
   'OWNER',
   'PRINCIPAL',
   'VICE_PRINCIPAL',
+  'HEADMASTER',
   'GUARDIAN',
   'STUDENT',
 ]);

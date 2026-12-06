@@ -104,7 +104,7 @@ export default function PeoplePage() {
   // Live Structure Options
   const [levels, setLevels] = useState<AcademicLevel[]>([]);
   const [sections, setSections] = useState<AcademicSection[]>([]);
-  const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
+  const [_academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [activeYear, setActiveYear] = useState<AcademicYear | null>(null);
 
   // Student Search & Filter & Pagination State
@@ -121,11 +121,8 @@ export default function PeoplePage() {
   const [revealedPii, setRevealedPii] = useState<Record<string, string>>({});
   const [showRevealConfirm, setShowRevealConfirm] = useState(false);
   const [piiFieldToReveal, setPiiFieldToReveal] = useState<'phone' | 'nidOrBirth' | null>(null);
-  const [revealReason, setRevealReason] = useState(() =>
-    bi(
-      'Administrative Verification',
-      'দাপ্তরিক প্রশাসনিক যাচাইকরণ (Administrative Verification)',
-    ),
+  const [revealReason, _setRevealReason] = useState(() =>
+    bi('Administrative Verification', 'দাপ্তরিক প্রশাসনিক যাচাইকরণ (Administrative Verification)'),
   );
   const [isRevealing, setIsRevealing] = useState(false);
 
@@ -138,7 +135,7 @@ export default function PeoplePage() {
 
   // Guardians Data & Link Modal
   const [guardians, setGuardians] = useState<GuardianItem[]>([]);
-  const [isLoadingGuardians, setIsLoadingGuardians] = useState(false);
+  const [_isLoadingGuardians, setIsLoadingGuardians] = useState(false);
   const [showLinkGuardianModal, setShowLinkGuardianModal] = useState(false);
   const [linkGuardianForm, setLinkGuardianForm] = useState({
     guardianId: '',
@@ -165,20 +162,6 @@ export default function PeoplePage() {
     guardianPhone: '',
   });
 
-  // Add Teacher Modal State
-  const [showAddTeacherModal, setShowAddTeacherModal] = useState(false);
-  const [isAddingTeacher, setIsAddingTeacher] = useState(false);
-  const [teacherForm, setTeacherForm] = useState(() => ({
-    nameBn: '',
-    nameEn: '',
-    designation: bi('Assistant Teacher', 'সহকারী শিক্ষক (Assistant Teacher)'),
-    phone: '',
-    email: '',
-    qualification: bi('Graduate / B.Ed', 'স্নাতক / বি.এড (Graduate / B.Ed)'),
-    joiningDate: new Date().toISOString().split('T')[0],
-    subjects: bi('Bangla, General Math', 'বাংলা, সাধারণ গণিত'),
-  }));
-
   // Assign Guide Teacher Modal State
   const [showAssignGuideModal, setShowAssignGuideModal] = useState(false);
   const [selectedSectionIdsForGuide, setSelectedSectionIdsForGuide] = useState<string[]>([]);
@@ -188,7 +171,7 @@ export default function PeoplePage() {
   // Bulk Import Wizard State
   const [importStep, setImportStep] = useState<1 | 2 | 3 | 4>(1);
   const [importEntity, setImportEntity] = useState<'STUDENT' | 'TEACHER'>('STUDENT');
-  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [_uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [dryRunReport, setDryRunReport] = useState<DryRunReportData | null>(null);
   const [isProcessingImport, setIsProcessingImport] = useState(false);
   const [showRollbackConfirm, setShowRollbackConfirm] = useState(false);
@@ -227,7 +210,17 @@ export default function PeoplePage() {
       if (sectionFilter) queryParams.set('sectionId', sectionFilter);
 
       const res = await apiClient.get<{
-        data: Array<any>;
+        data: Array<{
+          id: string;
+          studentCode?: string;
+          nameBn: string;
+          nameEn: string;
+          currentLevelId?: string;
+          currentSectionId?: string;
+          currentRollNumber?: string;
+          birthRegNo?: string;
+          guardians?: Array<{ phone?: string; nameEn?: string; nameBn?: string }>;
+        }>;
         total: number;
         page: number;
         limit: number;
@@ -256,10 +249,14 @@ export default function PeoplePage() {
             phoneMaskedBn: guardian?.phone || '০১৭********',
             nidOrBirthMasked: s.birthRegNo || '2010**********123',
             nidOrBirthMaskedBn: s.birthRegNo || '২০১০**********১২৩',
-            guardianName: guardian?.nameEn || guardian?.nameBn || `Guardian of ${s.nameEn || s.nameBn}`,
-            guardianNameBn: guardian?.nameBn || guardian?.nameEn || `${s.nameBn || s.nameEn} এর অভিভাবক`,
-            guideTeacherName: matchedSection?.classTeacher?.nameEn || matchedSection?.classTeacher?.nameBn,
-            guideTeacherNameBn: matchedSection?.classTeacher?.nameBn || matchedSection?.classTeacher?.nameEn,
+            guardianName:
+              guardian?.nameEn || guardian?.nameBn || `Guardian of ${s.nameEn || s.nameBn}`,
+            guardianNameBn:
+              guardian?.nameBn || guardian?.nameEn || `${s.nameBn || s.nameEn} এর অভিভাবক`,
+            guideTeacherName:
+              matchedSection?.classTeacher?.nameEn || matchedSection?.classTeacher?.nameBn,
+            guideTeacherNameBn:
+              matchedSection?.classTeacher?.nameBn || matchedSection?.classTeacher?.nameEn,
           };
         });
         setStudents(mapped);
@@ -332,7 +329,17 @@ export default function PeoplePage() {
   const loadTeachers = useCallback(async () => {
     setIsLoadingTeachers(true);
     try {
-      const res = await apiClient.get<{ data: Array<any>; total: number }>('/api/teachers?limit=50');
+      const res = await apiClient.get<{
+        data: Array<{
+          id: string;
+          nameBn: string;
+          nameEn: string;
+          designation: string;
+          subjects?: string[];
+          phone?: string;
+        }>;
+        total: number;
+      }>('/api/teachers?limit=50');
       if (res && Array.isArray(res.data) && res.data.length > 0) {
         const mapped: TeacherItem[] = res.data.map((t) => {
           // Find sections where this teacher is assigned as Guide / Class Teacher
@@ -349,7 +356,10 @@ export default function PeoplePage() {
             nameBn: t.nameBn,
             nameEn: t.nameEn,
             designation: t.designation,
-            subjects: t.subjects && t.subjects.length > 0 ? t.subjects : [bi('General Subjects', 'সাধারণ বিষয়')],
+            subjects:
+              t.subjects && t.subjects.length > 0
+                ? t.subjects
+                : [bi('General Subjects', 'সাধারণ বিষয়')],
             sections: guideSecs.length > 0 ? guideSecs : [bi('General Section', 'সাধারণ শাখা')],
             phone: t.phone || '017********',
             guideSections: guideSecs,
@@ -370,7 +380,15 @@ export default function PeoplePage() {
   const loadGuardians = useCallback(async () => {
     setIsLoadingGuardians(true);
     try {
-      const res = await apiClient.get<{ data: Array<any> }>('/api/guardians?limit=50');
+      const res = await apiClient.get<{
+        data: Array<{
+          id: string;
+          nameBn?: string;
+          nameEn: string;
+          relationshipType?: string;
+          phone?: string;
+        }>;
+      }>('/api/guardians?limit=50');
       if (res && Array.isArray(res.data) && res.data.length > 0) {
         const mapped: GuardianItem[] = res.data.map((g) => ({
           id: g.id,
@@ -473,63 +491,10 @@ export default function PeoplePage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage(
-          bi('Failed to create student.', 'শিক্ষার্থী তৈরি করতে সমস্যা হয়েছে।'),
-        );
+        setErrorMessage(bi('Failed to create student.', 'শিক্ষার্থী তৈরি করতে সমস্যা হয়েছে।'));
       }
     } finally {
       setIsAddingStudent(false);
-    }
-  };
-
-  // Handle Add Teacher
-  const handleCreateTeacher = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsAddingTeacher(true);
-    setErrorMessage(null);
-    try {
-      const subjectList = teacherForm.subjects
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      await apiClient.post('/api/teachers', {
-        nameBn: teacherForm.nameBn.trim(),
-        nameEn: teacherForm.nameEn.trim(),
-        designation: teacherForm.designation.trim(),
-        phone: teacherForm.phone.trim(),
-        email: teacherForm.email.trim() || undefined,
-        qualification: teacherForm.qualification.trim(),
-        joiningDate: teacherForm.joiningDate,
-        subjects: subjectList,
-      });
-
-      setSuccessMessage(
-        bi(
-          `Teacher "${teacherForm.nameEn || teacherForm.nameBn}" added successfully!`,
-          `শিক্ষক "${teacherForm.nameBn}" সফলভাবে যুক্ত হয়েছেন!`,
-        ),
-      );
-      setShowAddTeacherModal(false);
-      setTeacherForm({
-        nameBn: '',
-        nameEn: '',
-        designation: bi('Assistant Teacher', 'সহকারী শিক্ষক (Assistant Teacher)'),
-        phone: '',
-        email: '',
-        qualification: bi('Graduate / B.Ed', 'স্নাতক / বি.এড (Graduate / B.Ed)'),
-        joiningDate: new Date().toISOString().split('T')[0],
-        subjects: bi('Bangla, General Math', 'বাংলা, সাধারণ গণিত'),
-      });
-      await loadTeachers();
-    } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage);
-      } else {
-        setErrorMessage(bi('Failed to create teacher.', 'শিক্ষক তৈরি করতে সমস্যা হয়েছে।'));
-      }
-    } finally {
-      setIsAddingTeacher(false);
     }
   };
 
@@ -541,20 +506,22 @@ export default function PeoplePage() {
     setErrorMessage(null);
     try {
       // Find sections currently assigned to this teacher
-      const currentlyAssigned = sections.filter((s) => s.classTeacherId === guideTeacherId).map((s) => s.id);
-      
+      const currentlyAssigned = sections
+        .filter((s) => s.classTeacherId === guideTeacherId)
+        .map((s) => s.id);
+
       // Sections to add this teacher to
       const toAdd = selectedSectionIdsForGuide.filter((id) => !currentlyAssigned.includes(id));
       // Sections to remove this teacher from
       const toRemove = currentlyAssigned.filter((id) => !selectedSectionIdsForGuide.includes(id));
 
-      const requests: Promise<any>[] = [];
+      const requests: Promise<unknown>[] = [];
 
       for (const sId of toAdd) {
         requests.push(
           apiClient.patch(`/api/academic-structure/sections/${sId}`, {
             classTeacherId: guideTeacherId,
-          })
+          }),
         );
       }
 
@@ -562,7 +529,7 @@ export default function PeoplePage() {
         requests.push(
           apiClient.patch(`/api/academic-structure/sections/${sId}`, {
             classTeacherId: null,
-          })
+          }),
         );
       }
 
@@ -612,7 +579,8 @@ export default function PeoplePage() {
 
       setRevealedPii((prev) => ({
         ...prev,
-        [piiFieldToReveal]: res?.value || (piiFieldToReveal === 'phone' ? '01712345678' : '20161234567890123'),
+        [piiFieldToReveal]:
+          res?.value || (piiFieldToReveal === 'phone' ? '01712345678' : '20161234567890123'),
       }));
       setShowRevealConfirm(false);
     } catch (err: unknown) {
@@ -710,14 +678,6 @@ export default function PeoplePage() {
             className="text-xs sm:text-sm shadow-xs"
           >
             {bi('+ Admit New Student', '+ নতুন শিক্ষার্থী ভর্তি')}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShowAddTeacherModal(true)}
-            className="text-xs sm:text-sm shadow-xs border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-          >
-            {bi('+ Add New Teacher', '+ নতুন শিক্ষক যোগ')}
           </Button>
         </div>
       </div>
@@ -863,9 +823,7 @@ export default function PeoplePage() {
               <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
-                    <th className="py-3 px-4 font-semibold">
-                      {bi('Student ID', 'স্টুডেন্ট আইডি')}
-                    </th>
+                    <th className="py-3 px-4 font-semibold">{bi('Student ID', 'স্টুডেন্ট আইডি')}</th>
                     <th className="py-3 px-4 font-semibold">
                       {bi('Student Name', 'শিক্ষার্থীর নাম')}
                     </th>
@@ -904,53 +862,59 @@ export default function PeoplePage() {
                       const secondaryName = locale === 'bn' ? student.nameEn : student.nameBn;
                       const displayLevel = pickName(student.level, student.levelBn);
                       const displaySection = pickName(student.section, student.sectionBn);
-                      const displayGuardian = pickName(student.guardianName, student.guardianNameBn);
-                      const displayGuide = pickName(student.guideTeacherName, student.guideTeacherNameBn);
+                      const displayGuardian = pickName(
+                        student.guardianName,
+                        student.guardianNameBn,
+                      );
+                      const displayGuide = pickName(
+                        student.guideTeacherName,
+                        student.guideTeacherNameBn,
+                      );
 
                       return (
-                      <tr key={student.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3 px-4 font-mono font-medium text-slate-700">
-                          {student.studentId}
-                        </td>
-                        <td className="py-3 px-4">
-                          <p className="font-semibold text-slate-900">{primaryName}</p>
-                          {secondaryName && secondaryName !== primaryName && (
-                            <p className="text-[11px] text-slate-500">{secondaryName}</p>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 text-slate-700">
-                          <span className="font-medium text-slate-900">{displayLevel}</span>
-                          <span className="text-slate-500 text-xs block">{displaySection}</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          {displayGuide ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs">
-                              👨‍🏫 {displayGuide}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 text-xs italic">
-                              {bi('Unassigned', 'অনির্ধারিত')}
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-mono font-bold text-slate-900">
-                          {student.roll}
-                        </td>
-                        <td className="py-3 px-4 text-slate-700">{displayGuardian}</td>
-                        <td className="py-3 px-4 text-center">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setSelectedStudent(student);
-                              setRevealedPii({});
-                            }}
-                          >
-                            {bi('View Profile', 'প্রোফাইল দেখুন')}
-                          </Button>
-                        </td>
-                      </tr>
+                        <tr key={student.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3 px-4 font-mono font-medium text-slate-700">
+                            {student.studentId}
+                          </td>
+                          <td className="py-3 px-4">
+                            <p className="font-semibold text-slate-900">{primaryName}</p>
+                            {secondaryName && secondaryName !== primaryName && (
+                              <p className="text-[11px] text-slate-500">{secondaryName}</p>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-slate-700">
+                            <span className="font-medium text-slate-900">{displayLevel}</span>
+                            <span className="text-slate-500 text-xs block">{displaySection}</span>
+                          </td>
+                          <td className="py-3 px-4">
+                            {displayGuide ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs">
+                                👨‍🏫 {displayGuide}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 text-xs italic">
+                                {bi('Unassigned', 'অনির্ধারিত')}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                            {student.roll}
+                          </td>
+                          <td className="py-3 px-4 text-slate-700">{displayGuardian}</td>
+                          <td className="py-3 px-4 text-center">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedStudent(student);
+                                setRevealedPii({});
+                              }}
+                            >
+                              {bi('View Profile', 'প্রোফাইল দেখুন')}
+                            </Button>
+                          </td>
+                        </tr>
                       );
                     })
                   )}
@@ -1011,10 +975,7 @@ export default function PeoplePage() {
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  {bi(
-                    'Teacher Assignment & Guide Teacher List',
-                    'শিক্ষক পদায়ন ও গাইড শিক্ষক তালিকা',
-                  )}
+                  {bi('Teacher Assignment & Guide Teacher List', 'শিক্ষক পদায়ন ও গাইড শিক্ষক তালিকা')}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {bi(
@@ -1023,14 +984,12 @@ export default function PeoplePage() {
                   )}
                 </p>
               </div>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => setShowAddTeacherModal(true)}
+              <a
+                href="/dashboard/users"
+                className="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors"
               >
-                {bi('+ Add New Teacher', '+ নতুন শিক্ষক যোগ করুন')}
-              </Button>
+                {bi('Add Teacher in Users & Logs →', 'Users & Logs থেকে শিক্ষক যোগ করুন →')}
+              </a>
             </div>
 
             <div className="divide-y divide-slate-100">
@@ -1045,18 +1004,16 @@ export default function PeoplePage() {
                   </p>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
                     {bi(
-                      'Add teachers first before assigning guide teachers to sections.',
-                      'শাখার গাইড শিক্ষক নির্ধারণ করার পূর্বে প্রথমে শিক্ষক যোগ করুন।',
+                      'Invite teachers from Users & Audit Logs; they will automatically appear here for Guide Teacher assignment.',
+                      'Users & Audit Logs থেকে শিক্ষক ইনভাইট করুন; তারা অটোমেটিক এখানে দেখাবে এবং গাইড শিক্ষক হিসেবে নির্ধারণ করা যাবে।',
                     )}
                   </p>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={() => setShowAddTeacherModal(true)}
+                  <a
+                    href="/dashboard/users"
+                    className="inline-flex items-center px-4 py-2 text-xs font-semibold rounded-lg bg-brand-primary text-white hover:opacity-90 transition"
                   >
-                    {bi('+ Add New Teacher', '+ নতুন শিক্ষক যোগ করুন')}
-                  </Button>
+                    {bi('Go to Users & Audit Logs →', 'Users & Audit Logs-এ যান →')}
+                  </a>
                 </div>
               ) : (
                 teachers.map((t) => (
@@ -1075,7 +1032,7 @@ export default function PeoplePage() {
                         <span className="text-[11px] text-slate-500 font-mono">({t.phone})</span>
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">{t.designation}</p>
-                      
+
                       {/* Guide Teacher Badge */}
                       {t.guideSections && t.guideSections.length > 0 ? (
                         <div className="flex items-center gap-1.5 mt-2 flex-wrap">
@@ -1148,10 +1105,7 @@ export default function PeoplePage() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
-                  {bi(
-                    'Registered Guardians & Student Links',
-                    'নিবন্ধিত অভিভাবক ও শিক্ষার্থী সংযোগ',
-                  )}
+                  {bi('Registered Guardians & Student Links', 'নিবন্ধিত অভিভাবক ও শিক্ষার্থী সংযোগ')}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {bi(
@@ -1230,7 +1184,7 @@ export default function PeoplePage() {
                 <Select
                   label={bi('Select Import Entity', 'ইমপোর্ট এনটিটি নির্বাচন')}
                   value={importEntity}
-                  onChange={(e) => setImportEntity(e.target.value as any)}
+                  onChange={(e) => setImportEntity(e.target.value as 'STUDENT' | 'TEACHER')}
                   options={[
                     {
                       value: 'STUDENT',
@@ -1368,10 +1322,7 @@ export default function PeoplePage() {
               <div className="p-6 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-4 max-w-lg mx-auto">
                 <div className="text-4xl">✅</div>
                 <h3 className="text-base font-bold text-emerald-950">
-                  {bi(
-                    'Bulk import completed successfully!',
-                    'বাল্ক ইমপোর্ট সফলভাবে সম্পন্ন হয়েছে!',
-                  )}
+                  {bi('Bulk import completed successfully!', 'বাল্ক ইমপোর্ট সফলভাবে সম্পন্ন হয়েছে!')}
                 </h3>
                 <p className="text-xs text-emerald-800">
                   {bi(
@@ -1484,10 +1435,7 @@ export default function PeoplePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label={bi('Birth Registration No (BRN)', 'জন্ম নিবন্ধন নম্বর (BRN)')}
-                placeholder={bi(
-                  '17-digit Birth Registration Number',
-                  '১৭ ডিজিটের জন্ম নিবন্ধন নম্বর',
-                )}
+                placeholder={bi('17-digit Birth Registration Number', '১৭ ডিজিটের জন্ম নিবন্ধন নম্বর')}
                 value={studentForm.birthRegNo}
                 onChange={(e) => setStudentForm({ ...studentForm, birthRegNo: e.target.value })}
                 required
@@ -1511,95 +1459,6 @@ export default function PeoplePage() {
               </Button>
               <Button type="submit" variant="primary" isLoading={isAddingStudent}>
                 {bi('Save Student', 'শিক্ষার্থী সংরক্ষণ করুন')}
-              </Button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {/* Modal: Add Teacher */}
-      {showAddTeacherModal && (
-        <Modal
-          isOpen={showAddTeacherModal}
-          onClose={() => setShowAddTeacherModal(false)}
-          title={bi('Add New Teacher', 'নতুন শিক্ষক যোগ করুন')}
-          size="lg"
-        >
-          <form onSubmit={handleCreateTeacher} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label={bi('Teacher Name (Bangla)', 'শিক্ষকের নাম (বাংলা)')}
-                placeholder={bi('e.g. Kazi Nazrul Islam (in Bangla script)', 'যেমন: কাজী নজরুল ইসলাম')}
-                value={teacherForm.nameBn}
-                onChange={(e) => setTeacherForm({ ...teacherForm, nameBn: e.target.value })}
-                required
-              />
-              <Input
-                label={bi('Teacher Name (English)', 'শিক্ষকের নাম (English)')}
-                placeholder="e.g. Kazi Nazrul Islam"
-                value={teacherForm.nameEn}
-                onChange={(e) => setTeacherForm({ ...teacherForm, nameEn: e.target.value })}
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label={bi('Designation', 'পদবি (Designation)')}
-                placeholder={bi('e.g. Senior Teacher (Math)', 'যেমন: সিনিয়র শিক্ষক (গণিত)')}
-                value={teacherForm.designation}
-                onChange={(e) => setTeacherForm({ ...teacherForm, designation: e.target.value })}
-                required
-              />
-              <Input
-                label={bi('Mobile Number', 'মোবাইল নম্বর')}
-                placeholder={bi('e.g. 01711000000', 'যেমন: 01711000000')}
-                value={teacherForm.phone}
-                onChange={(e) => setTeacherForm({ ...teacherForm, phone: e.target.value })}
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label={bi('Educational Qualification', 'শিক্ষাগত যোগ্যতা')}
-                placeholder={bi('e.g. M.Sc (Math), B.Ed', 'যেমন: এম.এসসি (গণিত), বি.এড')}
-                value={teacherForm.qualification}
-                onChange={(e) => setTeacherForm({ ...teacherForm, qualification: e.target.value })}
-                required
-              />
-              <Input
-                label={bi('Joining Date', 'যোগদানের তারিখ')}
-                type="date"
-                value={teacherForm.joiningDate}
-                onChange={(e) => setTeacherForm({ ...teacherForm, joiningDate: e.target.value })}
-                required
-              />
-            </div>
-
-            <div>
-              <Input
-                label={bi(
-                  'Teaching Subjects (comma-separated)',
-                  'পাঠদানের বিষয়াবলি (কমা দিয়ে লিখুন)',
-                )}
-                placeholder={bi('e.g. Bangla, English, Math', 'যেমন: বাংলা, ইংরেজি, গণিত')}
-                value={teacherForm.subjects}
-                onChange={(e) => setTeacherForm({ ...teacherForm, subjects: e.target.value })}
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setShowAddTeacherModal(false)}
-                disabled={isAddingTeacher}
-              >
-                {bi('Cancel', 'বাতিল')}
-              </Button>
-              <Button type="submit" variant="primary" isLoading={isAddingTeacher}>
-                {bi('Save Teacher', 'শিক্ষক সংরক্ষণ করুন')}
               </Button>
             </div>
           </form>
@@ -1687,7 +1546,8 @@ export default function PeoplePage() {
                     const lvl = levels.find((l) => l.id === s.levelId);
                     const isChecked = selectedSectionIdsForGuide.includes(s.id);
                     const isCurrentlyActiveWithThisTeacher = s.classTeacherId === guideTeacherId;
-                    const isAssignedToOtherTeacher = s.classTeacherId && s.classTeacherId !== guideTeacherId;
+                    const isAssignedToOtherTeacher =
+                      s.classTeacherId && s.classTeacherId !== guideTeacherId;
 
                     return (
                       <label
@@ -1706,7 +1566,9 @@ export default function PeoplePage() {
                               if (e.target.checked) {
                                 setSelectedSectionIdsForGuide((prev) => [...prev, s.id]);
                               } else {
-                                setSelectedSectionIdsForGuide((prev) => prev.filter((id) => id !== s.id));
+                                setSelectedSectionIdsForGuide((prev) =>
+                                  prev.filter((id) => id !== s.id),
+                                );
                               }
                             }}
                             className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
@@ -1802,10 +1664,7 @@ export default function PeoplePage() {
         <Modal
           isOpen={showLinkGuardianModal}
           onClose={() => setShowLinkGuardianModal(false)}
-          title={bi(
-            'Link Student to Guardian',
-            'অভিভাবকের সাথে শিক্ষার্থী সংযোগ (Link Guardian)',
-          )}
+          title={bi('Link Student to Guardian', 'অভিভাবকের সাথে শিক্ষার্থী সংযোগ (Link Guardian)')}
           size="md"
         >
           <form
@@ -1842,9 +1701,7 @@ export default function PeoplePage() {
                 if (err instanceof ApiClientError) {
                   setErrorMessage(err.userMessage);
                 } else {
-                  setErrorMessage(
-                    bi('Failed to link guardian.', 'অভিভাবক সংযোগে সমস্যা হয়েছে।'),
-                  );
+                  setErrorMessage(bi('Failed to link guardian.', 'অভিভাবক সংযোগে সমস্যা হয়েছে।'));
                 }
               } finally {
                 setIsLinkingGuardian(false);
@@ -1917,10 +1774,7 @@ export default function PeoplePage() {
       <Modal
         isOpen={Boolean(selectedStudent)}
         onClose={() => setSelectedStudent(null)}
-        title={bi(
-          'Student Profile & Sensitive Info',
-          'শিক্ষার্থী প্রোফাইল ও সংবেদনশীল তথ্য',
-        )}
+        title={bi('Student Profile & Sensitive Info', 'শিক্ষার্থী প্রোফাইল ও সংবেদনশীল তথ্য')}
         size="lg"
       >
         {selectedStudent && (
@@ -1946,10 +1800,7 @@ export default function PeoplePage() {
                 {(selectedStudent.guideTeacherName || selectedStudent.guideTeacherNameBn) && (
                   <p className="text-xs font-bold text-indigo-800 mt-1">
                     {bi('Guide Teacher:', 'গাইড শিক্ষক:')}{' '}
-                    {pickName(
-                      selectedStudent.guideTeacherName,
-                      selectedStudent.guideTeacherNameBn,
-                    )}
+                    {pickName(selectedStudent.guideTeacherName, selectedStudent.guideTeacherNameBn)}
                   </p>
                 )}
               </div>
@@ -2066,10 +1917,7 @@ export default function PeoplePage() {
           setShowRollbackConfirm(false);
           setImportStep(1);
         }}
-        title={bi(
-          'Batch Import Rollback Confirmation',
-          'ব্যাচ ইমপোর্ট রোলব্যাক নিশ্চিতকরণ',
-        )}
+        title={bi('Batch Import Rollback Confirmation', 'ব্যাচ ইমপোর্ট রোলব্যাক নিশ্চিতকরণ')}
         message={bi(
           'Are you sure you want to delete all student records added through this batch from the database? This cannot be undone.',
           'আপনি কি নিশ্চিতভাবে এই ব্যাচের মাধ্যমে যুক্ত হওয়া সমস্ত শিক্ষার্থী রেকর্ড ডাটাবেজ থেকে মুছে ফেলতে চান? এটি অপরিবর্তনীয়।',

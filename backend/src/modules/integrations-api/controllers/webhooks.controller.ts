@@ -26,7 +26,7 @@ function assertCanManageWebhooks(user?: AuthenticatedPrincipal) {
     throw new ForbiddenException('Authentication required');
   }
   const role = (user.role ?? '').toUpperCase();
-  if (role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'PRINCIPAL') {
+  if (role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'PRINCIPAL' || role === 'HEADMASTER') {
     return;
   }
   const permissions = user.permissions ?? [];
@@ -53,6 +53,12 @@ export class WebhooksController {
   async listEndpoints(@Req() req: RequestWithPrincipal) {
     assertCanManageWebhooks(req.user);
     return this.webhookService.listEndpoints(req.user!.tenantId);
+  }
+
+  @Get('deliveries')
+  async listDeliveries(@Req() req: RequestWithPrincipal) {
+    assertCanManageWebhooks(req.user);
+    return this.webhookService.listDeliveries(req.user!.tenantId);
   }
 
   @Put(':id')

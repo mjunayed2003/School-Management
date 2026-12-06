@@ -1,41 +1,71 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { apiClient } from '@/lib/api-client';
 
-interface EmergencySummary {
+interface StudentDirectoryItem {
+  id: string;
+  studentCode?: string;
+  nameEn?: string;
+  nameBn?: string;
+  rollNumber?: string | number | null;
+  bloodGroup?: string | null;
+}
+
+interface EmergencyHealthSummary {
   studentId: string;
   studentName: string;
-  roll: number;
-  level: string;
+  allergies: string | null;
+  bloodGroup: string | null;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  emergencyContactRelation: string | null;
+}
+
+interface FullHealthRecordForm {
+  studentId: string;
+  studentName: string;
   bloodGroup: string;
   allergies: string;
+  chronicConditions: string;
+  medications: string;
+  vaccinationRecords: string;
+  disabilitiesSpecialNeeds: string;
+  doctorInfo: string;
   emergencyContactName: string;
   emergencyContactPhone: string;
   emergencyContactRelation: string;
 }
 
-interface FullHealthRecord extends EmergencySummary {
-  chronicConditions?: string;
-  medications?: string;
-  vaccinationRecords?: string;
-  disabilitiesSpecialNeeds?: string;
-  doctorInfo?: string;
-}
-
 interface HealthRequestItem {
   id: string;
+  studentId: string;
   studentName: string;
-  requestedBy: string;
-  date: string;
-  proposedAllergies?: string;
-  proposedMedications?: string;
-  reason: string;
+  requestedByName: string;
+  proposedChanges: Record<string, unknown>;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewNotes?: string | null;
+  createdAt: string;
+}
+
+function unwrapArray<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const rec = res as Record<string, unknown>;
+    if (Array.isArray(rec.data)) return rec.data as T[];
+    if (Array.isArray(rec.items)) return rec.items as T[];
+  }
+  return [];
+}
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message || fallback;
+  return fallback;
 }
 
 export default function HealthRecordsPage() {
@@ -43,140 +73,207 @@ export default function HealthRecordsPage() {
   const [activeTab, setActiveTab] = useState<'emergency' | 'editor' | 'requests'>('emergency');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Sample Health Data
-  const defaultHealthProfiles = useMemo<FullHealthRecord[]>(
-    () => [
-      {
-        studentId: 'st-01',
-        studentName: bi('Rakib Hasan', 'রাকিব হাসান (Rakib Hasan)'),
-        roll: 1,
-        level: bi('Class 10', 'দশম শ্রেণি'),
-        bloodGroup: 'B+',
-        allergies: bi(
-          'Severe Peanut & Penicillin Allergy',
-          'চিনাবাদাম ও পেনিসিলিন এলার্জি (Severe Peanut Allergy)',
-        ),
-        emergencyContactName: bi('Md. Rafiqul Islam (Father)', 'মোঃ রফিকুল ইসলাম (পিতা)'),
-        emergencyContactPhone: '01711-223344',
-        emergencyContactRelation: 'Father',
-        chronicConditions: bi('Mild Childhood Asthma', 'শৈশবকালীন মৃদু অ্যাজমা (Mild Asthma)'),
-        medications: bi(
-          'Salbutamol Inhaler SOS when needed',
-          'প্রয়োজনে সালবুটামল ইনহেলার (Salbutamol Inhaler SOS)',
-        ),
-        vaccinationRecords: bi(
-          'BCG, Pentavalent, Tetanus & COVID-19 completed',
-          'বিসিজি, পেন্টাভ্যালেন্ট, টিটেনাস ও কোভিড-১৯ সম্পন্ন',
-        ),
-        disabilitiesSpecialNeeds: bi('None', 'নেই'),
-        doctorInfo: bi(
-          'Dr. K. M. Chowdhury, Pediatrician (01819-001122)',
-          'ডাঃ কে. এম. চৌধুরী, শিশু বিশেষজ্ঞ (01819-001122)',
-        ),
-      },
-      {
-        studentId: 'st-02',
-        studentName: bi('Sabrina Akter', 'সাবরিনা আক্তার (Sabrina Akter)'),
-        roll: 2,
-        level: bi('Class 10', 'দশম শ্রেণি'),
-        bloodGroup: 'O+',
-        allergies: bi('Dust & Dust Mite Allergy', 'ডাস্ট এলার্জি ও ডাস্ট মাইট (Dust Allergy)'),
-        emergencyContactName: bi('Rokeya Begum (Mother)', 'রোকেয়া বেগম (মাতা)'),
-        emergencyContactPhone: '01815-556677',
-        emergencyContactRelation: 'Mother',
-        chronicConditions: bi('None', 'নেই'),
-        medications: bi('Antihistamine (as needed)', 'অ্যান্টিহিস্টামিন (প্রয়োজনে)'),
-        vaccinationRecords: bi('All national vaccines completed', 'সকল জাতীয় টিকা সম্পন্ন'),
-        doctorInfo: bi('School Health Clinic', 'স্কুল হেলথ ক্লিনিক'),
-      },
-    ],
-    [bi],
-  );
-
-  const [profileOverrides, setProfileOverrides] = useState<
-    Record<string, Partial<FullHealthRecord>>
-  >({});
-
-  const healthProfiles = useMemo(
-    () =>
-      defaultHealthProfiles.map((p) =>
-        profileOverrides[p.studentId] ? { ...p, ...profileOverrides[p.studentId] } : p,
-      ),
-    [defaultHealthProfiles, profileOverrides],
-  );
-
-  const defaultGuardianRequests = useMemo<HealthRequestItem[]>(
-    () => [
-      {
-        id: 'hr-001',
-        studentName: bi('Rakib Hasan', 'রাকিব হাসান'),
-        requestedBy: bi('Md. Rafiqul Islam (Guardian)', 'মোঃ রফিকুল ইসলাম (অভিভাবক)'),
-        date: '2026-11-16',
-        proposedAllergies: bi(
-          'New addition: Severe itching and shortness of breath from shrimp.',
-          'নতুন সংযোজন: চিংড়ি মাছে তীব্র চুলকানি ও শ্বাসকষ্ট হয়।',
-        ),
-        reason: bi(
-          'Recent blood test diagnosed shrimp allergy.',
-          'সম্প্রতি রক্তের পরীক্ষায় চিংড়ির এলার্জি ধরা পড়েছে।',
-        ),
-        status: 'PENDING',
-      },
-    ],
-    [bi],
-  );
-
-  const [requestStatusOverrides, setRequestStatusOverrides] = useState<
-    Record<string, HealthRequestItem['status']>
-  >({});
-
-  const guardianRequests = useMemo(
-    () =>
-      defaultGuardianRequests.map((r) =>
-        requestStatusOverrides[r.id] ? { ...r, status: requestStatusOverrides[r.id]! } : r,
-      ),
-    [defaultGuardianRequests, requestStatusOverrides],
-  );
-
-  const [selectedStudentForEdit, setSelectedStudentForEdit] = useState<FullHealthRecord | null>(
-    null,
-  );
+  const [students, setStudents] = useState<StudentDirectoryItem[]>([]);
+  const [emergencyCards, setEmergencyCards] = useState<Record<string, EmergencyHealthSummary>>({});
+  const [loadingEmergencyId, setLoadingEmergencyId] = useState<string | null>(null);
+  const [guardianRequests, setGuardianRequests] = useState<HealthRequestItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ en: string; bn: string } | null>(null);
 
-  const filteredEmergencyList = healthProfiles.filter(
-    (h) =>
-      h.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      h.emergencyContactPhone.includes(searchQuery) ||
-      h.roll.toString() === searchQuery,
+  const [selectedStudentForEdit, setSelectedStudentForEdit] = useState<FullHealthRecordForm | null>(
+    null,
   );
+  const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
 
-  const handleSaveHealthRecord = (e: React.FormEvent) => {
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [stuRes, reqRes] = await Promise.all([
+        apiClient.get<unknown>('/api/v1/students?limit=100'),
+        apiClient.get<unknown>('/api/v1/health/requests?limit=50').catch(() => []),
+      ]);
+      setStudents(unwrapArray<StudentDirectoryItem>(stuRes));
+      setGuardianRequests(unwrapArray<HealthRequestItem>(reqRes));
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to load student directory'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return students;
+    return students.filter((s) => {
+      const name = `${s.nameBn ?? ''} ${s.nameEn ?? ''}`.toLowerCase();
+      const code = (s.studentCode ?? '').toLowerCase();
+      const roll = String(s.rollNumber ?? '').toLowerCase();
+      return name.includes(q) || code.includes(q) || roll.includes(q);
+    });
+  }, [students, searchQuery]);
+
+  const handleLoadEmergencyCard = async (studentId: string) => {
+    setLoadingEmergencyId(studentId);
+    setError(null);
+    try {
+      const summary = await apiClient.get<EmergencyHealthSummary>(
+        `/api/v1/health/students/${encodeURIComponent(studentId)}/emergency-summary`,
+      );
+      setEmergencyCards((prev) => ({ ...prev, [studentId]: summary }));
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to load emergency health card'));
+    } finally {
+      setLoadingEmergencyId(null);
+    }
+  };
+
+  const handleOpenFullEditor = async (student: StudentDirectoryItem) => {
+    const displayName = student.nameBn || student.nameEn || student.studentCode || 'Student';
+    setLoadingEditId(student.id);
+    setError(null);
+    try {
+      const record = await apiClient.get<{
+        bloodGroup?: string | null;
+        allergies?: string | null;
+        chronicConditions?: string | null;
+        medications?: string | null;
+        vaccinationRecords?: string | null;
+        disabilitiesSpecialNeeds?: string | null;
+        doctorInfo?: string | null;
+        emergencyContactName?: string | null;
+        emergencyContactPhone?: string | null;
+        emergencyContactRelation?: string | null;
+      }>(`/api/v1/health/students/${encodeURIComponent(student.id)}?reasonCode=CARE`);
+
+      setSelectedStudentForEdit({
+        studentId: student.id,
+        studentName: displayName,
+        bloodGroup: record.bloodGroup ?? student.bloodGroup ?? '',
+        allergies: record.allergies ?? '',
+        chronicConditions: record.chronicConditions ?? '',
+        medications: record.medications ?? '',
+        vaccinationRecords: record.vaccinationRecords ?? '',
+        disabilitiesSpecialNeeds: record.disabilitiesSpecialNeeds ?? '',
+        doctorInfo: record.doctorInfo ?? '',
+        emergencyContactName: record.emergencyContactName ?? '',
+        emergencyContactPhone: record.emergencyContactPhone ?? '',
+        emergencyContactRelation: record.emergencyContactRelation ?? '',
+      });
+    } catch {
+      // No existing health record yet — open blank editor to create via PUT upsert
+      setSelectedStudentForEdit({
+        studentId: student.id,
+        studentName: displayName,
+        bloodGroup: student.bloodGroup ?? '',
+        allergies: '',
+        chronicConditions: '',
+        medications: '',
+        vaccinationRecords: '',
+        disabilitiesSpecialNeeds: '',
+        doctorInfo: '',
+        emergencyContactName: '',
+        emergencyContactPhone: '',
+        emergencyContactRelation: '',
+      });
+    } finally {
+      setLoadingEditId(null);
+    }
+  };
+
+  const handleSaveHealthRecord = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStudentForEdit) return;
 
-    setProfileOverrides((prev) => ({
-      ...prev,
-      [selectedStudentForEdit.studentId]: selectedStudentForEdit,
-    }));
-    setSelectedStudentForEdit(null);
-    setFeedback({
-      en: 'Health record encrypted and updated successfully!',
-      bn: 'স্বাস্থ্য রেকর্ড সফলভাবে এনক্রিপ্ট ও আপডেট করা হয়েছে!',
-    });
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const payload: Record<string, string> = {};
+      if (selectedStudentForEdit.bloodGroup.trim())
+        payload.bloodGroup = selectedStudentForEdit.bloodGroup.trim();
+      if (selectedStudentForEdit.allergies.trim())
+        payload.allergies = selectedStudentForEdit.allergies.trim();
+      if (selectedStudentForEdit.chronicConditions.trim())
+        payload.chronicConditions = selectedStudentForEdit.chronicConditions.trim();
+      if (selectedStudentForEdit.medications.trim())
+        payload.medications = selectedStudentForEdit.medications.trim();
+      if (selectedStudentForEdit.vaccinationRecords.trim())
+        payload.vaccinationRecords = selectedStudentForEdit.vaccinationRecords.trim();
+      if (selectedStudentForEdit.disabilitiesSpecialNeeds.trim())
+        payload.disabilitiesSpecialNeeds = selectedStudentForEdit.disabilitiesSpecialNeeds.trim();
+      if (selectedStudentForEdit.doctorInfo.trim())
+        payload.doctorInfo = selectedStudentForEdit.doctorInfo.trim();
+      if (selectedStudentForEdit.emergencyContactName.trim())
+        payload.emergencyContactName = selectedStudentForEdit.emergencyContactName.trim();
+      if (selectedStudentForEdit.emergencyContactPhone.trim())
+        payload.emergencyContactPhone = selectedStudentForEdit.emergencyContactPhone.trim();
+      if (selectedStudentForEdit.emergencyContactRelation.trim())
+        payload.emergencyContactRelation = selectedStudentForEdit.emergencyContactRelation.trim();
+
+      await apiClient.put(
+        `/api/v1/health/students/${encodeURIComponent(selectedStudentForEdit.studentId)}`,
+        payload,
+      );
+
+      setFeedback({
+        en: `Health record for ${selectedStudentForEdit.studentName} encrypted and saved successfully!`,
+        bn: `${selectedStudentForEdit.studentName}-এর স্বাস্থ্য রেকর্ড সফলভাবে এনক্রিপ্ট ও সংরক্ষণ করা হয়েছে!`,
+      });
+      const editedId = selectedStudentForEdit.studentId;
+      setSelectedStudentForEdit(null);
+      if (emergencyCards[editedId]) {
+        await handleLoadEmergencyCard(editedId);
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to save health record'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleApproveRequest = (id: string) => {
-    setRequestStatusOverrides((prev) => ({ ...prev, [id]: 'APPROVED' }));
-    setFeedback({
-      en: 'Guardian information update request approved and merged into the record.',
-      bn: 'অভিভাবকের তথ্য সংশোধনের আবেদন অনুমোদিত হয়েছে এবং রেকর্ডে সংযুক্ত হয়েছে।',
-    });
+  const handleReviewRequest = async (id: string, status: 'APPROVED' | 'REJECTED') => {
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post(`/api/v1/health/requests/${encodeURIComponent(id)}/review`, {
+        status,
+      });
+      setFeedback({
+        en:
+          status === 'APPROVED'
+            ? 'Guardian update request approved and merged into the encrypted health record.'
+            : 'Guardian update request rejected.',
+        bn:
+          status === 'APPROVED'
+            ? 'অভিভাবকের তথ্য সংশোধনের আবেদন অনুমোদিত হয়েছে এবং এনক্রিপ্টেড রেকর্ডে সংযুক্ত হয়েছে।'
+            : 'অভিভাবকের আবেদন প্রত্যাখ্যান করা হয়েছে।',
+      });
+      await loadData();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to review health update request'));
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  const pendingRequestCount = guardianRequests.filter((r) => r.status === 'PENDING').length;
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/students?limit=20" label="Student Health Directory API" />
-      {/* Notice Banner */}
+      <LiveApiSyncBadge
+        endpoint="/api/v1/students?limit=100"
+        label="Student Health Directory API"
+      />
+
+      {/* Audit Access Notice Banner */}
       <SensitiveAccessNotice
         moduleName={bi('Health & Medical', 'স্বাস্থ্য ও চিকিৎসা (Health Records)')}
       />
@@ -216,13 +313,19 @@ export default function HealthRecordsPage() {
               onClick={() => setActiveTab('requests')}
             >
               {bi(
-                `Guardian Requests (${guardianRequests.filter((r) => r.status === 'PENDING').length})`,
-                `অভিভাবক আবেদন (${guardianRequests.filter((r) => r.status === 'PENDING').length})`,
+                `Guardian Requests (${pendingRequestCount})`,
+                `অভিভাবক আবেদন (${pendingRequestCount})`,
               )}
             </Button>
           </Can>
         </div>
       </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+          ⚠️ {error}
+        </div>
+      )}
 
       {feedback && (
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
@@ -230,74 +333,121 @@ export default function HealthRecordsPage() {
         </div>
       )}
 
-      {/* Tab 1: Emergency Summary Card (Mobile-Optimized Fast Access) */}
+      {/* Tab 1: Emergency Summary Card (Audited On-Demand Triage) */}
       {activeTab === 'emergency' && (
         <div className="space-y-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row gap-3 items-center justify-between">
+          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row gap-3 items-start sm:items-end justify-between">
             <div className="w-full sm:w-80">
               <Input
-                placeholder={bi('Search by roll or name...', 'রোল বা নাম দিয়ে খুঁজুন...')}
+                label={bi('Search Student (Name / Code / Roll)', 'শিক্ষার্থী খুঁজুন (নাম / কোড / রোল)')}
+                placeholder={bi('Search by roll, code, or name...', 'রোল, কোড বা নাম দিয়ে খুঁজুন...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
             </div>
             <p className="text-xs text-slate-500">
               {bi(
-                '⚡ Optimized quick access for class teachers and field staff (allergies & emergency contacts only).',
-                '⚡ শ্রেণি শিক্ষক ও মাঠ কর্মীদের জন্য অপ্টিমাইজড দ্রুত অ্যাক্সেস (শুধু এলার্জি ও যোগাযোগ)।',
+                '⚡ Each emergency card view is audited in the welfare access log (allergies & emergency contacts only).',
+                '⚡ প্রতিটি জরুরি কার্ড দেখা ওয়েলফেয়ার অডিট লগে রেকর্ড হয় (শুধু এলার্জি ও জরুরি যোগাযোগ)।',
               )}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredEmergencyList.map((item) => (
-              <div
-                key={item.studentId}
-                className="bg-white rounded-2xl border-2 border-slate-200 hover:border-brand-primary/40 p-5 shadow-xs space-y-4 transition-all"
-              >
-                {/* Header Profile */}
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">{item.studentName}</h3>
-                    <p className="text-xs text-slate-500 font-medium">
-                      {item.level} • {bi('Roll:', 'রোল:')} #{item.roll}
-                    </p>
-                  </div>
-                  <div className="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 font-bold text-sm flex items-center gap-1">
-                    🩸 {item.bloodGroup}
-                  </div>
-                </div>
+          {loading ? (
+            <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+              {bi('Loading students...', 'শিক্ষার্থী তালিকা লোড হচ্ছে...')}
+            </div>
+          ) : filteredStudents.length === 0 ? (
+            <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+              {bi('No students found.', 'কোনো শিক্ষার্থী পাওয়া যায়নি।')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredStudents.map((stu) => {
+                const displayName = stu.nameBn || stu.nameEn || stu.studentCode || 'Student';
+                const card = emergencyCards[stu.id];
+                const isLoadingCard = loadingEmergencyId === stu.id;
 
-                {/* Allergies Alert Box */}
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
-                  <span className="text-[11px] font-bold text-amber-900 uppercase flex items-center gap-1">
-                    {bi('⚠️ Emergency Allergy Alert:', '⚠️ জরুরি এলার্জি সতর্কতা:')}
-                  </span>
-                  <p className="text-sm font-semibold text-amber-950 mt-1 leading-snug">
-                    {item.allergies}
-                  </p>
-                </div>
-
-                {/* Tap to Call Large Button */}
-                <div className="pt-1">
-                  <p className="text-xs text-slate-500 mb-1 font-medium">
-                    {bi('Emergency Guardian Contact:', 'জরুরি অভিভাবক যোগাযোগ:')}{' '}
-                    <strong>{item.emergencyContactName}</strong> ({item.emergencyContactRelation})
-                  </p>
-                  <a
-                    href={`tel:${item.emergencyContactPhone}`}
-                    className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base flex items-center justify-center gap-2 shadow-xs transition-colors"
+                return (
+                  <div
+                    key={stu.id}
+                    className="bg-white rounded-2xl border-2 border-slate-200 hover:border-brand-primary/40 p-5 shadow-xs space-y-4 transition-all"
                   >
-                    {bi('📞 Call Now:', '📞 কল করুন:')} {item.emergencyContactPhone}
-                  </a>
-                </div>
-              </div>
-            ))}
-          </div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-bold text-slate-900">{displayName}</h3>
+                        <p className="text-xs text-slate-500 font-medium">
+                          {stu.studentCode ? `${bi('ID:', 'আইডি:')} ${stu.studentCode}` : ''}
+                          {stu.rollNumber ? ` • ${bi('Roll:', 'রোল:')} #${stu.rollNumber}` : ''}
+                        </p>
+                      </div>
+                      <div className="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 font-bold text-sm flex items-center gap-1">
+                        🩸 {card?.bloodGroup || stu.bloodGroup || 'N/A'}
+                      </div>
+                    </div>
+
+                    {card ? (
+                      <>
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
+                          <span className="text-[11px] font-bold text-amber-900 uppercase flex items-center gap-1">
+                            {bi('⚠️ Emergency Allergy Alert:', '⚠️ জরুরি এলার্জি সতর্কতা:')}
+                          </span>
+                          <p className="text-sm font-semibold text-amber-950 mt-1 leading-snug">
+                            {card.allergies ||
+                              bi('No known allergies recorded', 'কোনো এলার্জি নথিভুক্ত নেই')}
+                          </p>
+                        </div>
+
+                        <div className="pt-1">
+                          <p className="text-xs text-slate-500 mb-1 font-medium">
+                            {bi('Emergency Guardian Contact:', 'জরুরি অভিভাবক যোগাযোগ:')}{' '}
+                            <strong>
+                              {card.emergencyContactName || bi('Not set', 'সংযুক্ত নয়')}
+                            </strong>
+                            {card.emergencyContactRelation
+                              ? ` (${card.emergencyContactRelation})`
+                              : ''}
+                          </p>
+                          {card.emergencyContactPhone ? (
+                            <a
+                              href={`tel:${card.emergencyContactPhone}`}
+                              className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors"
+                            >
+                              {bi('📞 Call Now:', '📞 কল করুন:')} {card.emergencyContactPhone}
+                            </a>
+                          ) : (
+                            <p className="text-xs text-slate-400">
+                              {bi(
+                                'No emergency phone number on file.',
+                                'কোনো জরুরি ফোন নম্বর সংরক্ষিত নেই।',
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="pt-1">
+                        <Button
+                          variant="outline"
+                          className="w-full"
+                          disabled={isLoadingCard}
+                          onClick={() => void handleLoadEmergencyCard(stu.id)}
+                        >
+                          {isLoadingCard
+                            ? bi('Decrypting Emergency Card...', 'জরুরি কার্ড লোড হচ্ছে...')
+                            : bi('🚨 Load Emergency Card (Audited)', '🚨 জরুরি কার্ড দেখুন (অডিটেড)')}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Tab 2: Full Health Record Editor (Restricted to Nurse/Principal) */}
+      {/* Tab 2: Full Health Record Editor (Restricted to Nurse/Principal/Admin) */}
       {activeTab === 'editor' && (
         <Can
           permission="health.write"
@@ -311,7 +461,7 @@ export default function HealthRecordsPage() {
           }
         >
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="p-6 border-b border-slate-100 flex justify-between items-center">
+            <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
                   {bi(
@@ -321,10 +471,18 @@ export default function HealthRecordsPage() {
                 </h2>
                 <p className="text-xs text-slate-500">
                   {bi(
-                    'All chronic conditions, regular medications, and doctor details are encrypted at the application level.',
-                    'সকল দীর্ঘমেয়াদী রোগ, নিয়মিত ওষুধ ও চিকিৎসকের তথ্য অ্যাপ্লিকেশন লেভেলে এনক্রিপ্ট থাকে।',
+                    'All allergies, chronic conditions, medications, and doctor details are encrypted with AES-256-GCM.',
+                    'সকল এলার্জি, দীর্ঘমেয়াদী রোগ, ওষুধ ও চিকিৎসকের তথ্য AES-256-GCM দ্বারা এনক্রিপ্ট থাকে।',
                   )}
                 </p>
+              </div>
+              <div className="w-full sm:w-64">
+                <Input
+                  label={bi('Filter Students', 'শিক্ষার্থী ফিল্টার')}
+                  placeholder={bi('Search name or ID...', 'নাম বা আইডি খুঁজুন...')}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
               </div>
             </div>
 
@@ -332,52 +490,34 @@ export default function HealthRecordsPage() {
               <table className="w-full text-left rtl:text-right border-collapse text-sm">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
                   <tr>
-                    <th className="py-3 px-4">{bi('Roll', 'রোল')}</th>
-                    <th className="py-3 px-4">{bi('Student', 'শিক্ষার্থী')}</th>
+                    <th className="py-3 px-4">{bi('Student ID', 'শিক্ষার্থী আইডি')}</th>
+                    <th className="py-3 px-4">{bi('Student Name', 'শিক্ষার্থীর নাম')}</th>
                     <th className="py-3 px-4">{bi('Blood Group', 'রক্তের গ্রুপ')}</th>
-                    <th className="py-3 px-4">
-                      {bi('Chronic Conditions', 'দীর্ঘমেয়াদী রোগ (Chronic)')}
-                    </th>
-                    <th className="py-3 px-4">{bi('Regular Medications', 'নিয়মিত ওষুধ')}</th>
-                    <th className="py-3 px-4">{bi('Primary Physician', 'প্রাথমিক চিকিৎসক')}</th>
                     <th className="py-3 px-4 text-center">
-                      {bi('Edit & Manage', 'এডিট ও পরিচালনা')}
+                      {bi('Clinical Record', 'ক্লিনিক্যাল রেকর্ড')}
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-800">
-                  {healthProfiles.map((p) => (
-                    <tr key={p.studentId} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-brand-primary">
-                        #{p.roll}
+                  {filteredStudents.map((s) => (
+                    <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-4 font-mono text-xs font-bold text-brand-primary">
+                        {s.studentCode || s.id.slice(0, 8)}
                       </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900">{p.studentName}</td>
-                      <td className="py-3 px-4 font-mono font-bold">{p.bloodGroup}</td>
-                      <td
-                        className="py-3 px-4 text-xs text-slate-700 max-w-[180px] truncate"
-                        title={p.chronicConditions}
-                      >
-                        {p.chronicConditions || bi('None', 'নেই')}
+                      <td className="py-3 px-4 font-semibold text-slate-900">
+                        {s.nameBn || s.nameEn || 'Student'}
                       </td>
-                      <td
-                        className="py-3 px-4 text-xs text-slate-700 max-w-[180px] truncate"
-                        title={p.medications}
-                      >
-                        {p.medications || bi('None', 'নেই')}
-                      </td>
-                      <td
-                        className="py-3 px-4 text-xs text-slate-500 max-w-[160px] truncate"
-                        title={p.doctorInfo}
-                      >
-                        {p.doctorInfo || '-'}
-                      </td>
+                      <td className="py-3 px-4 font-mono font-bold">{s.bloodGroup || '—'}</td>
                       <td className="py-3 px-4 text-center">
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => setSelectedStudentForEdit(p)}
+                          disabled={loadingEditId === s.id}
+                          onClick={() => void handleOpenFullEditor(s)}
                         >
-                          {bi('Edit ✏️', 'সম্পাদনা করুন ✏️')}
+                          {loadingEditId === s.id
+                            ? bi('Decrypting...', 'লোড হচ্ছে...')
+                            : bi('Open & Edit Record ✏️', 'রেকর্ড খুলুন ও সম্পাদনা করুন ✏️')}
                         </Button>
                       </td>
                     </tr>
@@ -408,58 +548,78 @@ export default function HealthRecordsPage() {
               </p>
             </div>
 
-            <div className="divide-y divide-slate-100">
-              {guardianRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="p-6 flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900">{req.studentName}</span>
-                      <span className="text-xs text-slate-500">
-                        ({req.requestedBy} • {req.date})
-                      </span>
+            {guardianRequests.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-500">
+                {bi(
+                  'No guardian health update requests submitted yet.',
+                  'এখনো কোনো অভিভাবকের স্বাস্থ্য তথ্য সংশোধনের আবেদন জমা পড়েনি।',
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {guardianRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-6 flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-slate-900">{req.studentName}</span>
+                        <span className="text-xs text-slate-500">
+                          ({req.requestedByName} • {req.createdAt.split('T')[0]})
+                        </span>
+                      </div>
+                      {Object.keys(req.proposedChanges).length > 0 && (
+                        <div className="text-xs text-amber-900 bg-amber-50 p-2.5 rounded-lg border border-amber-200 space-y-1">
+                          {Object.entries(req.proposedChanges).map(([k, v]) => (
+                            <p key={k}>
+                              <strong className="capitalize">{k}:</strong> {String(v)}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                      {req.reviewNotes && (
+                        <p className="text-xs text-slate-600">
+                          {bi('Reason / Notes:', 'কারণ / নোট:')} {req.reviewNotes}
+                        </p>
+                      )}
                     </div>
-                    {req.proposedAllergies && (
-                      <p className="text-xs text-amber-900 bg-amber-50 p-2 rounded-lg border border-amber-200">
-                        <strong>{bi('Proposed Allergy:', 'প্রস্তাবিত এলার্জি:')}</strong>{' '}
-                        {req.proposedAllergies}
-                      </p>
-                    )}
-                    <p className="text-xs text-slate-600">
-                      {bi('Reason:', 'কারণ:')} {req.reason}
-                    </p>
-                  </div>
-                  <div className="flex gap-2 flex-shrink-0">
-                    {req.status === 'PENDING' ? (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            alert(bi('Request has been rejected', 'আবেদন প্রত্যাখ্যান করা হয়েছে'))
-                          }
+                    <div className="flex gap-2 flex-shrink-0">
+                      {req.status === 'PENDING' ? (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={submitting}
+                            onClick={() => void handleReviewRequest(req.id, 'REJECTED')}
+                          >
+                            {bi('Reject', 'প্রত্যাখ্যান')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={submitting}
+                            onClick={() => void handleReviewRequest(req.id, 'APPROVED')}
+                          >
+                            {bi('Approve & Update Record', 'অনুমোদন ও রেকর্ড আপডেট')}
+                          </Button>
+                        </>
+                      ) : (
+                        <span
+                          className={`text-xs font-bold px-3 py-1 rounded-full border ${
+                            req.status === 'APPROVED'
+                              ? 'text-emerald-600 bg-emerald-50 border-emerald-200'
+                              : 'text-rose-600 bg-rose-50 border-rose-200'
+                          }`}
                         >
-                          {bi('Reject', 'প্রত্যাখ্যান')}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => handleApproveRequest(req.id)}
-                        >
-                          {bi('Approve & Update Record', 'অনুমোদন ও রেকর্ড আপডেট')}
-                        </Button>
-                      </>
-                    ) : (
-                      <span className="text-xs font-bold text-emerald-600 px-3 py-1 bg-emerald-50 rounded-full border border-emerald-200">
-                        {bi('Approved', 'অনুমোদিত (Approved)')}
-                      </span>
-                    )}
+                          {req.status}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </Can>
       )}
@@ -474,8 +634,8 @@ export default function HealthRecordsPage() {
             `স্বাস্থ্য রেকর্ড সম্পাদন: ${selectedStudentForEdit.studentName}`,
           )}
         >
-          <form onSubmit={handleSaveHealthRecord} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={(e) => void handleSaveHealthRecord(e)} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Select
                 label={bi('Blood Group', 'রক্তের গ্রুপ')}
                 value={selectedStudentForEdit.bloodGroup}
@@ -486,6 +646,10 @@ export default function HealthRecordsPage() {
                   })
                 }
                 options={[
+                  {
+                    label: bi('-- Select Blood Group --', '-- রক্তের গ্রুপ নির্বাচন করুন --'),
+                    value: '',
+                  },
                   { label: 'A+ (A Positive)', value: 'A+' },
                   { label: 'A- (A Negative)', value: 'A-' },
                   { label: 'B+ (B Positive)', value: 'B+' },
@@ -497,7 +661,19 @@ export default function HealthRecordsPage() {
                 ]}
               />
               <Input
+                label={bi('Emergency Contact Name', 'জরুরি যোগাযোগের নাম')}
+                placeholder={bi('e.g., Md. Rafiqul Islam', 'যেমন: মোঃ রফিকুল ইসলাম')}
+                value={selectedStudentForEdit.emergencyContactName}
+                onChange={(e) =>
+                  setSelectedStudentForEdit({
+                    ...selectedStudentForEdit,
+                    emergencyContactName: e.target.value,
+                  })
+                }
+              />
+              <Input
                 label={bi('Emergency Phone Number', 'জরুরি ফোন নম্বর')}
+                placeholder="017XXXXXXXX"
                 value={selectedStudentForEdit.emergencyContactPhone}
                 onChange={(e) =>
                   setSelectedStudentForEdit({
@@ -505,7 +681,17 @@ export default function HealthRecordsPage() {
                     emergencyContactPhone: e.target.value,
                   })
                 }
-                required
+              />
+              <Input
+                label={bi('Relationship', 'সম্পর্ক')}
+                placeholder={bi('e.g., Father / Mother', 'যেমন: পিতা / মাতা')}
+                value={selectedStudentForEdit.emergencyContactRelation}
+                onChange={(e) =>
+                  setSelectedStudentForEdit({
+                    ...selectedStudentForEdit,
+                    emergencyContactRelation: e.target.value,
+                  })
+                }
               />
             </div>
 
@@ -526,7 +712,7 @@ export default function HealthRecordsPage() {
                 'Chronic Conditions (Encrypted)',
                 'দীর্ঘমেয়াদী রোগসমূহ (Chronic Conditions - এনক্রিপ্টেড)',
               )}
-              value={selectedStudentForEdit.chronicConditions || ''}
+              value={selectedStudentForEdit.chronicConditions}
               onChange={(e) =>
                 setSelectedStudentForEdit({
                   ...selectedStudentForEdit,
@@ -538,7 +724,7 @@ export default function HealthRecordsPage() {
 
             <Textarea
               label={bi('Regular or Required Medications', 'নিয়মিত বা প্রয়োজনীয় ওষুধ (Medications)')}
-              value={selectedStudentForEdit.medications || ''}
+              value={selectedStudentForEdit.medications}
               onChange={(e) =>
                 setSelectedStudentForEdit({
                   ...selectedStudentForEdit,
@@ -548,9 +734,36 @@ export default function HealthRecordsPage() {
               rows={2}
             />
 
+            <Textarea
+              label={bi('Vaccination Records (Encrypted)', 'টিকাদান রেকর্ড (এনক্রিপ্টেড)')}
+              value={selectedStudentForEdit.vaccinationRecords}
+              onChange={(e) =>
+                setSelectedStudentForEdit({
+                  ...selectedStudentForEdit,
+                  vaccinationRecords: e.target.value,
+                })
+              }
+              rows={2}
+            />
+
+            <Textarea
+              label={bi(
+                'Disabilities / Special Needs (Encrypted)',
+                'বিশেষ চাহিদা / প্রতিবন্ধকতা (এনক্রিপ্টেড)',
+              )}
+              value={selectedStudentForEdit.disabilitiesSpecialNeeds}
+              onChange={(e) =>
+                setSelectedStudentForEdit({
+                  ...selectedStudentForEdit,
+                  disabilitiesSpecialNeeds: e.target.value,
+                })
+              }
+              rows={2}
+            />
+
             <Input
               label={bi('Primary Physician & Clinic', 'প্রাথমিক চিকিৎসক ও ক্লিনিক')}
-              value={selectedStudentForEdit.doctorInfo || ''}
+              value={selectedStudentForEdit.doctorInfo}
               onChange={(e) =>
                 setSelectedStudentForEdit({
                   ...selectedStudentForEdit,
@@ -560,11 +773,13 @@ export default function HealthRecordsPage() {
             />
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-              <Button variant="ghost" onClick={() => setSelectedStudentForEdit(null)}>
+              <Button type="button" variant="ghost" onClick={() => setSelectedStudentForEdit(null)}>
                 {bi('Cancel', 'বাতিল')}
               </Button>
-              <Button type="submit" variant="primary">
-                {bi('🔒 Encrypt & Save', '🔒 এনক্রিপ্ট ও সংরক্ষণ করুন')}
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting
+                  ? bi('Encrypting & Saving...', 'এনক্রিপ্ট ও সংরক্ষণ হচ্ছে...')
+                  : bi('🔒 Encrypt & Save', '🔒 এনক্রিপ্ট ও সংরক্ষণ করুন')}
               </Button>
             </div>
           </form>

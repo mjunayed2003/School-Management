@@ -194,6 +194,7 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleEn: 'KG & Early Childhood',
     href: '/dashboard/kg',
     institutionTypes: ['KG', 'SCHOOL'],
+    requiredFeature: 'KG',
     anyPermissions: [
       'kg.diary.read',
       'kg.diary.write',
@@ -210,6 +211,7 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleEn: 'Madrasa & Hifz',
     href: '/dashboard/madrasa',
     institutionTypes: ['MADRASA'],
+    requiredFeature: 'MADRASA',
     anyPermissions: [
       'madrasa.hifz.read',
       'madrasa.hifz.write',
@@ -309,6 +311,7 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleEn: 'Semester & Course Registration',
     href: '/dashboard/semester',
     institutionTypes: ['COLLEGE', 'POLYTECHNIC'],
+    requiredFeature: 'SEMESTER_SYSTEM',
     anyPermissions: [
       'program.manage',
       'course.manage',
@@ -440,10 +443,23 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   const allowedNav = filterNavItems(STAFF_NAV_ITEMS, user?.permissions || [], user?.role).filter(
     (item) => {
-      if (!item.institutionTypes || item.institutionTypes.length === 0) return true;
-      const instType = user?.institutionType?.toUpperCase();
-      if (!instType) return true;
-      return item.institutionTypes.includes(instType);
+      // 1. Server-side subscription / feature flag gating (deny-by-default)
+      if (item.requiredFeature) {
+        const enabled = Array.isArray(user?.enabledFeatures)
+          ? user.enabledFeatures.map((f) => f.toUpperCase())
+          : [];
+        if (!enabled.includes(item.requiredFeature.toUpperCase())) {
+          return false;
+        }
+      }
+      // 2. Institution type gating (deny-by-default)
+      if (item.institutionTypes && item.institutionTypes.length > 0) {
+        const instType = user?.institutionType?.toUpperCase();
+        if (!instType || !item.institutionTypes.includes(instType)) {
+          return false;
+        }
+      }
+      return true;
     },
   );
 

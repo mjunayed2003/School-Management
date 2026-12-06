@@ -194,6 +194,57 @@ export class TeachersService implements TeachersPublicService, OnModuleInit {
     const skip = (page - 1) * limit;
 
     return this.tenantDb.run(tenantId, async (tx) => {
+      // Auto-sync any active Users with TEACHER role who don't yet have a Teacher profile
+      const teacherUsers = await tx.user.findMany({
+        where: {
+          tenantId,
+          status: 'ACTIVE',
+          deletedAt: null,
+          userRoles: {
+            some: {
+              role: { name: 'TEACHER' },
+            },
+          },
+        },
+        select: { id: true, fullName: true, email: true, phone: true, phoneBidx: true },
+      });
+
+      if (teacherUsers.length > 0) {
+        const existingLinked = await tx.teacher.findMany({
+          where: {
+            tenantId,
+            userId: { in: teacherUsers.map((u) => u.id) },
+            deletedAt: null,
+          },
+          select: { userId: true },
+        });
+        const linkedIds = new Set(existingLinked.map((t) => t.userId).filter(Boolean));
+
+        for (const u of teacherUsers) {
+          if (!linkedIds.has(u.id)) {
+            const fallbackPhone = '01700000000';
+            const encPhone = u.phone ?? this.fieldEncryption.encryptField(fallbackPhone);
+            const bidx = u.phoneBidx ?? this.fieldEncryption.blindIndex(fallbackPhone, 'phone');
+            await tx.teacher.create({
+              data: {
+                tenantId,
+                userId: u.id,
+                nameBn: u.fullName,
+                nameEn: u.fullName,
+                designation: 'Assistant Teacher',
+                subjects: [],
+                qualification: 'N/A',
+                joiningDate: new Date(),
+                phone: encPhone,
+                phoneBidx: bidx,
+                email: u.email,
+                status: 'ACTIVE',
+              },
+            });
+          }
+        }
+      }
+
       const [records, total] = await Promise.all([
         tx.teacher.findMany({
           where,

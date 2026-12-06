@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
+import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -9,250 +10,244 @@ import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
+export type TicketCategory =
+  'BILLING' | 'TECHNICAL' | 'ACCOUNT' | 'ACADEMICS' | 'FEATURE_REQUEST' | 'OTHER';
+
+export type TicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+
+export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_CUSTOMER' | 'RESOLVED' | 'CLOSED';
+
+export interface TicketMessage {
+  id: string;
+  senderUserId?: string;
+  senderType: 'TENANT_USER' | 'PLATFORM_SUPPORT' | 'SYSTEM';
+  content: string;
+  createdAt: string;
+}
+
 export interface TicketItem {
   id: string;
   ticketNumber: string;
   subject: string;
-  category: 'BILLING' | 'ACADEMIC' | 'TECHNICAL' | 'ATTENDANCE' | 'SECURITY';
-  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-  status: 'OPEN' | 'IN_PROGRESS' | 'WAITING_ON_CUSTOMER' | 'RESOLVED' | 'CLOSED';
+  description?: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
   createdAt: string;
-  lastReplyAt: string;
-  rating?: number;
-  messages: Array<{
-    id: string;
-    sender: string;
-    role: 'TENANT' | 'SUPPORT_AGENT';
-    body: string;
-    sentAt: string;
-  }>;
+  updatedAt: string;
+  satisfactionRating?: number | null;
+  messages?: TicketMessage[];
+}
+
+interface TicketListResponse {
+  items?: TicketItem[];
+  data?: TicketItem[];
+  total?: number;
 }
 
 export default function TenantSupportPage() {
   const { locale, bi } = useDashboardI18n();
+  const dateLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
 
-  const defaultTickets = useMemo<TicketItem[]>(
-    () => [
-      {
-        id: 'tkt-1',
-        ticketNumber: 'TKT-2026-04521',
-        subject: bi(
-          'Result calculation mismatch in Grading Policy Section C',
-          'গ্রেডিং পলিসি সেকশন সি এর ফলাফল গণনায় অমিল',
-        ),
-        category: 'ACADEMIC',
-        priority: 'HIGH',
-        status: 'IN_PROGRESS',
-        createdAt: '2026-11-22T08:15:00Z',
-        lastReplyAt: '2026-11-22T08:30:00Z',
-        messages: [
-          {
-            id: 'm-1',
-            sender: bi('Abu Bakr (Principal)', 'আবু বকর (অধ্যক্ষ)'),
-            role: 'TENANT',
-            body: bi(
-              'Total GPA calculation for Accounting in Class 9 Humanities shows a mismatch for 2 students. Please verify.',
-              'আমাদের নবম শ্রেণির মানবিক শাখার হিসাববিজ্ঞান বিষয়ের মোট জিপিএ গণনায় ২ জন শিক্ষার্থীর জন্য অমিল দেখাচ্ছে। অনুগ্রহ করে যাচাই করুন।',
-            ),
-            sentAt: '2026-11-22T08:15:00Z',
-          },
-          {
-            id: 'm-2',
-            sender: bi('Shariful Hasan (Support Specialist)', 'শরীফুল হাসান (সাপোর্ট স্পেশালিস্ট)'),
-            role: 'SUPPORT_AGENT',
-            body: bi(
-              'Your ticket has been received. We are auditing your configuration and will provide an update shortly.',
-              'আপনার টিকিটটি গ্রহণ করা হয়েছে। আমরা আপনার কনফিগারেশন নিরীক্ষা করছি। শীঘ্রই আপডেট জানানো হবে।',
-            ),
-            sentAt: '2026-11-22T08:30:00Z',
-          },
-        ],
-      },
-      {
-        id: 'tkt-2',
-        ticketNumber: 'TKT-2026-04102',
-        subject: bi('New teacher invitation link reset', 'নতুন শিক্ষক আমন্ত্রণ লিংক রিসেট'),
-        category: 'TECHNICAL',
-        priority: 'LOW',
-        status: 'RESOLVED',
-        createdAt: '2026-11-18T10:00:00Z',
-        lastReplyAt: '2026-11-18T11:20:00Z',
-        rating: 5,
-        messages: [
-          {
-            id: 'm-3',
-            sender: bi('Abu Bakr (Principal)', 'আবু বকর (অধ্যক্ষ)'),
-            role: 'TENANT',
-            body: bi(
-              'The invitation link for our English lecturer has expired.',
-              'আমাদের ইংরেজি প্রভাষক মহোদয়ের আমন্ত্রণ লিংকটির মেয়াদ শেষ হয়ে গেছে।',
-            ),
-            sentAt: '2026-11-18T10:00:00Z',
-          },
-          {
-            id: 'm-4',
-            sender: bi('Tania Sultana (Support)', 'তানিয়া সুলতানা (সাপোর্ট)'),
-            role: 'SUPPORT_AGENT',
-            body: bi(
-              'A new activation link has been resent to the email address.',
-              'নতুন অ্যাক্টিভেশন লিংক ইমেইলে পুনঃপ্রেরণ করা হয়েছে।',
-            ),
-            sentAt: '2026-11-18T11:20:00Z',
-          },
-        ],
-      },
-    ],
-    [bi],
-  );
-
-  const [customTickets, setCustomTickets] = useState<TicketItem[]>([]);
-  const [ticketOverrides, setTicketOverrides] = useState<
-    Record<
-      string,
-      {
-        status?: TicketItem['status'];
-        lastReplyAt?: string;
-        rating?: number;
-        addedMessages?: TicketItem['messages'];
-      }
-    >
-  >({});
-
-  const tickets = useMemo(
-    () =>
-      [...customTickets, ...defaultTickets].map((t) => {
-        const ov = ticketOverrides[t.id];
-        if (!ov) return t;
-        return {
-          ...t,
-          status: ov.status ?? t.status,
-          lastReplyAt: ov.lastReplyAt ?? t.lastReplyAt,
-          ...(ov.rating !== undefined ? { rating: ov.rating } : {}),
-          messages: [...t.messages, ...(ov.addedMessages ?? [])],
-        };
-      }),
-    [customTickets, defaultTickets, ticketOverrides],
-  );
+  const [tickets, setTickets] = useState<TicketItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [notification, setNotification] = useState<{ en: string; bn: string } | null>(null);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
-  const selectedTicket = useMemo(
-    () => tickets.find((t) => t.id === selectedTicketId) ?? null,
-    [tickets, selectedTicketId],
-  );
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Conversation modal state
+  const [selectedTicket, setSelectedTicket] = useState<TicketItem | null>(null);
+  const [isLoadingThread, setIsLoadingThread] = useState(false);
   const [replyText, setReplyText] = useState('');
-  const [notification, setNotification] = useState<{ en: string; bn: string } | null>(null);
 
   // New ticket form state
   const [formSubject, setFormSubject] = useState('');
-  const [formCategory, setFormCategory] = useState<
-    'BILLING' | 'ACADEMIC' | 'TECHNICAL' | 'ATTENDANCE' | 'SECURITY'
-  >('TECHNICAL');
-  const [formPriority, setFormPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>('MEDIUM');
+  const [formCategory, setFormCategory] = useState<TicketCategory>('TECHNICAL');
+  const [formPriority, setFormPriority] = useState<TicketPriority>('MEDIUM');
   const [formDescription, setFormDescription] = useState('');
 
   // Rating modal state
-  const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
+  const [ratingTicket, setRatingTicket] = useState<TicketItem | null>(null);
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingFeedback, setRatingFeedback] = useState('');
 
-  const dateLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
+  const loadTickets = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiClient.get<TicketListResponse | TicketItem[]>(
+        '/api/v1/support/tickets?limit=50',
+      );
+      if (Array.isArray(res)) {
+        setTickets(res);
+      } else {
+        setTickets(res.items ?? res.data ?? []);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to load support tickets.', 'সাপোর্ট টিকিট লোড করতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [bi]);
 
-  const handleCreateTicket = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formSubject.trim() || !formDescription.trim()) return;
+  useEffect(() => {
+    void loadTickets();
+  }, [loadTickets]);
 
-    const newTicket: TicketItem = {
-      id: `tkt-${Date.now()}`,
-      ticketNumber: `TKT-2026-${Math.floor(10000 + Math.random() * 90000)}`,
-      subject: formSubject.trim(),
-      category: formCategory,
-      priority: formPriority,
-      status: 'OPEN',
-      createdAt: new Date().toISOString(),
-      lastReplyAt: new Date().toISOString(),
-      messages: [
-        {
-          id: `m-${Date.now()}`,
-          sender: bi('You (Principal / Admin)', 'আপনি (অধ্যক্ষ / অ্যাডমিন)'),
-          role: 'TENANT',
-          body: formDescription.trim(),
-          sentAt: new Date().toISOString(),
-        },
-      ],
-    };
-
-    setCustomTickets((prev) => [newTicket, ...prev]);
-    setIsCreateModalOpen(false);
-    // Reset form
-    setFormSubject('');
-    setFormDescription('');
-    setNotification({
-      en: `Ticket #${newTicket.ticketNumber} has been opened successfully. Our support team will contact you soon.`,
-      bn: `টিকিট #${newTicket.ticketNumber} সফলভাবে খোলা হয়েছে। আমাদের সাপোর্ট টিম দ্রুত যোগাযোগ করবে।`,
-    });
+  const openTicketConversation = async (ticket: TicketItem) => {
+    setSelectedTicket(ticket);
+    setIsLoadingThread(true);
+    setErrorMessage(null);
+    try {
+      const details = await apiClient.get<TicketItem>(`/api/v1/support/tickets/${ticket.id}`);
+      setSelectedTicket(details);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to load ticket conversation.', 'টিকিটের কথোপকথন লোড করতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsLoadingThread(false);
+    }
   };
 
-  const handleSendReply = (e: React.FormEvent) => {
+  const handleCreateTicket = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (formSubject.trim().length < 3 || formDescription.trim().length < 10) return;
+
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      const created = await apiClient.post<TicketItem>('/api/v1/support/tickets', {
+        subject: formSubject.trim(),
+        category: formCategory,
+        priority: formPriority,
+        description: formDescription.trim(),
+      });
+      setIsCreateModalOpen(false);
+      setFormSubject('');
+      setFormDescription('');
+      setNotification({
+        en: `Ticket #${created.ticketNumber ?? ''} has been opened successfully. Our support team will contact you soon.`,
+        bn: `টিকিট #${created.ticketNumber ?? ''} সফলভাবে খোলা হয়েছে। আমাদের সাপোর্ট টিম দ্রুত যোগাযোগ করবে।`,
+      });
+      await loadTickets();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to submit support ticket.', 'সাপোর্ট টিকিট জমা দিতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTicket || !replyText.trim()) return;
 
-    const nowIso = new Date().toISOString();
-    const newMsg = {
-      id: `m-${Date.now()}`,
-      sender: bi('You (Principal / Admin)', 'আপনি (অধ্যক্ষ / অ্যাডমিন)'),
-      role: 'TENANT' as const,
-      body: replyText.trim(),
-      sentAt: nowIso,
-    };
-
-    setTicketOverrides((prev) => {
-      const existing = prev[selectedTicket.id] ?? {};
-      return {
-        ...prev,
-        [selectedTicket.id]: {
-          ...existing,
-          lastReplyAt: nowIso,
-          status: 'IN_PROGRESS',
-          addedMessages: [...(existing.addedMessages ?? []), newMsg],
-        },
-      };
-    });
-    setReplyText('');
-    setNotification({
-      en: 'Your message has been sent to the support team successfully.',
-      bn: 'সাপোর্ট টিমের উদ্দেশ্যে আপনার বার্তা সফলভাবে পাঠানো হয়েছে।',
-    });
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      await apiClient.post(`/api/v1/support/tickets/${selectedTicket.id}/messages`, {
+        content: replyText.trim(),
+      });
+      setReplyText('');
+      const updated = await apiClient.get<TicketItem>(
+        `/api/v1/support/tickets/${selectedTicket.id}`,
+      );
+      setSelectedTicket(updated);
+      setNotification({
+        en: 'Your message has been sent to the support team successfully.',
+        bn: 'সাপোর্ট টিমের উদ্দেশ্যে আপনার বার্তা সফলভাবে পাঠানো হয়েছে।',
+      });
+      await loadTickets();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : bi('Failed to send reply.', 'উত্তর পাঠাতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleOpenRating = (ticket: TicketItem) => {
-    setSelectedTicketId(ticket.id);
+    setRatingTicket(ticket);
     setRatingStars(5);
     setRatingFeedback('');
-    setIsRatingModalOpen(true);
   };
 
-  const handleSubmitRating = (e: React.FormEvent) => {
+  const handleSubmitRating = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedTicket) return;
+    if (!ratingTicket) return;
 
-    setTicketOverrides((prev) => ({
-      ...prev,
-      [selectedTicket.id]: {
-        ...(prev[selectedTicket.id] ?? {}),
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      await apiClient.post(`/api/v1/support/tickets/${ratingTicket.id}/rate`, {
         rating: ratingStars,
-      },
-    }));
-    setIsRatingModalOpen(false);
-    setNotification({
-      en: 'Thank you for your valuable rating!',
-      bn: 'আপনার মূল্যবান মূল্যায়নের জন্য ধন্যবাদ!',
-    });
+        ...(ratingFeedback.trim() ? { feedback: ratingFeedback.trim() } : {}),
+      });
+      setRatingTicket(null);
+      setNotification({
+        en: 'Thank you for your valuable rating!',
+        bn: 'আপনার মূল্যবান মূল্যায়নের জন্য ধন্যবাদ!',
+      });
+      await loadTickets();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to submit rating.', 'রেটিং দাখিল করতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const renderStatusBadge = (status: TicketStatus) => {
+    if (status === 'RESOLVED' || status === 'CLOSED') {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+          {status === 'CLOSED'
+            ? bi('Closed', 'বন্ধ (Closed)')
+            : bi('Resolved', 'মীমাংসিত (Resolved)')}
+        </span>
+      );
+    }
+    if (status === 'IN_PROGRESS') {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+          {bi('In Progress', 'চলমান (In Progress)')}
+        </span>
+      );
+    }
+    if (status === 'WAITING_ON_CUSTOMER') {
+      return (
+        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+          {bi('Waiting on You', 'আপনার উত্তরের অপেক্ষায়')}
+        </span>
+      );
+    }
+    return (
+      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+        {bi('Open', 'নতুন (Open)')}
+      </span>
+    );
   };
 
   return (
     <div className="space-y-6">
       <LiveApiSyncBadge endpoint="/api/v1/support/tickets" label="Support Tickets API" />
+
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -266,7 +261,17 @@ export default function TenantSupportPage() {
             )}
           </p>
         </div>
-        <div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void loadTickets()}
+            disabled={isLoading}
+            className="text-xs h-9 border-slate-300"
+          >
+            {isLoading ? bi('Refreshing...', 'লোড হচ্ছে...') : bi('Refresh', 'রিফ্রেশ')}
+          </Button>
           <Button
             type="button"
             onClick={() => setIsCreateModalOpen(true)}
@@ -296,12 +301,27 @@ export default function TenantSupportPage() {
         </div>
       </div>
 
+      {errorMessage && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center justify-between">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            aria-label={bi('Dismiss error', 'ত্রুটি বন্ধ করুন')}
+            className="text-rose-600 hover:text-rose-900 ml-3"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {notification && (
         <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center justify-between">
           <span>{bi(notification.en, notification.bn)}</span>
           <button
             type="button"
             onClick={() => setNotification(null)}
+            aria-label={bi('Dismiss notification', 'বিজ্ঞপ্তি বন্ধ করুন')}
             className="text-emerald-600 hover:text-emerald-900 ml-3"
           >
             ✕
@@ -313,7 +333,7 @@ export default function TenantSupportPage() {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900">
-            {bi('Your Open Tickets', 'আপনার খোলা টিকিটসমূহ')}
+            {bi('Your Support Tickets', 'আপনার সাপোর্ট টিকিটসমূহ')}
           </h3>
           <span className="text-xs text-slate-500 font-mono">
             {bi(`Total ${tickets.length}`, `মোট ${tickets.length}টি`)}
@@ -321,97 +341,95 @@ export default function TenantSupportPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-600">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
-              <tr>
-                <th className="px-4 py-3">{bi('Ticket Number', 'টিকিট নম্বর')}</th>
-                <th className="px-4 py-3">{bi('Subject', 'বিষয়')}</th>
-                <th className="px-4 py-3">{bi('Category', 'ক্যাটাগরি')}</th>
-                <th className="px-4 py-3">{bi('Priority', 'অগ্রাধিকার')}</th>
-                <th className="px-4 py-3">{bi('Status', 'অবস্থা')}</th>
-                <th className="px-4 py-3">{bi('Last Reply', 'সর্বশেষ উত্তর')}</th>
-                <th className="px-4 py-3 text-right">{bi('Action', 'অ্যাকশন')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {tickets.map((tkt) => (
-                <tr key={tkt.id} className="hover:bg-slate-50/80">
-                  <td className="px-4 py-3 font-mono font-bold text-brand-primary">
-                    {tkt.ticketNumber}
-                  </td>
-                  <td className="px-4 py-3 max-w-xs truncate font-semibold text-slate-800">
-                    {tkt.subject}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="px-2 py-0.5 rounded text-[10px] bg-slate-100 border border-slate-200 text-slate-700">
-                      {tkt.category}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        tkt.priority === 'HIGH' || tkt.priority === 'URGENT'
-                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                          : 'bg-slate-100 text-slate-700 border border-slate-200'
-                      }`}
-                    >
-                      {tkt.priority}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {tkt.status === 'RESOLVED' && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {bi('Resolved', 'মীমাংসিত (Resolved)')}
+          {isLoading ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              {bi('Loading support tickets...', 'সাপোর্ট টিকিট লোড হচ্ছে...')}
+            </div>
+          ) : tickets.length === 0 ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              {bi(
+                'No support tickets found. Click "+ New Support Ticket" if you need assistance.',
+                'কোনো সাপোর্ট টিকিট পাওয়া যায়নি। সহায়তার প্রয়োজন হলে "+ নতুন সাপোর্ট টিকিট" বাটনে ক্লিক করুন।',
+              )}
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
+                <tr>
+                  <th className="px-4 py-3">{bi('Ticket Number', 'টিকিট নম্বর')}</th>
+                  <th className="px-4 py-3">{bi('Subject', 'বিষয়')}</th>
+                  <th className="px-4 py-3">{bi('Category', 'ক্যাটাগরি')}</th>
+                  <th className="px-4 py-3">{bi('Priority', 'অগ্রাধিকার')}</th>
+                  <th className="px-4 py-3">{bi('Status', 'অবস্থা')}</th>
+                  <th className="px-4 py-3">{bi('Last Updated', 'সর্বশেষ আপডেট')}</th>
+                  <th className="px-4 py-3 text-right">{bi('Action', 'অ্যাকশন')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {tickets.map((tkt) => (
+                  <tr key={tkt.id} className="hover:bg-slate-50/80">
+                    <td className="px-4 py-3 font-mono font-bold text-brand-primary">
+                      {tkt.ticketNumber}
+                    </td>
+                    <td className="px-4 py-3 max-w-xs truncate font-semibold text-slate-800">
+                      {tkt.subject}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="px-2 py-0.5 rounded text-[10px] bg-slate-100 border border-slate-200 text-slate-700">
+                        {tkt.category}
                       </span>
-                    )}
-                    {tkt.status === 'IN_PROGRESS' && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        {bi('In Progress', 'চলমান (In Progress)')}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          tkt.priority === 'HIGH' || tkt.priority === 'URGENT'
+                            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                            : 'bg-slate-100 text-slate-700 border border-slate-200'
+                        }`}
+                      >
+                        {tkt.priority}
                       </span>
-                    )}
-                    {tkt.status === 'OPEN' && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                        {bi('Open', 'নতুন (Open)')}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-slate-500">
-                    {new Date(tkt.lastReplyAt).toLocaleString(dateLocale, {
-                      timeZone: 'Asia/Dhaka',
-                    })}
-                  </td>
-                  <td className="px-4 py-3 text-right space-x-1.5 rtl:space-x-reverse">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSelectedTicketId(tkt.id)}
-                      className="text-[11px] h-7 border-slate-300"
-                    >
-                      {bi('Conversation', 'কথোপকথন')}
-                    </Button>
-
-                    {tkt.status === 'RESOLVED' && !tkt.rating && (
+                    </td>
+                    <td className="px-4 py-3">{renderStatusBadge(tkt.status)}</td>
+                    <td className="px-4 py-3 font-mono text-slate-500">
+                      {new Date(tkt.updatedAt || tkt.createdAt).toLocaleString(dateLocale, {
+                        timeZone: 'Asia/Dhaka',
+                      })}
+                    </td>
+                    <td className="px-4 py-3 text-right space-x-1.5 rtl:space-x-reverse">
                       <Button
                         type="button"
+                        variant="outline"
                         size="sm"
-                        onClick={() => handleOpenRating(tkt)}
-                        className="bg-amber-500 hover:bg-amber-600 text-slate-900 text-[11px] h-7 font-bold"
+                        onClick={() => void openTicketConversation(tkt)}
+                        className="text-[11px] h-7 border-slate-300"
                       >
-                        {bi('Rate ⭐', 'রেটিং দিন ⭐')}
+                        {bi('Conversation', 'কথোপকথন')}
                       </Button>
-                    )}
 
-                    {tkt.rating && (
-                      <span className="text-amber-500 font-bold text-xs">
-                        {'★'.repeat(tkt.rating)}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      {(tkt.status === 'RESOLVED' || tkt.status === 'CLOSED') &&
+                        !tkt.satisfactionRating && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleOpenRating(tkt)}
+                            className="bg-amber-500 hover:bg-amber-600 text-slate-900 text-[11px] h-7 font-bold"
+                          >
+                            {bi('Rate ⭐', 'রেটিং দিন ⭐')}
+                          </Button>
+                        )}
+
+                      {tkt.satisfactionRating != null && tkt.satisfactionRating > 0 && (
+                        <span className="text-amber-500 font-bold text-xs">
+                          {'★'.repeat(tkt.satisfactionRating)}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
 
@@ -422,11 +440,13 @@ export default function TenantSupportPage() {
         title={bi('Create New Support Ticket', 'নতুন সাপোর্ট টিকিট তৈরি করুন')}
         size="md"
       >
-        <form onSubmit={handleCreateTicket} className="space-y-4 text-xs">
+        <form onSubmit={(e) => void handleCreateTicket(e)} className="space-y-4 text-xs">
           <Input
             id="ticketSubject"
             label={bi('Issue Subject / Title', 'সমস্যার বিষয় / শিরোনাম')}
             required
+            minLength={3}
+            maxLength={255}
             value={formSubject}
             onChange={(e) => setFormSubject(e.target.value)}
             placeholder={bi(
@@ -441,9 +461,9 @@ export default function TenantSupportPage() {
               id="ticketCat"
               label={bi('Category', 'ক্যাটাগরি')}
               value={formCategory}
-              onChange={(e) => setFormCategory(e.target.value as typeof formCategory)}
+              onChange={(e) => setFormCategory(e.target.value as TicketCategory)}
               options={[
-                { value: 'ACADEMIC', label: bi('Academic & Grading', 'একাডেমিক ও গ্রেডিং') },
+                { value: 'ACADEMICS', label: bi('Academics & Grading', 'একাডেমিক ও গ্রেডিং') },
                 {
                   value: 'BILLING',
                   label: bi('Subscription & Billing', 'সাবস্ক্রিপশন ও বিলিং'),
@@ -453,10 +473,14 @@ export default function TenantSupportPage() {
                   label: bi('Technical & System Bug', 'কারিগরি ও সিস্টেম বাগ'),
                 },
                 {
-                  value: 'ATTENDANCE',
-                  label: bi('Attendance & Devices', 'উপস্থিতি ও ডিভাইস'),
+                  value: 'ACCOUNT',
+                  label: bi('Account, Users & 2FA', 'অ্যাকাউন্ট, ইউজার ও ২এফএ'),
                 },
-                { value: 'SECURITY', label: bi('Security & 2FA', 'নিরাপত্তা ও ২এফএ') },
+                {
+                  value: 'FEATURE_REQUEST',
+                  label: bi('Feature Request', 'নতুন ফিচার অনুরোধ'),
+                },
+                { value: 'OTHER', label: bi('Other', 'অন্যান্য') },
               ]}
               className="text-xs"
             />
@@ -465,7 +489,7 @@ export default function TenantSupportPage() {
               id="ticketPriority"
               label={bi('Priority', 'অগ্রাধিকার')}
               value={formPriority}
-              onChange={(e) => setFormPriority(e.target.value as typeof formPriority)}
+              onChange={(e) => setFormPriority(e.target.value as TicketPriority)}
               options={[
                 { value: 'LOW', label: bi('Low', 'সাধারণ (Low)') },
                 { value: 'MEDIUM', label: bi('Medium', 'মধ্যম (Medium)') },
@@ -477,11 +501,15 @@ export default function TenantSupportPage() {
           </div>
 
           <div>
-            <label className="block text-slate-700 mb-1 font-medium">
-              {bi('Detailed Problem Description', 'সমস্যার বিস্তারিত বিবরণ')}{' '}
+            <label htmlFor="ticketDescription" className="block text-slate-700 mb-1 font-medium">
+              {bi(
+                'Detailed Problem Description (min 10 chars)',
+                'সমস্যার বিস্তারিত বিবরণ (কমপক্ষে ১০ অক্ষর)',
+              )}{' '}
               <span className="text-rose-500">*</span>
             </label>
             <Textarea
+              id="ticketDescription"
               placeholder={bi(
                 'Describe the issue accurately (please do not include personal data)...',
                 'সমস্যার নির্ভুল বিবরণ লিখুন (অনুগ্রহ করে কোনো ব্যক্তিগত তথ্য লিখবেন না)...',
@@ -489,15 +517,10 @@ export default function TenantSupportPage() {
               value={formDescription}
               onChange={(e) => setFormDescription(e.target.value)}
               rows={4}
+              minLength={10}
+              maxLength={5000}
               required
             />
-          </div>
-
-          <div>
-            <label className="block text-slate-700 mb-1 font-medium">
-              {bi('Screenshot or Attachment (Optional)', 'স্ক্রিনশট বা সংযুক্তি (ঐচ্ছিক)')}
-            </label>
-            <Input type="file" accept="image/*,application/pdf" className="text-xs" />
           </div>
 
           <div className="flex justify-end space-x-2 pt-2 border-t border-slate-200">
@@ -509,18 +532,24 @@ export default function TenantSupportPage() {
             >
               {bi('Cancel', 'বাতিল')}
             </Button>
-            <Button type="submit" className="bg-brand-primary text-white font-semibold text-xs">
-              {bi('Submit Ticket', 'টিকিট দাখিল করুন')}
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="bg-brand-primary text-white font-semibold text-xs"
+            >
+              {isSubmitting
+                ? bi('Submitting...', 'দাখিল হচ্ছে...')
+                : bi('Submit Ticket', 'টিকিট দাখিল করুন')}
             </Button>
           </div>
         </form>
       </Modal>
 
       {/* Modal: Ticket Conversation & Thread */}
-      {selectedTicket && !isRatingModalOpen && (
+      {selectedTicket && (
         <Modal
           isOpen={Boolean(selectedTicket)}
-          onClose={() => setSelectedTicketId(null)}
+          onClose={() => setSelectedTicket(null)}
           title={bi(
             `Ticket #${selectedTicket.ticketNumber} - ${selectedTicket.subject}`,
             `টিকিট #${selectedTicket.ticketNumber} - ${selectedTicket.subject}`,
@@ -529,52 +558,85 @@ export default function TenantSupportPage() {
         >
           <div className="space-y-4 text-xs">
             <div className="space-y-3 max-h-64 overflow-y-auto p-3 bg-slate-50 rounded-xl border border-slate-200">
-              {selectedTicket.messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`p-3 rounded-xl space-y-1 ${
-                    msg.role === 'TENANT'
-                      ? 'bg-white border border-slate-200 text-slate-800 mr-8'
-                      : 'bg-indigo-50 border border-indigo-200 text-indigo-900 ml-8'
-                  }`}
-                >
-                  <div className="flex justify-between items-center text-[10px]">
-                    <span className="font-bold">{msg.sender}</span>
-                    <span className="font-mono text-slate-400">
-                      {new Date(msg.sentAt).toLocaleTimeString(dateLocale)}
-                    </span>
+              {isLoadingThread ? (
+                <p className="text-center text-slate-500 py-4">
+                  {bi('Loading conversation...', 'কথোপকথন লোড হচ্ছে...')}
+                </p>
+              ) : (selectedTicket.messages ?? []).length === 0 ? (
+                <p className="text-center text-slate-500 py-4">
+                  {bi('No messages yet.', 'এখনো কোনো বার্তা নেই।')}
+                </p>
+              ) : (
+                (selectedTicket.messages ?? []).map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`p-3 rounded-xl space-y-1 ${
+                      msg.senderType === 'TENANT_USER'
+                        ? 'bg-white border border-slate-200 text-slate-800 mr-8'
+                        : 'bg-indigo-50 border border-indigo-200 text-indigo-900 ml-8'
+                    }`}
+                  >
+                    <div className="flex justify-between items-center text-[10px]">
+                      <span className="font-bold">
+                        {msg.senderType === 'TENANT_USER'
+                          ? bi('Institution Staff', 'প্রতিষ্ঠান প্রতিনিধি')
+                          : msg.senderType === 'PLATFORM_SUPPORT'
+                            ? bi('Platform Support Agent', 'প্ল্যাটফর্ম সাপোর্ট এজেন্ট')
+                            : bi('System', 'সিস্টেম')}
+                      </span>
+                      <span className="font-mono text-slate-400">
+                        {new Date(msg.createdAt).toLocaleString(dateLocale, {
+                          timeZone: 'Asia/Dhaka',
+                        })}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed whitespace-pre-wrap">{msg.content}</p>
                   </div>
-                  <p className="text-xs leading-relaxed">{msg.body}</p>
-                </div>
-              ))}
+                ))
+              )}
             </div>
 
-            {selectedTicket.status !== 'RESOLVED' && selectedTicket.status !== 'CLOSED' && (
-              <form onSubmit={handleSendReply} className="space-y-3 pt-2 border-t border-slate-200">
-                <Textarea
-                  placeholder={bi(
-                    'Write a reply to the support agent...',
-                    'সাপোর্ট এজেন্টের বার্তার উত্তর লিখুন...',
-                  )}
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  rows={3}
-                  required
-                />
+            {selectedTicket.status !== 'CLOSED' && (
+              <form
+                onSubmit={(e) => void handleSendReply(e)}
+                className="space-y-3 pt-2 border-t border-slate-200"
+              >
+                <div>
+                  <label
+                    htmlFor="ticketReplyInput"
+                    className="block text-slate-700 mb-1 font-medium"
+                  >
+                    {bi('Write a Reply', 'উত্তর লিখুন')}
+                  </label>
+                  <Textarea
+                    id="ticketReplyInput"
+                    placeholder={bi(
+                      'Write a reply to the support agent...',
+                      'সাপোর্ট এজেন্টের বার্তার উত্তর লিখুন...',
+                    )}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    rows={3}
+                    required
+                  />
+                </div>
                 <div className="flex justify-end space-x-2">
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setSelectedTicketId(null)}
+                    onClick={() => setSelectedTicket(null)}
                     className="text-slate-600 border-slate-300 text-xs"
                   >
                     {bi('Close', 'বন্ধ করুন')}
                   </Button>
                   <Button
                     type="submit"
+                    disabled={isSubmitting}
                     className="bg-brand-primary text-white font-semibold text-xs"
                   >
-                    {bi('Send Reply', 'উত্তর পাঠান')}
+                    {isSubmitting
+                      ? bi('Sending...', 'পাঠানো হচ্ছে...')
+                      : bi('Send Reply', 'উত্তর পাঠান')}
                   </Button>
                 </div>
               </form>
@@ -584,16 +646,16 @@ export default function TenantSupportPage() {
       )}
 
       {/* Modal: CSAT Satisfaction Rating */}
-      {selectedTicket && isRatingModalOpen && (
+      {ratingTicket && (
         <Modal
-          isOpen={isRatingModalOpen}
-          onClose={() => setIsRatingModalOpen(false)}
+          isOpen={Boolean(ratingTicket)}
+          onClose={() => setRatingTicket(null)}
           title={bi(
-            `Support Satisfaction Rating - ${selectedTicket.ticketNumber}`,
-            `সাপোর্ট সন্তুষ্টি মূল্যায়ন - ${selectedTicket.ticketNumber}`,
+            `Support Satisfaction Rating - ${ratingTicket.ticketNumber}`,
+            `সাপোর্ট সন্তুষ্টি মূল্যায়ন - ${ratingTicket.ticketNumber}`,
           )}
         >
-          <form onSubmit={handleSubmitRating} className="space-y-4 text-xs">
+          <form onSubmit={(e) => void handleSubmitRating(e)} className="space-y-4 text-xs">
             <p className="text-slate-700 leading-relaxed text-center">
               {bi(
                 'How satisfied are you with the service provided by our support team?',
@@ -616,30 +678,40 @@ export default function TenantSupportPage() {
               ))}
             </div>
 
-            <Textarea
-              placeholder={bi(
-                'Write your valuable feedback or suggestions (optional)...',
-                'আপনার মূল্যবান মতামত বা পরামর্শ লিখুন (ঐচ্ছিক)...',
-              )}
-              value={ratingFeedback}
-              onChange={(e) => setRatingFeedback(e.target.value)}
-              rows={3}
-            />
+            <div>
+              <label htmlFor="ratingFeedback" className="block text-slate-700 mb-1 font-medium">
+                {bi('Feedback (Optional)', 'মতামত (ঐচ্ছিক)')}
+              </label>
+              <Textarea
+                id="ratingFeedback"
+                placeholder={bi(
+                  'Write your valuable feedback or suggestions (optional)...',
+                  'আপনার মূল্যবান মতামত বা পরামর্শ লিখুন (ঐচ্ছিক)...',
+                )}
+                value={ratingFeedback}
+                onChange={(e) => setRatingFeedback(e.target.value)}
+                rows={3}
+                maxLength={1000}
+              />
+            </div>
 
             <div className="flex justify-end space-x-2 pt-2 border-t border-slate-200">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setIsRatingModalOpen(false)}
+                onClick={() => setRatingTicket(null)}
                 className="text-slate-600 border-slate-300 text-xs"
               >
                 {bi('Cancel', 'বাতিল')}
               </Button>
               <Button
                 type="submit"
+                disabled={isSubmitting}
                 className="bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs"
               >
-                {bi('Submit Rating', 'রেটিং দাখিল করুন')}
+                {isSubmitting
+                  ? bi('Submitting...', 'দাখিল হচ্ছে...')
+                  : bi('Submit Rating', 'রেটিং দাখিল করুন')}
               </Button>
             </div>
           </form>

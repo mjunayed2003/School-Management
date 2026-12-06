@@ -8,6 +8,7 @@ import {
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
+import type { Prisma } from '@prisma/client';
 import { LmsPublishStatus, LmsSubmissionStatus } from '@prisma/client';
 import type {
   CreateAssignmentDto,
@@ -28,6 +29,85 @@ export class LmsAssignmentService {
     @Inject(LmsCourseService)
     private readonly courseService: LmsCourseService,
   ) {}
+
+  /**
+   * Lists homework assignments across courses with teacher, class, section, and subject details.
+   * Leadership (Principal/Admin/Headmaster) can view all teachers' homework and filter by teacherId.
+   * Teachers see homework for courses assigned to them.
+   */
+  async listAssignments(
+    tenantId: string,
+    filter: { teacherId?: string; courseId?: string; limit?: number },
+    principal: AuthenticatedPrincipal,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const role = (principal.role ?? '').toUpperCase();
+      const isLeadership = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'PRINCIPAL', 'HEADMASTER'].includes(
+        role,
+      );
+
+      const courseWhere: Record<string, unknown> = { deletedAt: null };
+      if (filter.teacherId && isLeadership) {
+        courseWhere.teacherId = filter.teacherId;
+      } else if (role === 'TEACHER') {
+        const teacherProfile = await tx.teacher.findFirst({
+          where: { tenantId, userId: principal.userId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!teacherProfile) {
+          return [];
+        }
+        courseWhere.teacherId = teacherProfile.id;
+      }
+
+      const assignments = await tx.lmsAssignment.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          ...(filter.courseId ? { courseId: filter.courseId } : {}),
+          course: courseWhere,
+        },
+        include: {
+          course: {
+            select: {
+              id: true,
+              title: true,
+              level: { select: { id: true, name: true } },
+              section: { select: { id: true, name: true } },
+              subject: { select: { id: true, nameEn: true, nameBn: true } },
+              teacher: { select: { id: true, nameEn: true, nameBn: true, designation: true } },
+            },
+          },
+          _count: {
+            select: { submissions: true },
+          },
+        },
+        orderBy: [{ dueDate: 'desc' }, { createdAt: 'desc' }],
+        take: Math.min(100, Math.max(1, filter.limit || 50)),
+      });
+
+      return assignments.map((a) => ({
+        id: a.id,
+        courseId: a.courseId,
+        title: a.title,
+        description: a.description,
+        instructions: a.instructions,
+        totalPoints: a.totalPoints,
+        dueDate: a.dueDate.toISOString(),
+        status: a.status,
+        gradesReleased: a.gradesReleased,
+        submissionsCount: a._count.submissions,
+        createdAt: a.createdAt.toISOString(),
+        courseTitle: a.course.title,
+        className: a.course.level?.name ?? '',
+        sectionName: a.course.section?.name ?? '',
+        subjectName: a.course.subject?.nameBn || a.course.subject?.nameEn || '',
+        teacherId: a.course.teacher?.id ?? '',
+        teacherName: a.course.teacher?.nameBn || a.course.teacher?.nameEn || 'Unknown Teacher',
+        teacherDesignation: a.course.teacher?.designation ?? '',
+      }));
+    });
+  }
 
   /**
    * Creates an assignment with optional rubric criteria.
@@ -62,7 +142,9 @@ export class LmsAssignmentService {
           totalPoints: dto.totalPoints,
           dueDate: new Date(dto.dueDate),
           allowLateSubmissions: dto.allowLateSubmissions ?? true,
-          rubricCriteria: dto.rubricCriteria ? (dto.rubricCriteria as any) : undefined,
+          rubricCriteria: dto.rubricCriteria
+            ? (dto.rubricCriteria as unknown as Prisma.InputJsonValue)
+            : undefined,
           attachmentStorageKey: dto.attachmentStorageKey ?? null,
           attachmentFileName: dto.attachmentFileName ?? null,
           attachmentMimeType: dto.attachmentMimeType ?? null,
@@ -102,7 +184,12 @@ export class LmsAssignmentService {
         throw new NotFoundException('Assignment not found');
       }
 
-      await this.courseService.assertTeacherCanEditCourse(tx, tenantId, assignment.course, principal);
+      await this.courseService.assertTeacherCanEditCourse(
+        tx,
+        tenantId,
+        assignment.course,
+        principal,
+      );
 
       const updated = await tx.lmsAssignment.update({
         where: { tenantId_id: { tenantId, id: assignmentId } },
@@ -113,7 +200,9 @@ export class LmsAssignmentService {
           totalPoints: dto.totalPoints ?? undefined,
           dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
           allowLateSubmissions: dto.allowLateSubmissions ?? undefined,
-          rubricCriteria: dto.rubricCriteria ? (dto.rubricCriteria as any) : undefined,
+          rubricCriteria: dto.rubricCriteria
+            ? (dto.rubricCriteria as unknown as Prisma.InputJsonValue)
+            : undefined,
           status: dto.status ?? undefined,
         },
       });
@@ -146,7 +235,12 @@ export class LmsAssignmentService {
       });
       if (!assignment) throw new NotFoundException('Assignment not found');
 
-      await this.courseService.assertTeacherCanEditCourse(tx, tenantId, assignment.course, principal);
+      await this.courseService.assertTeacherCanEditCourse(
+        tx,
+        tenantId,
+        assignment.course,
+        principal,
+      );
 
       return tx.lmsAssignment.update({
         where: { tenantId_id: { tenantId, id: assignmentId } },
@@ -158,11 +252,7 @@ export class LmsAssignmentService {
   /**
    * Releases grades for an assignment. Once released, learners can see marks & rubrics.
    */
-  async releaseGrades(
-    tenantId: string,
-    assignmentId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async releaseGrades(tenantId: string, assignmentId: string, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const assignment = await tx.lmsAssignment.findFirst({
         where: { tenantId, id: assignmentId },
@@ -170,7 +260,12 @@ export class LmsAssignmentService {
       });
       if (!assignment) throw new NotFoundException('Assignment not found');
 
-      await this.courseService.assertTeacherCanEditCourse(tx, tenantId, assignment.course, principal);
+      await this.courseService.assertTeacherCanEditCourse(
+        tx,
+        tenantId,
+        assignment.course,
+        principal,
+      );
 
       const updated = await tx.lmsAssignment.update({
         where: { tenantId_id: { tenantId, id: assignmentId } },
@@ -238,7 +333,9 @@ export class LmsAssignmentService {
       const now = new Date();
       const isLate = now > assignment.dueDate;
       if (isLate && !assignment.allowLateSubmissions) {
-        throw new BadRequestException('The submission deadline has passed and late submissions are disallowed');
+        throw new BadRequestException(
+          'The submission deadline has passed and late submissions are disallowed',
+        );
       }
 
       const sanitizedText = dto.submissionText ? sanitizeLmsRichText(dto.submissionText) : null;
@@ -254,7 +351,9 @@ export class LmsAssignmentService {
         update: {
           submittedAt: now,
           submissionText: sanitizedText,
-          attachmentKeysJson: dto.attachmentKeys ? (dto.attachmentKeys as any) : [],
+          attachmentKeysJson: dto.attachmentKeys
+            ? (dto.attachmentKeys as unknown as Prisma.InputJsonValue)
+            : [],
           isLate,
           status: LmsSubmissionStatus.SUBMITTED,
         },
@@ -264,7 +363,9 @@ export class LmsAssignmentService {
           studentId: student.id,
           submittedAt: now,
           submissionText: sanitizedText,
-          attachmentKeysJson: dto.attachmentKeys ? (dto.attachmentKeys as any) : [],
+          attachmentKeysJson: dto.attachmentKeys
+            ? (dto.attachmentKeys as unknown as Prisma.InputJsonValue)
+            : [],
           isLate,
           status: LmsSubmissionStatus.SUBMITTED,
         },
@@ -318,7 +419,9 @@ export class LmsAssignmentService {
         where: { tenantId_id: { tenantId, id: submissionId } },
         data: {
           gradePoints: dto.gradePoints,
-          rubricScores: dto.rubricScores ? (dto.rubricScores as any) : undefined,
+          rubricScores: dto.rubricScores
+            ? (dto.rubricScores as unknown as Prisma.InputJsonValue)
+            : undefined,
           feedback: dto.feedback ?? null,
           gradedById: principal.userId,
           gradedAt: new Date(),
@@ -343,11 +446,7 @@ export class LmsAssignmentService {
    * Retrieves an assignment by ID.
    * If grades are not released yet, students and guardians will have gradePoints and rubricScores redacted.
    */
-  async getAssignment(
-    tenantId: string,
-    assignmentId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async getAssignment(tenantId: string, assignmentId: string, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const assignment = await tx.lmsAssignment.findFirst({
         where: { tenantId, id: assignmentId },

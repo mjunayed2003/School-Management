@@ -4,6 +4,7 @@ import {
   Get,
   Inject,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
@@ -38,13 +39,29 @@ export class HealthRecordsController {
   ) {}
 
   /**
+   * Lists guardian health update requests for staff review.
+   */
+  @Get('requests')
+  @RequireHealthPermission('health.write')
+  async listUpdateRequests(
+    @Req() req: RequestWithPrincipal,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const principal = req.user!;
+    const tenantId = principal.tenantId;
+    const parsedLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+    return this.healthService.listUpdateRequests(tenantId, status, parsedLimit);
+  }
+
+  /**
    * Retrieves full health record (Health Staff / Principal / Guardian only).
    */
   @Get('students/:studentId')
   @RequireHealthPermission('health.read')
   async getHealthRecord(
     @Req() req: RequestWithPrincipal,
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
     @Query('reasonCode') reasonCode?: string,
   ) {
     const principal = req.user!;
@@ -70,7 +87,7 @@ export class HealthRecordsController {
   @RequireHealthPermission('health.emergency')
   async getEmergencySummary(
     @Req() req: RequestWithPrincipal,
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
   ) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
@@ -87,7 +104,7 @@ export class HealthRecordsController {
   @RequireHealthPermission('health.write')
   async upsertHealthRecord(
     @Req() req: RequestWithPrincipal,
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -103,7 +120,7 @@ export class HealthRecordsController {
   @RequireHealthPermission('health.read')
   async requestUpdate(
     @Req() req: RequestWithPrincipal,
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -119,7 +136,7 @@ export class HealthRecordsController {
   @RequireHealthPermission('health.write')
   async reviewUpdate(
     @Req() req: RequestWithPrincipal,
-    @Param('requestId') requestId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;

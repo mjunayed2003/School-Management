@@ -35,7 +35,12 @@ export class OnboardingPermissionGuard implements CanActivate {
       throw new ForbiddenException('Students and guardians cannot access onboarding wizard');
     }
 
-    if (roleUpper === 'SUPER_ADMIN' || roleUpper === 'ADMIN' || roleUpper === 'PRINCIPAL') {
+    if (
+      roleUpper === 'SUPER_ADMIN' ||
+      roleUpper === 'ADMIN' ||
+      roleUpper === 'PRINCIPAL' ||
+      roleUpper === 'HEADMASTER'
+    ) {
       return true;
     }
 

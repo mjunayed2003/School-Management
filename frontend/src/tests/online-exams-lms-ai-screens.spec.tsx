@@ -4,13 +4,8 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 
 // Pages under test
 import CoursesPage from '../app/(dashboard)/dashboard/courses/page';
-import QuestionBankManagerPage from '../app/(dashboard)/dashboard/online-exams/questions/page';
-import ExamBuilderPage from '../app/(dashboard)/dashboard/online-exams/builder/page';
-import ManualGradingQueuePage from '../app/(dashboard)/dashboard/online-exams/grading/page';
-import ProctoringFlagViewerPage from '../app/(dashboard)/dashboard/online-exams/proctoring/page';
 import AiGeneratorDashboardPage from '../app/(dashboard)/dashboard/ai/page';
 import StudentRiskInsightsPage from '../app/(dashboard)/dashboard/insights/risk/page';
-import StudentCoursePlayerPage from '../app/(portal)/portal/courses/[id]/page';
 import OnlineExamTakingPage from '../app/(portal)/portal/online-exams/[examId]/take/page';
 import GuardianChildProgressPage from '../app/(portal)/portal/guardian/progress/page';
 
@@ -18,6 +13,7 @@ import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import { BrandingProvider } from '../lib/branding/branding-context';
 import { PortalChildProvider } from '../lib/portal/portal-child-context';
+import { apiClient } from '../lib/api-client';
 import type { CurrentUser } from '../lib/auth/types';
 
 // Mock next/navigation
@@ -77,20 +73,54 @@ describe('LMS, Online Exams & AI Screens Unit/Integration Tests', () => {
   };
 
   describe('1. LMS Course Builder & Video Allowlist Security', () => {
-    it('rejects untrusted video hosts on the client before submission', () => {
-      renderWithUser(<CoursesPage />, teacherUser);
+    it('rejects untrusted video hosts on the client before submission', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/lms/courses') {
+          return [
+            {
+              id: 'course-1111',
+              title: 'Class 9 General Mathematics',
+              status: 'PUBLISHED',
+            },
+          ];
+        }
+        if (url === '/api/v1/lms/courses/course-1111') {
+          return {
+            id: 'course-1111',
+            title: 'Class 9 General Mathematics',
+            status: 'PUBLISHED',
+            modules: [
+              {
+                id: 'mod-1111',
+                title: 'Unit 1: Quadratic Equations',
+                orderIndex: 1,
+                lessons: [],
+              },
+            ],
+          };
+        }
+        return [];
+      });
 
-      // Check course builder heading is visible
-      expect(screen.getByText('কোর্স ও ডিজিটাল ক্লাস ম্যানেজমেন্ট (LMS)')).toBeDefined();
+      try {
+        renderWithUser(<CoursesPage />, teacherUser);
 
-      // Find video URL input and enter disallowed host
-      const videoInput = screen.getByPlaceholderText('ভিডিও লিঙ্ক (শুধুমাত্র YouTube, Vimeo, Google Drive)');
-      fireEvent.change(videoInput, { target: { value: 'https://evil-untrusted-streaming.com/video123' } });
+        // Check course builder heading is visible
+        expect(screen.getByText('কোর্স ও ডিজিটাল ক্লাস ম্যানেজমেন্ট (LMS)')).toBeDefined();
 
-      // Expect security warning
-      expect(
-        screen.getByText(/Disallowed video host/),
-      ).toBeDefined();
+        // Find video URL input after live course/module loads and enter disallowed host
+        const videoInput = await screen.findByPlaceholderText(
+          'ভিডিও লিঙ্ক (শুধুমাত্র YouTube, Vimeo, Google Drive)',
+        );
+        fireEvent.change(videoInput, {
+          target: { value: 'https://evil-untrusted-streaming.com/video123' },
+        });
+
+        // Expect security warning
+        expect(screen.getByText(/Disallowed video host/)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 
@@ -115,40 +145,104 @@ describe('LMS, Online Exams & AI Screens Unit/Integration Tests', () => {
     });
 
     it('requires explicit teacher approval before an AI draft enters the bank', async () => {
-      renderWithUser(<AiGeneratorDashboardPage />, teacherUser);
-
-      // Verify drafts have the required label
-      const labels = screen.getAllByText('AI-generated draft, review before use');
-      expect(labels.length).toBeGreaterThan(0);
-
-      // Verify draft status is initially "খসড়া"
-      expect(screen.getAllByText('খসড়া').length).toBeGreaterThan(0);
-
-      // Click "অনুমোদন ও প্রশ্নব্যাংকে যুক্ত"
-      const approveButtons = screen.getAllByText('অনুমোদন ও প্রশ্নব্যাংকে যুক্ত');
-      fireEvent.click(approveButtons[0]!);
-
-      // Verify approval notification and status update
-      await waitFor(() => {
-        expect(
-          screen.getByText(/খসড়া প্রশ্নটি অনুমোদিত হয়ে প্রশ্নব্যাংকে যুক্ত হয়েছে/),
-        ).toBeDefined();
-        expect(screen.getByText('অনুমোদিত')).toBeDefined();
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/ai/drafts')) {
+          return [
+            {
+              id: 'draft-1111',
+              type: 'QUESTION',
+              status: 'DRAFT',
+              content: {
+                type: 'MCQ',
+                difficulty: 'MEDIUM',
+                questionText: 'নিউটনের দ্বিতীয় সূত্র কোনটি?',
+                points: 1,
+              },
+              createdAt: '2026-11-21T10:30:00Z',
+            },
+          ];
+        }
+        return [];
       });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true });
+
+      try {
+        renderWithUser(<AiGeneratorDashboardPage />, teacherUser);
+
+        // Verify drafts have the required label
+        const labels = await screen.findAllByText('AI-generated draft, review before use');
+        expect(labels.length).toBeGreaterThan(0);
+
+        // Verify draft status is initially "খসড়া"
+        expect(screen.getAllByText('খসড়া').length).toBeGreaterThan(0);
+
+        // Click "অনুমোদন ও প্রশ্নব্যাংকে যুক্ত"
+        const approveButtons = screen.getAllByText('অনুমোদন ও প্রশ্নব্যাংকে যুক্ত');
+        fireEvent.click(approveButtons[0]!);
+
+        // Verify approval notification and status update
+        await waitFor(() => {
+          expect(screen.getByText(/খসড়া প্রশ্নটি অনুমোদিত হয়ে প্রশ্নব্যাংকে যুক্ত হয়েছে/)).toBeDefined();
+          expect(screen.getByText('অনুমোদিত')).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
   });
 
   describe('3. Student Performance Risk Indicator (Advisory Only)', () => {
-    it('displays mandatory advisory badge and explainable factors without sensitive categories', () => {
-      renderWithUser(<StudentRiskInsightsPage />, teacherUser);
+    it('displays mandatory advisory badge and explainable factors without sensitive categories', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return [
+            {
+              id: 'stu-1111',
+              nameBn: 'রাকিবুল হাসান',
+              nameEn: 'Rakibul Hasan',
+              studentCode: 'STD-10024',
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/ai/insights/risk/')) {
+          return {
+            studentId: 'stu-1111',
+            riskLevel: 'HIGH',
+            overallScore: 74,
+            factors: [
+              {
+                factor: 'ATTENDANCE_DROP',
+                descriptionBn: 'উপস্থিতি গত ৪ সপ্তাহে ১৮% হ্রাস পেয়েছে (বর্তমান: ৫৭%)',
+                impactScore: 35,
+              },
+              {
+                factor: 'MARKS_DROP',
+                descriptionBn: 'গত ২টি সাময়িক পরীক্ষায় গণিত ও বিজ্ঞানের গড় নম্বরে ২৫% অবনতি',
+                impactScore: 24,
+              },
+            ],
+            calculatedAt: '2026-11-21T08:00:00Z',
+          };
+        }
+        return [];
+      });
 
-      // Verify prominent advisory banner
-      expect(screen.getByText(/উপদেষ্টা নির্দেশক \(Advisory Only\)/)).toBeDefined();
-      expect(screen.getByText(/আর্লি-ওয়ার্নিং ড্যাশবোর্ড/)).toBeDefined();
+      try {
+        renderWithUser(<StudentRiskInsightsPage />, teacherUser);
 
-      // Verify explainable factors appear
-      expect(screen.getByText(/উপস্থিতি গত ৪ সপ্তাহে ১৮% হ্রাস পেয়েছে/)).toBeDefined();
-      expect(screen.getByText(/গত ২টি সাময়িক পরীক্ষায় গণিত ও বিজ্ঞানের গড় নম্বরে ২৫% অবনতি/)).toBeDefined();
+        // Verify prominent advisory banner
+        expect(screen.getByText(/উপদেষ্টা নির্দেশক \(Advisory Only\)/)).toBeDefined();
+        expect(screen.getByText(/আর্লি-ওয়ার্নিং ড্যাশবোর্ড/)).toBeDefined();
+
+        // Verify explainable factors appear from live API
+        expect(await screen.findByText(/উপস্থিতি গত ৪ সপ্তাহে ১৮% হ্রাস পেয়েছে/)).toBeDefined();
+        expect(
+          screen.getByText(/গত ২টি সাময়িক পরীক্ষায় গণিত ও বিজ্ঞানের গড় নম্বরে ২৫% অবনতি/),
+        ).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
     it('denies access to unauthorized users without insights.read permission', () => {

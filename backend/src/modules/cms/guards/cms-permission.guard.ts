@@ -38,12 +38,15 @@ export class CmsPermissionGuard implements CanActivate {
       throw new ForbiddenException('Authentication required');
     }
 
-    // Platform Super Admin / Tenant Admin has all permissions
+    const role = (user.role ?? '').toUpperCase();
+
+    // Platform Super Admin / Tenant Admin / Principal / Owner has all permissions
     if (
-      user.role === 'SUPER_ADMIN' ||
-      user.role === 'ADMIN' ||
-      user.role === 'PRINCIPAL' ||
-      user.role === 'HEADMASTER'
+      role === 'SUPER_ADMIN' ||
+      role === 'OWNER' ||
+      role === 'ADMIN' ||
+      role === 'PRINCIPAL' ||
+      role === 'HEADMASTER'
     ) {
       return true;
     }
@@ -56,13 +59,13 @@ export class CmsPermissionGuard implements CanActivate {
 
     // Role-based defaults
     if (
-      user.role === 'STAFF' &&
+      role === 'STAFF' &&
       (requiredPermission === 'cms.read' || requiredPermission === 'cms.edit')
     ) {
       return true;
     }
 
-    if (user.role === 'TEACHER' && requiredPermission === 'cms.read') {
+    if (role === 'TEACHER' && requiredPermission === 'cms.read') {
       return true;
     }
 

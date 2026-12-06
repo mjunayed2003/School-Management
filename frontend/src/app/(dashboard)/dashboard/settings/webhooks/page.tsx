@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
+import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
@@ -10,73 +11,27 @@ import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 export interface WebhookEndpointItem {
   id: string;
   url: string;
-  description: string;
-  descriptionEn?: string;
-  subscribedEvents: string[];
-  status: 'ACTIVE' | 'DISABLED';
+  description?: string | null;
+  events: string[];
+  isActive: boolean;
+  isSandbox?: boolean;
   failureCount: number;
   createdAt: string;
 }
 
 export interface WebhookDeliveryItem {
   id: string;
-  endpointUrl: string;
+  endpointId: string;
+  endpoint?: { url: string } | null;
   eventType: string;
-  status: 'SUCCESS' | 'FAILED' | 'PENDING';
-  httpStatus?: number;
-  durationMs: number;
+  status: 'SUCCESS' | 'FAILED' | 'PENDING' | 'RETRYING' | 'DEAD_LETTER';
+  statusCode?: number | null;
+  requestDurationMs?: number | null;
   attemptNumber: number;
-  deliveredAt: string;
-  payloadSummary: string;
+  createdAt: string;
+  payload?: unknown;
+  errorMessage?: string | null;
 }
-
-const INITIAL_ENDPOINTS: WebhookEndpointItem[] = [
-  {
-    id: 'ep-1',
-    url: 'https://erp.school-gateway.com/webhooks/students',
-    description: 'অভ্যন্তরীণ অ্যাকাউন্টিং সার্ভারে নতুন শিক্ষার্থী সমন্বয়',
-    descriptionEn: 'Sync new students with internal accounting server',
-    subscribedEvents: ['student.created', 'payment.received'],
-    status: 'ACTIVE',
-    failureCount: 0,
-    createdAt: '2026-11-20T11:00:00Z',
-  },
-  {
-    id: 'ep-2',
-    url: 'https://sms-notify.partner-corp.bd/api/webhooks',
-    description: 'অনুপস্থিতি নোটিফিকেশন ডিসপ্যাচার',
-    descriptionEn: 'Absence notification dispatcher',
-    subscribedEvents: ['attendance.absent'],
-    status: 'ACTIVE',
-    failureCount: 0,
-    createdAt: '2026-11-21T15:00:00Z',
-  },
-];
-
-const INITIAL_DELIVERIES: WebhookDeliveryItem[] = [
-  {
-    id: 'del-1',
-    endpointUrl: 'https://erp.school-gateway.com/webhooks/students',
-    eventType: 'payment.received',
-    status: 'SUCCESS',
-    httpStatus: 200,
-    durationMs: 145,
-    attemptNumber: 1,
-    deliveredAt: '2026-11-22T08:30:00Z',
-    payloadSummary: '{"invoiceId":"inv-101","amount":5000000,"method":"BKASH"}',
-  },
-  {
-    id: 'del-2',
-    endpointUrl: 'https://sms-notify.partner-corp.bd/api/webhooks',
-    eventType: 'attendance.absent',
-    status: 'SUCCESS',
-    httpStatus: 200,
-    durationMs: 82,
-    attemptNumber: 1,
-    deliveredAt: '2026-11-22T09:15:00Z',
-    payloadSummary: '{"studentId":"s-89","class":"Class 9","date":"2026-11-22"}',
-  },
-];
 
 const AVAILABLE_EVENTS = [
   {
@@ -101,11 +56,24 @@ const AVAILABLE_EVENTS = [
   },
 ];
 
+function extractList<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as T[];
+    if (Array.isArray(obj.data)) return obj.data as T[];
+  }
+  return [];
+}
+
 export default function WebhooksSettingsPage() {
   const { locale, bi } = useDashboardI18n();
-  const [endpoints, setEndpoints] = useState<WebhookEndpointItem[]>(INITIAL_ENDPOINTS);
-  const [deliveries, setDeliveries] = useState<WebhookDeliveryItem[]>(INITIAL_DELIVERIES);
+  const [endpoints, setEndpoints] = useState<WebhookEndpointItem[]>([]);
+  const [deliveries, setDeliveries] = useState<WebhookDeliveryItem[]>([]);
   const [activeTab, setActiveTab] = useState<'endpoints' | 'logs'>('endpoints');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Create endpoint modal
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -117,26 +85,57 @@ export default function WebhooksSettingsPage() {
   ]);
   const [urlError, setUrlError] = useState<string | null>(null);
 
+  // Show-once signing secret modal
+  const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
+  const [copiedSecret, setCopiedSecret] = useState(false);
+
   // Test Event state
-  const [isTesting, setIsTesting] = useState(false);
-  const [_testResult, setTestResult] = useState<{
-    success: boolean;
-    httpStatus: number;
-    latency: number;
-    ssrfCheck: string;
-  } | null>(null);
+  const [testingEndpointId, setTestingEndpointId] = useState<string | null>(null);
 
   // Secret rotation modal
   const [selectedEndpoint, setSelectedEndpoint] = useState<WebhookEndpointItem | null>(null);
   const [isSecretRotateOpen, setIsSecretRotateOpen] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
 
-  const handleCreateEndpoint = (e: React.FormEvent) => {
+  const loadWebhooks = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const [epRes, delRes] = await Promise.allSettled([
+        apiClient.get<WebhookEndpointItem[]>('/api/v1/integrations/webhooks'),
+        apiClient.get<WebhookDeliveryItem[]>('/api/v1/integrations/webhooks/deliveries'),
+      ]);
+
+      if (epRes.status === 'fulfilled') {
+        setEndpoints(extractList<WebhookEndpointItem>(epRes.value));
+      } else {
+        setErrorMessage(
+          epRes.reason instanceof Error
+            ? epRes.reason.message
+            : bi('Failed to load webhook endpoints.', 'ওয়েবহুক এন্ডপয়েন্ট লোড করতে ব্যর্থ হয়েছে।'),
+        );
+      }
+
+      if (delRes.status === 'fulfilled') {
+        setDeliveries(extractList<WebhookDeliveryItem>(delRes.value));
+      } else {
+        setDeliveries([]);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [bi]);
+
+  useEffect(() => {
+    void loadWebhooks();
+  }, [loadWebhooks]);
+
+  const handleCreateEndpoint = async (e: React.FormEvent) => {
     e.preventDefault();
     setUrlError(null);
+    setErrorMessage(null);
 
-    // Validate HTTPS requirement & basic SSRF prevention format
-    if (!endpointUrl.startsWith('https://')) {
+    if (!endpointUrl.trim().startsWith('https://')) {
       setUrlError(
         bi(
           'Webhook endpoint must use a secure HTTPS URL.',
@@ -158,74 +157,121 @@ export default function WebhooksSettingsPage() {
       );
       return;
     }
+    if (selectedEvents.length === 0) {
+      setUrlError(
+        bi('Please select at least one event.', 'অনুগ্রহ করে কমপক্ষে একটি ইভেন্ট নির্বাচন করুন।'),
+      );
+      return;
+    }
 
-    const newEp: WebhookEndpointItem = {
-      id: `ep-${Date.now()}`,
-      url: endpointUrl.trim(),
-      description: endpointDesc.trim(),
-      subscribedEvents: selectedEvents,
-      status: 'ACTIVE',
-      failureCount: 0,
-      createdAt: new Date().toISOString(),
-    };
-
-    setEndpoints((prev) => [newEp, ...prev]);
-    setIsCreateModalOpen(false);
-    setEndpointUrl('');
-    setEndpointDesc('');
-    setNotification(
-      bi(
-        `Webhook endpoint (${newEp.url}) registered successfully. Signature verification with secret key is enabled.`,
-        `ওয়েবহুক এন্ডপয়েন্ট (${newEp.url}) সফলভাবে নিবন্ধিত হয়েছে। সিক্রেট কি দিয়ে সিগনেচার যাচাই চালু করা হয়েছে।`,
-      ),
-    );
-  };
-
-  const handleTriggerTestEvent = (ep: WebhookEndpointItem) => {
-    setIsTesting(true);
-    setTestResult(null);
-
-    setTimeout(() => {
-      setIsTesting(false);
-      setTestResult({
-        success: true,
-        httpStatus: 200,
-        latency: 112,
-        ssrfCheck: 'PASSED (DNS Pinned, Private Ranges Blocked)',
-      });
-
-      const newDelivery: WebhookDeliveryItem = {
-        id: `del-${Date.now()}`,
-        endpointUrl: ep.url,
-        eventType: 'test.ping',
-        status: 'SUCCESS',
-        httpStatus: 200,
-        durationMs: 112,
-        attemptNumber: 1,
-        deliveredAt: new Date().toISOString(),
-        payloadSummary: '{"event":"test.ping","tenantId":"tenant-current","test":true}',
-      };
-
-      setDeliveries((prev) => [newDelivery, ...prev]);
+    setIsSubmitting(true);
+    try {
+      const created = await apiClient.post<{ id: string; url: string; secret?: string }>(
+        '/api/v1/integrations/webhooks',
+        {
+          url: endpointUrl.trim(),
+          events: selectedEvents,
+          ...(endpointDesc.trim() ? { description: endpointDesc.trim() } : {}),
+        },
+      );
+      setIsCreateModalOpen(false);
+      setEndpointUrl('');
+      setEndpointDesc('');
+      if (created.secret) {
+        setRevealedSecret(created.secret);
+        setCopiedSecret(false);
+      }
       setNotification(
         bi(
-          'Test event delivered successfully (HTTP 200 OK - 112ms).',
-          'টেস্ট ইভেন্ট সফলভাবে প্রেরিত হয়েছে (HTTP 200 OK - 112ms)।',
+          `Webhook endpoint (${created.url}) registered successfully.`,
+          `ওয়েবহুক এন্ডপয়েন্ট (${created.url}) সফলভাবে নিবন্ধিত হয়েছে।`,
         ),
       );
-    }, 600);
+      await loadWebhooks();
+    } catch (err) {
+      setUrlError(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to register webhook endpoint.', 'ওয়েবহুক এন্ডপয়েন্ট নিবন্ধন ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleConfirmRotateSecret = () => {
+  const handleTriggerTestEvent = async (ep: WebhookEndpointItem) => {
+    setTestingEndpointId(ep.id);
+    setErrorMessage(null);
+    try {
+      const eventType = ep.events?.[0] ?? 'student.created';
+      await apiClient.post(`/api/v1/integrations/webhooks/${ep.id}/test`, { eventType });
+      setNotification(
+        bi(
+          `Test event (${eventType}) dispatched to ${ep.url}. Check Delivery History Logs for result.`,
+          `টেস্ট ইভেন্ট (${eventType}) ${ep.url}-এ প্রেরণ করা হয়েছে। ফলাফলের জন্য ডেলিভারি লগ দেখুন।`,
+        ),
+      );
+      await loadWebhooks();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to dispatch test webhook.', 'টেস্ট ওয়েবহুক পাঠাতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setTestingEndpointId(null);
+    }
+  };
+
+  const handleConfirmRotateSecret = async () => {
     if (!selectedEndpoint) return;
-    setIsSecretRotateOpen(false);
-    setNotification(
-      bi(
-        `HMAC-SHA256 secret rotated for ${selectedEndpoint.url}. The previous secret remains valid as a backup for the next 24 hours.`,
-        `${selectedEndpoint.url}-এর HMAC-SHA256 সিক্রেট রোটেট করা হয়েছে। পুরনো সিক্রেট আগামী ২৪ ঘণ্টা ব্যাকআপ হিসেবে গ্রহণযোগ্য থাকবে।`,
-      ),
-    );
-    setSelectedEndpoint(null);
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiClient.post<{ newSecret?: string }>(
+        `/api/v1/integrations/webhooks/${selectedEndpoint.id}/rotate-secret`,
+        {},
+      );
+      setIsSecretRotateOpen(false);
+      if (res.newSecret) {
+        setRevealedSecret(res.newSecret);
+        setCopiedSecret(false);
+      }
+      setNotification(
+        bi(
+          `HMAC-SHA256 secret rotated for ${selectedEndpoint.url}.`,
+          `${selectedEndpoint.url}-এর HMAC-SHA256 সিক্রেট রোটেট করা হয়েছে।`,
+        ),
+      );
+      setSelectedEndpoint(null);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to rotate webhook secret.', 'ওয়েবহুক সিক্রেট রোটেট করতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleToggleActive = async (ep: WebhookEndpointItem) => {
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    try {
+      await apiClient.put(`/api/v1/integrations/webhooks/${ep.id}`, {
+        isActive: !ep.isActive,
+      });
+      await loadWebhooks();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to update endpoint status.', 'এন্ডপয়েন্ট স্ট্যাটাস আপডেট করতে ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const toggleEvent = (eventId: string) => {
@@ -237,6 +283,7 @@ export default function WebhooksSettingsPage() {
   return (
     <div className="space-y-6">
       <LiveApiSyncBadge endpoint="/api/v1/integrations/webhooks" label="Webhook Endpoints API" />
+
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -250,7 +297,17 @@ export default function WebhooksSettingsPage() {
             )}
           </p>
         </div>
-        <div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void loadWebhooks()}
+            disabled={isLoading}
+            className="text-xs h-9 border-slate-300"
+          >
+            {isLoading ? bi('Refreshing...', 'লোড হচ্ছে...') : bi('Refresh', 'রিফ্রেশ')}
+          </Button>
           <Button
             type="button"
             onClick={() => setIsCreateModalOpen(true)}
@@ -260,6 +317,19 @@ export default function WebhooksSettingsPage() {
           </Button>
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center justify-between">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="text-rose-600 hover:text-rose-900 ml-3"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {notification && (
         <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center justify-between">
@@ -340,75 +410,106 @@ export default function WebhooksSettingsPage() {
 
       {activeTab === 'endpoints' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4">
-            {endpoints.map((ep) => (
-              <div
-                key={ep.id}
-                className="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <span className="font-mono text-xs font-bold text-brand-primary block truncate max-w-lg">
-                      {ep.url}
-                    </span>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      {locale === 'bn' ? ep.description : (ep.descriptionEn ?? ep.description)}
-                    </p>
+          {isLoading ? (
+            <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+              {bi('Loading webhook endpoints...', 'ওয়েবহুক এন্ডপয়েন্ট লোড হচ্ছে...')}
+            </div>
+          ) : endpoints.length === 0 ? (
+            <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center text-xs text-slate-500">
+              {bi(
+                'No webhook endpoints registered yet. Click "+ New Webhook Endpoint" to add one.',
+                'এখনো কোনো ওয়েবহুক এন্ডপয়েন্ট নিবন্ধিত হয়নি। নতুন যোগ করতে "+ নতুন ওয়েবহুক এন্ডপয়েন্ট" ক্লিক করুন।',
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4">
+              {endpoints.map((ep) => (
+                <div
+                  key={ep.id}
+                  className="p-5 bg-white rounded-2xl border border-slate-200 shadow-xs space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-xs font-bold text-brand-primary block truncate max-w-lg">
+                        {ep.url}
+                      </span>
+                      {ep.description && (
+                        <p className="text-xs text-slate-600 mt-0.5">{ep.description}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      {ep.isActive ? (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          {bi('Active', 'সক্রিয় (Active)')}
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                          {bi('Disabled', 'নিষ্ক্রিয় (Disabled)')}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center space-x-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      {bi('Active', 'সক্রিয় (Active)')}
-                    </span>
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {ep.subscribedEvents.map((evt) => (
-                    <span
-                      key={evt}
-                      className="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-mono border border-slate-200"
-                    >
-                      {evt}
-                    </span>
-                  ))}
-                </div>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {(ep.events ?? []).map((evt) => (
+                      <span
+                        key={evt}
+                        className="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-mono border border-slate-200"
+                      >
+                        {evt}
+                      </span>
+                    ))}
+                  </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-3 border-t border-slate-100 gap-2">
-                  <span className="text-[11px] text-slate-400 font-mono">
-                    {bi('Registered:', 'নিবন্ধন:')}{' '}
-                    {new Date(ep.createdAt).toLocaleDateString(locale === 'bn' ? 'bn-BD' : 'en-US')}{' '}
-                    &bull; {bi('Failures:', 'ব্যর্থতা:')} {ep.failureCount}
-                  </span>
-                  <div className="flex space-x-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={isTesting}
-                      onClick={() => handleTriggerTestEvent(ep)}
-                      className="text-xs border-indigo-200 text-brand-primary hover:bg-brand-primary/5"
-                    >
-                      {isTesting
-                        ? bi('Sending test...', 'টেস্ট পাঠানো হচ্ছে...')
-                        : bi('🧪 Send Test Event', '🧪 টেস্ট ইভেন্ট পাঠান')}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setSelectedEndpoint(ep);
-                        setIsSecretRotateOpen(true);
-                      }}
-                      className="text-xs border-slate-300 text-slate-600 hover:bg-slate-50"
-                    >
-                      {bi('Rotate Secret', 'সিক্রেট রোটেট')}
-                    </Button>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-3 border-t border-slate-100 gap-2">
+                    <span className="text-[11px] text-slate-400 font-mono">
+                      {bi('Registered:', 'নিবন্ধন:')}{' '}
+                      {new Date(ep.createdAt).toLocaleDateString(
+                        locale === 'bn' ? 'bn-BD' : 'en-US',
+                      )}{' '}
+                      &bull; {bi('Failures:', 'ব্যর্থতা:')} {ep.failureCount}
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={testingEndpointId === ep.id || !ep.isActive}
+                        onClick={() => void handleTriggerTestEvent(ep)}
+                        className="text-xs border-indigo-200 text-brand-primary hover:bg-brand-primary/5"
+                      >
+                        {testingEndpointId === ep.id
+                          ? bi('Sending test...', 'টেস্ট পাঠানো হচ্ছে...')
+                          : bi('🧪 Send Test Event', '🧪 টেস্ট ইভেন্ট পাঠান')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setSelectedEndpoint(ep);
+                          setIsSecretRotateOpen(true);
+                        }}
+                        className="text-xs border-slate-300 text-slate-600 hover:bg-slate-50"
+                      >
+                        {bi('Rotate Secret', 'সিক্রেট রোটেট')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={isSubmitting}
+                        onClick={() => void handleToggleActive(ep)}
+                        className="text-xs border-slate-300 text-slate-600 hover:bg-slate-50"
+                      >
+                        {ep.isActive ? bi('Disable', 'নিষ্ক্রিয় করুন') : bi('Enable', 'সক্রিয় করুন')}
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -424,48 +525,74 @@ export default function WebhooksSettingsPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
-                <tr>
-                  <th className="px-4 py-3">{bi('Event Type', 'ইভেন্ট টাইপ')}</th>
-                  <th className="px-4 py-3">{bi('Endpoint URL', 'এন্ডপয়েন্ট ইউআরএল')}</th>
-                  <th className="px-4 py-3">{bi('Status', 'অবস্থা')}</th>
-                  <th className="px-4 py-3">{bi('HTTP Status', 'এইচটিটিপি স্ট্যাটাস')}</th>
-                  <th className="px-4 py-3">{bi('Latency', 'বিলম্ব (Latency)')}</th>
-                  <th className="px-4 py-3">{bi('Delivered At', 'ডেলিভারির সময়')}</th>
-                  <th className="px-4 py-3">{bi('Payload Preview', 'পেলোড প্রিভিউ')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {deliveries.map((del) => (
-                  <tr key={del.id} className="hover:bg-slate-50/80">
-                    <td className="px-4 py-3 font-mono font-bold text-slate-900">
-                      {del.eventType}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-slate-600 max-w-xs truncate">
-                      {del.endpointUrl}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {del.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-emerald-700 font-bold">
-                      {del.httpStatus || 200} OK
-                    </td>
-                    <td className="px-4 py-3 font-mono text-slate-500">{del.durationMs}ms</td>
-                    <td className="px-4 py-3 font-mono text-slate-500">
-                      {new Date(del.deliveredAt).toLocaleTimeString(
-                        locale === 'bn' ? 'bn-BD' : 'en-US',
-                      )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[10px] text-slate-500 max-w-xs truncate">
-                      {del.payloadSummary}
-                    </td>
+            {deliveries.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                {bi(
+                  'No webhook delivery attempts recorded yet.',
+                  'এখনো কোনো ওয়েবহুক ডেলিভারি লগ নেই।',
+                )}
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs text-slate-600">
+                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
+                  <tr>
+                    <th className="px-4 py-3">{bi('Event Type', 'ইভেন্ট টাইপ')}</th>
+                    <th className="px-4 py-3">{bi('Endpoint URL', 'এন্ডপয়েন্ট ইউআরএল')}</th>
+                    <th className="px-4 py-3">{bi('Status', 'অবস্থা')}</th>
+                    <th className="px-4 py-3">{bi('HTTP Status', 'এইচটিটিপি স্ট্যাটাস')}</th>
+                    <th className="px-4 py-3">{bi('Latency', 'বিলম্ব (Latency)')}</th>
+                    <th className="px-4 py-3">{bi('Delivered At', 'ডেলিভারির সময়')}</th>
+                    <th className="px-4 py-3">{bi('Payload Preview', 'পেলোড প্রিভিউ')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {deliveries.map((del) => (
+                    <tr key={del.id} className="hover:bg-slate-50/80">
+                      <td className="px-4 py-3 font-mono font-bold text-slate-900">
+                        {del.eventType}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-slate-600 max-w-xs truncate">
+                        {del.endpoint?.url ?? del.endpointId}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            del.status === 'SUCCESS'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : del.status === 'FAILED' || del.status === 'DEAD_LETTER'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {del.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono font-bold text-slate-700">
+                        {del.statusCode
+                          ? `${del.statusCode}${del.statusCode < 300 ? ' OK' : ''}`
+                          : '—'}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-slate-500">
+                        {del.requestDurationMs != null ? `${del.requestDurationMs}ms` : '—'}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-slate-500">
+                        {new Date(del.createdAt).toLocaleString(
+                          locale === 'bn' ? 'bn-BD' : 'en-US',
+                          { timeZone: 'Asia/Dhaka' },
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[10px] text-slate-500 max-w-xs truncate">
+                        {del.errorMessage
+                          ? del.errorMessage
+                          : del.payload
+                            ? JSON.stringify(del.payload)
+                            : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
@@ -477,7 +604,7 @@ export default function WebhooksSettingsPage() {
         title={bi('Register New Webhook Endpoint', 'নতুন ওয়েবহুক এন্ডপয়েন্ট নিবন্ধন')}
         size="md"
       >
-        <form onSubmit={handleCreateEndpoint} className="space-y-4 text-xs">
+        <form onSubmit={(e) => void handleCreateEndpoint(e)} className="space-y-4 text-xs">
           <div>
             <Input
               id="epUrl"
@@ -540,12 +667,73 @@ export default function WebhooksSettingsPage() {
             >
               {bi('Cancel', 'বাতিল')}
             </Button>
-            <Button type="submit" className="bg-brand-primary text-white font-semibold text-xs">
-              {bi('Save Endpoint', 'এন্ডপয়েন্ট সংরক্ষণ করুন')}
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="bg-brand-primary text-white font-semibold text-xs"
+            >
+              {isSubmitting
+                ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
+                : bi('Save Endpoint', 'এন্ডপয়েন্ট সংরক্ষণ করুন')}
             </Button>
           </div>
         </form>
       </Modal>
+
+      {/* Show-Once Signing Secret Modal */}
+      {revealedSecret && (
+        <Modal
+          isOpen={Boolean(revealedSecret)}
+          onClose={() => {
+            setRevealedSecret(null);
+            setCopiedSecret(false);
+          }}
+          title={bi(
+            'Webhook Signing Secret (Shown Once)',
+            'ওয়েবহুক সাইনিং সিক্রেট (একবারই দেখানো হবে)',
+          )}
+          size="md"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-[11px]">
+              {bi(
+                '⚠️ Copy this HMAC-SHA256 signing secret now. Once closed, it will be cleared from memory.',
+                '⚠️ এই HMAC-SHA256 সাইনিং সিক্রেটটি এখনই কপি করে সংরক্ষণ করুন। উইন্ডো বন্ধ করলে এটি মেমরি থেকে মুছে যাবে।',
+              )}
+            </div>
+            <div className="flex items-center space-x-2">
+              <input
+                type="text"
+                readOnly
+                value={revealedSecret}
+                className="w-full p-2.5 bg-slate-900 text-emerald-400 font-mono text-xs rounded-lg select-all"
+              />
+              <Button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(revealedSecret).catch(() => {});
+                  setCopiedSecret(true);
+                }}
+                className="bg-brand-primary text-white text-xs shrink-0"
+              >
+                {copiedSecret ? bi('✓ Copied', '✓ কপি হয়েছে') : bi('Copy', 'কপি')}
+              </Button>
+            </div>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                onClick={() => {
+                  setRevealedSecret(null);
+                  setCopiedSecret(false);
+                }}
+                className="bg-slate-900 text-white text-xs"
+              >
+                {bi('I have saved it', 'আমি সংরক্ষণ করেছি')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* Modal: Secret Rotation */}
       {selectedEndpoint && (
@@ -559,18 +747,9 @@ export default function WebhooksSettingsPage() {
         >
           <div className="space-y-4 text-xs">
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-[11px] leading-relaxed">
-              {locale === 'bn' ? (
-                <>
-                  ⚠️ <span className="font-bold">রোটেট পলিসি:</span> নতুন সিক্রেট তৈরি হওয়ার পর পুরনো
-                  সিক্রেটটি পরবর্তী ২৪ ঘণ্টা ব্যাকআপ হিসেবে গ্রহণযোগ্য থাকবে, যাতে ট্রাফিক বিঘ্নিত না হয়ে
-                  গ্রাহক তাদের সার্ভারে সিগনেচার কি আপডেট করতে পারে।
-                </>
-              ) : (
-                <>
-                  ⚠️ <span className="font-bold">Rotation Policy:</span> After generating a new
-                  secret, the previous secret remains valid as a backup for the next 24 hours so
-                  consumers can update their signing key without disrupting traffic.
-                </>
+              {bi(
+                '⚠️ Rotating the signing secret immediately issues a new HMAC-SHA256 secret for this endpoint. Update your receiver configuration right away.',
+                '⚠️ সিক্রেট রোটেট করলে এই এন্ডপয়েন্টের জন্য নতুন HMAC-SHA256 সিক্রেট ইস্যু হবে। দ্রুত আপনার রিসিভার সার্ভারে নতুন সিক্রেট আপডেট করুন।',
               )}
             </div>
 
@@ -585,10 +764,13 @@ export default function WebhooksSettingsPage() {
               </Button>
               <Button
                 type="button"
-                onClick={handleConfirmRotateSecret}
+                disabled={isSubmitting}
+                onClick={() => void handleConfirmRotateSecret()}
                 className="bg-brand-primary text-white font-semibold text-xs"
               >
-                {bi('Issue New Secret', 'নতুন সিক্রেট ইস্যু করুন')}
+                {isSubmitting
+                  ? bi('Rotating...', 'রোটেট হচ্ছে...')
+                  : bi('Issue New Secret', 'নতুন সিক্রেট ইস্যু করুন')}
               </Button>
             </div>
           </div>

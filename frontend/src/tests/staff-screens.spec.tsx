@@ -78,17 +78,55 @@ describe('Staff Dashboard Screens (Unit & Integration)', () => {
   });
 
   describe('Marks Entry Validation', () => {
-    it('validates obtained marks against max allowed marks (0 - 100)', () => {
-      renderWithUser(<ExamsPage />, teacherUser);
+    it('validates obtained marks against max allowed marks (0 - 100)', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/exams') {
+          return [{ id: 'exam-1', name: 'Annual Exam 2026' }];
+        }
+        if (url === '/api/v1/exams/exam-1/schedules') {
+          return [
+            {
+              id: 'sched-1',
+              examId: 'exam-1',
+              levelId: 'lvl-1',
+              subjectId: 'sub-1',
+              maxMarks: 10000,
+              passMarks: 3300,
+              level: { name: 'Class 10' },
+              subject: { name: 'Mathematics' },
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/students')) {
+          return {
+            data: [
+              {
+                id: 'stu-1',
+                studentCode: 'STD-1',
+                nameEn: 'Abdur Rahman',
+                nameBn: 'আব্দুর রহমান',
+                currentRollNumber: 1,
+              },
+            ],
+          };
+        }
+        return [];
+      });
 
-      const markInputs = screen.getAllByPlaceholderText('0-100') as HTMLInputElement[];
-      expect(markInputs.length).toBeGreaterThan(0);
+      try {
+        renderWithUser(<ExamsPage />, teacherUser);
 
-      // Attempt to enter 105 (> 100)
-      fireEvent.change(markInputs[0]!, { target: { value: '105' } });
+        const markInputs = (await screen.findAllByPlaceholderText('0-100')) as HTMLInputElement[];
+        expect(markInputs.length).toBeGreaterThan(0);
 
-      const alert = screen.getByRole('alert');
-      expect(alert.textContent).toContain('প্রাপ্ত নম্বর অবশ্যই ০ হতে 100 এর মধ্যে হতে হবে');
+        // Attempt to enter 105 (> 100)
+        fireEvent.change(markInputs[0]!, { target: { value: '105' } });
+
+        const alert = screen.getByRole('alert');
+        expect(alert.textContent).toContain('প্রাপ্ত নম্বর অবশ্যই ০ হতে 100 এর মধ্যে হতে হবে');
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 

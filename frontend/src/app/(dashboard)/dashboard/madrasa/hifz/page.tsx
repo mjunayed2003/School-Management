@@ -1,333 +1,272 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
+import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
 import { Can } from '@/components/auth/can';
 import { HifzDailyEntryModal, DailyHifzData } from '@/components/madrasa/hifz-daily-entry-modal';
 import { HijriDateToggle } from '@/components/madrasa/hijri-date-toggle';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
-interface StudentHifzProgress {
+interface HalaqaRecord {
   id: string;
   name: string;
-  nameBn?: string;
-  roll: number;
-  halaqaName: string;
-  halaqaNameBn?: string;
-  totalCompletedParas: number;
-  currentPara: number;
-  currentSurah: string;
-  currentSurahBn?: string;
-  currentSurahAr: string;
-  currentAyah: number;
-  lastRating: string;
-  lastRecordDate: string;
-  isStruggling?: boolean;
+  nameBn?: string | null;
+  ustadId?: string;
+}
+
+interface HifzDailyRecord {
+  id: string;
+  studentId: string;
+  halaqaId?: string;
+  recordDate: string;
+  sabaqPara?: number;
+  sabaqSurah?: string;
+  sabaqAyahFrom?: number;
+  sabaqAyahTo?: number;
+  rating?: string;
+  remarks?: string | null;
+  student?: {
+    id: string;
+    nameEn?: string | null;
+    nameBn?: string | null;
+    studentCode?: string | null;
+  };
+}
+
+function extractList<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as T[];
+    if (Array.isArray(obj.data)) return obj.data as T[];
+  }
+  return [];
 }
 
 export default function MadrasaHifzPage() {
   const { locale, bi } = useDashboardI18n();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedStudent, setSelectedStudent] = useState<StudentHifzProgress | null>(null);
+  const [halaqat, setHalaqat] = useState<HalaqaRecord[]>([]);
+  const [records, setRecords] = useState<HifzDailyRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const [students, setStudents] = useState<StudentHifzProgress[]>([
-    {
-      id: 'stu-m1',
-      name: 'Muhammad Abdullah',
-      nameBn: 'মুহাম্মদ আব্দুল্লাহ',
-      roll: 1,
-      halaqaName: 'Halaqa 1 (Ustad Abdur Rahman)',
-      halaqaNameBn: 'হালকা ১ (উস্তাদ আব্দুর রহমান)',
-      totalCompletedParas: 18,
-      currentPara: 19,
-      currentSurah: 'Surah Al-Furqan',
-      currentSurahBn: 'সূরা আল-ফুরকান',
-      currentSurahAr: 'سورة الفرقان',
-      currentAyah: 32,
-      lastRating: 'MUMTAZ',
-      lastRecordDate: '2025-01-15',
-    },
-    {
-      id: 'stu-m2',
-      name: 'Ahmed Zubair',
-      nameBn: 'আহমেদ জুবায়ের',
-      roll: 2,
-      halaqaName: 'Halaqa 1 (Ustad Abdur Rahman)',
-      halaqaNameBn: 'হালকা ১ (উস্তাদ আব্দুর রহমান)',
-      totalCompletedParas: 5,
-      currentPara: 6,
-      currentSurah: 'Surah Al-Maida',
-      currentSurahBn: 'সূরা আল-মায়েদা',
-      currentSurahAr: 'سورة المائدة',
-      currentAyah: 10,
-      lastRating: 'JAYYID_JIDDAN',
-      lastRecordDate: '2025-01-15',
-    },
-    {
-      id: 'stu-m3',
-      name: 'Mahmudul Hasan',
-      nameBn: 'মাহমুদুল হাসান',
-      roll: 3,
-      halaqaName: 'Halaqa 2 (Ustad Maulana Ibrahim)',
-      halaqaNameBn: 'হালকা ২ (উস্তাদ মাওলানা ইব্রাহীম)',
-      totalCompletedParas: 2,
-      currentPara: 3,
-      currentSurah: 'Surah Al-Imran',
-      currentSurahBn: 'সূরা আল-ইমরান',
-      currentSurahAr: 'سورة آل عمران',
-      currentAyah: 45,
-      lastRating: 'DAIF',
-      lastRecordDate: '2025-01-14',
-      isStruggling: true,
-    },
-  ]);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState<{ id: string; name: string } | null>(null);
+
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const [hRes, dRes] = await Promise.allSettled([
+        apiClient.get<unknown>('/api/v1/madrasa/halaqat'),
+        apiClient.get<unknown>('/api/v1/madrasa/hifz/daily'),
+      ]);
+
+      if (hRes.status === 'fulfilled') {
+        setHalaqat(extractList<HalaqaRecord>(hRes.value));
+      } else {
+        setHalaqat([]);
+      }
+
+      if (dRes.status === 'fulfilled') {
+        setRecords(extractList<HifzDailyRecord>(dRes.value));
+      } else {
+        setRecords([]);
+        if (dRes.reason instanceof Error) {
+          setErrorMessage(dRes.reason.message);
+        }
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const handleSaveHifzRecord = async (data: DailyHifzData) => {
-    setStudents((prev) =>
-      prev.map((s) =>
-        s.id === data.studentId
-          ? {
-              ...s,
-              currentPara: data.sabaqPara || s.currentPara,
-              currentSurah: data.sabaqSurah || s.currentSurah,
-              currentSurahBn: data.sabaqSurah || s.currentSurahBn || s.currentSurah,
-              currentSurahAr: data.sabaqSurahAr || s.currentSurahAr,
-              currentAyah: data.sabaqAyahEnd || s.currentAyah,
-              lastRating: data.sabaqRating,
-              lastRecordDate: data.recordDate,
-              isStruggling: data.sabaqRating === 'DAIF',
-            }
-          : s,
-      ),
-    );
-  };
-
-  const getRatingBadge = (rating: string) => {
-    switch (rating) {
-      case 'MUMTAZ':
-        return (
-          <span className="bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded font-bold">
-            {bi('ممتاز (Excellent)', 'ممتاز (চমৎকার)')}
-          </span>
-        );
-      case 'JAYYID_JIDDAN':
-        return (
-          <span className="bg-teal-100 text-teal-800 text-xs px-2 py-0.5 rounded font-bold">
-            {bi('جيد جداً (Very Good)', 'جيد جداً (উত্তম)')}
-          </span>
-        );
-      case 'JAYYID':
-        return (
-          <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded font-bold">
-            {bi('جيد (Good)', 'جيد (ভালো)')}
-          </span>
-        );
-      case 'MAQBOOL':
-        return (
-          <span className="bg-amber-100 text-amber-800 text-xs px-2 py-0.5 rounded font-bold">
-            {bi('مقبول (Acceptable)', 'مقبول (গ্রহণযোগ্য)')}
-          </span>
-        );
-      case 'DAIF':
-        return (
-          <span className="bg-rose-100 text-rose-800 text-xs px-2 py-0.5 rounded font-bold">
-            {bi('ضعيف (Needs Revision)', 'ضعيف (পুনরাবৃত্তি প্রয়োজন)')}
-          </span>
-        );
-      default:
-        return null;
+    setErrorMessage(null);
+    try {
+      await apiClient.post('/api/v1/madrasa/hifz/daily', data);
+      setIsModalOpen(false);
+      setSuccessMessage(
+        bi('Daily Hifz record saved successfully.', 'দৈনিক হিফজ রেকর্ড সংরক্ষিত হয়েছে।'),
+      );
+      await loadData();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : bi('Failed to save Hifz record.', 'হিফজ রেকর্ড সংরক্ষণ করতে ব্যর্থ হয়েছে।'),
+      );
     }
   };
 
-  const resolveField = (enVal: string, bnVal?: string) =>
-    locale === 'bn' ? (bnVal ?? enVal) : enVal;
-
   return (
-    <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/madrasa/halaqat" label="Hifz Progress API" />
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <Link href="/dashboard/madrasa" className="text-slate-400 hover:text-slate-600 text-sm">
-              {bi('Madrasa Dashboard', 'মাদরাসা ড্যাশবোর্ড')}
-            </Link>
-            <span className="text-slate-300">/</span>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900">
-              {bi('Hifz & Nazera Daily Progress', 'হিফজ ও নাজেরা দৈনিক অগ্রগতি (Hifz Progress)')}
+    <Can
+      anyPermissions={['madrasa.hifz.read', 'madrasa.hifz.record', 'academic.read']}
+      fallback={
+        <div className="p-6 text-rose-600">
+          {bi(
+            'Unauthorized access. Madrasa Hifz permission is required.',
+            'অননুমোদিত অ্যাক্সেস। মাদ্রাসা হিফজ পারমিশন প্রয়োজন।',
+          )}
+        </div>
+      }
+    >
+      <div className="space-y-6">
+        <LiveApiSyncBadge endpoint="/api/v1/madrasa/hifz/daily" label="Madrasa Hifz Tracker API" />
+
+        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 text-xs text-slate-500 mb-1">
+              <Link href="/dashboard/madrasa" className="hover:underline">
+                {bi('Madrasa Hub', 'মাদ্রাসা হাব')}
+              </Link>
+              <span>/</span>
+              <span>{bi('Hifz Tracker', 'হিফজ ট্র্যাকার')}</span>
+            </div>
+            <h1 className="text-xl font-bold text-slate-900">
+              {bi('Daily Hifz & Sabak Progress Tracker', 'দৈনিক হিফজ, সবক ও আমুক্তা ট্র্যাকার')}
             </h1>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {bi(
-              'Student Sabaq, Sabqi & Manzil progress monitoring and Halaqa-based dashboard.',
-              'শিক্ষার্থীদের ছবক, ছবকী ও মঞ্জিল অগ্রগতি মনিটরিং এবং হালকা ভিত্তিক ড্যাশবোর্ড।',
+          <div className="flex flex-wrap items-center gap-2">
+            <HijriDateToggle />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadData()}
+              disabled={isLoading}
+            >
+              {isLoading ? bi('Refreshing...', 'লোড হচ্ছে...') : bi('Refresh', 'রিফ্রেশ')}
+            </Button>
+          </div>
+        </div>
+
+        {errorMessage && (
+          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+            ⚠️ {errorMessage}
+          </div>
+        )}
+        {successMessage && (
+          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+            ✅ {successMessage}
+          </div>
+        )}
+
+        {/* Halaqat Summary */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3">
+          <h2 className="text-sm font-bold text-slate-900">
+            {bi(`Active Halaqat (${halaqat.length})`, `সক্রিয় হালকাসমূহ (${halaqat.length})`)}
+          </h2>
+          {halaqat.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">
+              {bi('No Halaqat created yet.', 'এখনো কোনো হালকা তৈরি করা হয়নি।')}
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {halaqat.map((h) => (
+                <span
+                  key={h.id}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold"
+                >
+                  {locale === 'bn' && h.nameBn ? h.nameBn : h.name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Daily Hifz Records Table */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">
+              {bi('Recent Daily Hifz Records', 'সাম্প্রতিক দৈনিক হিফজ রেকর্ডসমূহ')}
+            </h2>
+            <span className="text-xs font-mono text-slate-500">
+              {bi(`Total ${records.length}`, `মোট ${records.length}টি`)}
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            {isLoading ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                {bi('Loading Hifz records...', 'হিফজ রেকর্ড লোড হচ্ছে...')}
+              </div>
+            ) : records.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                {bi(
+                  'No daily Hifz records logged yet.',
+                  'এখনো কোনো দৈনিক হিফজ রেকর্ড যুক্ত করা হয়নি।',
+                )}
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs text-slate-600">
+                <thead className="bg-slate-50 text-slate-500 uppercase text-[10px]">
+                  <tr>
+                    <th className="px-4 py-3">{bi('Student', 'শিক্ষার্থী')}</th>
+                    <th className="px-4 py-3">{bi('Date', 'তারিখ')}</th>
+                    <th className="px-4 py-3">{bi('Para / Surah', 'পারা / সূরা')}</th>
+                    <th className="px-4 py-3">{bi('Rating', 'মান')}</th>
+                    <th className="px-4 py-3 text-right">{bi('Action', 'অ্যাকশন')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {records.map((rec) => {
+                    const name =
+                      (locale === 'bn' ? rec.student?.nameBn : rec.student?.nameEn) ||
+                      rec.student?.nameEn ||
+                      rec.student?.nameBn ||
+                      rec.studentId;
+                    return (
+                      <tr key={rec.id} className="hover:bg-slate-50/80">
+                        <td className="px-4 py-3 font-semibold text-slate-900">{name}</td>
+                        <td className="px-4 py-3 font-mono">
+                          {(rec.recordDate || '').split('T')[0]}
+                        </td>
+                        <td className="px-4 py-3">
+                          {rec.sabaqPara ? `Para ${rec.sabaqPara}` : '—'}{' '}
+                          {rec.sabaqSurah ? `(${rec.sabaqSurah})` : ''}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold text-emerald-700">
+                          {rec.rating || '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setSelectedStudent({ id: rec.studentId, name });
+                              setIsModalOpen(true);
+                            }}
+                          >
+                            {bi('+ Log Today', '+ আজকের এন্ট্রি')}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
-          </p>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <HijriDateToggle showToggle={false} />
-        </div>
+        {selectedStudent && (
+          <HifzDailyEntryModal
+            isOpen={isModalOpen}
+            onClose={() => setIsModalOpen(false)}
+            studentId={selectedStudent.id}
+            studentName={selectedStudent.name}
+            onSubmit={handleSaveHifzRecord}
+          />
+        )}
       </div>
-
-      {/* Progress Metric Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center text-xl">
-            🏆
-          </div>
-          <div>
-            <span className="text-xs text-slate-500 font-medium">
-              {bi('Average Memorized Para', 'গড় মুখস্থ পারা')}
-            </span>
-            <p className="text-lg font-bold text-slate-900">
-              {bi('8.3 Para / Student', '৮.৩ পারা / শিক্ষার্থী')}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-blue-100 text-blue-800 flex items-center justify-center text-xl">
-            📖
-          </div>
-          <div>
-            <span className="text-xs text-slate-500 font-medium">
-              {bi('Active Halaqat & Ustads', 'সক্রিয় হালকা ও উস্তাদ')}
-            </span>
-            <p className="text-lg font-bold text-slate-900">
-              {bi('4 Halaqat (85 Students)', '৪ টি হালকা (৮৫ জন ছাত্র)')}
-            </p>
-          </div>
-        </div>
-
-        <div className="bg-rose-50 p-4 rounded-xl border border-rose-200 shadow-sm flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-rose-200 text-rose-800 flex items-center justify-center text-xl">
-            ⚠️
-          </div>
-          <div>
-            <span className="text-xs text-rose-700 font-bold">
-              {bi('Needs Attention (Revision Required)', 'বিশেষ নজরে (পুনরাবৃত্তি প্রয়োজন)')}
-            </span>
-            <p className="text-lg font-bold text-rose-900">
-              {bi(
-                `${students.filter((s) => s.isStruggling).length} Students`,
-                `${students.filter((s) => s.isStruggling).length} জন শিক্ষার্থী`,
-              )}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Students Progress Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-700">
-          <thead className="bg-slate-50 text-slate-700 uppercase tracking-wider font-semibold border-b border-slate-200">
-            <tr>
-              <th className="p-3">{bi('Roll & Name', 'রোল ও নাম')}</th>
-              <th className="p-3">{bi('Halaqa', 'হালকা')}</th>
-              <th className="p-3">{bi('Completed Paras', 'সম্পূর্ণ পারা (Completed)')}</th>
-              <th className="p-3">
-                {bi('Current Sabaq (Surah & Ayah)', 'বর্তমান ছবক (সূরা ও আয়াত)')}
-              </th>
-              <th className="p-3">{bi('Latest Tajweed Rating', 'সর্বশেষ তাজবীদ মান')}</th>
-              <th className="p-3">{bi('Record Date', 'রেকর্ড তারিখ')}</th>
-              <th className="p-3 text-right">{bi('Actions', 'পদক্ষেপ')}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {students.map((student) => {
-              const progressPercent = Math.round((student.totalCompletedParas / 30) * 100);
-              const displayName = resolveField(student.name, student.nameBn);
-              const displayHalaqa = resolveField(student.halaqaName, student.halaqaNameBn);
-              const displaySurah = resolveField(student.currentSurah, student.currentSurahBn);
-
-              return (
-                <tr key={student.id} className="hover:bg-slate-50/70 transition">
-                  <td className="p-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900">
-                        {bi(`Roll ${student.roll}`, `রোল ${student.roll}`)} - {displayName}
-                      </span>
-                      {student.isStruggling && (
-                        <span className="bg-rose-100 text-rose-700 text-[10px] font-bold px-1.5 py-0.5 rounded">
-                          {bi('Attention', 'বিশেষ দৃষ্টি')}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="p-3 text-slate-600">{displayHalaqa}</td>
-                  <td className="p-3">
-                    <div className="w-36">
-                      <div className="flex justify-between text-[11px] mb-1">
-                        <span className="font-bold text-emerald-800">
-                          {bi(
-                            `${student.totalCompletedParas} / 30 Para`,
-                            `${student.totalCompletedParas} / ৩০ পারা`,
-                          )}
-                        </span>
-                        <span className="text-slate-500 font-semibold">{progressPercent}%</span>
-                      </div>
-                      <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-emerald-600 h-full rounded-full transition-all duration-300"
-                          style={{ width: `${progressPercent}%` }}
-                        ></div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="p-3">
-                    <div>
-                      <p className="font-semibold text-slate-900">
-                        {bi(`Para ${student.currentPara}`, `পারা ${student.currentPara}`)}:{' '}
-                        {displaySurah} (
-                        {bi(`Ayah ${student.currentAyah}`, `আয়াত ${student.currentAyah}`)})
-                      </p>
-                      <p className="text-[11px] text-emerald-700 font-arabic" dir="rtl">
-                        {student.currentSurahAr}
-                      </p>
-                    </div>
-                  </td>
-                  <td className="p-3">{getRatingBadge(student.lastRating)}</td>
-                  <td className="p-3 text-slate-500">{student.lastRecordDate}</td>
-                  <td className="p-3 text-right">
-                    <Can permission="madrasa.hifz.write">
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        onClick={() => {
-                          setSelectedStudent(student);
-                          setIsModalOpen(true);
-                        }}
-                        className="text-xs bg-emerald-700 hover:bg-emerald-800 text-white"
-                      >
-                        {bi('+ Daily Sabaq Entry', '+ দৈনিক ছবক এন্ট্রি')}
-                      </Button>
-                    </Can>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Daily Entry Modal */}
-      {isModalOpen && selectedStudent && (
-        <HifzDailyEntryModal
-          isOpen={isModalOpen}
-          onClose={() => {
-            setIsModalOpen(false);
-            setSelectedStudent(null);
-          }}
-          studentId={selectedStudent.id}
-          studentName={resolveField(selectedStudent.name, selectedStudent.nameBn)}
-          halaqaName={resolveField(selectedStudent.halaqaName, selectedStudent.halaqaNameBn)}
-          onSubmit={handleSaveHifzRecord}
-        />
-      )}
-    </div>
+    </Can>
   );
 }

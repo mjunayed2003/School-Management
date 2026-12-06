@@ -6,6 +6,7 @@ import {
   Headers,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Put,
@@ -195,7 +196,7 @@ export class AdmissionsController {
   @RequireAdmissionPermission('manage')
   async updateCycle(
     @Req() req: RequestWithPrincipal,
-    @Param('id') cycleId: string,
+    @Param('id', ParseUUIDPipe) cycleId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -218,7 +219,10 @@ export class AdmissionsController {
   @Get('applications/:id')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, AdmissionPermissionGuard)
   @RequireAdmissionPermission('read')
-  async getApplicationById(@Req() req: RequestWithPrincipal, @Param('id') applicationId: string) {
+  async getApplicationById(
+    @Req() req: RequestWithPrincipal,
+    @Param('id', ParseUUIDPipe) applicationId: string,
+  ) {
     const principal = req.user!;
     return this.admissionsService.getApplicationById(principal.tenantId, applicationId);
   }
@@ -228,7 +232,7 @@ export class AdmissionsController {
   @RequireAdmissionPermission('manage')
   async updateApplicationDetails(
     @Req() req: RequestWithPrincipal,
-    @Param('id') applicationId: string,
+    @Param('id', ParseUUIDPipe) applicationId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -246,7 +250,7 @@ export class AdmissionsController {
   @RequireAdmissionPermission('review')
   async updateApplicationStatus(
     @Req() req: RequestWithPrincipal,
-    @Param('id') applicationId: string,
+    @Param('id', ParseUUIDPipe) applicationId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -264,7 +268,7 @@ export class AdmissionsController {
   @RequireAdmissionPermission('review')
   async enterTestMarks(
     @Req() req: RequestWithPrincipal,
-    @Param('id') applicationId: string,
+    @Param('id', ParseUUIDPipe) applicationId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -291,7 +295,7 @@ export class AdmissionsController {
   @RequireAdmissionPermission('manage')
   async freezeMeritList(
     @Req() req: RequestWithPrincipal,
-    @Param('id') listId: string,
+    @Param('id', ParseUUIDPipe) listId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -304,7 +308,7 @@ export class AdmissionsController {
   @RequireAdmissionPermission('manage')
   async unfreezeMeritList(
     @Req() req: RequestWithPrincipal,
-    @Param('id') listId: string,
+    @Param('id', ParseUUIDPipe) listId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -320,7 +324,7 @@ export class AdmissionsController {
   @RequireAdmissionPermission('enroll')
   async enrollApplicant(
     @Req() req: RequestWithPrincipal,
-    @Param('id') applicationId: string,
+    @Param('id', ParseUUIDPipe) applicationId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -336,7 +340,10 @@ export class AdmissionsController {
   @Get('documents/:id/signed-url')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, AdmissionPermissionGuard)
   @RequireAdmissionPermission('read')
-  async getSignedDocumentUrl(@Req() req: RequestWithPrincipal, @Param('id') documentId: string) {
+  async getSignedDocumentUrl(
+    @Req() req: RequestWithPrincipal,
+    @Param('id', ParseUUIDPipe) documentId: string,
+  ) {
     const principal = req.user!;
     return this.admissionsService.getSignedDocumentDownloadUrl(principal.tenantId, documentId);
   }

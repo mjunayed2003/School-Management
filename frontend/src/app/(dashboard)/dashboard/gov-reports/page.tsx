@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '@/lib/auth/auth-context';
+import { useBranding } from '@/lib/branding/branding-context';
 import { Can } from '@/components/auth/can';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -22,8 +23,10 @@ const GOV_TEMPLATES: GovTemplateOption[] = [
     nameBn: 'ব্যানবেইস ও শিক্ষা বোর্ড ইএমআইএস শিক্ষার্থী পরিসংখ্যান',
     nameEn: 'BANBEIS EMIS Student Enrollment Report',
     authority: 'BANBEIS & DSHE',
-    descriptionBn: 'শ্রেণিভিত্তিক ছাত্র-ছাত্রী বন্টন, ড্রপ-আউট হার এবং সংখ্যালঘু বা বিশেষ চাহিদাসম্পন্ন শিক্ষার্থী হিসাব।',
-    descriptionEn: 'Class-wise student gender distribution, dropout rate, and minority or special-needs student counts.',
+    descriptionBn:
+      'শ্রেণিভিত্তিক ছাত্র-ছাত্রী বন্টন, ড্রপ-আউট হার এবং সংখ্যালঘু বা বিশেষ চাহিদাসম্পন্ন শিক্ষার্থী হিসাব।',
+    descriptionEn:
+      'Class-wise student gender distribution, dropout rate, and minority or special-needs student counts.',
     defaultMappings: {
       'Class / Grade': 'classLevel',
       'Boys Enrolled': 'boysCount',
@@ -37,7 +40,8 @@ const GOV_TEMPLATES: GovTemplateOption[] = [
     nameEn: 'DSHE Teacher MPO & Staff Profile',
     authority: 'Directorate of Secondary and Higher Education (DSHE)',
     descriptionBn: 'এমপিওভুক্ত শিক্ষক-কর্মচারীদের পদবি, অনুমোদন কোড এবং ইনডেক্স যাচাই বিবরণী।',
-    descriptionEn: 'MPO-listed teacher and staff designations, approval codes, and index verification summary.',
+    descriptionEn:
+      'MPO-listed teacher and staff designations, approval codes, and index verification summary.',
     defaultMappings: {
       'Staff Name': 'nameBn',
       Designation: 'designation',
@@ -63,7 +67,8 @@ const GOV_TEMPLATES: GovTemplateOption[] = [
     nameEn: 'Institution Basic Profile & EIIN Record',
     authority: 'Ministry of Education, Bangladesh',
     descriptionBn: 'প্রতিষ্ঠানের অনুমোদন, শিফট, শাখা সংখ্যা ও প্রশাসনিক তথ্যাবলী।',
-    descriptionEn: 'Institution approval, shifts, branch count, and administrative profile details.',
+    descriptionEn:
+      'Institution approval, shifts, branch count, and administrative profile details.',
     defaultMappings: {
       'Institution Name': 'nameBn',
       EIIN: 'slug',
@@ -73,7 +78,8 @@ const GOV_TEMPLATES: GovTemplateOption[] = [
 ];
 
 export default function GovReportsPage() {
-  const { user } = useAuth();
+  const { user: _user } = useAuth();
+  const { branding } = useBranding();
   const { locale, bi } = useDashboardI18n();
   const [selectedType, setSelectedType] = useState<GovTemplateOption['type']>('EMIS_ENROLLMENT');
   const [activeMappings, setActiveMappings] = useState<Record<string, string>>(
@@ -83,7 +89,7 @@ export default function GovReportsPage() {
   const [previewColumns, setPreviewColumns] = useState<string[]>([]);
   const [previewRows, setPreviewRows] = useState<Record<string, unknown>[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
+  const [_previewNotice, setPreviewNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [exporting, setExporting] = useState(false);
@@ -200,9 +206,7 @@ export default function GovReportsPage() {
             onClick={handleExportGovCSV}
             className="inline-flex items-center space-x-2 rtl:space-x-reverse px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold rounded-lg shadow-xs disabled:opacity-50"
           >
-            <span>
-              {bi('📥 Export Official Report (CSV)', '📥 অফিসিয়াল সরকারি এক্সপোর্ট (CSV)')}
-            </span>
+            <span>{bi('📥 Export Official Report (CSV)', '📥 অফিসিয়াল সরকারি এক্সপোর্ট (CSV)')}</span>
           </button>
         </Can>
       </div>
@@ -267,9 +271,7 @@ export default function GovReportsPage() {
             <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
               <span>{locale === 'bn' ? tpl.nameEn : tpl.type}</span>
               {selectedType === tpl.type && (
-                <span className="text-brand-primary font-bold">
-                  {bi('✓ Active', '✓ সক্রিয়')}
-                </span>
+                <span className="text-brand-primary font-bold">{bi('✓ Active', '✓ সক্রিয়')}</span>
               )}
             </div>
           </div>
@@ -306,7 +308,10 @@ export default function GovReportsPage() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-xs text-left" data-testid="gov-mapping-table">
+          <table
+            className="min-w-full divide-y divide-slate-200 text-xs text-left"
+            data-testid="gov-mapping-table"
+          >
             <thead className="bg-slate-50 text-slate-700 font-semibold">
               <tr>
                 <th className="py-2.5 px-3">
@@ -343,7 +348,10 @@ export default function GovReportsPage() {
       </div>
 
       {/* Official Header Block & Table Preview */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden" data-testid="gov-preview-section">
+      <div
+        className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden"
+        data-testid="gov-preview-section"
+      >
         <div className="px-5 py-3.5 bg-slate-800 text-white flex items-center justify-between">
           <h2 className="font-bold text-xs uppercase tracking-wider">
             {bi(
@@ -356,9 +364,11 @@ export default function GovReportsPage() {
 
         {/* Mock/Rendered Official Header Block */}
         <div className="bg-slate-900 text-emerald-400 p-4 font-mono text-xs space-y-1 border-b border-slate-700">
-          <div># GOVERNMENT OF THE PEOPLE&apos;S REPUBLIC OF BANGLADESH - {currentTemplate.authority}</div>
           <div>
-            # Institution: {bi('Alpha Ideal Academy', 'আলফা আইডিয়াল একাডেমি (Alpha Ideal Academy)')} | EIIN: 134567
+            # GOVERNMENT OF THE PEOPLE&apos;S REPUBLIC OF BANGLADESH - {currentTemplate.authority}
+          </div>
+          <div>
+            # Institution: {locale === 'bn' ? branding.nameBn || branding.name : branding.name}
           </div>
           <div>
             # Report: {currentTemplate.nameEn} | Generated: {new Date().toISOString()}
@@ -374,7 +384,10 @@ export default function GovReportsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-xs text-left" data-testid="gov-rendered-table">
+            <table
+              className="min-w-full divide-y divide-slate-200 text-xs text-left"
+              data-testid="gov-rendered-table"
+            >
               <thead className="bg-slate-50 text-slate-700 font-semibold">
                 <tr>
                   {previewColumns.map((col) => (

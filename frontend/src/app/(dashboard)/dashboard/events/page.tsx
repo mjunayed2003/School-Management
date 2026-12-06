@@ -1,256 +1,426 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
-import { Can } from '../../../../components/auth/can';
-import { Button, Input, Modal, Select, Textarea } from '../../../../components/ui';
+import { Can } from '@/components/auth/can';
+import { Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { apiClient } from '@/lib/api-client';
 
-interface CalendarEventItem {
+type EventType =
+  | 'ACADEMIC'
+  | 'HOLIDAY'
+  | 'EXAM'
+  | 'PARENT_MEETING'
+  | 'SPORTS'
+  | 'CULTURAL'
+  | 'MEETING'
+  | 'ACTIVITY'
+  | 'OTHER';
+
+interface CalendarEventRecord {
   id: string;
   title: string;
-  category: 'ACADEMIC' | 'HOLIDAY' | 'EXAM' | 'MEETING' | 'SPORTS' | 'CULTURAL';
+  eventType: EventType;
+  audienceType: string;
   startDate: string;
-  endDate?: string | undefined;
-  location?: string | undefined;
-  description: string;
-  hijriDateStr?: string | undefined;
-  requiresRsvp: boolean;
-  attendingCount: number;
+  endDate: string;
+  isAllDay?: boolean;
+  location?: string | null;
+  description?: string | null;
+  isRsvpRequired?: boolean;
 }
+
+function unwrapArray<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const rec = res as Record<string, unknown>;
+    if (Array.isArray(rec.data)) return rec.data as T[];
+    if (Array.isArray(rec.items)) return rec.items as T[];
+  }
+  return [];
+}
+
+interface AttendanceHolidayRecord {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  description?: string | null;
+  isRecurring?: boolean;
+}
+
+interface AttendanceCalendarSettings {
+  weeklyOffDays: string[];
+  enableAbsentSms: boolean;
+}
+
+const WEEK_DAYS = [
+  { key: 'SUNDAY', labelEn: 'Sun', labelBn: 'রবি' },
+  { key: 'MONDAY', labelEn: 'Mon', labelBn: 'সোম' },
+  { key: 'TUESDAY', labelEn: 'Tue', labelBn: 'মঙ্গল' },
+  { key: 'WEDNESDAY', labelEn: 'Wed', labelBn: 'বুধ' },
+  { key: 'THURSDAY', labelEn: 'Thu', labelBn: 'বৃহঃ' },
+  { key: 'FRIDAY', labelEn: 'Fri', labelBn: 'শুক্র' },
+  { key: 'SATURDAY', labelEn: 'Sat', labelBn: 'শনি' },
+] as const;
 
 export default function EventsCalendarStaffPage() {
   const { bi } = useDashboardI18n();
-  const [viewMode, setViewMode] = useState<'MONTH' | 'LIST'>('MONTH');
-  const [showHijri, setShowHijri] = useState(true);
+  const [viewMode, setViewMode] = useState<'MONTH' | 'LIST' | 'HOLIDAYS'>('MONTH');
 
-  const defaultEvents = useMemo<CalendarEventItem[]>(
-    () => [
-      {
-        id: 'ev-01',
-        title: bi('Annual Exam 2026 Begins', 'বার্ষিক পরীক্ষা ২০২৬ শুরু'),
-        category: 'EXAM',
-        startDate: '2026-11-25',
-        endDate: '2026-12-10',
-        location: bi('Main Academic Building', 'প্রধান একাডেমি ভবন'),
-        description: bi(
-          'Final assessment examination for students of Class 1 to Class 10.',
-          '১ম থেকে ১০ম শ্রেণির শিক্ষার্থীদের চূড়ান্ত মূল্যায়ন পরীক্ষা।',
-        ),
-        hijriDateStr: bi('15 Jumada al-Ula 1448 AH', '১৫ জুমাদাল উলা ১৪৪৮ হিজরি'),
-        requiresRsvp: false,
-        attendingCount: 0,
-      },
-      {
-        id: 'ev-02',
-        title: bi('Parent-Teacher Meeting', 'অভিভাবক-শিক্ষক মতবিনিময় সভা (Parent-Teacher Meeting)'),
-        category: 'MEETING',
-        startDate: '2026-11-20',
-        location: bi('School Auditorium', 'স্কুল অডিটোরিয়াম'),
-        description: bi(
-          'Presentation of students half-yearly evaluation and progress report.',
-          'শিক্ষার্থীদের অর্ধবার্ষিক মূল্যায়ন ও অগ্রগতির খতিয়ান উপস্থাপন।',
-        ),
-        hijriDateStr: bi('10 Jumada al-Ula 1448 AH', '১০ জুমাদাল উলা ১৪৪৮ হিজরি'),
-        requiresRsvp: true,
-        attendingCount: 165,
-      },
-      {
-        id: 'ev-03',
-        title: bi(
-          'Shaheed Day & International Mother Language Day',
-          'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস',
-        ),
-        category: 'HOLIDAY',
-        startDate: '2026-02-21',
-        description: bi(
-          'National mourning day and public holiday. National flag hoisting and morning procession on campus.',
-          'জাতীয় শোক ও ছুটির দিন। ক্যাম্পাসে জাতীয় পতাকা উত্তোলন ও প্রভাতফেরী।',
-        ),
-        hijriDateStr: bi('3 Shaban 1447 AH', '৩ শাবান ১৪৪৭ হিজরি'),
-        requiresRsvp: false,
-        attendingCount: 0,
-      },
-      {
-        id: 'ev-04',
-        title: bi('Annual Inter-School Science & Math Fair', 'বার্ষিক আন্তঃস্কুল বিজ্ঞান ও গণিত মেলা'),
-        category: 'CULTURAL',
-        startDate: '2026-11-28',
-        location: bi('School Playground & Lab', 'স্কুল খেলার মাঠ ও ল্যাব'),
-        description: bi(
-          'Student showcase on robotics, eco-friendly technology, and science projects.',
-          'শিক্ষার্থীদের রোবটিক্স, পরিবেশবান্ধব প্রযুক্তি ও প্রজেক্ট প্রদর্শনী।',
-        ),
-        hijriDateStr: bi('18 Jumada al-Ula 1448 AH', '১৮ জুমাদাল উলা ১৪৪৮ হিজরি'),
-        requiresRsvp: true,
-        attendingCount: 88,
-      },
-    ],
-    [bi],
-  );
+  const now = useMemo(() => new Date(), []);
+  const [currentYear, setCurrentYear] = useState(now.getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(now.getMonth()); // 0-indexed
 
-  const [customEvents, setCustomEvents] = useState<CalendarEventItem[]>([]);
-  const events = useMemo(() => [...defaultEvents, ...customEvents], [defaultEvents, customEvents]);
+  const [events, setEvents] = useState<CalendarEventRecord[]>([]);
+  const [holidays, setHolidays] = useState<AttendanceHolidayRecord[]>([]);
+  const [weeklyOffDays, setWeeklyOffDays] = useState<string[]>(['FRIDAY', 'SATURDAY']);
+  const [enableAbsentSms, setEnableAbsentSms] = useState<boolean>(true);
+  const [holidayName, setHolidayName] = useState('');
+  const [holidayStart, setHolidayStart] = useState(new Date().toISOString().split('T')[0]!);
+  const [holidayEnd, setHolidayEnd] = useState(new Date().toISOString().split('T')[0]!);
+  const [holidayDesc, setHolidayDesc] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
 
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Create Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const todayStr = new Date().toISOString().split('T')[0]!;
   const [newTitle, setNewTitle] = useState('');
-  const [newCategory, setNewCategory] = useState<CalendarEventItem['category']>('ACADEMIC');
-  const [newStartDate, setNewStartDate] = useState('2026-11-25');
+  const [newEventType, setNewEventType] = useState<EventType>('ACADEMIC');
+  const [newStartDate, setNewStartDate] = useState(todayStr);
+  const [newEndDate, setNewEndDate] = useState(todayStr);
   const [newLocation, setNewLocation] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newRsvp, setNewRsvp] = useState(false);
 
-  const handleCreateEvent = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
+  const loadEvents = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [evRes, holRes, setRes] = await Promise.allSettled([
+        apiClient.get<unknown>('/api/v1/events?limit=100'),
+        apiClient.get<unknown>('/api/v1/attendance/holidays'),
+        apiClient.get<AttendanceCalendarSettings>('/api/v1/attendance/settings'),
+      ]);
+      if (evRes.status === 'fulfilled') {
+        setEvents(unwrapArray<CalendarEventRecord>(evRes.value));
+      } else {
+        setError(
+          evRes.reason instanceof Error ? evRes.reason.message : 'Failed to load calendar events',
+        );
+      }
+      if (holRes.status === 'fulfilled') {
+        setHolidays(unwrapArray<AttendanceHolidayRecord>(holRes.value));
+      }
+      if (setRes.status === 'fulfilled' && setRes.value) {
+        if (Array.isArray(setRes.value.weeklyOffDays)) {
+          setWeeklyOffDays(setRes.value.weeklyOffDays);
+        }
+        if (typeof setRes.value.enableAbsentSms === 'boolean') {
+          setEnableAbsentSms(setRes.value.enableAbsentSms);
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-    const created: CalendarEventItem = {
-      id: `ev-${Date.now()}`,
-      title: newTitle.trim(),
-      category: newCategory,
-      startDate: newStartDate,
-      location: newLocation.trim() || undefined,
-      description: newDesc.trim(),
-      hijriDateStr: bi('1448 AH', '১৪৪৮ হিজরি'),
-      requiresRsvp: newRsvp,
-      attendingCount: 0,
-    };
-
-    setCustomEvents((prev) => [...prev, created]);
-    setIsModalOpen(false);
-    setNewTitle('');
-    setNewDesc('');
+  const handleToggleWeeklyOff = (dayKey: string) => {
+    setWeeklyOffDays((prev) =>
+      prev.includes(dayKey) ? prev.filter((d) => d !== dayKey) : [...prev, dayKey],
+    );
   };
 
-  const daysInMonth = Array.from({ length: 30 }, (_, i) => i + 1);
+  const handleSaveCalendarSmsSettings = async () => {
+    setSavingSettings(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.patch('/api/v1/attendance/settings', {
+        weeklyOffDays,
+        enableAbsentSms,
+      });
+      setFeedback(
+        bi(
+          'Weekly off days & SMS suppression rules saved!',
+          'সাপ্তাহিক বন্ধের দিন ও SMS নিয়ন্ত্রণ সেটিংস সংরক্ষিত হয়েছে!',
+        ),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update calendar settings');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleAddHoliday = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!holidayName.trim()) return;
+    setSavingSettings(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post('/api/v1/attendance/holidays', {
+        name: holidayName.trim(),
+        startDate: holidayStart,
+        endDate: holidayEnd || holidayStart,
+        ...(holidayDesc.trim() ? { description: holidayDesc.trim() } : {}),
+      });
+      setHolidayName('');
+      setHolidayDesc('');
+      setFeedback(
+        bi(
+          'Official holiday added! Absent SMS will be automatically paused on these dates.',
+          'সরকারি/প্রতিষ্ঠানিক বন্ধের দিন যোগ হয়েছে! এই তারিখগুলোতে অটো Absent SMS বন্ধ থাকবে।',
+        ),
+      );
+      await loadEvents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add holiday');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleDeleteHoliday = async (id: string) => {
+    setSavingSettings(true);
+    setError(null);
+    try {
+      await apiClient.delete(`/api/v1/attendance/holidays/${id}`);
+      await loadEvents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to remove holiday');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadEvents();
+  }, [loadEvents]);
+
+  const handleCreateEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newTitle.trim().length < 3) {
+      setError(
+        bi(
+          'Event title must be at least 3 characters.',
+          'ইভেন্টের শিরোনাম কমপক্ষে ৩ অক্ষরের হতে হবে।',
+        ),
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post('/api/v1/events', {
+        title: newTitle.trim(),
+        eventType: newEventType,
+        audienceType: 'ALL',
+        startDate: new Date(`${newStartDate}T00:00:00Z`).toISOString(),
+        endDate: new Date(`${newEndDate || newStartDate}T23:59:59Z`).toISOString(),
+        isAllDay: true,
+        isRsvpRequired: newRsvp,
+        ...(newLocation.trim() ? { location: newLocation.trim() } : {}),
+        ...(newDesc.trim() ? { description: newDesc.trim() } : {}),
+      });
+      // Sync HOLIDAY events to AttendanceHoliday so Absent SMS is automatically suppressed
+      if (newEventType === 'HOLIDAY') {
+        await apiClient
+          .post('/api/v1/attendance/holidays', {
+            name: newTitle.trim(),
+            startDate: newStartDate,
+            endDate: newEndDate || newStartDate,
+            ...(newDesc.trim() ? { description: newDesc.trim() } : {}),
+          })
+          .catch(() => {});
+      }
+      setIsModalOpen(false);
+      setNewTitle('');
+      setNewLocation('');
+      setNewDesc('');
+      setNewRsvp(false);
+      setFeedback(bi('Calendar event created successfully!', 'নতুন ইভেন্ট সফলভাবে তৈরি হয়েছে!'));
+      await loadEvents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create event');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteEvent = async (id: string) => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiClient.delete(`/api/v1/events/${encodeURIComponent(id)}`);
+      setFeedback(bi('Event removed from calendar.', 'ইভেন্টটি ক্যালেন্ডার থেকে মুছে ফেলা হয়েছে।'));
+      await loadEvents();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete event');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+  const firstDayOffset = new Date(currentYear, currentMonth, 1).getDay();
+  const monthLabel = new Date(currentYear, currentMonth, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const shiftMonth = (delta: number) => {
+    const next = new Date(currentYear, currentMonth + delta, 1);
+    setCurrentYear(next.getFullYear());
+    setCurrentMonth(next.getMonth());
+  };
+
+  const getEventsForDay = (day: number) => {
+    const target = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    return events.filter((ev) => {
+      const start = (ev.startDate || '').split('T')[0]!;
+      const end = (ev.endDate || start).split('T')[0]!;
+      return target >= start && target <= end;
+    });
+  };
+
+  const getCategoryStyle = (type: EventType) => {
+    switch (type) {
+      case 'EXAM':
+        return 'bg-rose-100 text-rose-800';
+      case 'HOLIDAY':
+        return 'bg-amber-100 text-amber-800';
+      case 'PARENT_MEETING':
+      case 'MEETING':
+        return 'bg-indigo-100 text-indigo-800';
+      case 'SPORTS':
+      case 'CULTURAL':
+        return 'bg-emerald-100 text-emerald-800';
+      default:
+        return 'bg-sky-100 text-sky-800';
+    }
+  };
 
   return (
     <div className="space-y-6">
       <LiveApiSyncBadge endpoint="/api/v1/events" label="Academic Calendar & Events API" />
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-2xl font-bold text-slate-900">
             {bi(
               'Institutional Events & Academic Calendar',
-              'প্রাতিষ্ঠানিক ইভেন্ট ও ক্যালেন্ডার (Event & Academic Calendar)',
+              'প্রতিষ্ঠানের ইভেন্ট ও একাডেমিক ক্যালেন্ডার',
             )}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-500 mt-1">
             {bi(
-              'Comprehensive event management with academic calendar, exams, meetings, holidays, and Hijri date conversion',
-              'একাডেমিক দিনপঞ্জি, পরীক্ষা, সভা, ছুটি ও হিজরি তারিখ রূপান্তরসহ সার্বিক ইভেন্ট ব্যবস্থাপনা',
+              'Manage exams, parent-teacher meetings, holidays, and cultural events stored in PostgreSQL.',
+              'পরীক্ষা, অভিভাবক সভা, ছুটি ও সাংস্কৃতিক অনুষ্ঠানসমূহ পরিচালনা করুন।',
             )}
           </p>
         </div>
+        <Can permission="event.manage">
+          <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+            {bi('+ Add New Event', '+ নতুন ইভেন্ট যোগ করুন')}
+          </Button>
+        </Can>
+      </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+          ⚠️ {error}
+        </div>
+      )}
+      {feedback && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
+          ✅ {feedback}
+        </div>
+      )}
+
+      {/* Toolbar */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          {/* Hijri Toggle */}
-          <button
-            type="button"
-            onClick={() => setShowHijri(!showHijri)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 ${
-              showHijri
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-            }`}
+          <Button size="sm" variant="outline" onClick={() => shiftMonth(-1)}>
+            ←
+          </Button>
+          <span className="font-bold text-slate-900 min-w-[140px] text-center">{monthLabel}</span>
+          <Button size="sm" variant="outline" onClick={() => shiftMonth(1)}>
+            →
+          </Button>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant={viewMode === 'MONTH' ? 'primary' : 'outline'}
+            onClick={() => setViewMode('MONTH')}
           >
-            <span>
-              {showHijri
-                ? bi('🌙 Hijri Date On', '🌙 হিজরি তারিখ চালু')
-                : bi('🌙 Hijri Date Off', '🌙 হিজরি তারিখ বন্ধ')}
-            </span>
-          </button>
-
-          <Can permission="event.manage">
-            <Button type="button" onClick={() => setIsModalOpen(true)}>
-              {bi('+ Add New Event', '+ নতুন ইভেন্ট যোগ করুন')}
-            </Button>
-          </Can>
+            {bi('Month Grid', 'মাসিক গ্রিড')}
+          </Button>
+          <Button
+            size="sm"
+            variant={viewMode === 'LIST' ? 'primary' : 'outline'}
+            onClick={() => setViewMode('LIST')}
+          >
+            {bi(`List View (${events.length})`, `তালিকা (${events.length})`)}
+          </Button>
+          <Button
+            size="sm"
+            variant={viewMode === 'HOLIDAYS' ? 'primary' : 'outline'}
+            onClick={() => setViewMode('HOLIDAYS')}
+          >
+            {bi(`Closed Days & SMS (${holidays.length})`, `বন্ধের দিন ও SMS (${holidays.length})`)}
+          </Button>
         </div>
       </div>
 
-      {/* Calendar Controls */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <span className="text-base font-bold text-slate-900">
-            {bi('November 2026', 'নভেম্বর ২০২৬')}
-          </span>
-          {showHijri && (
-            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">
-              {bi('Jumada al-Ula 1448 AH', 'জুমাদাল উলা ১৪৪৮ হিজরি')}
-            </span>
-          )}
+      {loading ? (
+        <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+          {bi('Loading calendar events...', 'ইভেন্ট লোড হচ্ছে...')}
         </div>
-
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setViewMode('MONTH')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                viewMode === 'MONTH' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-              }`}
-            >
-              {bi('Month Grid', 'মাসিক গ্রিড')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('LIST')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                viewMode === 'LIST' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-              }`}
-            >
-              {bi(`List View (${events.length})`, `তালিকা ভিউ (${events.length})`)}
-            </button>
+      ) : viewMode === 'MONTH' ? (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600 text-center">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div
+                key={d}
+                className={`py-2.5 ${d === 'Fri' ? 'text-rose-600' : d === 'Sat' ? 'text-amber-600' : ''}`}
+              >
+                {d}
+              </div>
+            ))}
           </div>
-        </div>
-      </div>
-
-      {/* VIEW 1: MONTH GRID */}
-      {viewMode === 'MONTH' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 text-center text-xs font-bold text-slate-600 py-2.5">
-            <div>{bi('Sun', 'রবি')}</div>
-            <div>{bi('Mon', 'সোম')}</div>
-            <div>{bi('Tue', 'মঙ্গল')}</div>
-            <div>{bi('Wed', 'বুধ')}</div>
-            <div>{bi('Thu', 'বৃহস্পতি')}</div>
-            <div className="text-rose-600">{bi('Fri', 'শুক্র')}</div>
-            <div className="text-amber-600">{bi('Sat', 'শনি')}</div>
-          </div>
-
-          <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-slate-100 text-xs min-h-[460px]">
-            {daysInMonth.map((day) => {
-              const dayStr = `2026-11-${String(day).padStart(2, '0')}`;
-              const dayEvents = events.filter((e) => e.startDate.startsWith(dayStr));
-
+          <div className="grid grid-cols-7">
+            {Array.from({ length: firstDayOffset }).map((_, i) => (
+              <div
+                key={`empty-${i}`}
+                className="min-h-[96px] border-b border-r border-slate-100 bg-slate-50/40"
+              />
+            ))}
+            {Array.from({ length: daysInMonth }).map((_, idx) => {
+              const day = idx + 1;
+              const dayEvents = getEventsForDay(day);
               return (
                 <div
                   key={day}
-                  className="p-2 min-h-[90px] flex flex-col justify-between hover:bg-slate-50/50"
+                  className="min-h-[96px] p-2 border-b border-r border-slate-100 space-y-1"
                 >
-                  <div className="flex justify-between items-start">
-                    <span className="font-bold text-slate-800">{day}</span>
-                    {showHijri && (
-                      <span className="text-[10px] text-emerald-600 font-medium">
-                        {((day + 5) % 30) + 1}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="space-y-1 mt-1">
+                  <span className="text-xs font-bold text-slate-700">{day}</span>
+                  <div className="space-y-1">
                     {dayEvents.map((ev) => (
                       <div
                         key={ev.id}
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold truncate ${
-                          ev.category === 'EXAM'
-                            ? 'bg-rose-50 text-rose-700'
-                            : ev.category === 'MEETING'
-                              ? 'bg-indigo-50 text-indigo-700'
-                              : ev.category === 'HOLIDAY'
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-emerald-50 text-emerald-700'
-                        }`}
+                        className={`text-[11px] font-semibold px-1.5 py-0.5 rounded truncate ${getCategoryStyle(ev.eventType)}`}
                         title={ev.title}
                       >
                         {ev.title}
@@ -262,149 +432,302 @@ export default function EventsCalendarStaffPage() {
             })}
           </div>
         </div>
-      )}
+      ) : viewMode === 'HOLIDAYS' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Weekly Off Days & Auto Absent SMS Policy */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                {bi('Weekly Off Days & SMS Suppression Rules', 'সাপ্তাহিক বন্ধের দিন ও SMS নিয়ন্ত্রণ')}
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                {bi(
+                  'No automatic absent SMS will be dispatched on weekly off days, official holidays, or for students marked on Leave.',
+                  'সাপ্তাহিক বন্ধের দিন, সরকারি/প্রতিষ্ঠানিক ছুটির দিন এবং ছুটিতে (LEAVE) থাকা শিক্ষার্থীর ফোনে কখনোই অটো Absent SMS যাবে না।',
+                )}
+              </p>
+            </div>
 
-      {/* VIEW 2: LIST VIEW */}
-      {viewMode === 'LIST' && (
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-slate-700">
+                {bi('Select Weekly Closed Days', 'সাপ্তাহিক বন্ধের দিন নির্বাচন করুন')}
+              </span>
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                {WEEK_DAYS.map((day) => {
+                  const selected = weeklyOffDays.includes(day.key);
+                  return (
+                    <button
+                      key={day.key}
+                      type="button"
+                      onClick={() => handleToggleWeeklyOff(day.key)}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition-colors ${
+                        selected
+                          ? 'bg-rose-50 border-rose-300 text-rose-700'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {bi(day.labelEn, day.labelBn)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <label className="flex items-start gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={enableAbsentSms}
+                onChange={(e) => setEnableAbsentSms(e.target.checked)}
+                className="w-4 h-4 mt-0.5 rounded"
+              />
+              <div className="text-xs">
+                <span className="font-bold text-slate-900 block">
+                  {bi(
+                    'Enable Automatic Absent SMS on Working Days',
+                    'কর্মদিবসে অটো Absent SMS চালু রাখুন',
+                  )}
+                </span>
+                <span className="text-slate-500">
+                  {bi(
+                    'Automatically skipped on Weekly Off days, Holidays, and for Leave students.',
+                    'সাপ্তাহিক বন্ধ, ছুটির দিন এবং LEAVE মার্ক করা শিক্ষার্থীর জন্য স্বয়ংক্রিয়ভাবে বন্ধ থাকবে।',
+                  )}
+                </span>
+              </div>
+            </label>
+
+            <Button
+              type="button"
+              variant="primary"
+              disabled={savingSettings}
+              onClick={() => void handleSaveCalendarSmsSettings()}
+            >
+              {savingSettings
+                ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
+                : bi('Save Calendar & SMS Rules', 'ক্যালেন্ডার ও SMS সেটিংস সংরক্ষণ করুন')}
+            </Button>
+          </div>
+
+          {/* Official Holidays / Closed Days List */}
+          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                {bi('Official Holidays & Closed Dates', 'সরকারি ও প্রাতিষ্ঠানিক ছুটির তালিকা')}
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                {bi(
+                  'Add Eid vacations, national holidays, or emergency closure dates to pause attendance SMS.',
+                  'ঈদের ছুটি, জাতীয় দিবস বা জরুরি বন্ধের তারিখ যোগ করুন যাতে ওই দিনগুলোতে কোনো SMS না যায়।',
+                )}
+              </p>
+            </div>
+
+            <form onSubmit={(e) => void handleAddHoliday(e)} className="space-y-3">
+              <Input
+                label={bi('Holiday / Closure Name *', 'ছুটি / বন্ধের কারণ *')}
+                value={holidayName}
+                onChange={(e) => setHolidayName(e.target.value)}
+                placeholder={bi('e.g., Victory Day / Eid-ul-Fitr', 'যেমন: বিজয় দিবস / ঈদুল ফিতর')}
+                required
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label={bi('Start Date *', 'শুরুর তারিখ *')}
+                  type="date"
+                  value={holidayStart}
+                  onChange={(e) => {
+                    setHolidayStart(e.target.value);
+                    if (e.target.value > holidayEnd) setHolidayEnd(e.target.value);
+                  }}
+                  required
+                />
+                <Input
+                  label={bi('End Date *', 'শেষ তারিখ *')}
+                  type="date"
+                  value={holidayEnd}
+                  onChange={(e) => setHolidayEnd(e.target.value)}
+                  required
+                />
+              </div>
+              <Input
+                label={bi('Note (Optional)', 'নোট (ঐচ্ছিক)')}
+                value={holidayDesc}
+                onChange={(e) => setHolidayDesc(e.target.value)}
+                placeholder={bi('Optional remarks', 'ঐচ্ছিক মন্তব্য')}
+              />
+              <Button type="submit" variant="primary" size="sm" disabled={savingSettings}>
+                {bi('+ Add Closed Day / Holiday', '+ বন্ধের দিন যোগ করুন')}
+              </Button>
+            </form>
+
+            <div className="border-t border-slate-200 pt-4 space-y-2 max-h-64 overflow-y-auto">
+              {holidays.length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-4">
+                  {bi('No official holidays configured yet.', 'এখনো কোনো ছুটির দিন যুক্ত করা হয়নি।')}
+                </p>
+              ) : (
+                holidays.map((h) => (
+                  <div
+                    key={h.id}
+                    className="p-3 rounded-xl bg-rose-50/60 border border-rose-200 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-slate-900">{h.name}</p>
+                      <p className="font-mono text-[11px] text-slate-600">
+                        {(h.startDate || '').split('T')[0]} → {(h.endDate || '').split('T')[0]}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="text-rose-600 hover:text-rose-800"
+                      disabled={savingSettings}
+                      onClick={() => void handleDeleteHoliday(h.id)}
+                    >
+                      {bi('Remove', 'মুছুন')}
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      ) : events.length === 0 ? (
+        <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+          {bi(
+            'No calendar events added yet. Click "+ Add New Event" to create one.',
+            'এখনো কোনো ইভেন্ট যোগ করা হয়নি। নতুন ইভেন্ট তৈরি করতে "+ নতুন ইভেন্ট যোগ করুন" ক্লিক করুন।',
+          )}
+        </div>
+      ) : (
         <div className="space-y-3">
           {events.map((ev) => (
             <div
               key={ev.id}
-              className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:border-brand-primary/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 text-xs">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span
-                    className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                      ev.category === 'EXAM'
-                        ? 'bg-rose-50 text-rose-700'
-                        : ev.category === 'MEETING'
-                          ? 'bg-indigo-50 text-indigo-700'
-                          : ev.category === 'HOLIDAY'
-                            ? 'bg-amber-50 text-amber-700'
-                            : 'bg-emerald-50 text-emerald-700'
-                    }`}
+                    className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${getCategoryStyle(ev.eventType)}`}
                   >
-                    {ev.category}
+                    {ev.eventType}
                   </span>
-                  <span className="font-semibold text-slate-800">{ev.startDate}</span>
-                  {showHijri && ev.hijriDateStr && (
-                    <span className="text-emerald-700 font-medium">({ev.hijriDateStr})</span>
-                  )}
+                  <span className="text-xs font-mono text-slate-500">
+                    {(ev.startDate || '').split('T')[0]} → {(ev.endDate || '').split('T')[0]}
+                  </span>
                 </div>
-
                 <h3 className="text-base font-bold text-slate-900">{ev.title}</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">{ev.description}</p>
-                {ev.location && (
-                  <div className="text-xs text-slate-400">
-                    {bi('📍 Location:', '📍 স্থান:')} {ev.location}
-                  </div>
-                )}
+                {ev.location && <p className="text-xs text-slate-500">📍 {ev.location}</p>}
+                {ev.description && <p className="text-xs text-slate-600">{ev.description}</p>}
               </div>
-
-              {ev.requiresRsvp && (
-                <div className="text-right shrink-0 bg-indigo-50/70 p-3 rounded-xl border border-indigo-100 text-xs">
-                  <span className="text-[11px] text-indigo-800 font-bold uppercase block">
-                    {bi('RSVP Confirmation', 'অংশগ্রহণ নিশ্চিতকরণ (RSVP)')}
-                  </span>
-                  <span className="text-base font-extrabold text-indigo-900">
-                    {bi(`${ev.attendingCount} attending`, `${ev.attendingCount} জন`)}
-                  </span>
-                  <span className="text-slate-500 text-[11px] block">
-                    {bi('Confirmed attendance', 'উপস্থিত থাকবেন জানিয়েছেন')}
-                  </span>
-                </div>
-              )}
+              <Can permission="event.manage">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-rose-600 hover:text-rose-700"
+                  disabled={submitting}
+                  onClick={() => void handleDeleteEvent(ev.id)}
+                >
+                  {bi('Delete', 'মুছুন')}
+                </Button>
+              </Can>
             </div>
           ))}
         </div>
       )}
 
-      {/* Add Event Modal */}
-      <Modal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title={bi('Add New Event', 'নতুন ইভেন্ট যোগ করুন')}
-      >
-        <form onSubmit={handleCreateEvent} className="space-y-4">
-          <Input
-            label={bi('Event Title', 'ইভেন্টের শিরোনাম')}
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            placeholder={bi('e.g., Half-Yearly Exam Starts', 'উদাঃ অর্ধবার্ষিক পরীক্ষা শুরু')}
-            required
-          />
-
-          <div className="grid grid-cols-2 gap-4">
-            <Select
-              label={bi('Category', 'ক্যাটেগরি')}
-              value={newCategory}
-              onChange={(e) =>
-                setNewCategory(
-                  e.target.value as
-                    'ACADEMIC' | 'EXAM' | 'HOLIDAY' | 'MEETING' | 'SPORTS' | 'CULTURAL',
-                )
-              }
-              options={[
-                { value: 'ACADEMIC', label: bi('Academic', 'একাডেমিক') },
-                { value: 'EXAM', label: bi('Examination', 'পরীক্ষা') },
-                { value: 'HOLIDAY', label: bi('Holiday', 'ছুটি') },
-                {
-                  value: 'MEETING',
-                  label: bi('Parent Meeting / Conference', 'অভিভাবক সভা / মিটিং'),
-                },
-                { value: 'SPORTS', label: bi('Sports Competition', 'ক্রীড়া প্রতিযোগিতা') },
-                { value: 'CULTURAL', label: bi('Cultural Program', 'সাংস্কৃতিক অনুষ্ঠান') },
-              ]}
-            />
+      {/* Create Event Modal */}
+      {isModalOpen && (
+        <Modal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          title={bi('Add New Calendar Event', 'নতুন ক্যালেন্ডার ইভেন্ট যোগ করুন')}
+        >
+          <form onSubmit={(e) => void handleCreateEvent(e)} className="space-y-4">
             <Input
-              label={bi('Date', 'তারিখ')}
-              type="date"
-              value={newStartDate}
-              onChange={(e) => setNewStartDate(e.target.value)}
+              label={bi('Event Title *', 'ইভেন্টের শিরোনাম *')}
+              placeholder={bi('e.g., Annual Sports Day 2026', 'যেমন: বার্ষিক ক্রীড়া প্রতিযোগিতা ২০২৬')}
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              minLength={3}
               required
             />
-          </div>
-
-          <Input
-            label={bi('Location', 'স্থান (Location)')}
-            value={newLocation}
-            onChange={(e) => setNewLocation(e.target.value)}
-            placeholder={bi('e.g., School Auditorium', 'উদাঃ স্কুল মিলনায়তন')}
-          />
-
-          <Textarea
-            label={bi('Detailed Description', 'বিস্তারিত বিবরণ')}
-            value={newDesc}
-            onChange={(e) => setNewDesc(e.target.value)}
-            placeholder={bi('Event purpose and instructions...', 'ইভেন্টের উদ্দেশ্য ও নির্দেশনাবলি...')}
-            rows={3}
-          />
-
-          <div className="flex items-center gap-2 pt-1">
-            <input
-              type="checkbox"
-              id="newRsvp"
-              checked={newRsvp}
-              onChange={(e) => setNewRsvp(e.target.checked)}
-              className="rounded text-brand-primary"
+            <Select
+              label={bi('Event Category *', 'ইভেন্টের ধরন *')}
+              value={newEventType}
+              onChange={(e) => setNewEventType(e.target.value as EventType)}
+              options={[
+                { label: bi('Academic', 'একাডেমিক (ACADEMIC)'), value: 'ACADEMIC' },
+                { label: bi('Examination', 'পরীক্ষা (EXAM)'), value: 'EXAM' },
+                { label: bi('Holiday', 'ছুটির দিন (HOLIDAY)'), value: 'HOLIDAY' },
+                {
+                  label: bi('Parent Meeting', 'অভিভাবক সভা (PARENT_MEETING)'),
+                  value: 'PARENT_MEETING',
+                },
+                { label: bi('Sports', 'ক্রীড়া (SPORTS)'), value: 'SPORTS' },
+                { label: bi('Cultural', 'সাংস্কৃতিক (CULTURAL)'), value: 'CULTURAL' },
+                { label: bi('Meeting', 'মিটিং (MEETING)'), value: 'MEETING' },
+                { label: bi('Other', 'অন্যান্য (OTHER)'), value: 'OTHER' },
+              ]}
             />
-            <label htmlFor="newRsvp" className="text-xs font-semibold text-slate-700">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label={bi('Start Date *', 'শুরুর তারিখ *')}
+                type="date"
+                value={newStartDate}
+                onChange={(e) => {
+                  setNewStartDate(e.target.value);
+                  if (e.target.value > newEndDate) setNewEndDate(e.target.value);
+                }}
+                required
+              />
+              <Input
+                label={bi('End Date *', 'শেষ তারিখ *')}
+                type="date"
+                value={newEndDate}
+                onChange={(e) => setNewEndDate(e.target.value)}
+                required
+              />
+            </div>
+            <Input
+              label={bi('Location (Optional)', 'স্থান (ঐচ্ছিক)')}
+              placeholder={bi('e.g., School Auditorium', 'যেমন: স্কুল অডিটোরিয়াম')}
+              value={newLocation}
+              onChange={(e) => setNewLocation(e.target.value)}
+            />
+            <Textarea
+              label={bi('Description (Optional)', 'বিবরণ (ঐচ্ছিক)')}
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              rows={3}
+            />
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newRsvp}
+                onChange={(e) => setNewRsvp(e.target.checked)}
+                className="w-4 h-4 rounded"
+              />
               {bi(
-                'Require RSVP confirmation for guardians',
-                'অভিভাবকদের জন্য আরএসভিপি (RSVP Confirmation) বাধ্যতামূলক করুন',
+                'Require RSVP confirmation from attendees',
+                'অংশগ্রহণকারীদের RSVP কনফার্মেশন প্রয়োজন',
               )}
             </label>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3">
-            <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
-              {bi('Cancel', 'বাতিল')}
-            </Button>
-            <Button type="submit">{bi('Save Event', 'সংরক্ষণ করুন')}</Button>
-          </div>
-        </form>
-      </Modal>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)}>
+                {bi('Cancel', 'বাতিল')}
+              </Button>
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting
+                  ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
+                  : bi('Save Event', 'ইভেন্ট সংরক্ষণ করুন')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

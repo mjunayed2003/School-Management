@@ -17,15 +17,12 @@ import type {
   ReviewHealthUpdateDto,
   UpsertHealthRecordDto,
 } from '../dto/health.dto.js';
-import type {
-  EmergencyHealthSummary,
-  HealthUpdateRequestDetail,
-  StudentHealthRecordDetail,
-} from '../health.types.js';
+import type { EmergencyHealthSummary, StudentHealthRecordDetail } from '../health.types.js';
 
 const ADMIN_AND_HEALTH_STAFF = new Set([
   'SUPER_ADMIN',
   'OWNER',
+  'ADMIN',
   'PRINCIPAL',
   'VICE_PRINCIPAL',
   'HEADMASTER',
@@ -353,6 +350,50 @@ export class HealthRecordsService {
         status: request.status,
         message: 'Health update request submitted for staff approval',
       };
+    });
+  }
+
+  /**
+   * Lists guardian health update requests for designated health staff review.
+   */
+  async listUpdateRequests(tenantId: string, status?: string, limit = 50) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const where: Prisma.HealthUpdateRequestWhereInput = { tenantId };
+      if (status && ['PENDING', 'APPROVED', 'REJECTED'].includes(status.toUpperCase())) {
+        where.status = status.toUpperCase() as 'PENDING' | 'APPROVED' | 'REJECTED';
+      }
+
+      const records = await tx.healthUpdateRequest.findMany({
+        where,
+        include: {
+          student: { select: { id: true, nameBn: true, nameEn: true } },
+          requestedBy: { select: { fullName: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: Math.min(100, Math.max(1, limit)),
+      });
+
+      return records.map((r) => {
+        let proposedChanges: Record<string, unknown> = {};
+        try {
+          proposedChanges = JSON.parse(
+            this.fieldEncryption.decryptField(r.proposedChangesEncrypted),
+          ) as Record<string, unknown>;
+        } catch {
+          proposedChanges = {};
+        }
+
+        return {
+          id: r.id,
+          studentId: r.studentId,
+          studentName: r.student.nameBn || r.student.nameEn,
+          requestedByName: r.requestedBy.fullName,
+          proposedChanges,
+          status: r.status,
+          reviewNotes: r.reviewNotes,
+          createdAt: r.createdAt.toISOString(),
+        };
+      });
     });
   }
 

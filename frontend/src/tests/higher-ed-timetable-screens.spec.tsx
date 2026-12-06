@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 // Components under test
 import PortalSemesterPage from '../app/(portal)/portal/semester/page';
@@ -14,6 +14,7 @@ import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import { BrandingProvider } from '../lib/branding/branding-context';
 import { PortalChildProvider } from '../lib/portal/portal-child-context';
+import { apiClient } from '../lib/api-client';
 import type { CurrentUser } from '../lib/auth/types';
 
 // Mock next/navigation
@@ -109,67 +110,127 @@ describe('Higher Ed, Form Fill-Up & Timetable Screens', () => {
   });
 
   describe('2. Timetable Grid Editor & Instant Conflict Highlighting', () => {
-    it('highlights double-booking conflict for teacher on same period and blocks publishing', () => {
-      renderWithUser(<TimetableDashboardPage />, staffUser);
+    const mockTimetableApi = () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/timetable') {
+          return [{ id: 'tt-1', name: 'Morning Routine 2026', status: 'DRAFT' }];
+        }
+        if (url === '/api/v1/timetable/tt-1') {
+          return {
+            id: 'tt-1',
+            name: 'Morning Routine 2026',
+            status: 'DRAFT',
+            slots: [
+              {
+                id: 'slot-1',
+                dayOfWeek: 'SUNDAY',
+                periodNumber: 1,
+                teacherId: 't-1',
+                teacher: { nameBn: 'মোঃ জাহিদ হাসান' },
+                subject: { nameBn: 'গণিত' },
+                section: { name: 'Section A' },
+                roomId: 'r-1',
+                room: { name: 'Room 201' },
+              },
+              {
+                id: 'slot-2',
+                dayOfWeek: 'SUNDAY',
+                periodNumber: 1,
+                teacherId: 't-1',
+                teacher: { nameBn: 'মোঃ জাহিদ হাসান' },
+                subject: { nameBn: 'উচ্চতর গণিত' },
+                section: { name: 'Section B' },
+                roomId: 'r-2',
+                room: { name: 'Room 202' },
+              },
+            ],
+          };
+        }
+        if (url.startsWith('/api/v1/teachers')) {
+          return [{ id: 't-sub-1', nameBn: 'মশিউর রহমান', designation: 'Assistant Teacher' }];
+        }
+        return [];
+      });
+      const delSpy = vi.spyOn(apiClient, 'delete').mockResolvedValue({ success: true });
+      const postSpy = vi
+        .spyOn(apiClient, 'post')
+        .mockResolvedValue({ placedCount: 10, penaltyScore: 0 });
+      return () => {
+        getSpy.mockRestore();
+        delSpy.mockRestore();
+        postSpy.mockRestore();
+      };
+    };
 
-      // Heading
-      expect(screen.getByText(/ক্লাস রুটিন ও সময়সূচি ব্যবস্থাপনা/)).toBeDefined();
+    it('highlights double-booking conflict for teacher on same period and blocks publishing', async () => {
+      const cleanup = mockTimetableApi();
+      try {
+        renderWithUser(<TimetableDashboardPage />, staffUser);
 
-      // Tab button contains conflict count
-      const gridTabBtn = screen.getByRole('button', { name: /রুটিন গ্রিড এডিটর/ });
-      expect(gridTabBtn.textContent).toContain('টি কনফ্লিক্ট');
+        expect(screen.getByText(/ক্লাস রুটিন ও সময়সূচি ব্যবস্থাপনা/)).toBeDefined();
+        expect(await screen.findByText(/⚠️ ডবল বুকিং কনফ্লিক্ট!/)).toBeDefined();
 
-      // Conflict warning box is rendered on the conflicting slot
-      expect(screen.getByText(/⚠️ ডবল বুকিং কনফ্লিক্ট!/)).toBeDefined();
+        const gridTabBtn = screen.getByRole('button', { name: /রুটিন গ্রিড এডিটর/ });
+        expect(gridTabBtn.textContent).toContain('টি কনফ্লিক্ট');
 
-      // Publish button is disabled while conflict exists
-      const publishBtn = screen.getByText('রুটিন অফিসিয়াল প্রকাশ করুন') as HTMLButtonElement;
-      expect(publishBtn.disabled).toBe(true);
+        const publishBtn = screen.getByText('রুটিন অফিসিয়াল প্রকাশ করুন') as HTMLButtonElement;
+        expect(publishBtn.disabled).toBe(true);
+      } finally {
+        cleanup();
+      }
     });
 
-    it('resolving conflict removes conflict warning and enables official publish', () => {
-      renderWithUser(<TimetableDashboardPage />, staffUser);
+    it('resolving conflict removes conflict warning and enables official publish', async () => {
+      const cleanup = mockTimetableApi();
+      try {
+        renderWithUser(<TimetableDashboardPage />, staffUser);
 
-      const resolveBtn = screen.getByText('পরিবর্তন');
-      fireEvent.click(resolveBtn);
+        const resolveBtn = await screen.findByText('পরিবর্তন');
+        fireEvent.click(resolveBtn);
 
-      // Conflict warning should disappear
-      expect(screen.queryByText(/⚠️ ডবল বুকিং কনফ্লিক্ট!/)).toBeNull();
+        await screen.findByText(/কনফ্লিক্ট স্লট সমাধান করা হয়েছে/);
+        expect(screen.queryByText(/⚠️ ডবল বুকিং কনফ্লিক্ট!/)).toBeNull();
 
-      // Publish button should now be enabled
-      const publishBtn = screen.getByText('রুটিন অফিসিয়াল প্রকাশ করুন') as HTMLButtonElement;
-      expect(publishBtn.disabled).toBe(false);
+        const publishBtn = screen.getByText('রুটিন অফিসিয়াল প্রকাশ করুন') as HTMLButtonElement;
+        expect(publishBtn.disabled).toBe(false);
+      } finally {
+        cleanup();
+      }
     });
 
     it('generator preview tab shows heuristic solver report with soft violations and penalty score', async () => {
-      renderWithUser(<TimetableDashboardPage />, staffUser);
+      const cleanup = mockTimetableApi();
+      try {
+        renderWithUser(<TimetableDashboardPage />, staffUser);
 
-      // Switch to generate tab
-      const genTab = screen.getByRole('button', { name: /স্বয়ংক্রিয় রুটিন জেনারেটর/ });
-      fireEvent.click(genTab);
+        const genTab = screen.getByRole('button', { name: /স্বয়ংক্রিয় রুটিন জেনারেটর/ });
+        fireEvent.click(genTab);
 
-      // Verify preview disclaimer
-      expect(screen.getByText(/লাইভ\/পাবলিশ করে না/)).toBeDefined();
+        expect(screen.getByText(/লাইভ\/পাবলিশ করে না/)).toBeDefined();
 
-      // Click run solver
-      const runBtn = screen.getByText('নতুন ড্রাফট রুটিন তৈরি করুন');
-      fireEvent.click(runBtn);
+        const runBtn = screen.getByText('নতুন ড্রাফট রুটিন তৈরি করুন');
+        fireEvent.click(runBtn);
+      } finally {
+        cleanup();
+      }
     });
 
-    it('substitute teacher tab assigns substitute and records notification trigger', () => {
-      renderWithUser(<TimetableDashboardPage />, staffUser);
+    it('substitute teacher tab assigns substitute and records notification trigger', async () => {
+      const cleanup = mockTimetableApi();
+      try {
+        renderWithUser(<TimetableDashboardPage />, staffUser);
 
-      // Switch to substitute tab
-      const subTab = screen.getByRole('button', { name: /বিকল্প শিক্ষক নিয়োগ/ });
-      fireEvent.click(subTab);
+        const subTab = screen.getByRole('button', { name: /বিকল্প শিক্ষক নিয়োগ/ });
+        fireEvent.click(subTab);
 
-      // Click assign button for available teacher
-      const assignBtns = screen.getAllByText('বিকল্প শিক্ষক নিযুক্ত করুন');
-      expect(assignBtns.length).toBeGreaterThan(0);
-      fireEvent.click(assignBtns[0]!);
+        const assignBtns = await screen.findAllByText('বিকল্প শিক্ষক নিযুক্ত করুন');
+        expect(assignBtns.length).toBeGreaterThan(0);
+        fireEvent.click(assignBtns[0]!);
 
-      // Notice should appear with SMS notification confirmation
-      expect(screen.getByText(/স্বয়ংক্রিয় এসএমএস নোটিফিকেশন পাঠানো হয়েছে/)).toBeDefined();
+        expect(await screen.findByText(/স্বয়ংক্রিয় এসএমএস নোটিফিকেশন পাঠানো হয়েছে/)).toBeDefined();
+      } finally {
+        cleanup();
+      }
     });
   });
 
@@ -268,21 +329,36 @@ describe('Higher Ed, Form Fill-Up & Timetable Screens', () => {
       ).toBeDefined();
     });
 
-    it('semester dashboard supports program editor, course offerings and override with reason', () => {
+    it('semester dashboard renders live programs, departments, offerings and transcript form', async () => {
+      vi.spyOn(apiClient, 'get').mockImplementation(async (path: string) => {
+        if (path.includes('/semester-system/departments')) {
+          return [{ id: 'dept-1', code: 'CSE', name: 'Computer Science' }];
+        }
+        if (path.includes('/semester-system/programs')) {
+          return [
+            {
+              id: 'prog-1',
+              code: 'DIP-CSE',
+              name: 'Diploma in Computer Technology',
+              degreeType: 'DIPLOMA',
+              totalCredits: 148,
+            },
+          ];
+        }
+        return [];
+      });
+
       renderWithUser(<SemesterDashboardPage />, staffUser);
 
-      expect(screen.getByText(/সেমিস্টার সিস্টেম ও উচ্চশিক্ষা ব্যবস্থাপনা/)).toBeDefined();
+      expect(screen.getByText(/সেমিস্টার, ক্রেডিট ও সিজিপিএ ব্যবস্থাপনা/)).toBeDefined();
 
-      const regTab = screen.getByText('রেজিস্ট্রেশন ম্যানেজমেন্ট ও ওভাররাইড');
-      fireEvent.click(regTab);
+      await waitFor(() => {
+        expect(screen.getByText('Diploma in Computer Technology')).toBeDefined();
+      });
 
-      expect(screen.getByText(/শিক্ষার্থী কোর্স রেজিস্ট্রেশন রিভিউ ও ওভাররাইড/)).toBeDefined();
-
-      // Click override on a blocked student to open override modal
-      const overrideBtn = screen.getByText('ওভাররাইড অনুমোদন');
-      fireEvent.click(overrideBtn);
-
-      expect(screen.getByText(/ওভাররাইডের কারণ \(Reason\) \*/)).toBeDefined();
+      const transcriptTab = screen.getByText('ট্রান্সক্রিপ্ট ও যাচাইকরণ');
+      fireEvent.click(transcriptTab);
+      expect(screen.getByText('অফিশিয়াল স্বাক্ষরিত ট্রান্সক্রিপ্ট ইস্যু করুন')).toBeDefined();
     });
 
     it('student portal timetable displays personal class routine with substitute indicator', () => {

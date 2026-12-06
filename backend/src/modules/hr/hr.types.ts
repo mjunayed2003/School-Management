@@ -28,6 +28,7 @@ export interface StaffProfileSummary {
   userId?: string | null;
   teacherId?: string | null;
   employeeId: string;
+  name?: string | null;
   employmentType: HrEmploymentType;
   department: string;
   designation: string;
@@ -36,6 +37,7 @@ export interface StaffProfileSummary {
   status: HrStaffStatus;
   workEmail?: string | null;
   workPhone?: string | null;
+  metadata?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
 }

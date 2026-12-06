@@ -1,117 +1,158 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { useAuth } from '@/lib/auth/auth-context';
-import { Button, Select, Textarea, Modal } from '@/components/ui/index';
+import { Button, Input, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { apiClient } from '@/lib/api-client';
 
-interface CounselingSessionItem {
+type CounselingSessionType =
+  'ACADEMIC' | 'BEHAVIORAL' | 'TRAUMA' | 'CRISIS' | 'INDIVIDUAL' | 'CAREER' | 'FAMILY';
+
+interface CounselingSessionSummary {
   id: string;
   sessionNumber: string;
   studentId: string;
   studentName: string;
   counselorName: string;
   sessionDate: string;
-  sessionType: 'ACADEMIC' | 'BEHAVIORAL' | 'TRAUMA' | 'CRISIS' | 'INDIVIDUAL';
-  notes: string;
-  actionPlan?: string;
-  sharedSummary?: string;
+  sessionType: string;
+  sharedSummary?: string | null;
   isSharedWithGuardian: boolean;
   isSharedWithStudent: boolean;
+}
+
+interface CounselingSessionDetail extends CounselingSessionSummary {
+  notes?: string | null;
+  actionPlan?: string | null;
+}
+
+interface StudentOption {
+  id: string;
+  studentCode?: string;
+  nameEn?: string;
+  nameBn?: string;
+}
+
+interface BreakGlassGrant {
+  id: string;
+  isActive: boolean;
+  studentId: string;
+  reason: string;
+  expiresAt: number;
+}
+
+function unwrapArray<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const rec = res as Record<string, unknown>;
+    if (Array.isArray(rec.data)) return rec.data as T[];
+    if (Array.isArray(rec.items)) return rec.items as T[];
+  }
+  return [];
+}
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message || fallback;
+  return fallback;
 }
 
 export default function CounselingPage() {
   const { bi } = useDashboardI18n();
   const { user } = useAuth();
-  const isCounselor = user?.role === 'COUNSELOR' || user?.role === 'SUPER_ADMIN';
-  const canBreakGlass = ['PRINCIPAL', 'VICE_PRINCIPAL', 'OWNER', 'SUPER_ADMIN'].includes(
-    user?.role?.toUpperCase() || '',
-  );
+  const roleUpper = (user?.role ?? '').toUpperCase();
+  const isCounselor = roleUpper === 'COUNSELOR' || roleUpper === 'SUPER_ADMIN';
+  const canBreakGlass = [
+    'PRINCIPAL',
+    'VICE_PRINCIPAL',
+    'HEADMASTER',
+    'OWNER',
+    'SUPER_ADMIN',
+  ].includes(roleUpper);
+
+  const [sessions, setSessions] = useState<CounselingSessionSummary[]>([]);
+  const [students, setStudents] = useState<StudentOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ en: string; bn: string } | null>(null);
 
   // Active Break-Glass State
-  const [activeBreakGlass, setActiveBreakGlass] = useState<{
-    isActive: boolean;
-    studentId: string;
-    reason: string;
-    expiresAt: number; // timestamp
-  } | null>(null);
-
+  const [activeBreakGlass, setActiveBreakGlass] = useState<BreakGlassGrant | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
   const [breakGlassModalOpen, setBreakGlassModalOpen] = useState(false);
-  const [breakGlassStudentId, setBreakGlassStudentId] = useState('st-01');
+  const [breakGlassStudentId, setBreakGlassStudentId] = useState('');
   const [breakGlassReason, setBreakGlassReason] = useState('');
   const [breakGlassDuration, setBreakGlassDuration] = useState('60');
 
-  // Sample counseling sessions
-  const sessions = useMemo<CounselingSessionItem[]>(
-    () => [
-      {
-        id: 'cs-001',
-        sessionNumber: 'CS-2026-0008',
-        studentId: 'st-01',
-        studentName: bi('Rakib Hasan', 'রাকিব হাসান (Rakib Hasan)'),
-        counselorName: bi(
-          'Fahmida Nasrin (Psychologist & Counselor)',
-          'ফাহমিদা নাসরিন (মনোবিজ্ঞানী ও কাউন্সেলর)',
-        ),
-        sessionDate: '2026-11-14',
-        sessionType: 'TRAUMA',
-        notes: bi(
-          'Student is experiencing severe grief and lack of focus due to a sudden family bereavement. Signs of losing interest in classwork are evident.',
-          'শিক্ষার্থী পারিবারিক আকস্মিক শোকজনিত কারণে তীব্র বিষাদ ও মনোযোগহীনতায় ভুগছে। ক্লাসের পড়ালেখায় আগ্রহ হারিয়ে ফেলার লক্ষণ স্পষ্ট।',
-        ),
-        actionPlan: bi(
-          'Individual counseling sessions twice a week and relaxation therapy.',
-          'সপ্তাহে দুই দিন ব্যক্তিক কাউন্সেলিং সেশন এবং রিল্যাক্সেশন থেরাপি।',
-        ),
-        sharedSummary: bi(
-          'Student needs extra encouragement and empathy for some time for mental well-being.',
-          'শিক্ষার্থীর মানসিক প্রশান্তির জন্য কিছুদিন বাড়তি অনুপ্রেরণা ও সহানুভূতি প্রয়োজন।',
-        ),
-        isSharedWithGuardian: true,
-        isSharedWithStudent: false,
-      },
-      {
-        id: 'cs-002',
-        sessionNumber: 'CS-2026-0009',
-        studentId: 'st-02',
-        studentName: bi('Muntaha Chowdhury', 'মুনতাহা চৌধুরী (Muntaha Chowdhury)'),
-        counselorName: bi(
-          'Fahmida Nasrin (Psychologist & Counselor)',
-          'ফাহমিদা নাসরিন (মনোবিজ্ঞানী ও কাউন্সেলর)',
-        ),
-        sessionDate: '2026-11-17',
-        sessionType: 'CRISIS',
-        notes: bi(
-          'Low self-esteem and anxiety after experiencing peer bullying. Loss of appetite and insomnia observed.',
-          'সহপাঠীদের বুলিংয়ের শিকার হয়ে আত্মপ্রত্যয়হীনতা ও উদ্বেগ। খাদ্য গ্রহণে অনিহা ও অনিদ্রা লক্ষ্য করা গেছে।',
-        ),
-        actionPlan: bi(
-          'Meeting with anti-bullying committee and enrolling student in a safe support group.',
-          'বুলিং প্রতিরোধ দলের সাথে বৈঠক এবং শিক্ষার্থীকে নিরাপদ সাপোর্ট গ্রুপে অন্তর্ভুক্তকরণ।',
-        ),
-        sharedSummary: '',
-        isSharedWithGuardian: false,
-        isSharedWithStudent: false,
-      },
-    ],
-    [bi],
+  // New Session Modal (Counselor / Super Admin only)
+  const [newSessionOpen, setNewSessionOpen] = useState(false);
+  const [newStudentId, setNewStudentId] = useState('');
+  const [newSessionDate, setNewSessionDate] = useState(new Date().toISOString().split('T')[0]!);
+  const [newSessionType, setNewSessionType] = useState<CounselingSessionType>('INDIVIDUAL');
+  const [newNotes, setNewNotes] = useState('');
+  const [newActionPlan, setNewActionPlan] = useState('');
+  const [newSharedSummary, setNewSharedSummary] = useState('');
+  const [newShareGuardian, setNewShareGuardian] = useState(false);
+
+  // Decrypted Session Detail Modal
+  const [selectedSession, setSelectedSession] = useState<CounselingSessionDetail | null>(null);
+  const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+
+  const loadStudents = useCallback(async () => {
+    try {
+      const res = await apiClient.get<unknown>('/api/v1/students?limit=100');
+      const list = unwrapArray<StudentOption>(res);
+      setStudents(list);
+      if (list.length > 0 && !breakGlassStudentId) {
+        setBreakGlassStudentId(list[0]!.id);
+      }
+    } catch {
+      // Non-fatal if role has restricted student listing
+    }
+  }, [breakGlassStudentId]);
+
+  const loadSessions = useCallback(
+    async (studentIdOverride?: string) => {
+      if (!isCounselor && !studentIdOverride) {
+        setSessions([]);
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      try {
+        const query = studentIdOverride
+          ? `?studentId=${encodeURIComponent(studentIdOverride)}&limit=100`
+          : '?limit=100';
+        const res = await apiClient.get<unknown>(`/api/v1/counseling/sessions${query}`);
+        setSessions(unwrapArray<CounselingSessionSummary>(res));
+      } catch (err) {
+        setError(getErrorMessage(err, 'Failed to load counseling sessions'));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [isCounselor],
   );
 
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
-  const selectedSession = useMemo(
-    () => sessions.find((s) => s.id === selectedSessionId) ?? null,
-    [sessions, selectedSessionId],
-  );
-  const [feedback, setFeedback] = useState<{ en: string; bn: string } | null>(null);
+  useEffect(() => {
+    if (isCounselor || canBreakGlass) {
+      void loadStudents();
+    }
+    if (isCounselor) {
+      void loadSessions();
+    }
+  }, [isCounselor, canBreakGlass, loadStudents, loadSessions]);
 
   const activeBreakGlassStudentName = useMemo(() => {
     if (!activeBreakGlass) return '';
-    const match = sessions.find((s) => s.studentId === activeBreakGlass.studentId);
-    return match ? match.studentName : bi('Selected Student', 'নির্বাচিত শিক্ষার্থী');
-  }, [activeBreakGlass, sessions, bi]);
+    const matchStudent = students.find((s) => s.id === activeBreakGlass.studentId);
+    if (matchStudent) return matchStudent.nameBn || matchStudent.nameEn || 'Selected Student';
+    const matchSession = sessions.find((s) => s.studentId === activeBreakGlass.studentId);
+    return matchSession ? matchSession.studentName : bi('Selected Student', 'নির্বাচিত শিক্ষার্থী');
+  }, [activeBreakGlass, students, sessions, bi]);
 
   // Live Countdown Timer for Active Break-Glass
   useEffect(() => {
@@ -124,7 +165,8 @@ export default function CounselingPage() {
 
       if (diff <= 0) {
         setActiveBreakGlass(null);
-        setSelectedSessionId(null);
+        setSelectedSession(null);
+        setSessions([]);
         setFeedback({
           en: 'Break-glass emergency access has expired. Session notes have been hidden again.',
           bn: 'ব্রেক-গ্লাস জরুরি এক্সেসের মেয়াদ শেষ হয়েছে। সেশন নোটসমূহ পুনরায় গোপন করা হয়েছে।',
@@ -144,40 +186,142 @@ export default function CounselingPage() {
     );
   };
 
-  const handleInitiateBreakGlass = () => {
-    if (breakGlassReason.trim().length < 10) return;
-
-    const durationMins = parseInt(breakGlassDuration, 10) || 60;
-    const expiresAt = Date.now() + durationMins * 60 * 1000;
-
-    setActiveBreakGlass({
-      isActive: true,
-      studentId: breakGlassStudentId,
-      reason: breakGlassReason,
-      expiresAt,
-    });
-
-    setRemainingSeconds(durationMins * 60);
-    setBreakGlassModalOpen(false);
-    setBreakGlassReason('');
-    setFeedback({
-      en: 'Emergency break-glass access activated! The assigned counselor has been notified.',
-      bn: 'জরুরি ব্রেক-গ্লাস অ্যাক্সেস সক্রিয় হয়েছে! নির্ধারিত কাউন্সেলরকে নোটিফাই করা হয়েছে।',
-    });
+  const handleOpenSessionNotes = async (sessionId: string) => {
+    setDetailLoadingId(sessionId);
+    setError(null);
+    try {
+      const reasonCode = activeBreakGlass?.isActive ? 'EMERGENCY' : 'CARE';
+      const detail = await apiClient.get<CounselingSessionDetail>(
+        `/api/v1/counseling/sessions/${encodeURIComponent(sessionId)}?reasonCode=${reasonCode}`,
+      );
+      setSelectedSession(detail);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to decrypt counseling session notes'));
+    } finally {
+      setDetailLoadingId(null);
+    }
   };
 
-  const handleRevokeBreakGlass = () => {
-    setActiveBreakGlass(null);
-    setSelectedSessionId(null);
-    setRemainingSeconds(0);
-    setFeedback({
-      en: 'Emergency break-glass access has been revoked immediately.',
-      bn: 'জরুরি ব্রেক-গ্লাস এক্সেস অবিলম্বে প্রত্যাহার (Revoke) করা হয়েছে।',
-    });
+  const handleInitiateBreakGlass = async () => {
+    if (!breakGlassStudentId || breakGlassReason.trim().length < 10) return;
+
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const durationMinutes = parseInt(breakGlassDuration, 10) || 60;
+      const res = await apiClient.post<{
+        id: string;
+        studentId: string;
+        expiresAt: string;
+        isActive: boolean;
+      }>('/api/v1/counseling/break-glass', {
+        studentId: breakGlassStudentId,
+        reason: breakGlassReason.trim(),
+        durationMinutes,
+      });
+
+      const expiresAtMs = res?.expiresAt
+        ? new Date(res.expiresAt).getTime()
+        : Date.now() + durationMinutes * 60 * 1000;
+
+      setActiveBreakGlass({
+        id: res.id,
+        isActive: true,
+        studentId: breakGlassStudentId,
+        reason: breakGlassReason.trim(),
+        expiresAt: expiresAtMs,
+      });
+      setRemainingSeconds(Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000)));
+      setBreakGlassModalOpen(false);
+      setBreakGlassReason('');
+      setFeedback({
+        en: 'Emergency break-glass access activated! The assigned counselor has been notified.',
+        bn: 'জরুরি ব্রেক-গ্লাস অ্যাক্সেস সক্রিয় হয়েছে! নির্ধারিত কাউন্সেলরকে নোটিফাই করা হয়েছে।',
+      });
+
+      await loadSessions(breakGlassStudentId);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to activate emergency break-glass access'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  // Determine if full notes are revealed for a given session
-  const canReadNotes = (session: CounselingSessionItem) => {
+  const handleRevokeBreakGlass = async () => {
+    if (!activeBreakGlass) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiClient.post(
+        `/api/v1/counseling/break-glass/${encodeURIComponent(activeBreakGlass.id)}/revoke`,
+        {},
+      );
+    } catch {
+      // Even if already expired server-side, clear local state immediately
+    } finally {
+      setActiveBreakGlass(null);
+      setSelectedSession(null);
+      setRemainingSeconds(0);
+      if (!isCounselor) setSessions([]);
+      setSubmitting(false);
+      setFeedback({
+        en: 'Emergency break-glass access has been revoked immediately.',
+        bn: 'জরুরি ব্রেক-গ্লাস এক্সেস অবিলম্বে প্রত্যাহার (Revoke) করা হয়েছে।',
+      });
+    }
+  };
+
+  const handleCreateSession = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStudentId || newNotes.trim().length < 5) {
+      setError(
+        bi(
+          'Please select a student and enter session notes (min 5 characters).',
+          'অনুগ্রহ করে শিক্ষার্থী নির্বাচন করুন এবং সেশন নোটস (কমপক্ষে ৫ অক্ষর) লিখুন।',
+        ),
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const payload: Record<string, unknown> = {
+        studentId: newStudentId,
+        sessionDate: newSessionDate,
+        sessionType: newSessionType,
+        notes: newNotes.trim(),
+        isSharedWithGuardian: newShareGuardian,
+        isSharedWithStudent: false,
+      };
+      if (newActionPlan.trim()) payload.actionPlan = newActionPlan.trim();
+      if (newSharedSummary.trim()) payload.sharedSummary = newSharedSummary.trim();
+
+      const res = await apiClient.post<{ sessionNumber?: string }>(
+        '/api/v1/counseling/sessions',
+        payload,
+      );
+      setFeedback({
+        en: `Counseling session (${res?.sessionNumber ?? 'NEW'}) encrypted and saved.`,
+        bn: `কাউন্সেলিং সেশন (${res?.sessionNumber ?? 'NEW'}) সফলভাবে এনক্রিপ্ট ও সংরক্ষণ করা হয়েছে।`,
+      });
+      setNewSessionOpen(false);
+      setNewStudentId('');
+      setNewNotes('');
+      setNewActionPlan('');
+      setNewSharedSummary('');
+      setNewShareGuardian(false);
+      await loadSessions();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Failed to record counseling session'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const canReadNotes = (session: CounselingSessionSummary) => {
     if (isCounselor) return true;
     if (activeBreakGlass?.isActive && activeBreakGlass.studentId === session.studentId) {
       return true;
@@ -187,8 +331,12 @@ export default function CounselingPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/counseling/sessions" label="Counseling Sessions API" />
-      {/* Notice Banner */}
+      <LiveApiSyncBadge
+        endpoint={isCounselor ? '/api/v1/counseling/sessions' : '/api/v1/students?limit=20'}
+        label="Counseling Sessions API"
+      />
+
+      {/* Audit Access Notice Banner */}
       <SensitiveAccessNotice
         moduleName={bi('Mental Health & Counseling', 'মানসিক স্বাস্থ্য ও কাউন্সেলিং (Counseling)')}
       />
@@ -220,7 +368,8 @@ export default function CounselingPage() {
           <Button
             size="sm"
             variant="outline"
-            onClick={handleRevokeBreakGlass}
+            disabled={submitting}
+            onClick={() => void handleRevokeBreakGlass()}
             className="bg-white text-rose-700 hover:bg-rose-50 border-white text-xs font-bold"
           >
             {bi('Revoke Access', 'অ্যাক্সেস সমাপ্ত করুন (Revoke)')}
@@ -244,7 +393,12 @@ export default function CounselingPage() {
             )}
           </p>
         </div>
-        <div>
+        <div className="flex gap-2">
+          {isCounselor && (
+            <Button variant="primary" onClick={() => setNewSessionOpen(true)}>
+              {bi('+ New Counseling Session', '+ নতুন কাউন্সেলিং সেশন')}
+            </Button>
+          )}
           {!isCounselor && canBreakGlass && (
             <Button
               variant="danger"
@@ -256,6 +410,12 @@ export default function CounselingPage() {
           )}
         </div>
       </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+          ⚠️ {error}
+        </div>
+      )}
 
       {feedback && (
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
@@ -282,79 +442,103 @@ export default function CounselingPage() {
                   )}
             </p>
           </div>
+          {!isCounselor && !activeBreakGlass?.isActive && (
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
+              {bi('🔒 Protected', '🔒 সুরক্ষিত')}
+            </span>
+          )}
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left rtl:text-right border-collapse text-sm">
-            <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
-              <tr>
-                <th className="py-3 px-4">{bi('Session No.', 'সেশন নং')}</th>
-                <th className="py-3 px-4">{bi('Date', 'তারিখ')}</th>
-                <th className="py-3 px-4">{bi('Student Name', 'শিক্ষার্থীর নাম')}</th>
-                <th className="py-3 px-4">{bi('Session Type', 'সেশনের ধরন')}</th>
-                <th className="py-3 px-4">{bi('Counselor', 'কাউন্সেলর')}</th>
-                <th className="py-3 px-4">{bi('Guardian Summary', 'অভিভাবক সারসংক্ষেপ')}</th>
-                <th className="py-3 px-4 text-center">{bi('Notes Access', 'নোটস অ্যাক্সেস')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-800">
-              {sessions.map((s) => {
-                const hasAccess = canReadNotes(s);
-                return (
-                  <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-brand-primary">
-                      {s.sessionNumber}
-                    </td>
-                    <td className="py-3 px-4 text-xs font-mono">{s.sessionDate}</td>
-                    <td className="py-3 px-4 font-medium text-slate-900">{s.studentName}</td>
-                    <td className="py-3 px-4">
-                      <span className="inline-flex px-2 py-0.5 rounded text-xs font-semibold bg-purple-100 text-purple-800">
-                        {s.sessionType}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-600">{s.counselorName}</td>
-                    <td className="py-3 px-4 text-xs">
-                      {s.isSharedWithGuardian ? (
-                        <span className="text-emerald-600 font-medium">
-                          {bi('Published Summary', 'প্রকাশিত সারসংক্ষেপ')}
+          {loading ? (
+            <div className="p-8 text-center text-sm text-slate-500">
+              {bi('Loading counseling sessions...', 'কাউন্সেলিং সেশন লোড হচ্ছে...')}
+            </div>
+          ) : !isCounselor && !activeBreakGlass?.isActive ? (
+            <div className="p-10 text-center space-y-2">
+              <p className="text-sm font-semibold text-slate-700">
+                {bi('🔒 Protected Counseling Vault', '🔒 সুরক্ষিত কাউন্সেলিং ভল্ট')}
+              </p>
+              <p className="text-xs text-slate-500 max-w-lg mx-auto">
+                {canBreakGlass
+                  ? bi(
+                      'Session records are locked by default. Click "Request Emergency Break-Glass" and select a student with written justification to review sessions during a safety emergency.',
+                      'সেশন রেকর্ডসমূহ পূর্বনির্ধারিতভাবে লক করা আছে। জরুরি নিরাপত্তা পরিস্থিতিতে "জরুরি ব্রেক-গ্লাস অনুরোধ" বাটনে ক্লিক করে লিখিত কারণ দিয়ে নির্দিষ্ট শিক্ষার্থীর সেশন পর্যালোচনা করুন।',
+                    )
+                  : bi(
+                      'Only assigned counselors can view counseling sessions.',
+                      'শুধুমাত্র দায়িত্বপ্রাপ্ত কাউন্সেলররা কাউন্সেলিং সেশন দেখতে পারবেন।',
+                    )}
+              </p>
+            </div>
+          ) : sessions.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">
+              {bi('No counseling sessions recorded yet.', 'এখনো কোনো কাউন্সেলিং সেশন নথিভুক্ত হয়নি।')}
+            </div>
+          ) : (
+            <table className="w-full text-left rtl:text-right border-collapse text-sm">
+              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
+                <tr>
+                  <th className="py-3 px-4">{bi('Session No.', 'সেশন নং')}</th>
+                  <th className="py-3 px-4">{bi('Date', 'তারিখ')}</th>
+                  <th className="py-3 px-4">{bi('Student Name', 'শিক্ষার্থীর নাম')}</th>
+                  <th className="py-3 px-4">{bi('Session Type', 'সেশনের ধরন')}</th>
+                  <th className="py-3 px-4">{bi('Counselor', 'কাউন্সেলর')}</th>
+                  <th className="py-3 px-4">{bi('Guardian Summary', 'অভিভাবক সারসংক্ষেপ')}</th>
+                  <th className="py-3 px-4 text-center">{bi('Notes Access', 'নোটস অ্যাক্সেস')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-800">
+                {sessions.map((s) => {
+                  const hasAccess = canReadNotes(s);
+                  return (
+                    <tr key={s.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-4 font-mono font-bold text-brand-primary">
+                        {s.sessionNumber}
+                      </td>
+                      <td className="py-3 px-4 text-xs font-mono">{s.sessionDate}</td>
+                      <td className="py-3 px-4 font-medium text-slate-900">{s.studentName}</td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex px-2 py-0.5 rounded text-xs font-semibold bg-purple-100 text-purple-800">
+                          {s.sessionType}
                         </span>
-                      ) : (
-                        <span className="text-slate-400">
-                          {bi('Completely Private', 'সম্পূর্ণ অপ্রকাশিত')}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      {hasAccess ? (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => setSelectedSessionId(s.id)}
-                        >
-                          {bi('Read Notes 🔓', 'নোট পড়ুন 🔓')}
-                        </Button>
-                      ) : (
-                        <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
-                          <span>{bi('🔒 Protected', '🔒 সুরক্ষিত')}</span>
-                          {canBreakGlass && (
-                            <button
-                              onClick={() => {
-                                setBreakGlassStudentId(s.studentId);
-                                setBreakGlassModalOpen(true);
-                              }}
-                              className="text-rose-600 hover:underline font-semibold"
-                            >
-                              {bi('[Break-Glass]', '[ব্রেক-গ্লাস]')}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                      <td className="py-3 px-4 text-xs text-slate-600">{s.counselorName}</td>
+                      <td className="py-3 px-4 text-xs">
+                        {s.isSharedWithGuardian ? (
+                          <span className="text-emerald-600 font-medium">
+                            {bi('Published Summary', 'প্রকাশিত সারসংক্ষেপ')}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">
+                            {bi('Completely Private', 'সম্পূর্ণ অপ্রকাশিত')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-center">
+                        {hasAccess ? (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={detailLoadingId === s.id}
+                            onClick={() => void handleOpenSessionNotes(s.id)}
+                          >
+                            {detailLoadingId === s.id
+                              ? bi('Decrypting...', 'ডিক্রিপ্ট হচ্ছে...')
+                              : bi('Read Notes 🔓', 'নোট পড়ুন 🔓')}
+                          </Button>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
+                            <span>{bi('🔒 Protected', '🔒 সুরক্ষিত')}</span>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
 
@@ -377,6 +561,114 @@ export default function CounselingPage() {
             </p>
           </div>
         </div>
+      )}
+
+      {/* New Counseling Session Modal (Counselor / Super Admin) */}
+      {newSessionOpen && (
+        <Modal
+          isOpen={newSessionOpen}
+          onClose={() => setNewSessionOpen(false)}
+          title={bi('Record New Counseling Session', 'নতুন কাউন্সেলিং সেশন নথিভুক্ত করুন')}
+        >
+          <form onSubmit={(e) => void handleCreateSession(e)} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Select
+                label={bi('Select Student *', 'শিক্ষার্থী নির্বাচন করুন *')}
+                value={newStudentId}
+                onChange={(e) => setNewStudentId(e.target.value)}
+                required
+                options={[
+                  {
+                    label: bi('-- Choose Student --', '-- শিক্ষার্থী নির্বাচন করুন --'),
+                    value: '',
+                  },
+                  ...students.map((s) => ({
+                    value: s.id,
+                    label: `${s.nameBn || s.nameEn || 'Student'}${s.studentCode ? ` (${s.studentCode})` : ''}`,
+                  })),
+                ]}
+              />
+              <Input
+                label={bi('Session Date *', 'সেশনের তারিখ *')}
+                type="date"
+                value={newSessionDate}
+                onChange={(e) => setNewSessionDate(e.target.value)}
+                required
+              />
+            </div>
+
+            <Select
+              label={bi('Session Type *', 'সেশনের ধরন *')}
+              value={newSessionType}
+              onChange={(e) => setNewSessionType(e.target.value as CounselingSessionType)}
+              options={[
+                { label: bi('Individual', 'ব্যক্তিগত (INDIVIDUAL)'), value: 'INDIVIDUAL' },
+                { label: bi('Academic', 'একাডেমিক (ACADEMIC)'), value: 'ACADEMIC' },
+                { label: bi('Behavioral', 'আচরণগত (BEHAVIORAL)'), value: 'BEHAVIORAL' },
+                { label: bi('Trauma Support', 'ট্রমা সহায়তা (TRAUMA)'), value: 'TRAUMA' },
+                { label: bi('Crisis Intervention', 'সংকটকালীন সহায়তা (CRISIS)'), value: 'CRISIS' },
+                { label: bi('Family', 'পারিবারিক (FAMILY)'), value: 'FAMILY' },
+                { label: bi('Career Guidance', 'ক্যারিয়ার নির্দেশনা (CAREER)'), value: 'CAREER' },
+              ]}
+            />
+
+            <Textarea
+              label={bi(
+                'Confidential Session Notes (AES-256-GCM Encrypted) *',
+                'গোপনীয় সেশন নোটস (AES-256-GCM এনক্রিপ্টেড) *',
+              )}
+              value={newNotes}
+              onChange={(e) => setNewNotes(e.target.value)}
+              rows={4}
+              minLength={5}
+              required
+            />
+
+            <Textarea
+              label={bi('Action Plan (Encrypted, Optional)', 'কার্যপরিকল্পনা (এনক্রিপ্টেড, ঐচ্ছিক)')}
+              value={newActionPlan}
+              onChange={(e) => setNewActionPlan(e.target.value)}
+              rows={2}
+            />
+
+            <Textarea
+              label={bi(
+                'Guardian-Safe Summary (Optional)',
+                'অভিভাবকের জন্য নিরাপদ সারসংক্ষেপ (ঐচ্ছিক)',
+              )}
+              value={newSharedSummary}
+              onChange={(e) => setNewSharedSummary(e.target.value)}
+              rows={2}
+            />
+
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="newShareGuardian"
+                checked={newShareGuardian}
+                onChange={(e) => setNewShareGuardian(e.target.checked)}
+                className="w-4 h-4 rounded text-brand-primary"
+              />
+              <label htmlFor="newShareGuardian" className="text-xs text-slate-700">
+                {bi(
+                  'Share only the safe summary with guardian (full notes remain strictly private)',
+                  'শুধুমাত্র নিরাপদ সারসংক্ষেপ অভিভাবকের সাথে শেয়ার করুন (পূর্ণ নোট গোপন থাকবে)',
+                )}
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button type="button" variant="ghost" onClick={() => setNewSessionOpen(false)}>
+                {bi('Cancel', 'বাতিল')}
+              </Button>
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting
+                  ? bi('Encrypting & Saving...', 'এনক্রিপ্ট ও সেভ হচ্ছে...')
+                  : bi('🔒 Encrypt & Save Session', '🔒 এনক্রিপ্ট ও সেভ করুন')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {/* Break-Glass Authorization Modal */}
@@ -402,10 +694,16 @@ export default function CounselingPage() {
               label={bi('Target Student *', 'লক্ষ্য শিক্ষার্থী *')}
               value={breakGlassStudentId}
               onChange={(e) => setBreakGlassStudentId(e.target.value)}
-              options={sessions.map((s) => ({
-                label: `${s.studentName} (${s.sessionNumber})`,
-                value: s.studentId,
-              }))}
+              options={[
+                {
+                  label: bi('-- Choose Student --', '-- শিক্ষার্থী নির্বাচন করুন --'),
+                  value: '',
+                },
+                ...students.map((s) => ({
+                  label: `${s.nameBn || s.nameEn || 'Student'}${s.studentCode ? ` (${s.studentCode})` : ''}`,
+                  value: s.id,
+                })),
+              ]}
             />
 
             <Select
@@ -452,10 +750,12 @@ export default function CounselingPage() {
               </Button>
               <Button
                 variant="danger"
-                disabled={breakGlassReason.trim().length < 10}
-                onClick={handleInitiateBreakGlass}
+                disabled={submitting || !breakGlassStudentId || breakGlassReason.trim().length < 10}
+                onClick={() => void handleInitiateBreakGlass()}
               >
-                {bi('Approve Break-Glass & Reveal Notes', 'ব্রেক-গ্লাস অনুমোদন ও নোট প্রকাশ করুন')}
+                {submitting
+                  ? bi('Authorizing...', 'অনুমোদন হচ্ছে...')
+                  : bi('Approve Break-Glass & Reveal Notes', 'ব্রেক-গ্লাস অনুমোদন ও নোট প্রকাশ করুন')}
               </Button>
             </div>
           </div>
@@ -466,7 +766,7 @@ export default function CounselingPage() {
       {selectedSession && (
         <Modal
           isOpen={!!selectedSession}
-          onClose={() => setSelectedSessionId(null)}
+          onClose={() => setSelectedSession(null)}
           title={bi(
             `Counseling Notes: ${selectedSession.studentName}`,
             `কাউন্সেলিং নোট: ${selectedSession.studentName}`,
@@ -494,7 +794,7 @@ export default function CounselingPage() {
                 )}
               </h4>
               <p className="mt-1 text-sm text-slate-800 bg-slate-50 p-4 rounded-xl border border-slate-200 leading-relaxed font-sans">
-                {selectedSession.notes}
+                {selectedSession.notes || bi('No notes recorded.', 'কোনো নোট পাওয়া যায়নি।')}
               </p>
             </div>
 
@@ -519,7 +819,7 @@ export default function CounselingPage() {
             )}
 
             <div className="flex justify-end pt-2">
-              <Button variant="outline" onClick={() => setSelectedSessionId(null)}>
+              <Button variant="outline" onClick={() => setSelectedSession(null)}>
                 {bi('Close', 'বন্ধ করুন')}
               </Button>
             </div>

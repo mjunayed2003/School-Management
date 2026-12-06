@@ -64,6 +64,17 @@ export const scanQrAttendanceSchema = z
 
 export type ScanQrAttendanceDto = z.infer<typeof scanQrAttendanceSchema>;
 
+export const idCardScanAttendanceSchema = z
+  .object({
+    code: z.string().trim().min(1, 'Scanned ID card code is required').max(255),
+    date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format').optional(),
+    period: z.string().min(1).max(50).default('DAILY').optional(),
+    status: z.enum(['PRESENT', 'LATE']).default('PRESENT').optional(),
+  })
+  .strict();
+
+export type IdCardScanAttendanceDto = z.infer<typeof idCardScanAttendanceSchema>;
+
 export const staffAttendanceSchema = z
   .object({
     teacherId: z.string().uuid('teacherId must be a valid UUID'),

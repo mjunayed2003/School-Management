@@ -277,148 +277,41 @@ export default function AdmissionsPage() {
         createdAt?: string;
         cycleId?: string;
       }
-      const res = await apiClient.get<RawAdmissionApplication[]>(
-        `/api/admissions/applications?${queryParams.toString()}`,
-      );
-      if (Array.isArray(res) && res.length > 0) {
-        const mapped: ApplicationItem[] = res.map((a) => ({
-          id: a.id,
-          trackingCode: a.trackingCode,
-          applicantName: a.nameEn || a.nameBn || '',
-          applicantNameBn: a.nameBn || a.nameEn || '',
-          applicantNameEn: a.nameEn || a.nameBn || '',
-          appliedClass: a.cycle?.level?.name || a.cycle?.level?.nameBn || 'Class',
-          appliedClassBn: a.cycle?.level?.nameBn || a.cycle?.level?.name || 'শ্রেণি',
-          guardianName: a.guardianNameEn || a.guardianNameBn || '',
-          guardianNameBn: a.guardianNameBn || a.guardianNameEn || '',
-          guardianPhone: a.guardianPhone || '017********',
-          guardianRelationship: a.guardianRelationship || 'FATHER',
-          gender: a.gender || 'MALE',
-          dateOfBirth: a.dateOfBirth ? a.dateOfBirth.split('T')[0] || '' : '',
-          birthRegNo: a.birthRegNo || '',
-          religion: a.religion || '',
-          bloodGroup: a.bloodGroup || '',
-          previousSchool: a.previousSchool || '',
-          previousGpa: a.previousGpa ? Number(a.previousGpa) : null,
-          quotaApplied: a.quotaApplied || null,
-          testScore: a.testMarks ? Number(a.testMarks) : a.meritScore ? Number(a.meritScore) : 0,
-          status: a.status,
-          appliedDate: a.createdAt
-            ? new Date(a.createdAt).toISOString().split('T')[0]!
-            : '2026-11-01',
-          appliedDateBn: a.createdAt
-            ? new Date(a.createdAt).toISOString().split('T')[0]!
-            : '২০২৬-১১-০১',
-          cycleId: a.cycleId || '',
-        }));
-        setApplications(mapped);
-      } else {
-        // Fallback default sample applications if clean database
-        setApplications([
-          {
-            id: 'app-001',
-            trackingCode: 'ADM-2026-8801',
-            applicantName: 'Tahmid Alim',
-            applicantNameBn: 'তাহমিদ আলিম',
-            applicantNameEn: 'Tahmid Alim',
-            appliedClass: 'Class 6',
-            appliedClassBn: 'ষষ্ঠ শ্রেণি (Class 6)',
-            guardianName: 'Md. Abdur Rashid',
-            guardianNameBn: 'মোঃ আব্দুর রশিদ',
-            guardianPhone: '01712000001',
-            guardianRelationship: 'FATHER',
-            gender: 'MALE',
-            dateOfBirth: '2014-03-12',
-            birthRegNo: '20141234567890123',
-            religion: 'ISLAM',
-            bloodGroup: 'B_POSITIVE',
-            previousSchool: 'Dhanmondi Model School',
-            previousSchoolBn: 'ধানমন্ডি মডেল স্কুল',
-            previousGpa: 4.8,
-            quotaApplied: 'General',
-            quotaAppliedBn: 'সাধারণ (General)',
-            testScore: 88,
-            status: 'UNDER_REVIEW',
-            appliedDate: '2026-11-10',
-          },
-          {
-            id: 'app-002',
-            trackingCode: 'ADM-2026-8802',
-            applicantName: 'Sadia Jahan',
-            applicantNameBn: 'সাদিয়া জাহান',
-            applicantNameEn: 'Sadia Jahan',
-            appliedClass: 'Class 6',
-            appliedClassBn: 'ষষ্ঠ শ্রেণি (Class 6)',
-            guardianName: 'Md. Jahedul Islam',
-            guardianNameBn: 'মোঃ জাহেদুল ইসলাম',
-            guardianPhone: '01712000002',
-            guardianRelationship: 'FATHER',
-            gender: 'FEMALE',
-            dateOfBirth: '2014-07-22',
-            birthRegNo: '20141234567890124',
-            religion: 'ISLAM',
-            bloodGroup: 'A_POSITIVE',
-            previousSchool: 'Motijheel Govt. Primary School',
-            previousSchoolBn: 'মতিঝিল সরকারি প্রাথমিক বিদ্যালয়',
-            previousGpa: 5.0,
-            quotaApplied: 'General',
-            quotaAppliedBn: 'সাধারণ',
-            testScore: 94,
-            status: 'SELECTED',
-            appliedDate: '2026-11-11',
-          },
-          {
-            id: 'app-003',
-            trackingCode: 'ADM-2026-8803',
-            applicantName: 'Mahmudul Hasan',
-            applicantNameBn: 'মাহমুদুল হাসান',
-            applicantNameEn: 'Mahmudul Hasan',
-            appliedClass: 'Class 9',
-            appliedClassBn: 'নবম শ্রেণি (Class 9)',
-            guardianName: 'Mst. Farida Begum',
-            guardianNameBn: 'মোছাঃ ফরিদা বেগম',
-            guardianPhone: '01712000003',
-            guardianRelationship: 'MOTHER',
-            gender: 'MALE',
-            dateOfBirth: '2011-05-18',
-            birthRegNo: '20111234567890125',
-            religion: 'ISLAM',
-            bloodGroup: 'O_POSITIVE',
-            previousSchool: 'Uttara High School',
-            previousSchoolBn: 'উত্তরা হাই স্কুল',
-            previousGpa: 4.5,
-            quotaApplied: null,
-            testScore: 72,
-            status: 'SUBMITTED',
-            appliedDate: '2026-11-12',
-          },
-          {
-            id: 'app-004',
-            trackingCode: 'ADM-2026-8804',
-            applicantName: 'Nusrat Faria',
-            applicantNameBn: 'নুসরাত ফারিয়া',
-            applicantNameEn: 'Nusrat Faria',
-            appliedClass: 'Class 1',
-            appliedClassBn: 'প্রথম শ্রেণি (Class 1)',
-            guardianName: 'Md. Kamrul Huda',
-            guardianNameBn: 'মোঃ কামরুল হুদা',
-            guardianPhone: '01712000004',
-            guardianRelationship: 'FATHER',
-            gender: 'FEMALE',
-            dateOfBirth: '2019-11-05',
-            birthRegNo: '20191234567890126',
-            religion: 'ISLAM',
-            bloodGroup: 'AB_POSITIVE',
-            previousSchool: 'Little Stars Nursery',
-            previousSchoolBn: 'লিটল স্টারস নার্সারি',
-            previousGpa: null,
-            quotaApplied: null,
-            testScore: 91,
-            status: 'SELECTED',
-            appliedDate: '2026-11-13',
-          },
-        ]);
-      }
+      const res = await apiClient.get<
+        RawAdmissionApplication[] | { data?: RawAdmissionApplication[] }
+      >(`/api/admissions/applications?${queryParams.toString()}`);
+      const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      const mapped: ApplicationItem[] = list.map((a) => ({
+        id: a.id,
+        trackingCode: a.trackingCode,
+        applicantName: a.nameEn || a.nameBn || '',
+        applicantNameBn: a.nameBn || a.nameEn || '',
+        applicantNameEn: a.nameEn || a.nameBn || '',
+        appliedClass: a.cycle?.level?.name || a.cycle?.level?.nameBn || 'Class',
+        appliedClassBn: a.cycle?.level?.nameBn || a.cycle?.level?.name || 'শ্রেণি',
+        guardianName: a.guardianNameEn || a.guardianNameBn || '',
+        guardianNameBn: a.guardianNameBn || a.guardianNameEn || '',
+        guardianPhone: a.guardianPhone || '017********',
+        guardianRelationship: a.guardianRelationship || 'FATHER',
+        gender: a.gender || 'MALE',
+        dateOfBirth: a.dateOfBirth ? a.dateOfBirth.split('T')[0] || '' : '',
+        birthRegNo: a.birthRegNo || '',
+        religion: a.religion || '',
+        bloodGroup: a.bloodGroup || '',
+        previousSchool: a.previousSchool || '',
+        previousGpa: a.previousGpa ? Number(a.previousGpa) : null,
+        quotaApplied: a.quotaApplied || null,
+        testScore: a.testMarks ? Number(a.testMarks) : a.meritScore ? Number(a.meritScore) : 0,
+        status: a.status,
+        appliedDate: a.createdAt
+          ? new Date(a.createdAt).toISOString().split('T')[0]!
+          : '2026-11-01',
+        appliedDateBn: a.createdAt
+          ? new Date(a.createdAt).toISOString().split('T')[0]!
+          : '২০২৬-১১-০১',
+        cycleId: a.cycleId || '',
+      }));
+      setApplications(mapped);
     } catch {
       // Keep state
     } finally {

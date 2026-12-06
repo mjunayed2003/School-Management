@@ -12,11 +12,13 @@ import PortalNoticesPage from '../app/(portal)/portal/notices/page';
 import PortalFeedbackPage from '../app/(portal)/portal/feedback/page';
 import VisitorGatePage from '../app/(dashboard)/dashboard/visitors/page';
 import EvaluationsDashboardPage from '../app/(dashboard)/dashboard/evaluations/page';
+import ComplaintsStaffInboxPage from '../app/(dashboard)/dashboard/complaints/page';
 
 import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import { BrandingProvider } from '../lib/branding/branding-context';
 import { PortalChildProvider } from '../lib/portal/portal-child-context';
+import { apiClient } from '../lib/api-client';
 import type { CurrentUser } from '../lib/auth/types';
 
 // Mock next/navigation
@@ -174,6 +176,68 @@ describe('Communication, Academics & Security Screens', () => {
       expect(screen.getByText('বেনামী (Anonymous)')).toBeDefined();
       expect(screen.getByText(/ফ্যান ও লাইট মেরামতের কাজ প্রক্রিয়াধীন/i)).toBeDefined();
     });
+
+    it('staff complaints inbox loads live complaints from API and allows status resolution', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/complaints/cmp-1111')) {
+          return {
+            id: 'cmp-1111',
+            trackingCode: 'CMP-LIVE-0001',
+            type: 'COMPLAINT',
+            category: 'FACILITY',
+            priority: 'URGENT',
+            title: 'Room 204 fan not working',
+            description: 'Ceiling fan stopped working during class.',
+            isAnonymous: false,
+            status: 'OPEN',
+            createdAt: '2026-12-01T10:00:00Z',
+            internalNotes: [],
+          };
+        }
+        if (url.startsWith('/api/v1/complaints')) {
+          return [
+            {
+              id: 'cmp-1111',
+              trackingCode: 'CMP-LIVE-0001',
+              type: 'COMPLAINT',
+              category: 'FACILITY',
+              priority: 'URGENT',
+              title: 'Room 204 fan not working',
+              description: 'Ceiling fan stopped working during class.',
+              isAnonymous: false,
+              status: 'OPEN',
+              createdAt: '2026-12-01T10:00:00Z',
+            },
+          ];
+        }
+        return [];
+      });
+      const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({ success: true });
+
+      try {
+        const managerUser: CurrentUser = {
+          id: 'usr-principal-1',
+          name: 'Principal',
+          role: 'PRINCIPAL',
+          permissions: ['complaint.manage', 'complaint.submit'],
+        };
+        renderWithUser(<ComplaintsStaffInboxPage />, managerUser);
+
+        expect(await screen.findByText('Room 204 fan not working')).toBeDefined();
+        expect(screen.getByText(/CMP-LIVE-0001/)).toBeDefined();
+
+        const investigateBtn = screen.getByRole('button', { name: /তদন্ত ও নিষ্পত্তি/i });
+        fireEvent.click(investigateBtn);
+
+        const updateBtn = await screen.findByRole('button', { name: /অবস্থা সংরক্ষণ করুন/i });
+        fireEvent.click(updateBtn);
+
+        expect(await screen.findByText(/অভিযোগের অবস্থা সফলভাবে আপডেট হয়েছে/i)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+        putSpy.mockRestore();
+      }
+    });
   });
 
   describe('4. Notice Board & Audience Targeting', () => {
@@ -221,75 +285,145 @@ describe('Communication, Academics & Security Screens', () => {
       expect(await screen.findByText(/ধন্যবাদ! আপনার মূল্যবান মতামত গৃহীত হয়েছে/i)).toBeDefined();
     });
 
-    it('evaluation dashboard enforces k-anonymity privacy shield when sample size is small', () => {
-      const staffEvaluationManager: CurrentUser = {
-        id: 'usr-eval-mgr',
-        name: 'অধ্যক্ষ মহোদয়',
-        role: 'PRINCIPAL',
-        permissions: ['academic.manage'],
-      };
+    it('evaluation dashboard loads live performance cycles from HR API', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/hr/performance/cycles') {
+          return [
+            {
+              id: 'cyc-1111',
+              title: 'বার্ষিক শিক্ষণ মান ও শ্রেণিকক্ষ পরিবেশ মূল্যায়ন ২০২৬',
+              cycleType: 'ANNUAL',
+              status: 'ACTIVE',
+              startDate: '2026-11-01',
+              endDate: '2026-12-01',
+              _count: { reviews: 12 },
+            },
+          ];
+        }
+        return [];
+      });
 
-      renderWithUser(<EvaluationsDashboardPage />, staffEvaluationManager);
+      try {
+        const staffEvaluationManager: CurrentUser = {
+          id: 'usr-eval-mgr',
+          name: 'অধ্যক্ষ মহোদয়',
+          role: 'PRINCIPAL',
+          permissions: ['academic.manage'],
+        };
 
-      // Verify dashboard rendered
-      expect(screen.getByText(/বার্ষিক শিক্ষণ মান ও শ্রেণিকক্ষ পরিবেশ মূল্যায়ন/i)).toBeDefined();
+        renderWithUser(<EvaluationsDashboardPage />, staffEvaluationManager);
 
-      // Open results for a form
-      const resultsBtn = screen.getAllByText(/ফলাফল বিশ্লেষণ দেখুন →/i);
-      if (resultsBtn[0]) {
-        fireEvent.click(resultsBtn[0]);
+        // Verify live evaluation cycle rendered
+        expect(await screen.findByText(/বার্ষিক শিক্ষণ মান ও শ্রেণিকক্ষ পরিবেশ মূল্যায়ন/i)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
       }
-
-      // Large responses form (142 responses) renders distribution
-      expect(screen.getByText(/স্টার রেটিং বণ্টন/i)).toBeDefined();
     });
   });
 
   describe('6. Visitor Gate Screen & Blacklist Enforcement', () => {
-    it('displays pre-registered visitors and allows gate check-in with badge allocation', () => {
-      renderWithUser(<VisitorGatePage />, staffUser);
+    it('displays pre-registered visitors and allows gate check-in with badge allocation', async () => {
+      let checkedIn = false;
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/visitors/blacklist')) return [];
+        if (url.startsWith('/api/v1/visitors')) {
+          return {
+            data: [
+              {
+                id: 'vis-1',
+                visitorName: 'মো. রফিকুল ইসলাম',
+                phone: '01712345678',
+                purpose: 'Lab inspection',
+                status: 'CHECKED_IN',
+                badgeNumber: 'VIS-101',
+              },
+              {
+                id: 'vis-2',
+                visitorName: 'ফারহানা আহমেদ',
+                phone: '01819876543',
+                purpose: 'TC discussion',
+                status: checkedIn ? 'CHECKED_IN' : 'PRE_REGISTERED',
+                badgeNumber: checkedIn ? 'VIS-102' : null,
+              },
+            ],
+            total: 2,
+          };
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async () => {
+        checkedIn = true;
+        return { success: true };
+      });
 
-      expect(screen.getByText('মো. রফিকুল ইসলাম')).toBeDefined();
-      expect(screen.getByText('ফারহানা আহমেদ')).toBeDefined();
+      try {
+        renderWithUser(<VisitorGatePage />, staffUser);
 
-      // Click check-in for pre-registered visitor
-      const checkInBtn = screen.getByText('প্রবেশ করান');
-      fireEvent.click(checkInBtn);
+        expect(await screen.findByText('মো. রফিকুল ইসলাম')).toBeDefined();
+        expect(screen.getByText('ফারহানা আহমেদ')).toBeDefined();
 
-      // Check-in modal appears
-      expect(screen.getByText('গেটে দর্শনার্থী প্রবেশ ও ব্যাজ বরাদ্দ')).toBeDefined();
-      const confirmCheckInBtn = screen.getByText('প্রবেশ নিশ্চিত করুন');
-      fireEvent.click(confirmCheckInBtn);
+        // Click check-in for pre-registered visitor
+        const checkInBtn = screen.getByText('প্রবেশ করান');
+        fireEvent.click(checkInBtn);
 
-      // Visitor should now be inside
-      expect(screen.getAllByText(/ভেতরে/i).length).toBeGreaterThan(0);
+        // Check-in modal appears
+        expect(screen.getByText('গেটে দর্শনার্থী প্রবেশ ও ব্যাজ বরাদ্দ')).toBeDefined();
+        const confirmCheckInBtn = screen.getByText('প্রবেশ নিশ্চিত করুন');
+        fireEvent.click(confirmCheckInBtn);
+
+        // Visitor should now be inside
+        expect(await screen.findByText(/দর্শনার্থী প্রবেশ নিশ্চিত ও ব্যাজ বরাদ্দ হয়েছে/i)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
 
-    it('triggers security blacklist alert if visitor phone is in blacklist', () => {
-      renderWithUser(<VisitorGatePage />, staffUser);
+    it('triggers security blacklist alert if visitor phone is in blacklist', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/visitors/blacklist')) {
+          return [
+            {
+              id: 'bl-1',
+              visitorName: 'Banned Person',
+              phone: '01711999999',
+              reason: 'Prior security violation',
+            },
+          ];
+        }
+        return { data: [], total: 0 };
+      });
 
-      // Open walk-in visitor modal
-      const walkInBtn = screen.getByText('+ নতুন ওয়াক-ইন দর্শনার্থী');
-      fireEvent.click(walkInBtn);
+      try {
+        renderWithUser(<VisitorGatePage />, staffUser);
 
-      // Fill in blacklisted phone
-      const nameInput = screen.getByLabelText(/দর্শনার্থীর নাম \*/i);
-      const phoneInput = screen.getByLabelText(/মোবাইল নম্বর \(১১ ডিজিট\) \*/i);
-      const purposeInput = screen.getByLabelText(/সাক্ষাতের উদ্দেশ্য \*/i);
-      const hostInput = screen.getByLabelText(/যার সাথে সাক্ষাৎ করবেন \(হোস্ট\) \*/i);
+        // Open walk-in visitor modal
+        const walkInBtn = await screen.findByText('+ নতুন ওয়াক-ইন দর্শনার্থী');
+        fireEvent.click(walkInBtn);
 
-      fireEvent.change(nameInput, { target: { value: 'সন্দেহভাজন ব্যক্তি' } });
-      fireEvent.change(phoneInput, { target: { value: '01711999999' } }); // blacklisted
-      fireEvent.change(purposeInput, { target: { value: 'অনুপ্রবেশ' } });
-      fireEvent.change(hostInput, { target: { value: 'অধ্যক্ষ' } });
+        // Fill in blacklisted phone
+        const nameInput = screen.getByLabelText(/দর্শনার্থীর নাম \*/i);
+        const phoneInput = screen.getByLabelText(/মোবাইল নম্বর \(১১ ডিজিট\) \*/i);
+        const purposeInput = screen.getByLabelText(/সাক্ষাতের উদ্দেশ্য \*/i);
+        const hostInput = screen.getByLabelText(/যার সাথে সাক্ষাৎ করবেন \(হোস্ট\) \*/i);
 
-      const submitBtn = screen.getByText('নিবন্ধন সম্পন্ন করুন');
-      fireEvent.click(submitBtn);
+        fireEvent.change(nameInput, { target: { value: 'সন্দেহভাজন ব্যক্তি' } });
+        fireEvent.change(phoneInput, { target: { value: '01711999999' } }); // blacklisted
+        fireEvent.change(purposeInput, { target: { value: 'অনুপ্রবেশ' } });
+        fireEvent.change(hostInput, { target: { value: 'অধ্যক্ষ' } });
 
-      // Prominent security blacklist alert must be shown
-      const alert = screen.getByRole('alert');
-      expect(alert).toBeDefined();
-      expect(alert.textContent).toContain('নিরাপত্তা সতর্কতা: দর্শনার্থী কালোতালিকাভুক্ত (Blacklisted)!');
+        const submitBtn = screen.getByText('নিবন্ধন সম্পন্ন করুন');
+        fireEvent.click(submitBtn);
+
+        // Prominent security blacklist alert must be shown
+        const alert = await screen.findByRole('alert');
+        expect(alert).toBeDefined();
+        expect(alert.textContent).toContain(
+          'নিরাপত্তা সতর্কতা: দর্শনার্থী কালোতালিকাভুক্ত (Blacklisted)!',
+        );
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 

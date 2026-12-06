@@ -5,6 +5,7 @@ import {
   Get,
   Inject,
   Param,
+  ParseUUIDPipe,
   Post,
   Put,
   Query,
@@ -81,7 +82,7 @@ export class CounselingController {
    */
   @Post('break-glass/:id/revoke')
   @RequireCounselingPermission('counseling.breakglass')
-  async revokeBreakGlass(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async revokeBreakGlass(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     return this.counselingService.revokeBreakGlass(tenantId, id, principal);
@@ -96,7 +97,7 @@ export class CounselingController {
   @RequireCounselingPermission('counseling.read')
   async getSessionById(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Query('reasonCode') reasonCode?: string,
   ) {
     const principal = req.user!;
@@ -118,7 +119,7 @@ export class CounselingController {
   @RequireCounselingPermission('counseling.write')
   async updateSession(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -132,7 +133,7 @@ export class CounselingController {
    */
   @Delete('sessions/:id')
   @RequireCounselingPermission('counseling.write')
-  async deleteSession(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async deleteSession(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     return this.counselingService.deleteSession(tenantId, id, principal);

@@ -254,6 +254,27 @@ export class LmsController {
     return this.assignmentService.releaseGrades(principal.tenantId, assignmentId, principal);
   }
 
+  @Get('assignments')
+  @RequireLmsPermission('lms.read')
+  async listAssignments(
+    @Req() req: RequestWithPrincipal,
+    @Query('teacherId') teacherId?: string,
+    @Query('courseId') courseId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const principal = req.user!;
+    const parsedLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+    return this.assignmentService.listAssignments(
+      principal.tenantId,
+      {
+        ...(teacherId ? { teacherId } : {}),
+        ...(courseId ? { courseId } : {}),
+        limit: parsedLimit,
+      },
+      principal,
+    );
+  }
+
   @Get('assignments/:id')
   @RequireLmsPermission('lms.read')
   async getAssignment(@Req() req: RequestWithPrincipal, @Param('id') assignmentId: string) {

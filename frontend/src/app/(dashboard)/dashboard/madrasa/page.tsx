@@ -5,10 +5,41 @@ import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
 import { Can } from '@/components/auth/can';
 import { HijriDateToggle } from '@/components/madrasa/hijri-date-toggle';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export default function MadrasaDashboardHubPage() {
   const { bi } = useDashboardI18n();
+  const { user } = useAuth();
+  const enabledFeatures = Array.isArray(user?.enabledFeatures)
+    ? user.enabledFeatures.map((f) => f.toUpperCase())
+    : [];
+  const isMadrasaEnabled = enabledFeatures.includes('MADRASA');
+
+  if (user && !isMadrasaEnabled) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 max-w-2xl mx-auto text-center space-y-4 shadow-xs">
+        <div className="text-4xl">🕌</div>
+        <h1 className="text-xl font-bold text-slate-900">
+          {bi('Madrasa & Hifz Module Not Subscribed', 'মাদরাসা ও হিফজ মডিউল সাবস্ক্রাইব করা নেই')}
+        </h1>
+        <p className="text-sm text-slate-600">
+          {bi(
+            'Your institution plan does not include the Madrasa & Hifz module. Upgrade your subscription or contact platform support to enable it.',
+            'আপনার প্রতিষ্ঠানের বর্তমান প্ল্যানে মাদরাসা ও হিফজ মডিউল যুক্ত নেই। এটি চালু করতে সাবস্ক্রিপশন আপগ্রেড করুন অথবা সাপোর্টে যোগাযোগ করুন।',
+          )}
+        </p>
+        <div className="pt-2">
+          <Link
+            href="/dashboard/billing"
+            className="inline-flex items-center px-4 py-2 rounded-xl bg-brand-primary text-white text-sm font-semibold hover:opacity-90 transition"
+          >
+            {bi('Go to Subscription & Billing →', 'সাবস্ক্রিপশন ও বিলিং পেজে যান →')}
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

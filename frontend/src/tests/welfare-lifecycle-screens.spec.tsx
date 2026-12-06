@@ -10,6 +10,7 @@ import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import { BrandingProvider } from '../lib/branding/branding-context';
 import { PortalChildProvider } from '../lib/portal/portal-child-context';
+import { apiClient } from '../lib/api-client';
 import type { CurrentUser } from '../lib/auth/types';
 
 // Mock next/navigation
@@ -130,41 +131,99 @@ describe('Welfare & Lifecycle Frontend Screens (Unit & Integration)', () => {
   // 1. Promotion Wizard Flow
   // ============================================================================
   describe('1. Promotion Wizard Flow', () => {
-    it('renders candidate preview table and allows manual overrides with reason and commit', async () => {
-      renderWithUser(<PromotionWizardPage />, principalUser);
-
-      // Verify title & candidates preview
-      expect(screen.getByText(/শিক্ষার্থী প্রমোশন ও পরবর্তী বর্ষে স্থানান্তর/i)).toBeDefined();
-      expect(screen.getByText(/তানভীর আহমেদ/i)).toBeDefined();
-      expect(screen.getByText(/ফারহান চৌধুরী/i)).toBeDefined();
-
-      // Open manual override for candidate
-      const overrideButtons = screen.getAllByRole('button', { name: /ওভাররাইড/i });
-      fireEvent.click(overrideButtons[0]!);
-
-      expect(screen.getByText(/সিদ্ধান্ত ওভাররাইড করুন/i)).toBeDefined();
-
-      // Enter override reason
-      const reasonInput = screen.getByLabelText(/ওভাররাইডের সুনির্দিষ্ট কারণ/i);
-      fireEvent.change(reasonInput, {
-        target: { value: 'অভিভাবকের বিশেষ লিখিত আবেদনের প্রেক্ষিতে' },
+    it('renders candidate preview table from live API and allows manual overrides with reason and commit', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/academic-structure/years') {
+          return [
+            { id: '11111111-1111-4111-8111-111111111111', name: '2026' },
+            { id: '22222222-2222-4222-8222-222222222222', name: '2027' },
+          ];
+        }
+        if (url === '/api/v1/academic-structure/levels') {
+          return [{ id: '33333333-3333-4333-8333-333333333333', name: 'Class 9' }];
+        }
+        return [];
       });
-
-      const saveBtn = screen.getByRole('button', { name: /সংরক্ষণ করুন/i });
-      fireEvent.click(saveBtn);
-
-      // Open commit dialog
-      const commitBtn = screen.getByRole('button', { name: /ব্যাচ প্রমোশন চূড়ান্ত করুন/i });
-      fireEvent.click(commitBtn);
-
-      expect(screen.getByText(/প্রমোশন ব্যাচ চূড়ান্ত নিশ্চিতকরণ/i)).toBeDefined();
-
-      const confirmBtn = screen.getByRole('button', { name: /হ্যাঁ, প্রমোশন কার্যকর করুন/i });
-      fireEvent.click(confirmBtn);
-
-      await waitFor(() => {
-        expect(screen.getByText(/প্রমোশন সফলভাবে সম্পন্ন হয়েছে/i)).toBeDefined();
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/promotion/preview') {
+          return {
+            batchId: '44444444-4444-4444-8444-444444444444',
+            items: [
+              {
+                studentId: '55555555-5555-4555-8555-555555555555',
+                studentName: 'তানভীর আহমেদ',
+                currentRoll: 1,
+                proposedAction: 'PROMOTE',
+                finalAction: 'PROMOTE',
+                attendancePercentage: 94,
+              },
+              {
+                studentId: '66666666-6666-4666-8666-666666666666',
+                studentName: 'ফারহান চৌধুরী',
+                currentRoll: 2,
+                proposedAction: 'REPEAT',
+                finalAction: 'REPEAT',
+                attendancePercentage: 62,
+              },
+            ],
+          };
+        }
+        return { success: true };
       });
+      const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValue({ success: true });
+
+      try {
+        renderWithUser(<PromotionWizardPage />, principalUser);
+
+        expect(screen.getByText(/শিক্ষার্থী প্রমোশন ও পরবর্তী বর্ষে স্থানান্তর/i)).toBeDefined();
+
+        // Trigger live preview
+        const previewBtn = await screen.findByRole('button', {
+          name: /লাইভ প্রমোশন প্রিভিউ তৈরি করুন/i,
+        });
+        await waitFor(() => expect((previewBtn as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(previewBtn);
+
+        await waitFor(() => {
+          expect(screen.getByText(/তানভীর আহমেদ/i)).toBeDefined();
+          expect(screen.getByText(/ফারহান চৌধুরী/i)).toBeDefined();
+        });
+
+        // Open manual override for candidate
+        const overrideButtons = screen.getAllByRole('button', { name: /ওভাররাইড/i });
+        fireEvent.click(overrideButtons[0]!);
+
+        expect(screen.getByText(/সিদ্ধান্ত ওভাররাইড করুন/i)).toBeDefined();
+
+        const reasonInput = screen.getByLabelText(/ওভাররাইডের সুনির্দিষ্ট কারণ/i);
+        fireEvent.change(reasonInput, {
+          target: { value: 'অভিভাবকের বিশেষ লিখিত আবেদনের প্রেক্ষিতে' },
+        });
+
+        const saveBtn = screen.getByRole('button', { name: /সংরক্ষণ করুন/i });
+        fireEvent.click(saveBtn);
+
+        await waitFor(() => {
+          expect(screen.queryByText(/সিদ্ধান্ত ওভাররাইড করুন/i)).toBeNull();
+        });
+
+        // Open commit dialog
+        const commitBtn = screen.getByRole('button', { name: /ব্যাচ প্রমোশন চূড়ান্ত করুন/i });
+        fireEvent.click(commitBtn);
+
+        expect(screen.getByText(/প্রমোশন ব্যাচ চূড়ান্ত নিশ্চিতকরণ/i)).toBeDefined();
+
+        const confirmBtn = screen.getByRole('button', { name: /হ্যাঁ, প্রমোশন কার্যকর করুন/i });
+        fireEvent.click(confirmBtn);
+
+        await waitFor(() => {
+          expect(screen.getByText(/ব্যাচ প্রমোশন সফলভাবে সম্পন্ন হয়েছে/i)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+        patchSpy.mockRestore();
+      }
     });
   });
 
@@ -198,54 +257,157 @@ describe('Welfare & Lifecycle Frontend Screens (Unit & Integration)', () => {
   // 3. Counseling Break-Glass Emergency Flow
   // ============================================================================
   describe('3. Counseling Break-Glass Emergency Flow', () => {
-    it('counselor views notes directly without break-glass', () => {
-      renderWithUser(<CounselingPage />, counselorUser);
+    it('counselor views notes directly without break-glass', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/counseling/sessions/')) {
+          return {
+            id: 'cs-1111',
+            sessionNumber: 'CS-2026-0008',
+            studentId: '11111111-1111-4111-8111-111111111111',
+            studentName: 'রাকিব হাসান',
+            counselorName: 'ফাহমিদা নাসরিন',
+            sessionDate: '2026-11-14',
+            sessionType: 'TRAUMA',
+            notes: 'Encrypted session notes decrypted for counselor',
+            isSharedWithGuardian: false,
+            isSharedWithStudent: false,
+          };
+        }
+        if (url.startsWith('/api/v1/counseling/sessions')) {
+          return {
+            data: [
+              {
+                id: 'cs-1111',
+                sessionNumber: 'CS-2026-0008',
+                studentId: '11111111-1111-4111-8111-111111111111',
+                studentName: 'রাকিব হাসান',
+                counselorName: 'ফাহমিদা নাসরিন',
+                sessionDate: '2026-11-14',
+                sessionType: 'TRAUMA',
+                isSharedWithGuardian: false,
+                isSharedWithStudent: false,
+              },
+            ],
+            total: 1,
+          };
+        }
+        return [];
+      });
 
-      // Counselor sees unlocked note buttons
-      const readButtons = screen.getAllByRole('button', { name: /নোট পড়ুন 🔓/i });
-      expect(readButtons.length).toBeGreaterThan(0);
+      try {
+        renderWithUser(<CounselingPage />, counselorUser);
 
-      fireEvent.click(readButtons[0]!);
-      expect(screen.getByText(/🔒 সেশন নোটস \(AES-256-GCM Decrypted\)/i)).toBeDefined();
+        // Counselor sees unlocked note buttons from live API
+        const readButtons = await screen.findAllByRole('button', { name: /নোট পড়ুন 🔓/i });
+        expect(readButtons.length).toBeGreaterThan(0);
+
+        fireEvent.click(readButtons[0]!);
+        await waitFor(() => {
+          expect(screen.getByText(/🔒 সেশন নোটস \(AES-256-GCM Decrypted\)/i)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
     it('requires principal to submit written justification and shows active countdown timer', async () => {
-      renderWithUser(<CounselingPage />, principalUser);
-
-      // Notes initially locked
-      expect(screen.getAllByText(/🔒 সুরক্ষিত/i).length).toBeGreaterThan(0);
-
-      // Principal initiates break-glass
-      const breakGlassBtn = screen.getByRole('button', { name: /জরুরি ব্রেক-গ্লাস অনুরোধ/i });
-      fireEvent.click(breakGlassBtn);
-
-      expect(screen.getByText(/জরুরি ব্রেক-গ্লাস এক্সেস অনুমোদন ফরম/i)).toBeDefined();
-
-      const reasonField = screen.getByLabelText(/জরুরি ব্রেক-গ্লাস ব্যবহারের সুনির্দিষ্ট কারণ/i);
-      fireEvent.change(reasonField, {
-        target: { value: 'শিক্ষার্থীর তাৎক্ষণিক আত্মঘাতী ঝুঁকির আশঙ্কা প্রকাশ পাওয়ায় জরুরি পর্যালোচনা' },
+      const studentId = '11111111-1111-4111-8111-111111111111';
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return [{ id: studentId, nameBn: 'রাকিব হাসান', studentCode: 'ST-01' }];
+        }
+        if (url.startsWith('/api/v1/counseling/sessions/')) {
+          return {
+            id: 'cs-1111',
+            sessionNumber: 'CS-2026-0008',
+            studentId,
+            studentName: 'রাকিব হাসান',
+            counselorName: 'ফাহমিদা নাসরিন',
+            sessionDate: '2026-11-14',
+            sessionType: 'TRAUMA',
+            notes: 'Emergency decrypted notes',
+            isSharedWithGuardian: false,
+            isSharedWithStudent: false,
+          };
+        }
+        if (url.startsWith('/api/v1/counseling/sessions')) {
+          return {
+            data: [
+              {
+                id: 'cs-1111',
+                sessionNumber: 'CS-2026-0008',
+                studentId,
+                studentName: 'রাকিব হাসান',
+                counselorName: 'ফাহমিদা নাসরিন',
+                sessionDate: '2026-11-14',
+                sessionType: 'TRAUMA',
+                isSharedWithGuardian: false,
+                isSharedWithStudent: false,
+              },
+            ],
+            total: 1,
+          };
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/counseling/break-glass') {
+          return {
+            id: 'bg-1111',
+            studentId,
+            isActive: true,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          };
+        }
+        return { success: true };
       });
 
-      const submitBtn = screen.getByRole('button', { name: /ব্রেক-গ্লাস অনুমোদন ও নোট প্রকাশ করুন/i });
-      fireEvent.click(submitBtn);
+      try {
+        renderWithUser(<CounselingPage />, principalUser);
 
-      // Active countdown banner appears!
-      await waitFor(() => {
-        expect(screen.getByRole('alert')).toBeDefined();
-        expect(screen.getByText(/জরুরি ব্রেক-গ্লাস মোড সক্রিয়/i)).toBeDefined();
-      });
+        // Notes initially locked
+        expect(screen.getAllByText(/🔒 সুরক্ষিত/i).length).toBeGreaterThan(0);
 
-      // Notes are now revealed
-      const readBtn = screen.getByRole('button', { name: /নোট পড়ুন 🔓/i });
-      fireEvent.click(readBtn);
+        // Principal initiates break-glass
+        const breakGlassBtn = screen.getByRole('button', { name: /জরুরি ব্রেক-গ্লাস অনুরোধ/i });
+        fireEvent.click(breakGlassBtn);
 
-      expect(screen.getByText(/🔒 সেশন নোটস \(AES-256-GCM Decrypted\)/i)).toBeDefined();
+        expect(screen.getByText(/জরুরি ব্রেক-গ্লাস এক্সেস অনুমোদন ফরম/i)).toBeDefined();
 
-      // Principal revokes early
-      const revokeBtn = screen.getByRole('button', { name: /অ্যাক্সেস সমাপ্ত করুন \(Revoke\)/i });
-      fireEvent.click(revokeBtn);
+        const reasonField = screen.getByLabelText(/জরুরি ব্রেক-গ্লাস ব্যবহারের সুনির্দিষ্ট কারণ/i);
+        fireEvent.change(reasonField, {
+          target: { value: 'শিক্ষার্থীর তাৎক্ষণিক আত্মঘাতী ঝুঁকির আশঙ্কা প্রকাশ পাওয়ায় জরুরি পর্যালোচনা' },
+        });
 
-      expect(screen.getByText(/জরুরি ব্রেক-গ্লাস এক্সেস অবিলম্বে প্রত্যাহার/i)).toBeDefined();
+        const submitBtn = screen.getByRole('button', { name: /ব্রেক-গ্লাস অনুমোদন ও নোট প্রকাশ করুন/i });
+        await waitFor(() => expect((submitBtn as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(submitBtn);
+
+        // Active countdown banner appears!
+        await waitFor(() => {
+          expect(screen.getByRole('alert')).toBeDefined();
+          expect(screen.getByText(/জরুরি ব্রেক-গ্লাস মোড সক্রিয়/i)).toBeDefined();
+        });
+
+        // Notes are now revealed
+        const readBtn = await screen.findByRole('button', { name: /নোট পড়ুন 🔓/i });
+        fireEvent.click(readBtn);
+
+        await waitFor(() => {
+          expect(screen.getByText(/🔒 সেশন নোটস \(AES-256-GCM Decrypted\)/i)).toBeDefined();
+        });
+
+        // Principal revokes early
+        const revokeBtn = screen.getByRole('button', { name: /অ্যাক্সেস সমাপ্ত করুন \(Revoke\)/i });
+        fireEvent.click(revokeBtn);
+
+        await waitFor(() => {
+          expect(screen.getByText(/জরুরি ব্রেক-গ্লাস এক্সেস অবিলম্বে প্রত্যাহার/i)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
   });
 

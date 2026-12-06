@@ -380,6 +380,44 @@ export class NotificationsService {
   }
 
   /**
+   * Lists recent notification delivery logs for a tenant with masked recipients.
+   */
+  async listDeliveryLogs(tenantId: string, limit = 50) {
+    const safeLimit = Math.min(50, Math.max(1, limit));
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const logs = await tx.notificationLog.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        take: safeLimit,
+      });
+
+      return logs.map((log) => ({
+        id: log.id,
+        channel: log.channel,
+        recipientMasked: this.maskRecipient(log.recipient),
+        status: log.status,
+        segmentCount: log.segmentCount,
+        encoding: log.encoding,
+        costPoisha: Number(log.cost),
+        provider: log.provider,
+        errorMessage: log.errorMessage ?? null,
+        createdAt: log.createdAt.toISOString(),
+      }));
+    });
+  }
+
+  private maskRecipient(recipient: string): string {
+    if (recipient.includes('@')) {
+      const [local, domain] = recipient.split('@');
+      const prefix = (local ?? '').slice(0, 2);
+      return `${prefix}***@${domain ?? ''}`;
+    }
+    const clean = recipient.trim();
+    if (clean.length <= 6) return '***';
+    return `${clean.slice(0, 3)}****${clean.slice(-4)}`;
+  }
+
+  /**
    * Maps Prisma NotificationLog to NotificationResult.
    */
   private mapToResult(log: {

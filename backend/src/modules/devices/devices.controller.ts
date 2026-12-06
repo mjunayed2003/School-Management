@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -85,14 +86,6 @@ export class DevicesController {
   async listDevices(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
     return this.registryService.listDevices(principal.tenantId);
-  }
-
-  @Get(':id')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
-  @RequireDevicePermission('device.read')
-  async getDevice(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
-    const principal = req.user!;
-    return this.registryService.getDevice(principal.tenantId, id);
   }
 
   @Post(':id/rotate-secret')
@@ -231,10 +224,19 @@ export class DevicesController {
   @RequireDevicePermission('device.events.review')
   async reviewAnomaly(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewAnomalyDto,
   ) {
     const principal = req.user!;
     return this.anomalyService.reviewAnomaly(principal.tenantId, id, dto, principal);
+  }
+
+  // Must remain AFTER static GET routes (cards/list, mappings, anomalies)
+  @Get(':id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
+  @RequireDevicePermission('device.read')
+  async getDevice(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    const principal = req.user!;
+    return this.registryService.getDevice(principal.tenantId, id);
   }
 }

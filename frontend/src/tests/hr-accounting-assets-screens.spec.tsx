@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { apiClient } from '../lib/api-client';
 import HrManagementPage from '../app/(dashboard)/dashboard/hr/page';
 import AccountingDashboardPage from '../app/(dashboard)/dashboard/accounting/page';
 import AssetsManagementPage from '../app/(dashboard)/dashboard/assets/page';
@@ -67,12 +68,33 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
   };
 
   describe('1. HR Management Screen Access & Interactions', () => {
-    it('renders staff directory and documents for authorized admin', () => {
-      renderWithUser(<HrManagementPage />, adminUser);
+    it('renders staff directory from live API for authorized admin', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async () => ({
+        data: [
+          {
+            id: 'stf-live-1',
+            employeeId: 'EMP-1001',
+            department: 'Science & Mathematics',
+            designation: 'Assistant Teacher',
+            employmentType: 'PERMANENT',
+            joiningDate: '2021-03-01',
+            status: 'ACTIVE',
+            metadata: { fullName: 'মুহাম্মদ রফিকুল ইসলাম' },
+          },
+        ],
+      }));
 
-      expect(screen.getByText(/মানবসম্পদ ও নিয়োগ ব্যবস্থাপনা/i)).toBeDefined();
-      expect(screen.getByText(/মুহাম্মদ রফিকুল ইসলাম/i)).toBeDefined();
-      expect(screen.getByText(/EMP-1001/i)).toBeDefined();
+      try {
+        renderWithUser(<HrManagementPage />, adminUser);
+
+        expect(screen.getByText(/মানবসম্পদ ও নিয়োগ ব্যবস্থাপনা/i)).toBeDefined();
+        await waitFor(() => {
+          expect(screen.getByText(/মুহাম্মদ রফিকুল ইসলাম/i)).toBeDefined();
+          expect(screen.getByText(/EMP-1001/i)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
     it('blocks unauthorized teacher from seeing staff directory', () => {
@@ -100,7 +122,9 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
       expect(balanceBar.textContent).toContain('ভারসাম্যহীন! অমিল');
 
       // Post button must be disabled
-      const postButton = screen.getByRole('button', { name: /ভাউচার পোস্ট করুন/i }) as HTMLButtonElement;
+      const postButton = screen.getByRole('button', {
+        name: /ভাউচার পোস্ট করুন/i,
+      }) as HTMLButtonElement;
       expect(postButton.disabled).toBe(true);
     });
 
@@ -112,7 +136,9 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
       fireEvent.click(approvalTab);
 
       // Voucher created by usr-admin-1 has disabled approval button
-      const selfApproveBtn = screen.getByRole('button', { name: /স্ব-অনুমোদন নিষিদ্ধ/i }) as HTMLButtonElement;
+      const selfApproveBtn = screen.getByRole('button', {
+        name: /স্ব-অনুমোদন নিষিদ্ধ/i,
+      }) as HTMLButtonElement;
       expect(selfApproveBtn.disabled).toBe(true);
 
       // Other voucher has enabled approval button
@@ -122,12 +148,37 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
   });
 
   describe('3. Assets Management & Stock-Take Verification', () => {
-    it('renders asset register with tags and current book values', () => {
-      renderWithUser(<AssetsManagementPage />, adminUser);
+    it('renders asset register with tags and current book values from live API', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/assets?')) {
+          return {
+            data: [
+              {
+                id: 'ast-live-1',
+                assetTag: 'LAB-COMP-001',
+                name: 'কম্পিউটার ওয়ার্কস্টেশন Core i7',
+                locationDescription: 'Computer Lab-2',
+                purchaseCostMinorUnits: '8500000',
+                currentBookValueMinorUnits: '6800000',
+                status: 'IN_USE',
+              },
+            ],
+          };
+        }
+        return [];
+      });
 
-      expect(screen.getByText(/LAB-COMP-001/i)).toBeDefined();
-      expect(screen.getByText(/কম্পিউটার ওয়ার্কস্টেশন/i)).toBeDefined();
-      expect(screen.getAllByRole('button', { name: /QR দেখুন/i })[0]).toBeDefined();
+      try {
+        renderWithUser(<AssetsManagementPage />, adminUser);
+
+        await waitFor(() => {
+          expect(screen.getByText(/LAB-COMP-001/i)).toBeDefined();
+          expect(screen.getByText(/কম্পিউটার ওয়ার্কস্টেশন/i)).toBeDefined();
+          expect(screen.getAllByRole('button', { name: /QR দেখুন/i })[0]).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 

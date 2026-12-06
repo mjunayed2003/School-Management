@@ -110,6 +110,23 @@ export class NotificationsController {
     return this.templateService.createTemplate(principal.tenantId, dto, principal);
   }
 
+  @Get('templates')
+  @RequireNotificationPermission('read')
+  async listTemplates(@Req() req: RequestWithPrincipal) {
+    const principal = req.user!;
+    return this.templateService.listTemplates(principal.tenantId);
+  }
+
+  @Get('logs')
+  @RequireNotificationPermission('read')
+  async listLogs(@Req() req: RequestWithPrincipal, @Query('limit') limit?: string) {
+    const principal = req.user!;
+    return this.notificationsService.listDeliveryLogs(
+      principal.tenantId,
+      limit ? Number.parseInt(limit, 10) : 50,
+    );
+  }
+
   @Get('templates/:code')
   @RequireNotificationPermission('read')
   async getTemplate(

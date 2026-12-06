@@ -18,6 +18,7 @@ export const RequireHealthPermission = (action: HealthPermissionAction) =>
 const ADMIN_AND_HEALTH_STAFF = new Set([
   'SUPER_ADMIN',
   'OWNER',
+  'ADMIN',
   'PRINCIPAL',
   'VICE_PRINCIPAL',
   'HEADMASTER',
@@ -28,6 +29,7 @@ const ADMIN_AND_HEALTH_STAFF = new Set([
 const EMERGENCY_READ_ROLES = new Set([
   'SUPER_ADMIN',
   'OWNER',
+  'ADMIN',
   'PRINCIPAL',
   'VICE_PRINCIPAL',
   'HEADMASTER',
@@ -40,6 +42,7 @@ const EMERGENCY_READ_ROLES = new Set([
 const FULL_READ_ROLES = new Set([
   'SUPER_ADMIN',
   'OWNER',
+  'ADMIN',
   'PRINCIPAL',
   'VICE_PRINCIPAL',
   'HEADMASTER',

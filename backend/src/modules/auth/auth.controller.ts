@@ -394,6 +394,80 @@ export class AuthController {
     return result;
   }
 
+  @Get('admin/users')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async adminListUsers(@Req() req: RequestWithAuthUser) {
+    const user = req.user!;
+    const role = (user.role ?? '').toUpperCase();
+    const perms = user.permissions ?? [];
+    if (
+      role !== 'ADMIN' &&
+      role !== 'PRINCIPAL' &&
+      role !== 'HEADMASTER' &&
+      role !== 'SUPER_ADMIN' &&
+      !perms.includes('security.manage')
+    ) {
+      throw new ForbiddenException('Only administrators can view tenant users');
+    }
+    return this.authService.listTenantUsersAndInvitations(user.tenantId);
+  }
+
+  @Get('admin/roles')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async adminListRoles(@Req() req: RequestWithAuthUser) {
+    const user = req.user!;
+    const role = (user.role ?? '').toUpperCase();
+    const perms = user.permissions ?? [];
+    if (
+      role !== 'ADMIN' &&
+      role !== 'PRINCIPAL' &&
+      role !== 'HEADMASTER' &&
+      role !== 'SUPER_ADMIN' &&
+      !perms.includes('security.manage')
+    ) {
+      throw new ForbiddenException('Only administrators can view tenant roles');
+    }
+    return this.authService.listTenantRoles(user.tenantId);
+  }
+
+  @Post('admin/roles')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async adminCreateRole(
+    @Req() req: RequestWithAuthUser,
+    @Body() body: { name?: string; description?: string; permissionCodes?: string[] },
+    @Ip() ipAddress: string,
+  ) {
+    const user = req.user!;
+    if (user.isImpersonating && user.isReadOnly) {
+      throw new ForbiddenException('Read-only impersonation session cannot create custom roles');
+    }
+    const role = (user.role ?? '').toUpperCase();
+    const perms = user.permissions ?? [];
+    if (
+      role !== 'ADMIN' &&
+      role !== 'PRINCIPAL' &&
+      role !== 'HEADMASTER' &&
+      role !== 'SUPER_ADMIN' &&
+      !perms.includes('security.manage')
+    ) {
+      throw new ForbiddenException('Only administrators can create custom roles');
+    }
+    return this.authService.createCustomRole(
+      user.tenantId,
+      user.userId,
+      user.role || 'STAFF',
+      perms,
+      {
+        name: String(body?.name ?? ''),
+        description: body?.description ? String(body.description) : undefined,
+        permissionCodes: Array.isArray(body?.permissionCodes)
+          ? body.permissionCodes.map((p) => String(p))
+          : [],
+      },
+      ipAddress,
+    );
+  }
+
   @Post('admin/users/:userId/2fa')
   @RateLimit({ isSensitive: true })
   @UseGuards(JwtAuthGuard, TenantAuthGuard)
@@ -413,7 +487,12 @@ export class AuthController {
     }
 
     const role = (user.role ?? '').toUpperCase();
-    if (role !== 'ADMIN' && role !== 'PRINCIPAL' && role !== 'SUPER_ADMIN') {
+    if (
+      role !== 'ADMIN' &&
+      role !== 'PRINCIPAL' &&
+      role !== 'HEADMASTER' &&
+      role !== 'SUPER_ADMIN'
+    ) {
       throw new ForbiddenException('Only administrators can manage user 2FA settings');
     }
 

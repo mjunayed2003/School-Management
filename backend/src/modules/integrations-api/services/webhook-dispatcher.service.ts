@@ -1,10 +1,5 @@
 import crypto from 'node:crypto';
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { WebhookDeliveryStatus } from '@prisma/client';
 import { AuditService } from '../../../core/audit/audit.service.js';
@@ -38,14 +33,14 @@ export class WebhookDispatcherService {
   /**
    * Sanitizes payload data by stripping sensitive and restricted-class fields.
    */
-  sanitizePayload(data: Record<string, any>): Record<string, any> {
-    const clean: Record<string, any> = {};
+  sanitizePayload(data: Record<string, unknown>): Record<string, unknown> {
+    const clean: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(data)) {
-      if (RESTRICTED_FIELDS.includes(key as any)) {
+      if ((RESTRICTED_FIELDS as readonly string[]).includes(key)) {
         continue;
       }
       if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-        clean[key] = this.sanitizePayload(value);
+        clean[key] = this.sanitizePayload(value as Record<string, unknown>);
       } else {
         clean[key] = value;
       }
@@ -56,7 +51,11 @@ export class WebhookDispatcherService {
   /**
    * Generates a tamper-evident HMAC-SHA256 signature header.
    */
-  generateSignatureHeader(payloadJson: string, secret: string, timestamp?: number): {
+  generateSignatureHeader(
+    payloadJson: string,
+    secret: string,
+    timestamp?: number,
+  ): {
     headerValue: string;
     timestamp: number;
     signature: string;
@@ -130,10 +129,7 @@ export class WebhookDispatcherService {
    */
   async createEndpoint(tenantId: string, userId: string, dto: CreateWebhookDto) {
     // Validate target URL against SSRF
-    const ssrfCheck = await this.ssrfService.validateUrl(
-      dto.url,
-      process.env.NODE_ENV === 'test',
-    );
+    const ssrfCheck = await this.ssrfService.validateUrl(dto.url, process.env.NODE_ENV === 'test');
     if (!ssrfCheck.isAllowed) {
       throw new BadRequestException(`SSRF Validation Failed: ${ssrfCheck.error}`);
     }
@@ -295,12 +291,29 @@ export class WebhookDispatcherService {
   }
 
   /**
+   * Lists recent webhook delivery attempts for a tenant.
+   */
+  async listDeliveries(tenantId: string, limit = 50) {
+    const safeLimit = Math.min(50, Math.max(1, limit));
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.webhookDelivery.findMany({
+        where: { tenantId },
+        include: {
+          endpoint: { select: { url: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: safeLimit,
+      });
+    });
+  }
+
+  /**
    * Dispatches a domain event to all registered matching endpoints for a tenant.
    */
   async dispatchEvent(
     tenantId: string,
     eventType: WebhookEventType,
-    rawData: Record<string, any>,
+    rawData: Record<string, unknown>,
   ): Promise<number> {
     const cleanData = this.sanitizePayload(rawData);
     const eventId = crypto.randomUUID();
@@ -404,8 +417,8 @@ export class WebhookDispatcherService {
       } else {
         throw new Error(`Endpoint returned HTTP status ${res.statusCode}`);
       }
-    } catch (err: any) {
-      const errorMsg = err.message || 'Webhook dispatch failed';
+    } catch (err: unknown) {
+      const errorMsg = err instanceof Error ? err.message : 'Webhook dispatch failed';
       const newFailureCount = endpoint.failureCount + 1;
       const shouldAutoDisable = newFailureCount >= MAX_WEBHOOK_FAILURES_BEFORE_DISABLE;
 

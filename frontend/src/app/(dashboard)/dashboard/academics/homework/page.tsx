@@ -1,606 +1,560 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
-import { Can } from '../../../../../components/auth/can';
-import { Button, Input, Modal, Select, Textarea } from '../../../../../components/ui';
+import { Can } from '@/components/auth/can';
+import { Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { apiClient } from '@/lib/api-client';
 
-interface HomeworkAssignment {
+interface HomeworkAssignmentItem {
   id: string;
+  courseId: string;
   title: string;
+  description: string;
+  instructions?: string | null;
+  totalPoints: number;
+  dueDate: string;
+  status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED';
+  gradesReleased: boolean;
+  submissionsCount: number;
+  courseTitle: string;
   className: string;
   sectionName: string;
-  subject: string;
-  dueDate: string;
-  totalMarks: number;
-  instructions: string;
-  submissionsCount: number;
-  totalStudents: number;
+  subjectName: string;
+  teacherId: string;
+  teacherName: string;
+  teacherDesignation?: string;
 }
 
-interface StudentSubmission {
+interface SubmissionRecord {
   id: string;
   studentId: string;
-  studentName: string;
-  rollNo: string;
-  submittedAt: string;
-  fileAttachmentName?: string | undefined;
-  submissionText: string;
-  marksObtained?: number | undefined;
-  teacherFeedback?: string | undefined;
-  status: 'SUBMITTED' | 'GRADED' | 'LATE' | 'PENDING';
+  submissionText?: string | null;
+  submittedAt?: string | null;
+  status: string;
+  gradePoints?: number | null;
+  feedback?: string | null;
+  student?: { nameBn?: string; nameEn?: string; studentCode?: string };
+}
+
+interface CourseOption {
+  id: string;
+  title: string;
+}
+
+interface TeacherOption {
+  id: string;
+  nameEn?: string;
+  nameBn?: string;
+  fullName?: string;
+  designation?: string;
+}
+
+function unwrapArray<T>(res: unknown): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (res && typeof res === 'object') {
+    const rec = res as Record<string, unknown>;
+    if (Array.isArray(rec.data)) return rec.data as T[];
+    if (Array.isArray(rec.items)) return rec.items as T[];
+  }
+  return [];
 }
 
 export default function HomeworkManagementPage() {
   const { bi } = useDashboardI18n();
-  const [activeTab, setActiveTab] = useState<'LIST' | 'CREATE' | 'SUBMISSIONS'>('LIST');
+  const [activeTab, setActiveTab] = useState<'LIST' | 'SUBMISSIONS'>('LIST');
 
-  const seedAssignments = useMemo<HomeworkAssignment[]>(
-    () => [
-      {
-        id: 'hw-01',
-        title: bi('Equations of Motion & Problem Solving', 'গতির সমীকরণ ও বাস্তব সমস্যা সমাধান'),
-        className: bi('Class 9', 'Class 9'),
-        sectionName: bi('Section A (Science)', 'Section A (বিজ্ঞান)'),
-        subject: bi('Physics', 'পদার্থবিজ্ঞান'),
-        dueDate: bi('2026-11-22T23:59', '২০২৬-১১-২২T২৩:৫৯'),
-        totalMarks: 20,
-        instructions: bi(
-          'Solve creative questions 1 and 2 from Chapter 2 of the textbook and upload a PDF.',
-          'পাঠ্যবইয়ের অধ্যায় ২ এর অনুশীলনীর সৃজনশীল ১ ও ২ এর সমাধান লিখে পিডিএফ আপলোড করতে হবে।',
-        ),
-        submissionsCount: 38,
-        totalStudents: 42,
-      },
-      {
-        id: 'hw-02',
-        title: bi('Balancing Redox Reactions', 'জারণ-বিজারণ বিক্রিয়ার সমতাকরণ'),
-        className: bi('Class 9', 'Class 9'),
-        sectionName: bi('Section A (Science)', 'Section A (বিজ্ঞান)'),
-        subject: bi('Chemistry', 'রসায়ন'),
-        dueDate: bi('2026-11-24T23:59', '২০২৬-১১-২৪T২৩:৫৯'),
-        totalMarks: 15,
-        instructions: bi(
-          'Determine oxidation numbers of the given 10 equations and balance them using the half-reaction method.',
-          'প্রদত্ত ১০টি সমীকরণের জারণ সংখ্যা নির্ণয় এবং অর্ধবিক্রিয়া পদ্ধতির মাধ্যমে সমতাকরণ।',
-        ),
-        submissionsCount: 22,
-        totalStudents: 42,
-      },
-    ],
-    [bi],
-  );
+  const [assignments, setAssignments] = useState<HomeworkAssignmentItem[]>([]);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [filterTeacherId, setFilterTeacherId] = useState('');
+  const [filterCourseId, setFilterCourseId] = useState('');
 
-  const [createdAssignments, setCreatedAssignments] = useState<HomeworkAssignment[]>([]);
-  const assignments = useMemo(
-    () => [...createdAssignments, ...seedAssignments],
-    [createdAssignments, seedAssignments],
-  );
+  const [selectedHw, setSelectedHw] = useState<HomeworkAssignmentItem | null>(null);
+  const [submissions, setSubmissions] = useState<SubmissionRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
-  const [selectedHwId, setSelectedHwId] = useState<string | null>('hw-01');
-  const selectedHw = assignments.find((hw) => hw.id === selectedHwId) || null;
-
-  const seedSubmissions = useMemo<StudentSubmission[]>(
-    () => [
-      {
-        id: 'sub-01',
-        studentId: 'st-101',
-        studentName: bi('Tanvir Ahmed', 'তানভীর আহমেদ'),
-        rollNo: bi('01', '০১'),
-        submittedAt: bi('2026-11-21 20:15', '২০২৬-১১-২১ ২০:১৫'),
-        fileAttachmentName: 'tanvir_physics_hw1.pdf',
-        submissionText: bi(
-          'Sir, I have completed the solutions for both creative questions and uploaded them as a PDF.',
-          'স্যার, আমি উভয় সৃজনশীল প্রশ্নের সমাধান সম্পন্ন করে পিডিএফ আকারে আপলোড করেছি।',
-        ),
-        marksObtained: 19,
-        teacherFeedback: bi(
-          'Excellent and clear presentation. A clearer explanation on equation 3 would make it even better.',
-          'চমৎকার ও স্পষ্ট উপস্থাপনা। সমীকরণ ৩ এ আরও স্পষ্ট ব্যাখ্যা দিলে ভালো হতো।',
-        ),
-        status: 'GRADED',
-      },
-      {
-        id: 'sub-02',
-        studentId: 'st-102',
-        studentName: bi('Mariam Khatun', 'মারিয়াম খাতুন'),
-        rollNo: bi('02', '০২'),
-        submittedAt: bi('2026-11-22 10:05', '২০২৬-১১-২২ ১০:০৫'),
-        fileAttachmentName: 'mariam_hw_motion.pdf',
-        submissionText: bi(
-          'Solutions completed. Graph paper was drawn by hand and scanned.',
-          'সমাধান সম্পন্ন হয়েছে। গ্রাফ পেপার হাতে এঁকে স্ক্যান করা হয়েছে।',
-        ),
-        marksObtained: undefined,
-        teacherFeedback: '',
-        status: 'SUBMITTED',
-      },
-      {
-        id: 'sub-03',
-        studentId: 'st-103',
-        studentName: bi('Rakibul Hasan', 'রাকিবুল হাসান'),
-        rollNo: bi('03', '০৩'),
-        submittedAt: bi('2026-11-22 23:10', '২০২৬-১১-২২ ২৩:১০'),
-        fileAttachmentName: 'rakib_hw_physics.pdf',
-        submissionText: bi(
-          'Sorry for the delay sir, submitted late due to an internet issue.',
-          'বিলম্বের জন্য দুঃখিত স্যার, ইন্টারনেট সমস্যার কারণে দেরিতে জমা দিয়েছি।',
-        ),
-        marksObtained: undefined,
-        teacherFeedback: '',
-        status: 'LATE',
-      },
-    ],
-    [bi],
-  );
-
-  const [submissionGrades, setSubmissionGrades] = useState<
-    Record<
-      string,
-      {
-        marksObtained?: number | undefined;
-        teacherFeedback?: string | undefined;
-        status: 'SUBMITTED' | 'GRADED' | 'LATE' | 'PENDING';
-      }
-    >
-  >({});
-
-  const submissions = useMemo(
-    () =>
-      seedSubmissions.map((sub) =>
-        submissionGrades[sub.id] ? { ...sub, ...submissionGrades[sub.id] } : sub,
-      ),
-    [seedSubmissions, submissionGrades],
-  );
-
-  // Form states for creating homework
+  // Create Homework Modal
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [newCourseId, setNewCourseId] = useState('');
   const [newTitle, setNewTitle] = useState('');
-  const [newClass, setNewClass] = useState('Class 9');
-  const [newSection, setNewSection] = useState('SCIENCE');
-  const [newSubject, setNewSubject] = useState('PHYSICS');
-  const [newDueDate, setNewDueDate] = useState('2026-11-26T23:59');
-  const [newMarks, setNewMarks] = useState(20);
+  const [newDescription, setNewDescription] = useState('');
   const [newInstructions, setNewInstructions] = useState('');
+  const [newTotalPoints, setNewTotalPoints] = useState('20');
+  const [newDueDate, setNewDueDate] = useState(() => {
+    const d = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    return d.toISOString().slice(0, 16);
+  });
 
-  // Grading Modal State
-  const [gradingSubmissionId, setGradingSubmissionId] = useState<string | null>(null);
-  const gradingSubmission = submissions.find((s) => s.id === gradingSubmissionId) || null;
-  const [inputMarks, setInputMarks] = useState<number | ''>('');
-  const [inputFeedback, setInputFeedback] = useState('');
+  // Grade Submission Modal
+  const [gradingSubmission, setGradingSubmission] = useState<SubmissionRecord | null>(null);
+  const [gradePoints, setGradePoints] = useState('');
+  const [gradeFeedback, setGradeFeedback] = useState('');
 
-  const sectionLabels: Record<string, string> = {
-    SCIENCE: bi('Section A (Science)', 'Section A (বিজ্ঞান)'),
-    HUMANITIES: bi('Section B (Humanities)', 'Section B (মানবিক)'),
-    BUSINESS: bi('Section C (Business Studies)', 'Section C (ব্যবসায় শিক্ষা)'),
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({ limit: '100' });
+      if (filterTeacherId) params.set('teacherId', filterTeacherId);
+      if (filterCourseId) params.set('courseId', filterCourseId);
+
+      const [hwRes, courseRes, teacherRes] = await Promise.all([
+        apiClient.get<unknown>(`/api/v1/lms/assignments?${params.toString()}`),
+        apiClient.get<unknown>('/api/v1/lms/courses').catch(() => []),
+        apiClient.get<unknown>('/api/v1/teachers?limit=100').catch(() => []),
+      ]);
+
+      setAssignments(unwrapArray<HomeworkAssignmentItem>(hwRes));
+      const courseList = unwrapArray<CourseOption>(courseRes);
+      setCourses(courseList);
+      setTeachers(unwrapArray<TeacherOption>(teacherRes));
+
+      if (courseList.length > 0 && !newCourseId) {
+        setNewCourseId(courseList[0]!.id);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load homework assignments');
+    } finally {
+      setLoading(false);
+    }
+  }, [filterTeacherId, filterCourseId, newCourseId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const handleOpenSubmissions = async (hw: HomeworkAssignmentItem) => {
+    setSelectedHw(hw);
+    setActiveTab('SUBMISSIONS');
+    setError(null);
+    try {
+      const detail = await apiClient.get<{ submissions?: SubmissionRecord[] }>(
+        `/api/v1/lms/assignments/${encodeURIComponent(hw.id)}`,
+      );
+      setSubmissions(Array.isArray(detail?.submissions) ? detail.submissions : []);
+    } catch (err) {
+      setSubmissions([]);
+      setError(err instanceof Error ? err.message : 'Failed to load student submissions');
+    }
   };
 
-  const subjectLabels: Record<string, string> = {
-    PHYSICS: bi('Physics', 'পদার্থবিজ্ঞান'),
-    CHEMISTRY: bi('Chemistry', 'রসায়ন'),
-    HIGHER_MATH: bi('Higher Math', 'উচ্চতর গণিত'),
-    ENGLISH: bi('English', 'ইংরেজি'),
-  };
-
-  const handleCreateAssignment = (e: React.FormEvent) => {
+  const handleCreateHomework = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle || !newInstructions) return;
+    if (!newCourseId || !newTitle.trim() || !newDescription.trim()) {
+      setError(
+        bi(
+          'Please select a course and enter title & description.',
+          'কোর্স, শিরোনাম ও বিবরণ পূরণ করুন।',
+        ),
+      );
+      return;
+    }
 
-    const created: HomeworkAssignment = {
-      id: `hw-${Date.now()}`,
-      title: newTitle,
-      className: newClass,
-      sectionName: sectionLabels[newSection] || newSection,
-      subject: subjectLabels[newSubject] || newSubject,
-      dueDate: newDueDate,
-      totalMarks: Number(newMarks) || 10,
-      instructions: newInstructions,
-      submissionsCount: 0,
-      totalStudents: 42,
-    };
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const created = await apiClient.post<{ id?: string }>(
+        `/api/v1/lms/courses/${encodeURIComponent(newCourseId)}/assignments`,
+        {
+          title: newTitle.trim(),
+          description: newDescription.trim(),
+          ...(newInstructions.trim() ? { instructions: newInstructions.trim() } : {}),
+          totalPoints: Math.max(1, Number(newTotalPoints) || 20),
+          dueDate: new Date(newDueDate).toISOString(),
+          allowLateSubmissions: true,
+        },
+      );
 
-    setCreatedAssignments([created, ...createdAssignments]);
-    setActiveTab('LIST');
-    setNewTitle('');
-    setNewInstructions('');
+      if (created?.id) {
+        await apiClient
+          .post(`/api/v1/lms/assignments/${encodeURIComponent(created.id)}/publish`, {})
+          .catch(() => {});
+      }
+
+      setCreateModalOpen(false);
+      setNewTitle('');
+      setNewDescription('');
+      setNewInstructions('');
+      setFeedback(
+        bi('Homework posted and published successfully!', 'হোমওয়ার্ক সফলভাবে পোস্ট ও প্রকাশিত হয়েছে!'),
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to post homework');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleOpenGrading = (sub: StudentSubmission) => {
-    setGradingSubmissionId(sub.id);
-    setInputMarks(sub.marksObtained !== undefined ? sub.marksObtained : '');
-    setInputFeedback(sub.teacherFeedback || '');
-  };
-
-  const handleSaveGrade = () => {
-    if (!gradingSubmission) return;
-
-    setSubmissionGrades((prev) => ({
-      ...prev,
-      [gradingSubmission.id]: {
-        marksObtained: inputMarks !== '' ? Number(inputMarks) : undefined,
-        teacherFeedback: inputFeedback,
-        status: 'GRADED',
-      },
-    }));
-    setGradingSubmissionId(null);
+  const handleSaveGrade = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gradingSubmission || !selectedHw) return;
+    setSubmitting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post(
+        `/api/v1/lms/submissions/${encodeURIComponent(gradingSubmission.id)}/grade`,
+        {
+          gradePoints: Math.max(0, Number(gradePoints) || 0),
+          ...(gradeFeedback.trim() ? { feedback: gradeFeedback.trim() } : {}),
+        },
+      );
+      setGradingSubmission(null);
+      setFeedback(
+        bi('Student submission graded successfully!', 'শিক্ষার্থীর খাতা মূল্যায়ন সংরক্ষিত হয়েছে!'),
+      );
+      await handleOpenSubmissions(selectedHw);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to grade submission');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/lms/courses" label="Homework & Assignments API" />
+      <LiveApiSyncBadge endpoint="/api/v1/lms/assignments" label="Homework & Assignments API" />
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            {bi('Homework & Grading Portal', 'হোমওয়ার্ক ও মূল্যায়ন পোর্টাল (Homework & Grading)')}
+          <h1 className="text-2xl font-bold text-slate-900">
+            {bi('Homework & Grading Portal', 'হোমওয়ার্ক ও মূল্যায়ন পোর্টাল')}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-500 mt-1">
             {bi(
-              'Post class-wise homework, review student submissions, and assign marks',
-              'শ্রেণিভিত্তিক বাড়ির কাজ পোস্ট, শিক্ষার্থীর জমা পর্যালোচনা ও নম্বর প্রদান',
+              'Monitor which teacher assigned what homework across classes, review submissions, and assign grades.',
+              'কোন শিক্ষক কোন শ্রেণিতে কী হোমওয়ার্ক দিয়েছেন তা পর্যবেক্ষণ, জমাকৃত কাজ যাচাই ও নম্বর প্রদান করুন।',
             )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Can permission="homework.manage">
-            <Button
-              type="button"
-              onClick={() => setActiveTab(activeTab === 'CREATE' ? 'LIST' : 'CREATE')}
-              variant={activeTab === 'CREATE' ? 'outline' : 'primary'}
-            >
-              {activeTab === 'CREATE'
-                ? bi('View List', 'তালিকা দেখুন')
-                : bi('+ Post New Homework', '+ নতুন হোমওয়ার্ক পোস্ট')}
-            </Button>
-          </Can>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => setActiveTab('LIST')}
-          className={`py-2.5 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-            activeTab === 'LIST'
-              ? 'border-brand-primary text-brand-primary'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          {bi(`Homework List (${assignments.length})`, `হোমওয়ার্ক সূচি (${assignments.length})`)}
-        </button>
-        {selectedHw && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('SUBMISSIONS')}
-            className={`py-2.5 px-4 text-xs font-semibold border-b-2 transition-all cursor-pointer ${
-              activeTab === 'SUBMISSIONS'
-                ? 'border-brand-primary text-brand-primary'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            {bi(`Submissions & Grading: ${selectedHw.title}`, `জমা ও গ্রেডিং: ${selectedHw.title}`)}
-          </button>
-        )}
-      </div>
-
-      {/* TAB 1: CREATE HOMEWORK */}
-      {activeTab === 'CREATE' && (
-        <Can permission="homework.manage">
-          <form
-            onSubmit={handleCreateAssignment}
-            className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4 max-w-2xl"
-          >
-            <h2 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">
-              {bi('Post New Homework or Assignment', 'নতুন হোমওয়ার্ক বা অ্যাসাইনমেন্ট পোস্ট করুন')}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <Select
-                label={bi('Class', 'শ্রেণি')}
-                value={newClass}
-                onChange={(e) => setNewClass(e.target.value)}
-                options={[
-                  { value: 'Class 9', label: bi('Class 9', 'নবম শ্রেণি') },
-                  { value: 'Class 10', label: bi('Class 10', 'দশম শ্রেণি') },
-                  { value: 'Class 8', label: bi('Class 8', 'অষ্টম শ্রেণি') },
-                ]}
-              />
-              <Select
-                label={bi('Section', 'শাখা (Section)')}
-                value={newSection}
-                onChange={(e) => setNewSection(e.target.value)}
-                options={[
-                  { value: 'SCIENCE', label: bi('Section A (Science)', 'শাখা ক (বিজ্ঞান)') },
-                  { value: 'HUMANITIES', label: bi('Section B (Humanities)', 'শাখা খ (মানবিক)') },
-                  { value: 'BUSINESS', label: bi('Section C (Business)', 'শাখা গ (ব্যবসায়)') },
-                ]}
-              />
-              <Select
-                label={bi('Subject', 'বিষয়')}
-                value={newSubject}
-                onChange={(e) => setNewSubject(e.target.value)}
-                options={[
-                  { value: 'PHYSICS', label: bi('Physics', 'পদার্থবিজ্ঞান') },
-                  { value: 'CHEMISTRY', label: bi('Chemistry', 'রসায়ন') },
-                  { value: 'HIGHER_MATH', label: bi('Higher Math', 'উচ্চতর গণিত') },
-                  { value: 'ENGLISH', label: bi('English', 'ইংরেজি') },
-                ]}
-              />
-            </div>
-
-            <Input
-              label={bi('Assignment Title', 'হোমওয়ার্ক শিরোনাম (Assignment Title)')}
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder={bi(
-                'e.g., Chapter 3 Exercises & Short Q&A',
-                'উদাঃ অধ্যায় ৩ এর অনুশীলনী ও সংক্ষিপ্ত প্রশ্নোত্তর',
-              )}
-              required
-            />
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
-                label={bi('Due Date & Time', 'জমা দেওয়ার শেষ সময় (Due Date & Time)')}
-                type="datetime-local"
-                value={newDueDate}
-                onChange={(e) => setNewDueDate(e.target.value)}
-                required
-              />
-              <Input
-                label={bi('Total Marks', 'পূর্ণমান (Total Marks)')}
-                type="number"
-                min={1}
-                max={100}
-                value={newMarks}
-                onChange={(e) => setNewMarks(Number(e.target.value))}
-                required
-              />
-            </div>
-
-            <Textarea
-              label={bi('Instructions', 'বিস্তারিত নির্দেশনা ও করণীয় (Instructions)')}
-              value={newInstructions}
-              onChange={(e) => setNewInstructions(e.target.value)}
-              placeholder={bi(
-                'Write detailed instructions for students...',
-                'শিক্ষার্থীদের জন্য বিস্তারিত নির্দেশনা লিখুন...',
-              )}
-              rows={4}
-              required
-            />
-
-            <div className="pt-2 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setActiveTab('LIST')}>
-                {bi('Cancel', 'বাতিল')}
-              </Button>
-              <Button type="submit">
-                {bi('Publish & Notify Students', 'প্রকাশ ও শিক্ষার্থীদের অবহিত করুন')}
-              </Button>
-            </div>
-          </form>
+        <Can permission="academic.manage">
+          <Button variant="primary" onClick={() => setCreateModalOpen(true)}>
+            {bi('+ Post New Homework', '+ নতুন হোমওয়ার্ক পোস্ট করুন')}
+          </Button>
         </Can>
+      </div>
+
+      {error && (
+        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
+          ⚠️ {error}
+        </div>
       )}
-
-      {/* TAB 2: ASSIGNMENT LIST */}
-      {activeTab === 'LIST' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {assignments.map((hw) => (
-            <div
-              key={hw.id}
-              className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs hover:border-brand-primary/40 transition-all flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between text-xs text-slate-500 mb-2">
-                  <span className="font-semibold text-brand-primary">
-                    {hw.className} • {hw.sectionName}
-                  </span>
-                  <span className="bg-slate-100 px-2 py-0.5 rounded-full font-bold text-slate-700">
-                    {hw.subject}
-                  </span>
-                </div>
-                <h3 className="text-base font-bold text-slate-900">{hw.title}</h3>
-                <p className="text-xs text-slate-600 mt-2 line-clamp-2 leading-relaxed">
-                  {hw.instructions}
-                </p>
-
-                <div className="mt-4 flex items-center gap-4 text-xs text-slate-500">
-                  <div>
-                    {bi('Total Marks:', 'পূর্ণমান:')}{' '}
-                    <strong className="text-slate-800">{hw.totalMarks}</strong>
-                  </div>
-                  <div>
-                    {bi('Due:', 'শেষ সময়:')}{' '}
-                    <strong className="text-rose-600">{hw.dueDate.replace('T', ' ')}</strong>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between">
-                <div className="text-xs">
-                  <span className="font-bold text-emerald-600">{hw.submissionsCount}</span>
-                  <span className="text-slate-400">
-                    /{hw.totalStudents} {bi('submitted', 'জন জমা দিয়েছে')}
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setSelectedHwId(hw.id);
-                    setActiveTab('SUBMISSIONS');
-                  }}
-                >
-                  {bi('View Submissions & Grade →', 'জমা ও গ্রেডিং দেখুন →')}
-                </Button>
-              </div>
-            </div>
-          ))}
+      {feedback && (
+        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
+          ✅ {feedback}
         </div>
       )}
 
-      {/* TAB 3: SUBMISSIONS & GRADING */}
-      {activeTab === 'SUBMISSIONS' && selectedHw && (
-        <div className="space-y-4">
-          <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-semibold text-slate-500">
-                {selectedHw.className} | {selectedHw.subject} | {bi('Total Marks:', 'পূর্ণমান:')}{' '}
-                {selectedHw.totalMarks}
+      {/* Tabs + Principal Teacher Filter */}
+      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="flex gap-2">
+          <Button
+            variant={activeTab === 'LIST' ? 'primary' : 'outline'}
+            onClick={() => setActiveTab('LIST')}
+          >
+            {bi(`Homework List (${assignments.length})`, `হোমওয়ার্ক তালিকা (${assignments.length})`)}
+          </Button>
+          {selectedHw && (
+            <Button
+              variant={activeTab === 'SUBMISSIONS' ? 'primary' : 'outline'}
+              onClick={() => setActiveTab('SUBMISSIONS')}
+            >
+              {bi(`Submissions: ${selectedHw.title}`, `জমাকৃত কাজ: ${selectedHw.title}`)}
+            </Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full lg:w-auto lg:min-w-[420px]">
+          <Select
+            label={bi('Filter by Teacher (Principal View)', 'শিক্ষক অনুযায়ী ফিল্টার (অধ্যক্ষ ভিউ)')}
+            value={filterTeacherId}
+            onChange={(e) => setFilterTeacherId(e.target.value)}
+            options={[
+              { label: bi('All Teachers', 'সকল শিক্ষক'), value: '' },
+              ...teachers.map((t) => ({
+                value: t.id,
+                label: `${t.nameBn || t.nameEn || t.fullName || 'Teacher'}${t.designation ? ` (${t.designation})` : ''}`,
+              })),
+            ]}
+          />
+          <Select
+            label={bi('Filter by Course / Subject', 'কোর্স / বিষয় অনুযায়ী ফিল্টার')}
+            value={filterCourseId}
+            onChange={(e) => setFilterCourseId(e.target.value)}
+            options={[
+              { label: bi('All Courses', 'সকল কোর্স'), value: '' },
+              ...courses.map((c) => ({ value: c.id, label: c.title })),
+            ]}
+          />
+        </div>
+      </div>
+
+      {activeTab === 'LIST' ? (
+        loading ? (
+          <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+            {bi('Loading homework assignments...', 'হোমওয়ার্ক লোড হচ্ছে...')}
+          </div>
+        ) : assignments.length === 0 ? (
+          <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+            {bi(
+              'No homework assignments found for the selected filter. Click "+ Post New Homework" to create one.',
+              'নির্বাচিত ফিল্টারে কোনো হোমওয়ার্ক পাওয়া যায়নি। নতুন হোমওয়ার্ক যোগ করতে "+ নতুন হোমওয়ার্ক পোস্ট করুন" ক্লিক করুন।',
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {assignments.map((hw) => (
+              <div
+                key={hw.id}
+                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3 flex flex-col justify-between"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-semibold text-emerald-700">
+                      {hw.className}
+                      {hw.sectionName ? ` • ${hw.sectionName}` : ''}
+                    </span>
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                      {hw.subjectName || hw.courseTitle}
+                    </span>
+                  </div>
+
+                  <h3 className="text-base font-bold text-slate-900">{hw.title}</h3>
+                  <p className="text-xs text-slate-600 line-clamp-2">{hw.description}</p>
+
+                  {/* Teacher Attribution Badge */}
+                  <div className="flex items-center gap-2 pt-1">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold">
+                      👨‍🏫 {bi('Assigned by:', 'শিক্ষক:')} {hw.teacherName}
+                      {hw.teacherDesignation ? ` (${hw.teacherDesignation})` : ''}
+                    </span>
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                        hw.status === 'PUBLISHED'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {hw.status}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-4 text-xs text-slate-600 pt-1">
+                    <span>
+                      {bi('Total Marks:', 'পূর্ণমান:')} <strong>{hw.totalPoints}</strong>
+                    </span>
+                    <span className="text-rose-600 font-medium">
+                      {bi('Due:', 'শেষ সময়:')} {new Date(hw.dueDate).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                  <span className="text-xs text-slate-600 font-medium">
+                    <strong className="text-emerald-700">{hw.submissionsCount}</strong>{' '}
+                    {bi('submitted', 'জমা দিয়েছে')}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleOpenSubmissions(hw)}
+                  >
+                    {bi('View Submissions & Grade →', 'জমাকৃত কাজ দেখুন ও গ্রেড দিন →')}
+                  </Button>
+                </div>
               </div>
-              <h2 className="text-base font-bold text-slate-900 mt-0.5">{selectedHw.title}</h2>
+            ))}
+          </div>
+        )
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-5 border-b border-slate-100 flex justify-between items-center">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">{selectedHw?.title}</h2>
+              <p className="text-xs text-slate-500">
+                {bi('Teacher:', 'শিক্ষক:')} {selectedHw?.teacherName} ·{' '}
+                {bi('Total Marks:', 'পূর্ণমান:')} {selectedHw?.totalPoints}
+              </p>
             </div>
-            <div className="text-xs text-slate-500">
-              {bi('Total Submissions:', 'মোট জমা:')} <strong>{submissions.length}</strong>{' '}
-              {bi('students', 'জন')} | {bi('Graded:', 'মূল্যায়িত:')}{' '}
-              <strong className="text-emerald-600">
-                {submissions.filter((s) => s.status === 'GRADED').length}
-              </strong>
-            </div>
+            <Button size="sm" variant="outline" onClick={() => setActiveTab('LIST')}>
+              {bi('← Back to List', '← তালিকায় ফিরুন')}
+            </Button>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+          {submissions.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">
+              {bi(
+                'No student submissions yet for this homework.',
+                'এই হোমওয়ার্কের জন্য এখনো কোনো শিক্ষার্থী জমা দেয়নি।',
+              )}
+            </div>
+          ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-600">
-                <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200 text-[11px] uppercase tracking-wider">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
                   <tr>
-                    <th className="px-5 py-3">
-                      {bi('Roll & Student Name', 'রোল ও শিক্ষার্থীর নাম')}
-                    </th>
-                    <th className="px-4 py-3">{bi('Submitted At', 'জমার সময়')}</th>
-                    <th className="px-4 py-3">{bi('Attachment', 'সংযুক্তি ফাইল')}</th>
-                    <th className="px-4 py-3 text-center">{bi('Status', 'স্থিতি (Status)')}</th>
-                    <th className="px-4 py-3 text-center">{bi('Marks Obtained', 'প্রাপ্ত নম্বর')}</th>
-                    <th className="px-5 py-3 text-right">{bi('Action', 'পদক্ষেপ')}</th>
+                    <th className="py-3 px-4">{bi('Student', 'শিক্ষার্থী')}</th>
+                    <th className="py-3 px-4">{bi('Submitted At', 'জমার সময়')}</th>
+                    <th className="py-3 px-4">{bi('Submission', 'উত্তর / বিবরণ')}</th>
+                    <th className="py-3 px-4">{bi('Marks', 'প্রাপ্ত নম্বর')}</th>
+                    <th className="py-3 px-4">{bi('Status', 'অবস্থা')}</th>
+                    <th className="py-3 px-4 text-right">{bi('Action', 'অ্যাকশন')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 text-slate-800">
                   {submissions.map((sub) => (
-                    <tr key={sub.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <div className="font-semibold text-slate-900">{sub.studentName}</div>
-                        <div className="text-[11px] text-slate-400">
-                          {bi('Roll:', 'রোল:')} {sub.rollNo}
-                        </div>
+                    <tr key={sub.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4 font-semibold text-slate-900">
+                        {sub.student?.nameBn || sub.student?.nameEn || sub.studentId.slice(0, 8)}
                       </td>
-                      <td className="px-4 py-3.5 text-slate-600">{sub.submittedAt}</td>
-                      <td className="px-4 py-3.5">
-                        {sub.fileAttachmentName ? (
-                          <span className="text-brand-primary underline font-medium cursor-pointer">
-                            📎 {sub.fileAttachmentName}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">{bi('Text only', 'শুধু টেক্সট')}</span>
-                        )}
+                      <td className="py-3 px-4 text-xs text-slate-500">
+                        {sub.submittedAt ? new Date(sub.submittedAt).toLocaleString() : '—'}
                       </td>
-                      <td className="px-4 py-3.5 text-center">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            sub.status === 'GRADED'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : sub.status === 'LATE'
-                                ? 'bg-rose-50 text-rose-700'
-                                : 'bg-amber-50 text-amber-700'
-                          }`}
+                      <td className="py-3 px-4 text-xs text-slate-700 max-w-md">
+                        {sub.submissionText || '—'}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-bold">
+                        {sub.gradePoints != null
+                          ? `${sub.gradePoints}/${selectedHw?.totalPoints}`
+                          : '—'}
+                      </td>
+                      <td className="py-3 px-4 text-xs font-semibold">{sub.status}</td>
+                      <td className="py-3 px-4 text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setGradingSubmission(sub);
+                            setGradePoints(sub.gradePoints != null ? String(sub.gradePoints) : '');
+                            setGradeFeedback(sub.feedback ?? '');
+                          }}
                         >
-                          {sub.status === 'GRADED'
-                            ? bi('Graded', 'মূল্যায়িত')
-                            : sub.status === 'LATE'
-                              ? bi('Late', 'দেরিতে জমা')
-                              : bi('Submitted', 'জমা হয়েছে')}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-center font-bold text-slate-900">
-                        {sub.marksObtained !== undefined ? (
-                          <span>
-                            {sub.marksObtained} / {selectedHw.totalMarks}
-                          </span>
-                        ) : (
-                          <span className="text-slate-300 font-normal">—</span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <Can permission="homework.manage">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={sub.status === 'GRADED' ? 'outline' : 'primary'}
-                            onClick={() => handleOpenGrading(sub)}
-                          >
-                            {sub.status === 'GRADED'
-                              ? bi('Re-grade', 'পুনঃমূল্যায়ন')
-                              : bi('Grade', 'নম্বর দিন')}
-                          </Button>
-                        </Can>
+                          {bi('Grade', 'নম্বর দিন')}
+                        </Button>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          )}
         </div>
       )}
 
-      {/* Grading Modal */}
-      {gradingSubmission && (
+      {/* Post New Homework Modal */}
+      {createModalOpen && (
         <Modal
-          isOpen={Boolean(gradingSubmission)}
-          onClose={() => setGradingSubmissionId(null)}
-          title={bi(
-            `Grading & Feedback: ${gradingSubmission.studentName} (Roll ${gradingSubmission.rollNo})`,
-            `গ্রেডিং ও ফিডব্যাক: ${gradingSubmission.studentName} (রোল ${gradingSubmission.rollNo})`,
-          )}
+          isOpen={createModalOpen}
+          onClose={() => setCreateModalOpen(false)}
+          title={bi('Post New Homework Assignment', 'নতুন হোমওয়ার্ক পোস্ট করুন')}
         >
-          <div className="space-y-4">
-            <div className="bg-slate-50 p-3 rounded-xl text-xs space-y-1">
-              <div className="text-slate-500 font-medium">
-                {bi('Student Note:', 'শিক্ষার্থীর মন্তব্য:')}
-              </div>
-              <p className="text-slate-800 italic">"{gradingSubmission.submissionText}"</p>
-              {gradingSubmission.fileAttachmentName && (
-                <div className="mt-2 text-brand-primary font-semibold cursor-pointer">
-                  📥 {bi('Download File:', 'ফাইল ডাউনলোড:')} {gradingSubmission.fileAttachmentName}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
+          <form onSubmit={(e) => void handleCreateHomework(e)} className="space-y-4">
+            <Select
+              label={bi('Select Course (Class & Subject) *', 'কোর্স নির্বাচন করুন (শ্রেণি ও বিষয়) *')}
+              value={newCourseId}
+              onChange={(e) => setNewCourseId(e.target.value)}
+              required
+              options={[
+                { label: bi('-- Select Course --', '-- কোর্স নির্বাচন করুন --'), value: '' },
+                ...courses.map((c) => ({ value: c.id, label: c.title })),
+              ]}
+            />
+            <Input
+              label={bi('Homework Title *', 'হোমওয়ার্কের শিরোনাম *')}
+              placeholder={bi('e.g., Chapter 2 Problem Set', 'যেমন: অধ্যায় ২ সমস্যা সমাধান')}
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              required
+            />
+            <Textarea
+              label={bi('Description *', 'বিবরণ *')}
+              value={newDescription}
+              onChange={(e) => setNewDescription(e.target.value)}
+              rows={3}
+              required
+            />
+            <Textarea
+              label={bi('Instructions (Optional)', 'নির্দেশনা (ঐচ্ছিক)')}
+              value={newInstructions}
+              onChange={(e) => setNewInstructions(e.target.value)}
+              rows={2}
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Input
-                label={bi(
-                  `Marks Obtained (Out of: ${selectedHw?.totalMarks || 20})`,
-                  `প্রাপ্ত নম্বর (পূর্ণমান: ${selectedHw?.totalMarks || 20})`,
-                )}
+                label={bi('Total Marks *', 'পূর্ণমান *')}
                 type="number"
-                min={0}
-                max={selectedHw?.totalMarks || 100}
-                value={inputMarks}
-                onChange={(e) => setInputMarks(e.target.value === '' ? '' : Number(e.target.value))}
+                min={1}
+                value={newTotalPoints}
+                onChange={(e) => setNewTotalPoints(e.target.value)}
+                required
+              />
+              <Input
+                label={bi('Due Date & Time *', 'জমার শেষ তারিখ ও সময় *')}
+                type="datetime-local"
+                value={newDueDate}
+                onChange={(e) => setNewDueDate(e.target.value)}
                 required
               />
             </div>
-
-            <Textarea
-              label={bi('Teacher Feedback & Comments', 'শিক্ষকের ফিডব্যাক ও মূল্যায়ন মন্তব্য')}
-              value={inputFeedback}
-              onChange={(e) => setInputFeedback(e.target.value)}
-              placeholder={bi(
-                'Write feedback on answer quality and areas for improvement...',
-                'শিক্ষার্থীর উত্তরের মান ও উন্নতি সংক্রান্ত দিকনির্দেশনা লিখুন...',
-              )}
-              rows={3}
-            />
-
-            <div className="flex justify-end gap-2 pt-3">
-              <Button type="button" variant="outline" onClick={() => setGradingSubmissionId(null)}>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setCreateModalOpen(false)}>
                 {bi('Cancel', 'বাতিল')}
               </Button>
-              <Button type="button" onClick={handleSaveGrade}>
-                {bi('Save & Publish Grade', 'নম্বর সংরক্ষণ ও প্রকাশ করুন')}
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting
+                  ? bi('Posting...', 'পোস্ট হচ্ছে...')
+                  : bi('Post & Publish Homework', 'হোমওয়ার্ক পোস্ট করুন')}
               </Button>
             </div>
-          </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Grade Submission Modal */}
+      {gradingSubmission && (
+        <Modal
+          isOpen={!!gradingSubmission}
+          onClose={() => setGradingSubmission(null)}
+          title={bi('Grade Student Submission', 'শিক্ষার্থীর খাতা মূল্যায়ন')}
+        >
+          <form onSubmit={(e) => void handleSaveGrade(e)} className="space-y-4">
+            <Input
+              label={bi(
+                `Marks Obtained (Max: ${selectedHw?.totalPoints ?? 100}) *`,
+                `প্রাপ্ত নম্বর (সর্বোচ্চ: ${selectedHw?.totalPoints ?? 100}) *`,
+              )}
+              type="number"
+              min={0}
+              max={selectedHw?.totalPoints ?? 100}
+              value={gradePoints}
+              onChange={(e) => setGradePoints(e.target.value)}
+              required
+            />
+            <Textarea
+              label={bi('Teacher Feedback (Optional)', 'শিক্ষকের মন্তব্য (ঐচ্ছিক)')}
+              value={gradeFeedback}
+              onChange={(e) => setGradeFeedback(e.target.value)}
+              rows={3}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setGradingSubmission(null)}>
+                {bi('Cancel', 'বাতিল')}
+              </Button>
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting
+                  ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
+                  : bi('Save Grade', 'নম্বর সংরক্ষণ করুন')}
+              </Button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>

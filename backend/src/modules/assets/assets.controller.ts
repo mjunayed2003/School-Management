@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { AssetsPermissionGuard, RequireAssetPermission } from './guards/assets-permission.guard.js';
@@ -114,13 +125,6 @@ export class AssetsController {
     const principal = req.user!;
     const daysAhead = days ? parseInt(days, 10) : 30;
     return this.registryService.getExpiringAssets(principal.tenantId, daysAhead);
-  }
-
-  @Get(':id')
-  @RequireAssetPermission('asset.read')
-  async getAsset(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
-    const principal = req.user!;
-    return this.registryService.getAsset(principal.tenantId, id, principal);
   }
 
   @Put(':id')
@@ -311,11 +315,19 @@ export class AssetsController {
   @RequireAssetPermission('booking.approve')
   async reviewBooking(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
     const dto = reviewRoomBookingSchema.parse(body);
     return this.bookingService.reviewBooking(principal.tenantId, id, dto, principal);
+  }
+
+  // Must remain AFTER all static GET routes (categories, alerts/expiring, disposal-requests, maintenance/*, bookings/*)
+  @Get(':id')
+  @RequireAssetPermission('asset.read')
+  async getAsset(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
+    const principal = req.user!;
+    return this.registryService.getAsset(principal.tenantId, id, principal);
   }
 }

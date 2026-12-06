@@ -9,6 +9,7 @@ import { BdMaskingSmsProvider } from './providers/bd-masking-sms.provider.js';
 import { BdNonMaskingSmsProvider } from './providers/bd-non-masking-sms.provider.js';
 import { FakeEmailProvider } from './providers/fake-email.provider.js';
 import { FakeSmsProvider } from './providers/fake-sms.provider.js';
+import { SmtpEmailProvider } from './providers/smtp-email.provider.js';
 import { NotificationAbuseService } from './services/notification-abuse.service.js';
 import { NotificationQueueService } from './services/notification-queue.service.js';
 import { NotificationTemplateService } from './services/notification-template.service.js';
@@ -22,6 +23,7 @@ import { SmsWalletService } from './services/sms-wallet.service.js';
     BdMaskingSmsProvider,
     BdNonMaskingSmsProvider,
     FakeEmailProvider,
+    SmtpEmailProvider,
     {
       provide: 'SmsProvider',
       useFactory: (
@@ -39,10 +41,13 @@ import { SmsWalletService } from './services/sms-wallet.service.js';
     },
     {
       provide: 'EmailProvider',
-      useFactory: (fake: FakeEmailProvider) => {
+      useFactory: (config: ConfigService, fake: FakeEmailProvider, smtp: SmtpEmailProvider) => {
+        if (config.get('emailProvider') === 'smtp') {
+          return smtp;
+        }
         return fake;
       },
-      inject: [FakeEmailProvider],
+      inject: [ConfigService, FakeEmailProvider, SmtpEmailProvider],
     },
     SmsWalletService,
     NotificationTemplateService,

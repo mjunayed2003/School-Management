@@ -30,7 +30,9 @@ export class SupportPermissionGuard implements CanActivate {
     // Explicitly forbid students and guardians from accessing platform support tickets
     const roleUpper = (user.role ?? user.userType ?? '').toUpperCase();
     if (roleUpper === 'STUDENT' || roleUpper === 'GUARDIAN') {
-      throw new ForbiddenException('Students and guardians cannot create or access platform support tickets');
+      throw new ForbiddenException(
+        'Students and guardians cannot create or access platform support tickets',
+      );
     }
 
     const requiredPermission = this.reflector.getAllAndOverride<SupportPermission>(
@@ -42,7 +44,12 @@ export class SupportPermissionGuard implements CanActivate {
       return true;
     }
 
-    if (roleUpper === 'SUPER_ADMIN' || roleUpper === 'ADMIN' || roleUpper === 'PRINCIPAL') {
+    if (
+      roleUpper === 'SUPER_ADMIN' ||
+      roleUpper === 'ADMIN' ||
+      roleUpper === 'PRINCIPAL' ||
+      roleUpper === 'HEADMASTER'
+    ) {
       return true;
     }
 

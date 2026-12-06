@@ -1,11 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import crypto from 'node:crypto';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
@@ -23,6 +16,7 @@ import type { DisciplineIncidentDetail, DisciplineIncidentSummary } from '../dis
 const ADMIN_AND_LEADERSHIP_ROLES = new Set([
   'SUPER_ADMIN',
   'OWNER',
+  'ADMIN',
   'PRINCIPAL',
   'VICE_PRINCIPAL',
   'HEADMASTER',

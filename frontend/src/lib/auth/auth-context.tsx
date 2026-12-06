@@ -27,22 +27,20 @@ export function AuthProvider({
     if (!u) return null;
     return {
       ...u,
-      name:
-        u.name ||
-        u.fullName ||
-        u.email ||
-        'শিক্ষক / স্টাফ',
+      name: u.name || u.fullName || u.email || 'শিক্ষক / স্টাফ',
       role: u.role || 'TEACHER',
       permissions: Array.isArray(u.permissions) ? u.permissions : [],
     };
   };
 
   const [user, setRawUser] = useState<CurrentUser | null>(() => normalizeUser(initialUser));
+  const hasInitialUser = initialUser !== null;
 
   useEffect(() => {
     let isMounted = true;
     async function rehydrateSession() {
-      if (user) return;
+      if (hasInitialUser) return;
+      if (user && user.enabledFeatures !== undefined) return;
       try {
         const response = await apiClient.get<{ user: CurrentUser }>('/api/v1/auth/me', {
           skipAuthRefresh: true,
@@ -54,8 +52,11 @@ export function AuthProvider({
         // Unauthenticated or network error - leave user as null
       }
     }
-    rehydrateSession();
-  }, [user]);
+    void rehydrateSession();
+    return () => {
+      isMounted = false;
+    };
+  }, [user, hasInitialUser]);
 
   useEffect(() => {
     const handleExpired = () => {

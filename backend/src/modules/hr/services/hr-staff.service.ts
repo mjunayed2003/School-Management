@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import {
   BadRequestException,
   ForbiddenException,
@@ -64,7 +65,7 @@ export class HrStaffService {
           workEmail: dto.workEmail ?? null,
           workPhone: dto.workPhone ?? null,
           emergencyContact: dto.emergencyContact ?? null,
-          metadata: (dto.metadata as any) ?? null,
+          metadata: (dto.metadata as unknown as Prisma.InputJsonValue) ?? undefined,
         },
       });
 
@@ -128,7 +129,10 @@ export class HrStaffService {
           workPhone: dto.workPhone !== undefined ? dto.workPhone : existing.workPhone,
           emergencyContact:
             dto.emergencyContact !== undefined ? dto.emergencyContact : existing.emergencyContact,
-          metadata: dto.metadata !== undefined ? (dto.metadata as any) : existing.metadata,
+          metadata:
+            dto.metadata !== undefined
+              ? (dto.metadata as unknown as Prisma.InputJsonValue)
+              : (existing.metadata as Prisma.InputJsonValue | undefined),
         },
       });
 
@@ -205,7 +209,65 @@ export class HrStaffService {
     }
 
     return this.tenantDb.run(tenantId, async (tx) => {
-      const where: any = { tenantId };
+      // Auto-sync active Teachers & Staff Users into HrStaffProfile if not yet linked
+      const existingTeachers = await tx.teacher.findMany({
+        where: { tenantId, deletedAt: null },
+        select: {
+          id: true,
+          userId: true,
+          nameEn: true,
+          nameBn: true,
+          designation: true,
+          joiningDate: true,
+          email: true,
+        },
+      });
+      if (existingTeachers.length > 0) {
+        const linkedByTeacher = await tx.hrStaffProfile.findMany({
+          where: {
+            tenantId,
+            OR: [
+              { teacherId: { in: existingTeachers.map((t) => t.id) } },
+              {
+                userId: {
+                  in: existingTeachers.map((t) => t.userId).filter((u): u is string => Boolean(u)),
+                },
+              },
+            ],
+          },
+          select: { teacherId: true, userId: true },
+        });
+        const linkedTeacherIds = new Set(linkedByTeacher.map((r) => r.teacherId).filter(Boolean));
+        const linkedUserIds = new Set(linkedByTeacher.map((r) => r.userId).filter(Boolean));
+
+        for (const t of existingTeachers) {
+          if (!linkedTeacherIds.has(t.id) && (!t.userId || !linkedUserIds.has(t.userId))) {
+            const empCode = `TCH-${t.id.slice(0, 8).toUpperCase()}`;
+            const existsByCode = await tx.hrStaffProfile.findFirst({
+              where: { tenantId, employeeId: empCode },
+            });
+            if (!existsByCode) {
+              await tx.hrStaffProfile.create({
+                data: {
+                  tenantId,
+                  userId: t.userId ?? null,
+                  teacherId: t.id,
+                  employeeId: empCode,
+                  employmentType: 'PERMANENT',
+                  department: 'Academic',
+                  designation: t.designation || 'Assistant Teacher',
+                  joiningDate: t.joiningDate ?? new Date(),
+                  status: 'ACTIVE',
+                  workEmail: t.email ?? null,
+                  metadata: { name: t.nameEn || t.nameBn },
+                },
+              });
+            }
+          }
+        }
+      }
+
+      const where: Prisma.HrStaffProfileWhereInput = { tenantId };
       if (query.department) where.department = query.department;
       if (query.designation) where.designation = query.designation;
       if (query.status) where.status = query.status;
@@ -265,7 +327,7 @@ export class HrStaffService {
       });
 
       // If designation or department changed, update profile
-      const updateData: any = {};
+      const updateData: Prisma.HrStaffProfileUpdateInput = {};
       if (dto.newDesignation) updateData.designation = dto.newDesignation;
       if (dto.newDepartment) updateData.department = dto.newDepartment;
       if (dto.recordType === 'CONFIRMATION')
@@ -323,35 +385,47 @@ export class HrStaffService {
     });
   }
 
-  private mapProfile(profile: any): StaffProfileSummary {
+  private mapProfile(
+    profile: Prisma.HrStaffProfileGetPayload<Record<string, never>>,
+  ): StaffProfileSummary {
+    const meta =
+      profile.metadata && typeof profile.metadata === 'object'
+        ? (profile.metadata as Record<string, unknown>)
+        : null;
+    const nameFromMeta =
+      meta && typeof meta.name === 'string' && meta.name.trim() ? meta.name.trim() : null;
     return {
       id: profile.id,
       tenantId: profile.tenantId,
       userId: profile.userId,
       teacherId: profile.teacherId,
       employeeId: profile.employeeId,
+      name: nameFromMeta,
       employmentType: profile.employmentType,
       department: profile.department,
       designation: profile.designation,
-      joiningDate: profile.joiningDate.toISOString().split('T')[0],
+      joiningDate: profile.joiningDate.toISOString().split('T')[0] ?? '',
       confirmationDate: profile.confirmationDate
-        ? profile.confirmationDate.toISOString().split('T')[0]
+        ? (profile.confirmationDate.toISOString().split('T')[0] ?? null)
         : null,
       status: profile.status,
       workEmail: profile.workEmail,
       workPhone: profile.workPhone,
+      metadata: meta,
       createdAt: profile.createdAt.toISOString(),
       updatedAt: profile.updatedAt.toISOString(),
     };
   }
 
-  private mapServiceRecord(r: any): ServiceRecordDetail {
+  private mapServiceRecord(
+    r: Prisma.HrServiceRecordGetPayload<Record<string, never>>,
+  ): ServiceRecordDetail {
     return {
       id: r.id,
       tenantId: r.tenantId,
       staffProfileId: r.staffProfileId,
       recordType: r.recordType,
-      effectiveDate: r.effectiveDate.toISOString().split('T')[0],
+      effectiveDate: r.effectiveDate.toISOString().split('T')[0] ?? '',
       previousDesignation: r.previousDesignation,
       newDesignation: r.newDesignation,
       previousDepartment: r.previousDepartment,
