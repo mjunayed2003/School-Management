@@ -30,6 +30,14 @@ export interface StudentProfile {
     nameEn: string;
     phone: string;
   }>;
+  guardianAccount?: {
+    guardianId: string;
+    userId: string | null;
+    loginIdentifier: string;
+    email: string | null;
+    isNewAccount: boolean;
+    temporaryPassword?: string;
+  };
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;

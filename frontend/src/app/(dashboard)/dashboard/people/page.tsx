@@ -160,6 +160,7 @@ export default function PeoplePage() {
     rollNumber: '',
     guardianName: '',
     guardianPhone: '',
+    guardianEmail: '',
   });
 
   // Assign Guide Teacher Modal State
@@ -453,7 +454,16 @@ export default function PeoplePage() {
     setIsAddingStudent(true);
     setErrorMessage(null);
     try {
-      await apiClient.post('/api/students', {
+      const createdStudent = await apiClient.post<{
+        guardianAccount?: {
+          guardianId: string;
+          userId: string | null;
+          loginIdentifier: string;
+          email: string | null;
+          isNewAccount: boolean;
+          temporaryPassword?: string;
+        };
+      }>('/api/students', {
         nameBn: studentForm.nameBn.trim(),
         nameEn: studentForm.nameEn.trim(),
         dateOfBirth: studentForm.dateOfBirth,
@@ -464,15 +474,36 @@ export default function PeoplePage() {
         sectionId: studentForm.sectionId,
         rollNumber: studentForm.rollNumber.trim() || '1',
         guardianPhone: studentForm.guardianPhone.trim() || undefined,
+        ...(studentForm.guardianEmail.trim()
+          ? { guardianEmail: studentForm.guardianEmail.trim() }
+          : {}),
         allowDuplicate: true,
       });
 
-      setSuccessMessage(
-        bi(
-          `Student "${studentForm.nameEn || studentForm.nameBn}" admitted and registered successfully!`,
-          `শিক্ষার্থী "${studentForm.nameBn}" সফলভাবে ভর্তি ও নিবন্ধিত হয়েছে!`,
-        ),
-      );
+      const ga = createdStudent?.guardianAccount;
+      if (ga?.isNewAccount && ga.temporaryPassword) {
+        const emailNote = ga.email ? ` / ${ga.email}` : '';
+        setSuccessMessage(
+          bi(
+            `Student "${studentForm.nameEn || studentForm.nameBn}" admitted! Guardian Portal account created — Login: ${ga.loginIdentifier}${emailNote} | Temporary Password (shown once): ${ga.temporaryPassword}`,
+            `শিক্ষার্থী "${studentForm.nameBn}" সফলভাবে ভর্তি হয়েছে! অভিভাবকের পোর্টাল অ্যাকাউন্ট তৈরি হয়েছে — লগইন: ${ga.loginIdentifier}${emailNote} | অস্থায়ী পাসওয়ার্ড (একবারই দেখানো হবে): ${ga.temporaryPassword}`,
+          ),
+        );
+      } else if (ga?.guardianId) {
+        setSuccessMessage(
+          bi(
+            `Student "${studentForm.nameEn || studentForm.nameBn}" admitted and linked to existing guardian account (${ga.loginIdentifier}).`,
+            `শিক্ষার্থী "${studentForm.nameBn}" সফলভাবে ভর্তি হয়েছে এবং বিদ্যমান অভিভাবক অ্যাকাউন্ট (${ga.loginIdentifier})-এর সাথে যুক্ত করা হয়েছে।`,
+          ),
+        );
+      } else {
+        setSuccessMessage(
+          bi(
+            `Student "${studentForm.nameEn || studentForm.nameBn}" admitted and registered successfully!`,
+            `শিক্ষার্থী "${studentForm.nameBn}" সফলভাবে ভর্তি ও নিবন্ধিত হয়েছে!`,
+          ),
+        );
+      }
       setShowAddStudentModal(false);
       setStudentForm({
         nameBn: '',
@@ -485,6 +516,7 @@ export default function PeoplePage() {
         rollNumber: '',
         guardianName: '',
         guardianPhone: '',
+        guardianEmail: '',
       });
       await loadStudents();
     } catch (err: unknown) {
@@ -1447,6 +1479,14 @@ export default function PeoplePage() {
                 onChange={(e) => setStudentForm({ ...studentForm, guardianPhone: e.target.value })}
               />
             </div>
+
+            <Input
+              label={bi('Guardian Email (Optional)', 'অভিভাবকের ইমেইল (ঐচ্ছিক)')}
+              type="email"
+              placeholder={bi('e.g. guardian@gmail.com', 'যেমন: guardian@gmail.com')}
+              value={studentForm.guardianEmail}
+              onChange={(e) => setStudentForm({ ...studentForm, guardianEmail: e.target.value })}
+            />
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <Button

@@ -41,6 +41,7 @@ export const createStudentSchema = z
     // Optional initial guardian information
     guardianId: z.string().uuid().optional(),
     guardianPhone: z.string().max(50).optional(), // Used for duplicate detection
+    guardianEmail: z.string().trim().email('Invalid guardian email address').max(255).optional(),
     allowDuplicate: z.boolean().optional().default(false), // Override flag for duplicate warnings
   })
   .strict();

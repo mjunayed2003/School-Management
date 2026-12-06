@@ -30,6 +30,8 @@ import {
   type AuthPublicService,
   type AuthTokens,
   type LoginResult,
+  type ProvisionGuardianUserInput,
+  type ProvisionGuardianUserResult,
   type PublicAuthPrincipal,
   type SessionInfo,
 } from './auth.public-api.js';
@@ -47,6 +49,10 @@ import { TokenService } from './token.service.js';
 import { TwoFactorService } from './two-factor.service.js';
 import { TotpService } from './totp.service.js';
 import { CipherService } from '../../core/security/cipher.service.js';
+import {
+  computeBlindIndex,
+  normalizePhoneNumber,
+} from '../../core/security/field-encryption/blind-index.js';
 import { FieldEncryptionService } from '../../core/security/field-encryption/field-encryption.service.js';
 import { PLATFORM_TOKEN_LIFETIMES } from '../platform/platform.constants.js';
 
@@ -136,6 +142,193 @@ export class AuthService implements AuthPublicService {
   }
 
   /**
+   * Generates a cryptographically secure 12-character temporary password
+   * meeting Argon2id/complexity requirements (upper + lower + digits, no ambiguous chars).
+   */
+  private generateTemporaryPassword(): string {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghijkmnopqrstuvwxyz';
+    const digits = '23456789';
+    const all = upper + lower + digits;
+    const bytes = crypto.randomBytes(12);
+    const chars: string[] = [
+      upper[bytes[0]! % upper.length]!,
+      lower[bytes[1]! % lower.length]!,
+      digits[bytes[2]! % digits.length]!,
+    ];
+    for (let i = 3; i < 12; i++) {
+      chars.push(all[bytes[i]! % all.length]!);
+    }
+    // Fisher-Yates shuffle using random bytes
+    const shuffleBytes = crypto.randomBytes(chars.length);
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = shuffleBytes[i]! % (i + 1);
+      const tmp = chars[i]!;
+      chars[i] = chars[j]!;
+      chars[j] = tmp;
+    }
+    return chars.join('');
+  }
+
+  private computePhoneBlindIndex(phone: string): string {
+    if (this.fieldEncryption) {
+      return this.fieldEncryption.blindIndex(phone, 'phone');
+    }
+    const fallbackKey =
+      process.env.BLIND_INDEX_KEY ||
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    return computeBlindIndex(phone, fallbackKey, 'phone');
+  }
+
+  /**
+   * Public API Implementation: Provisions or links a tenant-scoped GUARDIAN User account
+   * inside the caller's existing TenantTx so student admission + guardian account are atomic.
+   */
+  async provisionGuardianUser(
+    tx: TenantTx,
+    input: ProvisionGuardianUserInput,
+  ): Promise<ProvisionGuardianUserResult> {
+    const normalizedPhone = normalizePhoneNumber(input.phone);
+    if (!/^01[3-9]\d{8}$/.test(normalizedPhone)) {
+      throw new BadRequestException('Invalid Bangladeshi guardian mobile number');
+    }
+
+    const normalizedEmail = input.email ? input.email.trim().toLowerCase() : null;
+    const phoneBidx = this.computePhoneBlindIndex(normalizedPhone);
+    const encryptedPhone = this.fieldEncryption
+      ? this.fieldEncryption.encryptField(normalizedPhone)
+      : normalizedPhone;
+
+    // 1. Ensure tenant-scoped GUARDIAN role exists
+    let guardianRole = await tx.role.findFirst({
+      where: { tenantId: input.tenantId, name: 'GUARDIAN', deletedAt: null },
+    });
+    if (!guardianRole) {
+      guardianRole = await tx.role.create({
+        data: {
+          tenantId: input.tenantId,
+          name: 'GUARDIAN',
+          description: 'Parent / Guardian portal access',
+          isSystem: true,
+        },
+      });
+    }
+
+    // 2. Check existing User in this tenant by phone blind index first, then by email
+    let existingUser = await tx.user.findFirst({
+      where: { tenantId: input.tenantId, phoneBidx, deletedAt: null },
+    });
+    if (!existingUser && normalizedEmail) {
+      existingUser = await tx.user.findUnique({
+        where: { tenantId_email: { tenantId: input.tenantId, email: normalizedEmail } },
+      });
+    }
+
+    if (existingUser) {
+      let resolvedEmail = existingUser.email;
+      const updates: { email?: string; phone?: string; phoneBidx?: string } = {};
+
+      if (normalizedEmail && !existingUser.email) {
+        const emailTaken = await tx.user.findUnique({
+          where: { tenantId_email: { tenantId: input.tenantId, email: normalizedEmail } },
+          select: { id: true },
+        });
+        if (!emailTaken) {
+          updates.email = normalizedEmail;
+          resolvedEmail = normalizedEmail;
+        }
+      }
+
+      if (!existingUser.phoneBidx) {
+        updates.phone = encryptedPhone;
+        updates.phoneBidx = phoneBidx;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        await tx.user.update({
+          where: { tenantId_id: { tenantId: input.tenantId, id: existingUser.id } },
+          data: updates,
+        });
+      }
+
+      const existingRoleLink = await tx.userRole.findFirst({
+        where: {
+          tenantId: input.tenantId,
+          userId: existingUser.id,
+          roleId: guardianRole.id,
+        },
+      });
+      if (!existingRoleLink) {
+        await tx.userRole.create({
+          data: {
+            tenantId: input.tenantId,
+            userId: existingUser.id,
+            roleId: guardianRole.id,
+            isOrgWide: true,
+            createdBy: input.actorUserId ?? null,
+          },
+        });
+      }
+
+      return {
+        userId: existingUser.id,
+        created: false,
+        loginIdentifier: normalizedPhone,
+        email: resolvedEmail,
+      };
+    }
+
+    // 3. Create new GUARDIAN User with Argon2id hashed temporary password
+    const temporaryPassword = this.generateTemporaryPassword();
+    const passwordHash = await this.passwordService.hashPassword(temporaryPassword);
+
+    const newUser = await tx.user.create({
+      data: {
+        tenantId: input.tenantId,
+        email: normalizedEmail,
+        phone: encryptedPhone,
+        phoneBidx,
+        passwordHash,
+        fullName: input.fullName,
+        status: 'ACTIVE',
+        createdBy: input.actorUserId ?? null,
+      },
+    });
+
+    await tx.userRole.create({
+      data: {
+        tenantId: input.tenantId,
+        userId: newUser.id,
+        roleId: guardianRole.id,
+        isOrgWide: true,
+        createdBy: input.actorUserId ?? null,
+      },
+    });
+
+    await this.auditService.record(tx, {
+      tenantId: input.tenantId,
+      userId: input.actorUserId ?? null,
+      actorRole: input.actorRole ?? null,
+      action: 'GUARDIAN_ACCOUNT_PROVISIONED',
+      entityType: 'User',
+      entityId: newUser.id,
+      metadata: {
+        role: 'GUARDIAN',
+        hasEmail: Boolean(normalizedEmail),
+        hasPhone: true,
+      },
+    });
+
+    return {
+      userId: newUser.id,
+      created: true,
+      loginIdentifier: normalizedPhone,
+      email: normalizedEmail,
+      temporaryPassword,
+    };
+  }
+
+  /**
    * Authenticates user credentials within the tenant identified by the Host header.
    * Guarantees constant timing to prevent user enumeration attacks.
    */
@@ -177,9 +370,12 @@ export class AuthService implements AuthPublicService {
     const tenantId = tenant.id;
 
     // 2. Perform authentication within the isolated tenant context
+    const loginKey = dto.identifier || dto.email;
+    const isPhoneLogin = dto.identifierType === 'phone' || Boolean(dto.phone);
+
     return this.tenantDb.run(tenantId, async (tx) => {
       // Check progressive lockout
-      const lockout = await this.lockoutService.checkLockout(tx, tenantId, dto.email, ipAddress);
+      const lockout = await this.lockoutService.checkLockout(tx, tenantId, loginKey, ipAddress);
 
       if (lockout.isLocked) {
         await this.passwordService.dummyVerifyPassword();
@@ -187,7 +383,7 @@ export class AuthService implements AuthPublicService {
           tenantId,
           action: AUTH_AUDIT_ACTIONS.LOCKOUT,
           entityType: 'User',
-          entityId: dto.email,
+          entityId: isPhoneLogin ? 'phone_login' : loginKey,
           ipAddress: ipAddress ?? null,
           userAgent: userAgent ?? null,
           metadata: { lockedUntil: lockout.lockedUntil?.toISOString() },
@@ -195,19 +391,27 @@ export class AuthService implements AuthPublicService {
         throw new UnauthorizedException('Invalid email, password, or account locked');
       }
 
-      // Query user
-      const user = await tx.user.findUnique({
-        where: {
-          tenantId_email: {
-            tenantId,
-            email: dto.email,
-          },
-        },
-      });
+      // Query user by phone blind index or email within tenant
+      const user = isPhoneLogin
+        ? await tx.user.findFirst({
+            where: {
+              tenantId,
+              phoneBidx: this.computePhoneBlindIndex(dto.phone ?? loginKey),
+              deletedAt: null,
+            },
+          })
+        : await tx.user.findUnique({
+            where: {
+              tenantId_email: {
+                tenantId,
+                email: dto.email,
+              },
+            },
+          });
 
       if (!user || user.status !== 'ACTIVE') {
         await this.passwordService.dummyVerifyPassword();
-        const failure = await this.lockoutService.recordFailure(tx, tenantId, dto.email, ipAddress);
+        const failure = await this.lockoutService.recordFailure(tx, tenantId, loginKey, ipAddress);
 
         await this.auditService.record(tx, {
           tenantId,
@@ -215,7 +419,7 @@ export class AuthService implements AuthPublicService {
             ? AUTH_AUDIT_ACTIONS.LOCKOUT
             : AUTH_AUDIT_ACTIONS.LOGIN_FAILED,
           entityType: 'User',
-          entityId: dto.email,
+          entityId: isPhoneLogin ? 'phone_login' : loginKey,
           ipAddress: ipAddress ?? null,
           userAgent: userAgent ?? null,
           metadata: { failedCount: failure.failedCount },
@@ -231,7 +435,7 @@ export class AuthService implements AuthPublicService {
       );
 
       if (!isPasswordValid) {
-        const failure = await this.lockoutService.recordFailure(tx, tenantId, dto.email, ipAddress);
+        const failure = await this.lockoutService.recordFailure(tx, tenantId, loginKey, ipAddress);
 
         await this.auditService.record(tx, {
           tenantId,
@@ -250,7 +454,7 @@ export class AuthService implements AuthPublicService {
       }
 
       // Reset failed lockout attempts on success
-      await this.lockoutService.clearAttempts(tx, tenantId, dto.email, ipAddress);
+      await this.lockoutService.clearAttempts(tx, tenantId, loginKey, ipAddress);
 
       // Check user roles for optional/mandatory 2FA enforcement and permissions
       const userRoles = await tx.userRole.findMany({
@@ -466,6 +670,10 @@ export class AuthService implements AuthPublicService {
     ipAddress: string,
     userAgent?: string,
   ): Promise<LoginResult> {
+    if (dto.identifierType === 'phone' || dto.phone) {
+      await this.passwordService.dummyVerifyPassword();
+      throw new UnauthorizedException('Invalid email, password, or account locked');
+    }
     this.logger.log(`[Platform SuperAdmin] Login attempt for email: '${dto.email}'`);
 
     let superAdmin = await this.tenantDb.runPlatform(

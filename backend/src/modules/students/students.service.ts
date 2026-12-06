@@ -6,15 +6,18 @@ import {
   Injectable,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { GuardianRelationshipType, Prisma, type StudentStatus } from '@prisma/client';
 import type { Guardian, Student, StudentGuardian } from '@prisma/client';
 import { AccessService } from '../../core/access/access.service.js';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { TenantDbService } from '../../core/database/tenant-db.service.js';
+import { normalizePhoneNumber } from '../../core/security/field-encryption/blind-index.js';
 import { FieldEncryptionService } from '../../core/security/field-encryption/field-encryption.service.js';
 import { PiiRevealService } from '../../core/security/field-encryption/pii-reveal.service.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
+import { AuthPublicService } from '../auth/auth.public-api.js';
 import type { GuardiansPublicService } from '../guardians/guardians.public-api.js';
 import type {
   CreateStudentDto,
@@ -47,6 +50,9 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
     private readonly studentPolicy: StudentAccessPolicy,
     @Inject('GuardiansPublicService')
     private readonly guardiansService: GuardiansPublicService,
+    @Optional()
+    @Inject(AuthPublicService)
+    private readonly authPublicService?: AuthPublicService,
   ) {}
 
   onModuleInit(): void {
@@ -284,7 +290,9 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         },
       });
 
-      // 7. Link guardian if provided
+      // 7. Link existing guardian OR auto-provision Guardian + GUARDIAN User account
+      let guardianAccount: StudentProfile['guardianAccount'];
+
       if (dto.guardianId) {
         await tx.studentGuardian.create({
           data: {
@@ -296,6 +304,111 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
             isEmergencyContact: true,
           },
         });
+      } else if (dto.guardianPhone) {
+        const normalizedPhone = normalizePhoneNumber(dto.guardianPhone);
+        const normalizedEmail = dto.guardianEmail ? dto.guardianEmail.trim().toLowerCase() : null;
+        const encryptedPhone = this.fieldEncryption.encryptField(
+          normalizedPhone || dto.guardianPhone,
+        );
+        const phoneBidx = this.fieldEncryption.blindIndex(
+          normalizedPhone || dto.guardianPhone,
+          'phone',
+        );
+
+        const defaultGuardianNameEn = `Guardian of ${dto.nameEn}`.slice(0, 150);
+        const defaultGuardianNameBn = dto.nameBn ? `${dto.nameBn} এর অভিভাবক`.slice(0, 150) : null;
+
+        let provisionedUser:
+          | {
+              userId: string;
+              created: boolean;
+              loginIdentifier: string;
+              email: string | null;
+              temporaryPassword?: string;
+            }
+          | undefined;
+
+        if (this.authPublicService && /^01[3-9]\d{8}$/.test(normalizedPhone)) {
+          provisionedUser = await this.authPublicService.provisionGuardianUser(tx, {
+            tenantId,
+            fullName: defaultGuardianNameEn,
+            phone: normalizedPhone,
+            email: normalizedEmail,
+            actorUserId: principal?.userId ?? null,
+            actorRole: principal?.role ?? null,
+          });
+        }
+
+        let guardian = await tx.guardian.findFirst({
+          where: { tenantId, phoneBidx, deletedAt: null },
+        });
+
+        if (guardian) {
+          const guardianUpdates: { userId?: string; email?: string } = {};
+          if (!guardian.userId && provisionedUser?.userId) {
+            guardianUpdates.userId = provisionedUser.userId;
+          }
+          if (!guardian.email && normalizedEmail) {
+            guardianUpdates.email = normalizedEmail;
+          }
+          if (Object.keys(guardianUpdates).length > 0) {
+            guardian = await tx.guardian.update({
+              where: { tenantId_id: { tenantId, id: guardian.id } },
+              data: guardianUpdates,
+            });
+          }
+        } else {
+          guardian = await tx.guardian.create({
+            data: {
+              tenantId,
+              userId: provisionedUser?.userId ?? null,
+              nameEn: defaultGuardianNameEn,
+              nameBn: defaultGuardianNameBn,
+              relationshipType: GuardianRelationshipType.LEGAL_GUARDIAN,
+              phone: encryptedPhone,
+              phoneBidx,
+              email: normalizedEmail,
+            },
+          });
+        }
+
+        await tx.studentGuardian.create({
+          data: {
+            tenantId,
+            studentId: student.id,
+            guardianId: guardian.id,
+            relationship: 'PRIMARY',
+            isPrimary: true,
+            isEmergencyContact: true,
+          },
+        });
+
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal?.userId ?? null,
+          actorRole: principal?.role ?? null,
+          action: 'GUARDIAN_AUTO_LINKED',
+          entityType: 'StudentGuardian',
+          entityId: student.id,
+          oldValues: null,
+          newValues: {
+            guardianId: guardian.id,
+            userAccountProvisioned: Boolean(provisionedUser?.created),
+            hasEmail: Boolean(guardian.email),
+          },
+        });
+
+        guardianAccount = {
+          guardianId: guardian.id,
+          userId: guardian.userId ?? provisionedUser?.userId ?? null,
+          loginIdentifier:
+            provisionedUser?.loginIdentifier ?? (normalizedPhone || dto.guardianPhone),
+          email: guardian.email ?? provisionedUser?.email ?? null,
+          isNewAccount: Boolean(provisionedUser?.created),
+          ...(provisionedUser?.temporaryPassword
+            ? { temporaryPassword: provisionedUser.temporaryPassword }
+            : {}),
+        };
       }
 
       await this.auditService.record(tx, {
@@ -324,11 +437,15 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         },
       });
 
-      if (!loaded) {
-        return this.mapToProfile(student, []);
+      const profile = loaded
+        ? this.mapToProfile(loaded, loaded.guardians ?? [])
+        : this.mapToProfile(student, []);
+
+      if (guardianAccount) {
+        profile.guardianAccount = guardianAccount;
       }
 
-      return this.mapToProfile(loaded, loaded.guardians ?? []);
+      return profile;
     });
   }
 
@@ -852,7 +969,7 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
     sectionId?: string,
   ): Promise<StudentSummary[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const whereClause: any = {
+      const whereClause: Prisma.StudentEnrollmentWhereInput = {
         tenantId,
         academicYearId,
         levelId,
@@ -951,7 +1068,7 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       currentLevelId?: string;
       currentSectionId?: string;
       currentRollNumber?: string;
-      status?: any;
+      status?: StudentStatus;
     },
     principal?: AuthenticatedPrincipal,
   ): Promise<void> {

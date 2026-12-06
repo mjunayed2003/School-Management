@@ -49,6 +49,25 @@ export interface LoginResult {
   };
 }
 
+import type { TenantTx } from '../../core/database/tenant-db.service.js';
+
+export interface ProvisionGuardianUserInput {
+  tenantId: string;
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  actorUserId?: string | null;
+  actorRole?: string | null;
+}
+
+export interface ProvisionGuardianUserResult {
+  userId: string;
+  created: boolean;
+  loginIdentifier: string;
+  email: string | null;
+  temporaryPassword?: string;
+}
+
 export abstract class AuthPublicService {
   abstract validateActiveSession(
     tenantId: string,
@@ -57,4 +76,9 @@ export abstract class AuthPublicService {
   ): Promise<boolean>;
 
   abstract getUserPrincipal(tenantId: string, userId: string): Promise<PublicAuthPrincipal | null>;
+
+  abstract provisionGuardianUser(
+    tx: TenantTx,
+    input: ProvisionGuardianUserInput,
+  ): Promise<ProvisionGuardianUserResult>;
 }

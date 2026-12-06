@@ -1,29 +1,69 @@
 import { z } from 'zod';
+import { normalizePhoneNumber } from '../../../core/security/field-encryption/blind-index.js';
+
+const BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
+
+export function isValidBangladeshiPhone(value: string): boolean {
+  const normalized = normalizePhoneNumber(value);
+  return BD_MOBILE_REGEX.test(normalized);
+}
 
 export const loginSchema = z
   .object({
-    email: z.string().email('Invalid email address format').toLowerCase().trim().optional(),
-    identifier: z.string().toLowerCase().trim().optional(),
+    email: z.string().trim().max(255).optional(),
+    identifier: z.string().trim().max(255).optional(),
+    phone: z.string().trim().max(30).optional(),
     password: z.string().min(1, 'Password is required'),
     twoFactorCode: z.string().optional(),
     code: z.string().optional(),
   })
+  .strict()
   .transform((data) => {
-    const email = (data.email || data.identifier || '').toLowerCase().trim();
-    const result: { email: string; password: string; twoFactorCode?: string } = {
-      email,
+    const rawIdentifier = (data.identifier || data.phone || data.email || '').trim();
+    const lowerIdentifier = rawIdentifier.toLowerCase();
+    const isEmail = z.string().email().safeParse(lowerIdentifier).success;
+    const normalizedPhone = isEmail ? '' : normalizePhoneNumber(rawIdentifier);
+    const isPhone = !isEmail && BD_MOBILE_REGEX.test(normalizedPhone);
+
+    const identifierType: 'email' | 'phone' = isPhone ? 'phone' : 'email';
+    const canonicalIdentifier = isPhone ? normalizedPhone : lowerIdentifier;
+
+    const result: {
+      email: string;
+      identifier?: string;
+      identifierType?: 'email' | 'phone';
+      phone?: string;
+      password: string;
+      twoFactorCode?: string;
+    } = {
+      email: canonicalIdentifier,
+      identifier: canonicalIdentifier,
+      identifierType,
       password: data.password,
     };
+
+    if (isPhone) {
+      result.phone = normalizedPhone;
+    }
+
     const code = (data.twoFactorCode || data.code || '').trim();
     if (code) {
       result.twoFactorCode = code;
     }
     return result;
   })
-  .refine((data) => !!data.email && z.string().email().safeParse(data.email).success, {
-    message: 'Valid email address is required',
-    path: ['email'],
-  });
+  .refine(
+    (data) => {
+      if (data.identifierType === 'phone') {
+        return Boolean(data.phone && BD_MOBILE_REGEX.test(data.phone));
+      }
+      return Boolean(data.email && z.string().email().safeParse(data.email).success);
+    },
+    {
+      message: 'Valid email address or Bangladeshi mobile number (01XXXXXXXXX) is required',
+      path: ['email'],
+    },
+  );
 
 export const createInvitationSchema = z
   .object({

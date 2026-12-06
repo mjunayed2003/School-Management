@@ -35,8 +35,8 @@ function LoginContent() {
     reason === 'inactivity'
       ? 'নিষ্ক্রিয়তার কারণে আপনার সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
       : sessionExpired
-      ? 'আপনার সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।'
-      : null,
+        ? 'আপনার সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।'
+        : null,
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
 
@@ -60,10 +60,11 @@ function LoginContent() {
 
     setIsLoading(true);
     try {
+      const trimmedIdentifier = identifier.trim();
       // Backend sets httpOnly SameSite cookies; NO tokens in localStorage/sessionStorage
       const response = await apiClient.post<LoginApiResponse>('/api/auth/login', {
-        email: identifier.trim(),
-        identifier: identifier.trim(),
+        identifier: trimmedIdentifier,
+        ...(trimmedIdentifier.includes('@') ? { email: trimmedIdentifier } : {}),
         password,
       });
 
@@ -176,7 +177,7 @@ function LoginContent() {
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               error={fieldErrors.identifier}
-              placeholder="e.g. student@school.edu.bd"
+              placeholder="e.g. 01711000000 or name@school.edu.bd"
               required
               autoComplete="username"
               className="bg-slate-50/80 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-amber-400 focus:ring-amber-200/50 rounded-2xl py-3 px-4"
