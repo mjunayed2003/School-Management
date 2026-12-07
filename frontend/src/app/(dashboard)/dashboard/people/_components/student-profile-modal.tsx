@@ -13,6 +13,7 @@ interface StudentProfileModalProps {
   levels: AcademicLevel[];
   sections: AcademicSection[];
   canEditStudent: boolean;
+  isTeacher?: boolean;
   onClose: () => void;
   onDetailLoaded?: (detail: StudentItem) => void;
   onStudentUpdated: (updated: StudentItem, message: string) => void;
@@ -25,6 +26,7 @@ export function StudentProfileModal({
   levels,
   sections,
   canEditStudent,
+  isTeacher = false,
   onClose,
   onDetailLoaded,
   onStudentUpdated,
@@ -668,6 +670,72 @@ export function StudentProfileModal({
                   </Button>
                 </div>
               </form>
+            ) : isTeacher ? (
+              /* Guide Teacher Restricted View: ONLY Name, Mobile Number, Father's Name, and Address */
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                    <span className="text-slate-500 block">
+                      {bi('Name (English)', 'নাম (ইংরেজি)')}
+                    </span>
+                    <span className="font-semibold text-slate-900">
+                      {detailStudent.nameEn || '-'}
+                    </span>
+                  </div>
+                  <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                    <span className="text-slate-500 block">
+                      {bi('Name (Bangla)', 'নাম (বাংলা)')}
+                    </span>
+                    <span className="font-semibold text-slate-900">
+                      {detailStudent.nameBn || '-'}
+                    </span>
+                  </div>
+                  <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                    <span className="text-slate-500 block">{bi("Father's Name", 'পিতার নাম')}</span>
+                    <span className="font-semibold text-slate-900">
+                      {detailStudent.fatherName ||
+                        (typeof detailStudent.address?.fatherName === 'string'
+                          ? detailStudent.address.fatherName
+                          : '') ||
+                        '-'}
+                    </span>
+                  </div>
+                  <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                    <span className="text-slate-500 block">
+                      {bi('Mobile Phone Number', 'মোবাইল ফোন নম্বর')}
+                    </span>
+                    {detailStudent.phoneMasked && !detailStudent.phoneMasked.includes('*') ? (
+                      <a
+                        href={`tel:${detailStudent.phoneMasked}`}
+                        className="font-mono font-bold text-brand-primary hover:underline text-sm"
+                      >
+                        {detailStudent.phoneMasked}
+                      </a>
+                    ) : (
+                      <span className="font-mono font-bold text-slate-900">
+                        {detailStudent.phoneMasked || '-'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 sm:col-span-2">
+                    <span className="text-slate-500 block">{bi('Address', 'ঠিকানা')}</span>
+                    <span className="font-semibold text-slate-900">
+                      {(() => {
+                        const addr = detailStudent.address;
+                        if (!addr || typeof addr !== 'object') return '-';
+                        const parts: string[] = [];
+                        if (typeof addr.present === 'string' && addr.present.trim()) {
+                          parts.push(`${bi('Present', 'বর্তমান')}: ${addr.present.trim()}`);
+                        }
+                        if (typeof addr.permanent === 'string' && addr.permanent.trim()) {
+                          parts.push(`${bi('Permanent', 'স্থায়ী')}: ${addr.permanent.trim()}`);
+                        }
+                        return parts.length > 0 ? parts.join(' • ') : '-';
+                      })()}
+                    </span>
+                  </div>
+                </div>
+              </div>
             ) : (
               <>
                 {/* Full Student Details Grid */}

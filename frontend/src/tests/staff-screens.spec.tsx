@@ -131,19 +131,58 @@ describe('Staff Dashboard Screens (Unit & Integration)', () => {
   });
 
   describe('Attendance Bulk Marking Controls', () => {
-    it('marks all students as present when quick action is triggered', () => {
-      renderWithUser(<AttendancePage />, teacherUser);
-
-      const markAllBtn = screen.getByRole('button', {
-        name: /সবাইকে উপস্থিত চিহ্নিত করুন/i,
+    it('marks all students as present when quick action is triggered', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.includes('/api/academic-structure/levels')) {
+          return [
+            { id: '11111111-1111-4111-8111-111111111111', name: 'Class 1', nameBn: '১ম শ্রেণি' },
+          ];
+        }
+        if (url.includes('/api/academic-structure/sections')) {
+          return [
+            {
+              id: '22222222-2222-4222-8222-222222222222',
+              name: 'Section A',
+              levelId: '11111111-1111-4111-8111-111111111111',
+            },
+          ];
+        }
+        if (url.includes('/api/students')) {
+          return {
+            data: [
+              {
+                id: '33333333-3333-4333-8333-333333333333',
+                studentCode: 'STU-001',
+                nameEn: 'Student One',
+                nameBn: 'শিক্ষার্থী ১',
+                currentRollNumber: '1',
+              },
+            ],
+          };
+        }
+        return [];
       });
-      fireEvent.click(markAllBtn);
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true });
 
-      const presentBtns = screen.getAllByRole('button', { name: 'উপস্থিত' });
-      // All present buttons should have active class styling
-      presentBtns.forEach((btn) => {
-        expect(btn.className).toContain('bg-emerald-600');
-      });
+      try {
+        renderWithUser(<AttendancePage />, teacherUser);
+
+        await screen.findByText('শিক্ষার্থী ১');
+
+        const markAllBtn = screen.getByRole('button', {
+          name: /সবাইকে উপস্থিত চিহ্নিত করুন/i,
+        });
+        fireEvent.click(markAllBtn);
+
+        const presentBtns = screen.getAllByRole('button', { name: 'উপস্থিত' });
+        expect(presentBtns.length).toBeGreaterThan(0);
+        presentBtns.forEach((btn) => {
+          expect(btn.className).toContain('bg-emerald-600');
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
   });
 

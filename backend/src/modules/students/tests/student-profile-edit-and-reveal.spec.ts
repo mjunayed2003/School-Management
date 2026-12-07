@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
+import { TeacherAccessPolicy } from '../../teachers/teacher.policy.js';
 import { updateStudentSchema } from '../dto/student.dto.js';
 import { StudentsService } from '../students.service.js';
 
@@ -98,8 +99,12 @@ describe('Student Profile View, Edit & PII Reveal (Principal)', () => {
       level: {
         findFirst: vi.fn().mockResolvedValue({ id: LEVEL_ID }),
       },
+      teacher: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'teacher-rec-1' }),
+      },
       section: {
         findFirst: vi.fn().mockResolvedValue({ id: SECTION_ID, levelId: LEVEL_ID }),
+        findMany: vi.fn().mockResolvedValue([{ id: SECTION_ID }]),
       },
       studentEnrollment: {
         findFirst: vi.fn().mockResolvedValue({ id: 'enr-1' }),
@@ -184,10 +189,44 @@ describe('Student Profile View, Edit & PII Reveal (Principal)', () => {
     expect(JSON.stringify(auditServiceMock.record.mock.calls)).not.toContain('01711223344');
   });
 
-  it('keeps birthRegNo and guardian phone masked in getStudent for non-admin roles (TEACHER)', async () => {
+  it('denies non-guide TEACHER from viewing student profile details (403 Forbidden)', async () => {
+    txMock.section.findMany.mockResolvedValueOnce([]); // Not a guide teacher for any section
+    await expect(service.getStudent(TENANT_ID, STUDENT_ID, teacherUser)).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('allows Guide Teacher to view ONLY student name, mobile number, fatherName, and address (strips all other fields)', async () => {
+    txMock.section.findMany.mockResolvedValueOnce([{ id: SECTION_ID }]); // Guide teacher for SECTION_ID
     const profile = await service.getStudent(TENANT_ID, STUDENT_ID, teacherUser);
-    expect(profile.birthRegNo).toContain('*');
-    expect(profile.guardians?.[0]?.phone).toContain('*');
+
+    // Allowed fields
+    expect(profile.nameEn).toBe('Student One');
+    expect(profile.nameBn).toBe('শিক্ষার্থী ১');
+    expect(profile.fatherName).toBe('Md. Father');
+    expect(profile.address).toEqual({ present: 'Dhaka', permanent: 'Comilla' });
+    expect(profile.guardians?.[0]?.phone).toBe('01711223344');
+
+    // Strictly stripped fields
+    expect(profile.birthRegNo).toBe('');
+    expect(profile.dateOfBirth).toBe('');
+    expect(profile.religion).toBeNull();
+    expect(profile.bloodGroup).toBeNull();
+    expect(profile.motherName).toBeNull();
+    expect(profile.previousInstitution).toBeNull();
+    expect(profile.guardians?.[0]?.email).toBeNull();
+  });
+
+  it('restricts TeacherAccessPolicy so a teacher can ONLY view their own teacher profile', async () => {
+    const policy = new TeacherAccessPolicy();
+    const listScope = await policy.getScope(teacherUser, 'LIST');
+    expect(listScope.type).toBe('RESTRICTED');
+    expect(listScope.filter).toEqual({ userId: teacherUser.userId });
+
+    const ownProfile = { id: 't-1', tenantId: TENANT_ID, userId: teacherUser.userId } as any;
+    const otherProfile = { id: 't-2', tenantId: TENANT_ID, userId: 'other-teacher-user' } as any;
+    expect(await policy.canAccess(teacherUser, 'READ', ownProfile)).toBe(true);
+    expect(await policy.canAccess(teacherUser, 'READ', otherProfile)).toBe(false);
   });
 
   it('allows PRINCIPAL to update parent names, guardian phone (encrypted), details, and placement', async () => {

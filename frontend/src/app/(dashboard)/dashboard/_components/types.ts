@@ -5,12 +5,24 @@ export interface DashboardNotice {
   createdAt?: string;
 }
 
+export interface DashboardAssignedSection {
+  id: string;
+  name: string;
+  levelId: string;
+  levelName: string;
+  levelNameBn: string;
+  classTeacherName?: string | null;
+}
+
 export interface DashboardKpis {
   totalStudents: number;
   totalStaff: number;
   activeAdmissions: number;
   totalExams: number;
   branchesCount: number;
+  assignedClassesCount: number;
+  assignedSectionsCount: number;
+  assignedSections: DashboardAssignedSection[];
   activeYearName: string | null;
   recentNotices: DashboardNotice[];
   loaded: boolean;

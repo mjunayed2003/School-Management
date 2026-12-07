@@ -51,6 +51,7 @@ interface Subject {
   nameEn: string;
   code: string;
   maxMarks: number;
+  levelIds?: string[];
 }
 
 interface GradingScaleEntry {
@@ -166,18 +167,14 @@ export default function SetupPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [isLoadingData, setIsLoadingData] = useState(false);
+  const [_isLoadingData, setIsLoadingData] = useState(false);
 
   // Academic State (instantly restores from cache on navigation)
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>(
     () => setupDataCache?.academicYears || [],
   );
-  const [levels, setLevels] = useState<Level[]>(
-    () => setupDataCache?.levels || [],
-  );
-  const [subjects, setSubjects] = useState<Subject[]>(
-    () => setupDataCache?.subjects || [],
-  );
+  const [levels, setLevels] = useState<Level[]>(() => setupDataCache?.levels || []);
+  const [subjects, setSubjects] = useState<Subject[]>(() => setupDataCache?.subjects || []);
 
   // Branding State (instantly restores from cache on navigation)
   const [brandingForm, setBrandingForm] = useState(
@@ -220,7 +217,7 @@ export default function SetupPage() {
     createdAt: string;
   }
   const [planRequests, setPlanRequests] = useState<PlanUpgradeRequestItem[]>([]);
-  const [isLoadingPlanRequests, setIsLoadingPlanRequests] = useState(false);
+  const [_isLoadingPlanRequests, setIsLoadingPlanRequests] = useState(false);
   const [showPlanRequestModal, setShowPlanRequestModal] = useState(false);
   const [planRequestReason, setPlanRequestReason] = useState('');
   const [isSubmittingPlanRequest, setIsSubmittingPlanRequest] = useState(false);
@@ -232,14 +229,21 @@ export default function SetupPage() {
     nameBn: string;
     nameEn: string;
     code: string;
+    levelIds: string[];
   } | null>(null);
   const [isSavingSubject, setIsSavingSubject] = useState(false);
 
   const [showAddSubjectModal, setShowAddSubjectModal] = useState(false);
-  const [newSubjectForm, setNewSubjectForm] = useState({
+  const [newSubjectForm, setNewSubjectForm] = useState<{
+    nameBn: string;
+    nameEn: string;
+    code: string;
+    levelIds: string[];
+  }>({
     nameBn: '',
     nameEn: '',
     code: '',
+    levelIds: [],
   });
   const [isAddingSubject, setIsAddingSubject] = useState(false);
 
@@ -336,8 +340,14 @@ export default function SetupPage() {
       }
       setSuccessMessage(
         type === 'PRIMARY'
-          ? bi('Primary level (Class 1 to Class 5) added successfully.', 'প্রাথমিক স্তর (১ম হতে ৫ম শ্রেণি) সফলভাবে যুক্ত হয়েছে।')
-          : bi('Secondary level (Class 6 to Class 10) added successfully.', 'মাধ্যমিক স্তর (৬ষ্ঠ হতে ১০ম শ্রেণি) সফলভাবে যুক্ত হয়েছে।'),
+          ? bi(
+              'Primary level (Class 1 to Class 5) added successfully.',
+              'প্রাথমিক স্তর (১ম হতে ৫ম শ্রেণি) সফলভাবে যুক্ত হয়েছে।',
+            )
+          : bi(
+              'Secondary level (Class 6 to Class 10) added successfully.',
+              'মাধ্যমিক স্তর (৬ষ্ঠ হতে ১০ম শ্রেণি) সফলভাবে যুক্ত হয়েছে।',
+            ),
       );
       await loadAcademicData(true);
     } catch (err: unknown) {
@@ -376,7 +386,9 @@ export default function SetupPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage(bi('Failed to activate academic year.', 'শিক্ষাবর্ষ সক্রিয় করতে সমস্যা হয়েছে।'));
+        setErrorMessage(
+          bi('Failed to activate academic year.', 'শিক্ষাবর্ষ সক্রিয় করতে সমস্যা হয়েছে।'),
+        );
       }
     } finally {
       setIsActivatingYear(false);
@@ -394,6 +406,7 @@ export default function SetupPage() {
         nameBn: editingSubject.nameBn,
         nameEn: editingSubject.nameEn,
         code: editingSubject.code.trim().toUpperCase(),
+        levelIds: editingSubject.levelIds,
       });
       setSuccessMessage(bi('Subject updated successfully.', 'বিষয়ের তথ্য সফলভাবে আপডেট করা হয়েছে।'));
       setEditingSubject(null);
@@ -420,10 +433,11 @@ export default function SetupPage() {
         nameEn: newSubjectForm.nameEn,
         code: newSubjectForm.code.trim().toUpperCase(),
         type: 'THEORY',
+        levelIds: newSubjectForm.levelIds,
       });
       setSuccessMessage(bi('New subject added successfully.', 'নতুন বিষয় সফলভাবে যুক্ত করা হয়েছে।'));
       setShowAddSubjectModal(false);
-      setNewSubjectForm({ nameBn: '', nameEn: '', code: '' });
+      setNewSubjectForm({ nameBn: '', nameEn: '', code: '', levelIds: [] });
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
@@ -467,7 +481,9 @@ export default function SetupPage() {
         nameBn: editingLevel.nameBn,
         code: editingLevel.code.trim().toUpperCase(),
       });
-      setSuccessMessage(bi('Class details updated successfully.', 'শ্রেণির তথ্য সফলভাবে আপডেট করা হয়েছে।'));
+      setSuccessMessage(
+        bi('Class details updated successfully.', 'শ্রেণির তথ্য সফলভাবে আপডেট করা হয়েছে।'),
+      );
       setEditingLevel(null);
       await loadAcademicData(true);
     } catch (err: unknown) {
@@ -534,10 +550,10 @@ export default function SetupPage() {
     }
 
     // Resolve shiftId (from form, or first available shift, or create a default shift)
-    let shiftId = newSectionForm.shiftId || (shifts[0]?.id);
+    let shiftId = newSectionForm.shiftId || shifts[0]?.id;
     if (!shiftId) {
       try {
-        const newShift = await apiClient.post<any>('/api/academic-structure/shifts', {
+        const newShift = await apiClient.post<ShiftItem>('/api/academic-structure/shifts', {
           name: bi('Morning', 'সকাল (Morning)'),
           startTime: '08:00',
           endTime: '13:00',
@@ -546,13 +562,18 @@ export default function SetupPage() {
           shiftId = newShift.id;
           setShifts((prev) => [...prev, newShift]);
         }
-      } catch (err: unknown) {
+      } catch {
         // Fallback or handle error
       }
     }
 
     if (!shiftId) {
-      setErrorMessage(bi('No shift found. Please ensure a shift exists.', 'কোনো শিফট পাওয়া যায়নি। অনুগ্রহ করে শিফট নিশ্চিত করুন।'));
+      setErrorMessage(
+        bi(
+          'No shift found. Please ensure a shift exists.',
+          'কোনো শিফট পাওয়া যায়নি। অনুগ্রহ করে শিফট নিশ্চিত করুন।',
+        ),
+      );
       return;
     }
 
@@ -650,11 +671,10 @@ export default function SetupPage() {
     const initialAmounts: Record<string, string> = {};
     for (const head of dbFeeHeads) {
       if (defaultPlan?.items) {
-        const item = defaultPlan.items.find(
-          (i) => i.levelId === lvl.id && i.feeHeadId === head.id,
-        );
+        const item = defaultPlan.items.find((i) => i.levelId === lvl.id && i.feeHeadId === head.id);
         if (item) {
-          const poisha = typeof item.amount === 'string' ? Number(item.amount) : Number(item.amount || 0);
+          const poisha =
+            typeof item.amount === 'string' ? Number(item.amount) : Number(item.amount || 0);
           initialAmounts[head.id] = String(poisha / 100);
         } else {
           initialAmounts[head.id] = '0';
@@ -712,7 +732,9 @@ export default function SetupPage() {
         nameEn: editingFeeHead.nameEn || editingFeeHead.name,
         frequency: editingFeeHead.frequency,
       });
-      setSuccessMessage(bi('Fee head updated successfully.', 'ফি খাতের তথ্য সফলভাবে আপডেট করা হয়েছে।'));
+      setSuccessMessage(
+        bi('Fee head updated successfully.', 'ফি খাতের তথ্য সফলভাবে আপডেট করা হয়েছে।'),
+      );
       setEditingFeeHead(null);
       await loadAcademicData(true);
     } catch (err: unknown) {
@@ -775,7 +797,9 @@ export default function SetupPage() {
         type: newFeeHeadForm.type,
         frequency: newFeeHeadForm.frequency,
       });
-      setSuccessMessage(bi('New fee head created successfully.', 'নতুন ফি খাত সফলভাবে তৈরি করা হয়েছে।'));
+      setSuccessMessage(
+        bi('New fee head created successfully.', 'নতুন ফি খাত সফলভাবে তৈরি করা হয়েছে।'),
+      );
       setShowAddFeeHeadModal(false);
       setNewFeeHeadForm({
         name: '',
@@ -894,7 +918,7 @@ export default function SetupPage() {
     setIsSavingBranding(true);
     setErrorMessage(null);
     try {
-      const res = await apiClient.put<any>('/api/branding', {
+      const res = await apiClient.put<{ logoUrl?: string | null }>('/api/branding', {
         institutionNameBn: brandingForm.institutionNameBn.trim(),
         institutionNameEn: brandingForm.institutionNameEn.trim(),
         primaryColor,
@@ -913,14 +937,16 @@ export default function SetupPage() {
         ),
       );
       if (res && res.logoUrl) {
-        setBrandingForm((prev) => ({ ...prev, logoUrl: res.logoUrl }));
+        setBrandingForm((prev) => ({ ...prev, logoUrl: res.logoUrl ?? null }));
       }
       await loadAcademicData(true);
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage(bi('Failed to save branding details.', 'ব্র্যান্ডিং তথ্য সংরক্ষণে সমস্যা হয়েছে।'));
+        setErrorMessage(
+          bi('Failed to save branding details.', 'ব্র্যান্ডিং তথ্য সংরক্ষণে সমস্যা হয়েছে।'),
+        );
       }
     } finally {
       setIsSavingBranding(false);
@@ -943,10 +969,7 @@ export default function SetupPage() {
 
     if (file.size > 2 * 1024 * 1024) {
       setErrorMessage(
-        bi(
-          'Image size must not exceed 2MB.',
-          'ছবির সাইজ সর্বোচ্চ ২ মেগাবাইট (2MB) হতে পারবে।',
-        ),
+        bi('Image size must not exceed 2MB.', 'ছবির সাইজ সর্বোচ্চ ২ মেগাবাইট (2MB) হতে পারবে।'),
       );
       return;
     }
@@ -961,12 +984,12 @@ export default function SetupPage() {
         reader.readAsDataURL(file);
       });
 
-      const res = await apiClient.post<any>('/api/branding/upload/logo', {
+      const res = await apiClient.post<{ logoUrl?: string | null }>('/api/branding/upload/logo', {
         file: base64Data,
       });
 
       if (res && res.logoUrl) {
-        setBrandingForm((prev) => ({ ...prev, logoUrl: res.logoUrl }));
+        setBrandingForm((prev) => ({ ...prev, logoUrl: res.logoUrl ?? null }));
         setSuccessMessage(
           bi(
             'Institution logo uploaded and updated successfully.',
@@ -1006,24 +1029,70 @@ export default function SetupPage() {
       setIsLoadingData(true);
     }
     try {
-      const [yearsRes, levelsRes, subjectsRes, feeHeadsRes, feePlansRes, brandingRes, shiftsRes, sectionsRes] = await Promise.all([
-        apiClient.get<any[]>('/api/academic-structure/years').catch(() => null),
-        apiClient.get<any[]>('/api/academic-structure/levels').catch(() => null),
-        apiClient.get<any[]>('/api/academic-structure/subjects').catch(() => null),
-        apiClient.get<any[]>('/api/fee-structure/heads').catch(() => null),
-        apiClient.get<any[]>('/api/fee-structure/plans').catch(() => null),
-        apiClient.get<any>('/api/branding').catch(() => null),
-        apiClient.get<any[]>('/api/academic-structure/shifts').catch(() => null),
-        apiClient.get<any[]>('/api/academic-structure/sections').catch(() => null),
+      const [
+        yearsRes,
+        levelsRes,
+        subjectsRes,
+        feeHeadsRes,
+        feePlansRes,
+        brandingRes,
+        shiftsRes,
+        sectionsRes,
+      ] = await Promise.all([
+        apiClient
+          .get<
+            Array<{
+              id: string;
+              name: string;
+              startDate?: string;
+              endDate?: string;
+              status?: string;
+            }>
+          >('/api/academic-structure/years')
+          .catch(() => null),
+        apiClient
+          .get<
+            Array<{
+              id: string;
+              name: string;
+              nameBn?: string;
+              nameEn?: string;
+              code: string;
+              _count?: { sections?: number };
+              sections?: unknown[];
+            }>
+          >('/api/academic-structure/levels')
+          .catch(() => null),
+        apiClient
+          .get<
+            Array<{
+              id: string;
+              name: string;
+              nameBn?: string;
+              nameEn?: string;
+              code: string;
+              levelSubjects?: Array<{ levelId?: string }>;
+            }>
+          >('/api/academic-structure/subjects')
+          .catch(() => null),
+        apiClient.get<DbFeeHead[]>('/api/fee-structure/heads').catch(() => null),
+        apiClient.get<DbFeePlan[]>('/api/fee-structure/plans').catch(() => null),
+        apiClient.get<Record<string, string | null | undefined>>('/api/branding').catch(() => null),
+        apiClient.get<ShiftItem[]>('/api/academic-structure/shifts').catch(() => null),
+        apiClient
+          .get<Array<{ levelId?: string }>>('/api/academic-structure/sections')
+          .catch(() => null),
       ]);
 
       if (Array.isArray(shiftsRes)) {
-        setShifts(shiftsRes.map((s) => ({
-          id: s.id,
-          name: s.name,
-          startTime: s.startTime,
-          endTime: s.endTime,
-        })));
+        setShifts(
+          shiftsRes.map((s) => ({
+            id: s.id,
+            name: s.name,
+            startTime: s.startTime,
+            endTime: s.endTime,
+          })),
+        );
       }
 
       let newYears = setupDataCache?.academicYears || [];
@@ -1058,7 +1127,7 @@ export default function SetupPage() {
               : (lvl._count?.sections ?? (lvl.sections?.length || 1));
           return {
             id: lvl.id,
-            name: lvl.nameEn || lvl.name || lvl.nameBn,
+            name: lvl.nameEn || lvl.name || lvl.nameBn || '',
             nameBn: lvl.nameBn || lvl.name,
             nameEn: lvl.nameEn || lvl.name,
             code: lvl.code,
@@ -1076,6 +1145,11 @@ export default function SetupPage() {
           nameEn: sub.nameEn || sub.name,
           code: sub.code,
           maxMarks: 100,
+          levelIds: Array.isArray(sub.levelSubjects)
+            ? sub.levelSubjects
+                .map((ls: { levelId?: string }) => ls.levelId)
+                .filter((id: string | undefined): id is string => Boolean(id))
+            : [],
         }));
         setSubjects(newSubjects);
       }
@@ -1106,16 +1180,16 @@ export default function SetupPage() {
       };
       if (brandingRes && typeof brandingRes === 'object' && 'institutionNameBn' in brandingRes) {
         newBranding = {
-          institutionNameBn: (brandingRes as any).institutionNameBn || '',
-          institutionNameEn: (brandingRes as any).institutionNameEn || '',
-          primaryColor: (brandingRes as any).primaryColor || '#1E40AF',
-          accentColor: (brandingRes as any).secondaryColor || '#0F766E',
-          address: (brandingRes as any).address || '',
-          phone: (brandingRes as any).phone || '',
-          email: (brandingRes as any).email || '',
-          website: (brandingRes as any).website || '',
-          eiin: (brandingRes as any).eiin || '',
-          logoUrl: (brandingRes as any).logoUrl || null,
+          institutionNameBn: brandingRes.institutionNameBn || '',
+          institutionNameEn: brandingRes.institutionNameEn || '',
+          primaryColor: brandingRes.primaryColor || '#1E40AF',
+          accentColor: brandingRes.secondaryColor || '#0F766E',
+          address: brandingRes.address || '',
+          phone: brandingRes.phone || '',
+          email: brandingRes.email || '',
+          website: brandingRes.website || '',
+          eiin: brandingRes.eiin || '',
+          logoUrl: brandingRes.logoUrl || null,
         };
         setBrandingForm(newBranding);
       }
@@ -1141,7 +1215,7 @@ export default function SetupPage() {
   }, [loadAcademicData]);
 
   // Grading Policy State
-  const [gradingScales, setGradingScales] = useState<GradingScaleEntry[]>([
+  const [gradingScales] = useState<GradingScaleEntry[]>([
     { letter: 'A+', gradePoint: 5.0, minPercentage: 80, maxPercentage: 100 },
     { letter: 'A', gradePoint: 4.0, minPercentage: 70, maxPercentage: 79 },
     { letter: 'A-', gradePoint: 3.5, minPercentage: 60, maxPercentage: 69 },
@@ -1152,12 +1226,8 @@ export default function SetupPage() {
   ]);
 
   // Database Fee Structure State (initialized from cache if available)
-  const [dbFeeHeads, setDbFeeHeads] = useState<DbFeeHead[]>(
-    () => setupDataCache?.dbFeeHeads || [],
-  );
-  const [dbFeePlans, setDbFeePlans] = useState<DbFeePlan[]>(
-    () => setupDataCache?.dbFeePlans || [],
-  );
+  const [dbFeeHeads, setDbFeeHeads] = useState<DbFeeHead[]>(() => setupDataCache?.dbFeeHeads || []);
+  const [dbFeePlans, setDbFeePlans] = useState<DbFeePlan[]>(() => setupDataCache?.dbFeePlans || []);
   const [feeSubTab, setFeeSubTab] = useState<'class_wise' | 'heads'>('class_wise');
 
   // Class Fee Edit State
@@ -1233,7 +1303,6 @@ export default function SetupPage() {
     void loadPlanRequests();
   }, [loadPlanRequests]);
 
-
   const handleOpenPlanRequestModal = (templateId: TemplateCode) => {
     setSelectedTemplate(templateId);
     setPlanRequestReason('');
@@ -1269,13 +1338,15 @@ export default function SetupPage() {
     }
   };
 
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            {bi('Academic Setup & Curriculum Configuration', 'অ্যাকাডেমিক সেটআপ ও কারিকুলাম কনফিগারেশন')}
+            {bi(
+              'Academic Setup & Curriculum Configuration',
+              'অ্যাকাডেমিক সেটআপ ও কারিকুলাম কনফিগারেশন',
+            )}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {bi(
@@ -1380,7 +1451,9 @@ export default function SetupPage() {
             <div className="flex items-center gap-2.5">
               <span className="text-base">🏫</span>
               <span>
-                <strong>{bi('Combined Institution (KG + School):', 'সমন্বিত প্রতিষ্ঠান (কেজি + স্কুল):')}</strong>{' '}
+                <strong>
+                  {bi('Combined Institution (KG + School):', 'সমন্বিত প্রতিষ্ঠান (কেজি + স্কুল):')}
+                </strong>{' '}
                 {bi(
                   'You can manage pre-primary (Play, Nursery, KG) and primary/secondary (Class 1–10) together in the same account. Use the batch buttons below to add new classes.',
                   'একই অ্যাকাউন্টে প্রাক-প্রাথমিক (প্লে, নার্সারি, কেজি) এবং প্রাথমিক ও মাধ্যমিক (১ম-১০ম শ্রেণি) একসাথে পরিচালনা করতে পারবেন। নতুন ক্লাস যুক্ত করতে নিচের ব্যাচ বাটন ব্যবহার করুন।',
@@ -1454,7 +1527,10 @@ export default function SetupPage() {
                     {bi('Classes & Sections Structure', 'শ্রেণি ও সেকশন বিন্যাস')}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    {bi(`Total ${levels.length} active classes`, `মোট ${levels.length} টি শ্রেণি সক্রিয়`)}
+                    {bi(
+                      `Total ${levels.length} active classes`,
+                      `মোট ${levels.length} টি শ্রেণি সক্রিয়`,
+                    )}
                   </p>
                 </div>
                 <div className="flex items-center space-x-1.5 flex-wrap gap-1">
@@ -1476,7 +1552,10 @@ export default function SetupPage() {
                     onClick={() => handleAddPresetLevels('HIGH_SCHOOL')}
                     isLoading={isAddingBatchLevels}
                     className="text-xs"
-                    title={bi('Add Class 6 to Class 10 together', '৬ষ্ঠ হতে ১০ম শ্রেণি একসাথে যুক্ত করুন')}
+                    title={bi(
+                      'Add Class 6 to Class 10 together',
+                      '৬ষ্ঠ হতে ১০ম শ্রেণি একসাথে যুক্ত করুন',
+                    )}
                   >
                     {bi('+ Class 6–10', '+ ৬ষ্ঠ-১০ম শ্রেণি')}
                   </Button>
@@ -1494,7 +1573,9 @@ export default function SetupPage() {
               <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                 {levels.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-400 space-y-2">
-                    <p>{bi('No classes or levels created yet.', 'কোনো শ্রেণি বা ক্লাস তৈরি করা হয়নি।')}</p>
+                    <p>
+                      {bi('No classes or levels created yet.', 'কোনো শ্রেণি বা ক্লাস তৈরি করা হয়নি।')}
+                    </p>
                     <button
                       type="button"
                       onClick={() => setActiveTab('templates')}
@@ -1567,7 +1648,19 @@ export default function SetupPage() {
                   type="button"
                   variant="primary"
                   size="sm"
-                  onClick={() => setShowAddSubjectModal(true)}
+                  onClick={() => {
+                    const preselectedLevel =
+                      selectedLevelFilter !== 'ALL'
+                        ? levels.find((l) => l.code === selectedLevelFilter)
+                        : undefined;
+                    setNewSubjectForm({
+                      nameBn: '',
+                      nameEn: '',
+                      code: '',
+                      levelIds: preselectedLevel ? [preselectedLevel.id] : [],
+                    });
+                    setShowAddSubjectModal(true);
+                  }}
                   className="whitespace-nowrap"
                 >
                   {bi('+ Add New Subject', '+ নতুন বিষয় যুক্ত করুন')}
@@ -1589,6 +1682,9 @@ export default function SetupPage() {
                 </button>
                 {levels.map((lvl) => {
                   const count = subjects.filter((s) => {
+                    if (s.levelIds && s.levelIds.length > 0) {
+                      return s.levelIds.includes(lvl.id);
+                    }
                     if (lvl.code === 'PLAY') return s.code.startsWith('PLAY');
                     if (lvl.code === 'NURSERY') return s.code.startsWith('NUR');
                     if (lvl.code === 'KG') return s.code.startsWith('KG');
@@ -1615,23 +1711,28 @@ export default function SetupPage() {
                 <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                   <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
-                      <th className="py-2.5 px-4 font-semibold">{bi('Subject Code', 'বিষয় কোড')}</th>
+                      <th className="py-2.5 px-4 font-semibold">
+                        {bi('Subject Code', 'বিষয় কোড')}
+                      </th>
                       <th className="py-2.5 px-4 font-semibold">
                         {bi('Subject Name (Bangla)', 'বিষয়ের নাম (বাংলা)')}
                       </th>
                       <th className="py-2.5 px-4 font-semibold">
                         {bi('Subject Name (English)', 'বিষয়ের নাম (ইংরেজি)')}
                       </th>
+                      <th className="py-2.5 px-4 font-semibold">{bi('Class', 'শ্রেণি')}</th>
                       <th className="py-2.5 px-4 font-semibold text-right rtl:text-left">
                         {bi('Max Marks', 'সর্বোচ্চ নম্বর')}
                       </th>
-                      <th className="py-2.5 px-4 font-semibold text-center">{bi('Actions', 'অ্যাকশন')}</th>
+                      <th className="py-2.5 px-4 font-semibold text-center">
+                        {bi('Actions', 'অ্যাকশন')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {subjects.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                        <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
                           {bi(
                             'No subjects added yet. Subjects will load automatically when you apply a curriculum template.',
                             'কোনো বিষয় এন্ট্রি করা নেই। টেমপ্লেট প্রয়োগ করলে স্বয়ংক্রিয়ভাবে বিষয়গুলো লোড হবে।',
@@ -1642,52 +1743,94 @@ export default function SetupPage() {
                       subjects
                         .filter((sub) => {
                           if (selectedLevelFilter === 'ALL') return true;
+                          const matchedLevel = levels.find((l) => l.code === selectedLevelFilter);
+                          if (sub.levelIds && sub.levelIds.length > 0 && matchedLevel) {
+                            return sub.levelIds.includes(matchedLevel.id);
+                          }
                           if (selectedLevelFilter === 'PLAY') return sub.code.startsWith('PLAY');
                           if (selectedLevelFilter === 'NURSERY') return sub.code.startsWith('NUR');
                           if (selectedLevelFilter === 'KG') return sub.code.startsWith('KG');
                           return sub.code.startsWith(selectedLevelFilter);
                         })
-                        .map((sub) => (
-                          <tr key={sub.id} className="hover:bg-slate-50/50">
-                            <td className="py-2.5 px-4 font-mono font-medium text-slate-700">
-                              <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-xs">
-                                {sub.code}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-4 font-medium text-slate-900">{sub.nameBn}</td>
-                            <td className="py-2.5 px-4 text-slate-600">{sub.nameEn}</td>
-                            <td className="py-2.5 px-4 text-right rtl:text-left font-mono font-bold text-slate-800">
-                              {sub.maxMarks}
-                            </td>
-                            <td className="py-2.5 px-4 text-center">
-                              <div className="flex items-center justify-center space-x-2">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setEditingSubject({
-                                      id: sub.id,
-                                      nameBn: sub.nameBn,
-                                      nameEn: sub.nameEn,
-                                      code: sub.code,
-                                    })
-                                  }
-                                  className="px-2.5 py-1 text-xs rounded bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 font-semibold transition-all"
-                                  title={bi('Edit textbook / subject name', 'বই / বিষয়ের নাম পরিবর্তন করুন')}
-                                >
-                                  ✏️ {bi('Edit', 'এডিট')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeletingSubject(sub)}
-                                  className="px-2.5 py-1 text-xs rounded bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 font-semibold transition-all"
-                                  title={bi('Delete', 'মুছে ফেলুন')}
-                                >
-                                  🗑️
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))
+                        .map((sub) => {
+                          const linkedLevels = levels.filter((lvl) => {
+                            if (sub.levelIds && sub.levelIds.length > 0) {
+                              return sub.levelIds.includes(lvl.id);
+                            }
+                            if (lvl.code === 'PLAY') return sub.code.startsWith('PLAY');
+                            if (lvl.code === 'NURSERY') return sub.code.startsWith('NUR');
+                            if (lvl.code === 'KG') return sub.code.startsWith('KG');
+                            return sub.code.startsWith(lvl.code);
+                          });
+                          return (
+                            <tr key={sub.id} className="hover:bg-slate-50/50">
+                              <td className="py-2.5 px-4 font-mono font-medium text-slate-700">
+                                <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-xs">
+                                  {sub.code}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-4 font-medium text-slate-900">
+                                {sub.nameBn}
+                              </td>
+                              <td className="py-2.5 px-4 text-slate-600">{sub.nameEn}</td>
+                              <td className="py-2.5 px-4">
+                                {linkedLevels.length > 0 ? (
+                                  <div className="flex flex-wrap gap-1">
+                                    {linkedLevels.map((lvl) => (
+                                      <span
+                                        key={lvl.id}
+                                        className="px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-semibold"
+                                      >
+                                        {getLevelName(lvl)}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                                    {bi('Not assigned', 'শ্রেণি নেই')}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 px-4 text-right rtl:text-left font-mono font-bold text-slate-800">
+                                {sub.maxMarks}
+                              </td>
+                              <td className="py-2.5 px-4 text-center">
+                                <div className="flex items-center justify-center space-x-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditingSubject({
+                                        id: sub.id,
+                                        nameBn: sub.nameBn,
+                                        nameEn: sub.nameEn,
+                                        code: sub.code,
+                                        levelIds:
+                                          sub.levelIds && sub.levelIds.length > 0
+                                            ? sub.levelIds
+                                            : linkedLevels.map((l) => l.id),
+                                      })
+                                    }
+                                    className="px-2.5 py-1 text-xs rounded bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200 font-semibold transition-all"
+                                    title={bi(
+                                      'Edit textbook / subject name',
+                                      'বই / বিষয়ের নাম পরিবর্তন করুন',
+                                    )}
+                                  >
+                                    ✏️ {bi('Edit', 'এডিট')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingSubject(sub)}
+                                    className="px-2.5 py-1 text-xs rounded bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 font-semibold transition-all"
+                                    title={bi('Delete', 'মুছে ফেলুন')}
+                                  >
+                                    🗑️
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
                     )}
                   </tbody>
                 </table>
@@ -1730,13 +1873,49 @@ export default function SetupPage() {
                 { id: 'SCHOOL' as TemplateCode, name: bi('General School', 'সাধারণ স্কুল (School)') },
                 { id: 'MADRASA' as TemplateCode, name: bi('Madrasa', 'মাদ্রাসা (Madrasa)') },
                 { id: 'COLLEGE' as TemplateCode, name: bi('College', 'কলেজ (College)') },
-                { id: 'POLYTECHNIC' as TemplateCode, name: bi('Polytechnic', 'পলিটেকনিক (Polytechnic)') },
+                {
+                  id: 'POLYTECHNIC' as TemplateCode,
+                  name: bi('Polytechnic', 'পলিটেকনিক (Polytechnic)'),
+                },
               ].filter((t) => {
-                if (t.id === 'KG') return levels.some((l) => ['PLAY', 'NURSERY', 'KG'].includes(l.code.toUpperCase())) || user?.institutionType === 'KG';
-                if (t.id === 'SCHOOL') return levels.some((l) => l.code.toUpperCase().startsWith('CLS-')) || user?.institutionType === 'SCHOOL';
-                if (t.id === 'MADRASA') return levels.some((l) => l.code.toUpperCase().startsWith('IBT-') || l.code.toUpperCase().startsWith('DKH-') || l.code.toUpperCase().startsWith('ALM-') || l.code.toUpperCase().startsWith('EBT-') || l.code.toUpperCase().startsWith('DAK-')) || user?.institutionType === 'MADRASA';
-                if (t.id === 'COLLEGE') return levels.some((l) => l.code.toUpperCase().startsWith('HSC-') || l.code.toUpperCase().startsWith('DEG-') || l.code.toUpperCase().startsWith('HON-')) || user?.institutionType === 'COLLEGE';
-                if (t.id === 'POLYTECHNIC') return levels.some((l) => l.code.toUpperCase().startsWith('SEM-') || l.code.toUpperCase().startsWith('DIP-')) || user?.institutionType === 'POLYTECHNIC';
+                if (t.id === 'KG')
+                  return (
+                    levels.some((l) => ['PLAY', 'NURSERY', 'KG'].includes(l.code.toUpperCase())) ||
+                    user?.institutionType === 'KG'
+                  );
+                if (t.id === 'SCHOOL')
+                  return (
+                    levels.some((l) => l.code.toUpperCase().startsWith('CLS-')) ||
+                    user?.institutionType === 'SCHOOL'
+                  );
+                if (t.id === 'MADRASA')
+                  return (
+                    levels.some(
+                      (l) =>
+                        l.code.toUpperCase().startsWith('IBT-') ||
+                        l.code.toUpperCase().startsWith('DKH-') ||
+                        l.code.toUpperCase().startsWith('ALM-') ||
+                        l.code.toUpperCase().startsWith('EBT-') ||
+                        l.code.toUpperCase().startsWith('DAK-'),
+                    ) || user?.institutionType === 'MADRASA'
+                  );
+                if (t.id === 'COLLEGE')
+                  return (
+                    levels.some(
+                      (l) =>
+                        l.code.toUpperCase().startsWith('HSC-') ||
+                        l.code.toUpperCase().startsWith('DEG-') ||
+                        l.code.toUpperCase().startsWith('HON-'),
+                    ) || user?.institutionType === 'COLLEGE'
+                  );
+                if (t.id === 'POLYTECHNIC')
+                  return (
+                    levels.some(
+                      (l) =>
+                        l.code.toUpperCase().startsWith('SEM-') ||
+                        l.code.toUpperCase().startsWith('DIP-'),
+                    ) || user?.institutionType === 'POLYTECHNIC'
+                  );
                 return false;
               });
 
@@ -1763,12 +1942,14 @@ export default function SetupPage() {
                           {locale === 'bn' ? (
                             <>
                               আপনার প্রতিষ্ঠানে বর্তমানে{' '}
-                              <strong>{activeList.map((t) => t.name).join(' ও ')}</strong> উভয়ের শ্রেণি ও বিষয়াবলি একই সাথে চালু রয়েছে।
+                              <strong>{activeList.map((t) => t.name).join(' ও ')}</strong> উভয়ের
+                              শ্রেণি ও বিষয়াবলি একই সাথে চালু রয়েছে।
                             </>
                           ) : (
                             <>
                               Classes and subjects for{' '}
-                              <strong>{activeList.map((t) => t.name).join(' & ')}</strong> are currently active together in your institution.
+                              <strong>{activeList.map((t) => t.name).join(' & ')}</strong> are
+                              currently active together in your institution.
                             </>
                           )}
                         </p>
@@ -1837,7 +2018,9 @@ export default function SetupPage() {
                 let isActive = false;
                 let activeCount = 0;
                 if (tpl.id === 'KG') {
-                  const kgL = levels.filter((l) => ['PLAY', 'NURSERY', 'KG'].includes(l.code.toUpperCase()));
+                  const kgL = levels.filter((l) =>
+                    ['PLAY', 'NURSERY', 'KG'].includes(l.code.toUpperCase()),
+                  );
                   activeCount = kgL.length;
                   isActive = activeCount > 0 || user?.institutionType === 'KG';
                 } else if (tpl.id === 'SCHOOL') {
@@ -1845,15 +2028,31 @@ export default function SetupPage() {
                   activeCount = scL.length;
                   isActive = scL.length > 0 || user?.institutionType === 'SCHOOL';
                 } else if (tpl.id === 'MADRASA') {
-                  const mdL = levels.filter((l) => l.code.toUpperCase().startsWith('IBT-') || l.code.toUpperCase().startsWith('DKH-') || l.code.toUpperCase().startsWith('ALM-') || l.code.toUpperCase().startsWith('EBT-') || l.code.toUpperCase().startsWith('DAK-'));
+                  const mdL = levels.filter(
+                    (l) =>
+                      l.code.toUpperCase().startsWith('IBT-') ||
+                      l.code.toUpperCase().startsWith('DKH-') ||
+                      l.code.toUpperCase().startsWith('ALM-') ||
+                      l.code.toUpperCase().startsWith('EBT-') ||
+                      l.code.toUpperCase().startsWith('DAK-'),
+                  );
                   activeCount = mdL.length;
                   isActive = mdL.length > 0 || user?.institutionType === 'MADRASA';
                 } else if (tpl.id === 'COLLEGE') {
-                  const clL = levels.filter((l) => l.code.toUpperCase().startsWith('HSC-') || l.code.toUpperCase().startsWith('DEG-') || l.code.toUpperCase().startsWith('HON-'));
+                  const clL = levels.filter(
+                    (l) =>
+                      l.code.toUpperCase().startsWith('HSC-') ||
+                      l.code.toUpperCase().startsWith('DEG-') ||
+                      l.code.toUpperCase().startsWith('HON-'),
+                  );
                   activeCount = clL.length;
                   isActive = clL.length > 0 || user?.institutionType === 'COLLEGE';
                 } else if (tpl.id === 'POLYTECHNIC') {
-                  const ptL = levels.filter((l) => l.code.toUpperCase().startsWith('SEM-') || l.code.toUpperCase().startsWith('DIP-'));
+                  const ptL = levels.filter(
+                    (l) =>
+                      l.code.toUpperCase().startsWith('SEM-') ||
+                      l.code.toUpperCase().startsWith('DIP-'),
+                  );
                   activeCount = ptL.length;
                   isActive = ptL.length > 0 || user?.institutionType === 'POLYTECHNIC';
                 }
@@ -1873,7 +2072,9 @@ export default function SetupPage() {
                   >
                     <div>
                       <div className="flex items-start justify-between gap-1.5 mb-2">
-                        <span className="font-bold text-sm text-slate-900 leading-snug">{tpl.name}</span>
+                        <span className="font-bold text-sm text-slate-900 leading-snug">
+                          {tpl.name}
+                        </span>
                         <input
                           type="radio"
                           name="templateRadio"
@@ -1890,7 +2091,9 @@ export default function SetupPage() {
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
                           {bi('Active Package', 'সক্রিয় প্যাকেজ')}{' '}
-                          {activeCount > 0 ? bi(`(${activeCount} classes)`, `(${activeCount} শ্রেণি)`) : ''}
+                          {activeCount > 0
+                            ? bi(`(${activeCount} classes)`, `(${activeCount} শ্রেণি)`)
+                            : ''}
                         </span>
                       ) : (
                         <div className="flex items-center gap-1.5">
@@ -1951,15 +2154,39 @@ export default function SetupPage() {
                     // Check if selected template is inactive and user wants access
                     let isCurSelectedActive = false;
                     if (selectedTemplate === 'KG') {
-                      isCurSelectedActive = levels.some((l) => ['PLAY', 'NURSERY', 'KG'].includes(l.code.toUpperCase())) || user?.institutionType === 'KG';
+                      isCurSelectedActive =
+                        levels.some((l) =>
+                          ['PLAY', 'NURSERY', 'KG'].includes(l.code.toUpperCase()),
+                        ) || user?.institutionType === 'KG';
                     } else if (selectedTemplate === 'SCHOOL') {
-                      isCurSelectedActive = levels.some((l) => l.code.toUpperCase().startsWith('CLS-')) || user?.institutionType === 'SCHOOL';
+                      isCurSelectedActive =
+                        levels.some((l) => l.code.toUpperCase().startsWith('CLS-')) ||
+                        user?.institutionType === 'SCHOOL';
                     } else if (selectedTemplate === 'MADRASA') {
-                      isCurSelectedActive = levels.some((l) => l.code.toUpperCase().startsWith('IBT-') || l.code.toUpperCase().startsWith('DKH-') || l.code.toUpperCase().startsWith('ALM-') || l.code.toUpperCase().startsWith('EBT-') || l.code.toUpperCase().startsWith('DAK-')) || user?.institutionType === 'MADRASA';
+                      isCurSelectedActive =
+                        levels.some(
+                          (l) =>
+                            l.code.toUpperCase().startsWith('IBT-') ||
+                            l.code.toUpperCase().startsWith('DKH-') ||
+                            l.code.toUpperCase().startsWith('ALM-') ||
+                            l.code.toUpperCase().startsWith('EBT-') ||
+                            l.code.toUpperCase().startsWith('DAK-'),
+                        ) || user?.institutionType === 'MADRASA';
                     } else if (selectedTemplate === 'COLLEGE') {
-                      isCurSelectedActive = levels.some((l) => l.code.toUpperCase().startsWith('HSC-') || l.code.toUpperCase().startsWith('DEG-') || l.code.toUpperCase().startsWith('HON-')) || user?.institutionType === 'COLLEGE';
+                      isCurSelectedActive =
+                        levels.some(
+                          (l) =>
+                            l.code.toUpperCase().startsWith('HSC-') ||
+                            l.code.toUpperCase().startsWith('DEG-') ||
+                            l.code.toUpperCase().startsWith('HON-'),
+                        ) || user?.institutionType === 'COLLEGE';
                     } else if (selectedTemplate === 'POLYTECHNIC') {
-                      isCurSelectedActive = levels.some((l) => l.code.toUpperCase().startsWith('SEM-') || l.code.toUpperCase().startsWith('DIP-')) || user?.institutionType === 'POLYTECHNIC';
+                      isCurSelectedActive =
+                        levels.some(
+                          (l) =>
+                            l.code.toUpperCase().startsWith('SEM-') ||
+                            l.code.toUpperCase().startsWith('DIP-'),
+                        ) || user?.institutionType === 'POLYTECHNIC';
                     }
 
                     const pendingReq = planRequests.find(
@@ -2012,9 +2239,14 @@ export default function SetupPage() {
             {planRequests.length > 0 && (
               <div className="mt-6 border border-slate-200 rounded-xl p-4 bg-slate-50/50 space-y-3">
                 <h3 className="font-bold text-xs sm:text-sm text-slate-800 flex items-center justify-between">
-                  <span>{bi('Curriculum Plan Request History', 'কারিকুলাম প্ল্যান অনুরোধের ইতিহাস')}</span>
+                  <span>
+                    {bi('Curriculum Plan Request History', 'কারিকুলাম প্ল্যান অনুরোধের ইতিহাস')}
+                  </span>
                   <span className="text-[11px] text-slate-500 font-normal">
-                    {bi(`Total ${planRequests.length} requests`, `মোট ${planRequests.length}টি অনুরোধ`)}
+                    {bi(
+                      `Total ${planRequests.length} requests`,
+                      `মোট ${planRequests.length}টি অনুরোধ`,
+                    )}
                   </span>
                 </h3>
                 <div className="overflow-x-auto">
@@ -2025,7 +2257,9 @@ export default function SetupPage() {
                           {bi('Requested Package', 'অনুরোধকৃত প্যাকেজ')}
                         </th>
                         <th className="py-2 px-3 font-semibold">{bi('Date', 'তারিখ')}</th>
-                        <th className="py-2 px-3 font-semibold">{bi('Reason / Details', 'বিবরণ / কারণ')}</th>
+                        <th className="py-2 px-3 font-semibold">
+                          {bi('Reason / Details', 'বিবরণ / কারণ')}
+                        </th>
                         <th className="py-2 px-3 font-semibold">{bi('Status', 'অবস্থা')}</th>
                         <th className="py-2 px-3 font-semibold">
                           {bi('Super Admin Note', 'সুপার অ্যাডমিন মন্তব্য')}
@@ -2078,7 +2312,6 @@ export default function SetupPage() {
                 </div>
               </div>
             )}
-
           </div>
         </Can>
       )}
@@ -2118,8 +2351,12 @@ export default function SetupPage() {
               <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
                 <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
-                    <th className="py-2.5 px-4 font-semibold">{bi('Letter Grade', 'লেটার গ্রেড')}</th>
-                    <th className="py-2.5 px-4 font-semibold">{bi('Grade Point (GP)', 'গ্রেড পয়েন্ট (GP)')}</th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {bi('Letter Grade', 'লেটার গ্রেড')}
+                    </th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {bi('Grade Point (GP)', 'গ্রেড পয়েন্ট (GP)')}
+                    </th>
                     <th className="py-2.5 px-4 font-semibold">
                       {bi('Marks Percentage Range (%)', 'নম্বর শতকরা সীমা (%)')}
                     </th>
@@ -2240,9 +2477,8 @@ export default function SetupPage() {
                 <div className="flex items-center gap-2">
                   <span className="text-base">📋</span>
                   <span>
-                    {bi('Active Plan:', 'সক্রিয় প্ল্যান:')}{' '}
-                    <strong>{dbFeePlans[0]?.name}</strong> ({dbFeePlans[0]?.code}) •{' '}
-                    {bi('Version: v1.0', 'সংস্করণ: v1.0')}
+                    {bi('Active Plan:', 'সক্রিয় প্ল্যান:')} <strong>{dbFeePlans[0]?.name}</strong> (
+                    {dbFeePlans[0]?.code}) • {bi('Version: v1.0', 'সংস্করণ: v1.0')}
                   </span>
                 </div>
                 <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded font-semibold text-[10px]">
@@ -2266,7 +2502,9 @@ export default function SetupPage() {
                     <table className="w-full text-xs sm:text-sm text-left rtl:text-right border border-slate-200 rounded-xl overflow-hidden">
                       <thead className="bg-slate-50 text-slate-700 border-b border-slate-200">
                         <tr>
-                          <th className="py-3 px-4 font-bold">{bi('Class / Level', 'শ্রেণি / ক্লাস')}</th>
+                          <th className="py-3 px-4 font-bold">
+                            {bi('Class / Level', 'শ্রেণি / ক্লাস')}
+                          </th>
                           <th className="py-3 px-4 font-bold text-center">
                             {bi('Monthly Tuition', 'মাসিক বেতন (Tuition)')}
                           </th>
@@ -2282,7 +2520,9 @@ export default function SetupPage() {
                           <th className="py-3 px-4 font-bold text-center">
                             {bi('Other Annual Charges', 'অন্যান্য বার্ষিক চার্জ')}
                           </th>
-                          <th className="py-3 px-4 font-bold text-right">{bi('Actions', 'অ্যাকশন')}</th>
+                          <th className="py-3 px-4 font-bold text-right">
+                            {bi('Actions', 'অ্যাকশন')}
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 bg-white">
@@ -2296,7 +2536,10 @@ export default function SetupPage() {
                               (i) => i.levelId === lvl.id && i.feeHeadId === head.id,
                             );
                             if (!item) return 0;
-                            const poisha = typeof item.amount === 'string' ? Number(item.amount) : Number(item.amount || 0);
+                            const poisha =
+                              typeof item.amount === 'string'
+                                ? Number(item.amount)
+                                : Number(item.amount || 0);
                             return poisha / 100;
                           };
 
@@ -2311,8 +2554,14 @@ export default function SetupPage() {
                             for (const item of defaultPlan.items) {
                               if (item.levelId === lvl.id) {
                                 const head = dbFeeHeads.find((h) => h.id === item.feeHeadId);
-                                if (head && !['TUITION', 'ADMISSION', 'SESSION', 'EXAM'].includes(head.code)) {
-                                  const poisha = typeof item.amount === 'string' ? Number(item.amount) : Number(item.amount || 0);
+                                if (
+                                  head &&
+                                  !['TUITION', 'ADMISSION', 'SESSION', 'EXAM'].includes(head.code)
+                                ) {
+                                  const poisha =
+                                    typeof item.amount === 'string'
+                                      ? Number(item.amount)
+                                      : Number(item.amount || 0);
                                   otherAnnualSum += poisha / 100;
                                 }
                               }
@@ -2328,7 +2577,9 @@ export default function SetupPage() {
                                   <span className="w-2 h-2 rounded-full bg-brand-primary"></span>
                                   <span>{getLevelName(lvl)}</span>
                                 </div>
-                                <span className="text-[10px] text-slate-400 font-mono ml-4">{lvl.code}</span>
+                                <span className="text-[10px] text-slate-400 font-mono ml-4">
+                                  {lvl.code}
+                                </span>
                               </td>
                               <td className="py-3.5 px-4 text-center">
                                 <span className="font-mono font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md text-sm border border-emerald-200">
@@ -2457,11 +2708,42 @@ export default function SetupPage() {
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
                     {[
-                      { nameBn: 'বনভোজন ও শিক্ষা সফর ফি', nameEn: 'Picnic & Study Tour Fee', code: 'PICNIC_TOUR', type: 'CUSTOM', frequency: 'YEARLY' },
-                      { nameBn: 'মিলাদ ও ধর্মীয় অনুষ্ঠান ফি', nameEn: 'Religious & Milad Fee', code: 'RELIGIOUS_EVENT', type: 'CUSTOM', frequency: 'YEARLY' },
-                      { nameBn: 'নিরাপত্তা জামানত ফি (ফেরতযোগ্য)', nameEn: 'Security Deposit', code: 'SECURITY_DEPOSIT', type: 'CUSTOM', frequency: 'ONE_TIME', isRefundable: true },
-                      { nameBn: 'পোশাক ও ইউনিফর্ম ফি', nameEn: 'School Uniform Fee', code: 'UNIFORM_FEE', type: 'CUSTOM', frequency: 'ONE_TIME' },
-                      { nameBn: 'ডিজিটাল হাজিরা ও SMS চার্জ', nameEn: 'Digital Attendance & SMS Fee', code: 'SMS_ATTENDANCE', type: 'CUSTOM', frequency: 'MONTHLY' },
+                      {
+                        nameBn: 'বনভোজন ও শিক্ষা সফর ফি',
+                        nameEn: 'Picnic & Study Tour Fee',
+                        code: 'PICNIC_TOUR',
+                        type: 'CUSTOM',
+                        frequency: 'YEARLY',
+                      },
+                      {
+                        nameBn: 'মিলাদ ও ধর্মীয় অনুষ্ঠান ফি',
+                        nameEn: 'Religious & Milad Fee',
+                        code: 'RELIGIOUS_EVENT',
+                        type: 'CUSTOM',
+                        frequency: 'YEARLY',
+                      },
+                      {
+                        nameBn: 'নিরাপত্তা জামানত ফি (ফেরতযোগ্য)',
+                        nameEn: 'Security Deposit',
+                        code: 'SECURITY_DEPOSIT',
+                        type: 'CUSTOM',
+                        frequency: 'ONE_TIME',
+                        isRefundable: true,
+                      },
+                      {
+                        nameBn: 'পোশাক ও ইউনিফর্ম ফি',
+                        nameEn: 'School Uniform Fee',
+                        code: 'UNIFORM_FEE',
+                        type: 'CUSTOM',
+                        frequency: 'ONE_TIME',
+                      },
+                      {
+                        nameBn: 'ডিজিটাল হাজিরা ও SMS চার্জ',
+                        nameEn: 'Digital Attendance & SMS Fee',
+                        code: 'SMS_ATTENDANCE',
+                        type: 'CUSTOM',
+                        frequency: 'MONTHLY',
+                      },
                     ].map((preset) => {
                       const alreadyExists = dbFeeHeads.some((h) => h.code === preset.code);
                       if (alreadyExists) return null;
@@ -2505,7 +2787,9 @@ export default function SetupPage() {
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-slate-900 text-sm">
-                                {locale === 'bn' ? head.nameBn || head.name : head.nameEn || head.name}
+                                {locale === 'bn'
+                                  ? head.nameBn || head.name
+                                  : head.nameEn || head.name}
                               </span>
                               {(locale === 'bn' ? head.nameEn : head.nameBn) && (
                                 <span className="text-xs text-slate-400 font-sans">
@@ -2535,7 +2819,9 @@ export default function SetupPage() {
                                 </strong>
                               </span>
                               <span>•</span>
-                              <span>{bi('Type:', 'ধরন:')} {head.type}</span>
+                              <span>
+                                {bi('Type:', 'ধরন:')} {head.type}
+                              </span>
                             </div>
                           </div>
 
@@ -2556,7 +2842,9 @@ export default function SetupPage() {
                               onClick={() =>
                                 handleDeleteFeeHead(
                                   head.id,
-                                  locale === 'bn' ? head.nameBn || head.name : head.nameEn || head.name,
+                                  locale === 'bn'
+                                    ? head.nameBn || head.name
+                                    : head.nameEn || head.name,
                                 )
                               }
                               className="text-xs text-red-600 hover:bg-red-50 hover:border-red-200"
@@ -2641,17 +2929,13 @@ export default function SetupPage() {
                   <Input
                     label={bi('EIIN Number', 'EIIN নম্বর')}
                     value={brandingForm.eiin}
-                    onChange={(e) =>
-                      setBrandingForm({ ...brandingForm, eiin: e.target.value })
-                    }
+                    onChange={(e) => setBrandingForm({ ...brandingForm, eiin: e.target.value })}
                     placeholder={bi('e.g. 130245', 'যেমন: ১৩০২৪৫')}
                   />
                   <Input
                     label={bi('Helpline / Phone Number', 'হেল্পলাইন / ফোন নম্বর')}
                     value={brandingForm.phone}
-                    onChange={(e) =>
-                      setBrandingForm({ ...brandingForm, phone: e.target.value })
-                    }
+                    onChange={(e) => setBrandingForm({ ...brandingForm, phone: e.target.value })}
                     placeholder={bi('e.g. 01700-000000', 'যেমন: ০১৭০০-০০০০০০')}
                   />
                 </div>
@@ -2661,17 +2945,13 @@ export default function SetupPage() {
                     label={bi('Official Email Address', 'অফিশিয়াল ইমেইল ঠিকানা')}
                     type="email"
                     value={brandingForm.email}
-                    onChange={(e) =>
-                      setBrandingForm({ ...brandingForm, email: e.target.value })
-                    }
+                    onChange={(e) => setBrandingForm({ ...brandingForm, email: e.target.value })}
                     placeholder="info@school.edu.bd"
                   />
                   <Input
                     label={bi('Website URL', 'ওয়েবসাইট লিংক')}
                     value={brandingForm.website}
-                    onChange={(e) =>
-                      setBrandingForm({ ...brandingForm, website: e.target.value })
-                    }
+                    onChange={(e) => setBrandingForm({ ...brandingForm, website: e.target.value })}
                     placeholder="https://school.edu.bd"
                   />
                 </div>
@@ -2679,9 +2959,7 @@ export default function SetupPage() {
                 <Input
                   label={bi('Full Institution Address', 'প্রতিষ্ঠানের পূর্ণাঙ্গ ঠিকানা')}
                   value={brandingForm.address}
-                  onChange={(e) =>
-                    setBrandingForm({ ...brandingForm, address: e.target.value })
-                  }
+                  onChange={(e) => setBrandingForm({ ...brandingForm, address: e.target.value })}
                   placeholder={bi(
                     'e.g. House #12, Road #5, Dhanmondi, Dhaka-1205',
                     'যেমন: বাড়ি #১২, রোড #৫, ধানমন্ডি, ঢাকা-১২০৫',
@@ -2761,11 +3039,31 @@ export default function SetupPage() {
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {[
-                      { name: bi('Royal Navy', 'রয়্যাল নেভি'), primary: '#1E40AF', accent: '#0F766E' },
-                      { name: bi('Deep Emerald', 'গাঢ় পান্না সবুজ'), primary: '#047857', accent: '#0284C7' },
-                      { name: bi('Maroon & Red', 'মারুন ও রেড'), primary: '#831843', accent: '#059669' },
-                      { name: bi('Royal Indigo', 'রাজকীয় নীল'), primary: '#4338CA', accent: '#D97706' },
-                      { name: bi('Classic Charcoal', 'ক্লাসিক চারকোল'), primary: '#0F172A', accent: '#2563EB' },
+                      {
+                        name: bi('Royal Navy', 'রয়্যাল নেভি'),
+                        primary: '#1E40AF',
+                        accent: '#0F766E',
+                      },
+                      {
+                        name: bi('Deep Emerald', 'গাঢ় পান্না সবুজ'),
+                        primary: '#047857',
+                        accent: '#0284C7',
+                      },
+                      {
+                        name: bi('Maroon & Red', 'মারুন ও রেড'),
+                        primary: '#831843',
+                        accent: '#059669',
+                      },
+                      {
+                        name: bi('Royal Indigo', 'রাজকীয় নীল'),
+                        primary: '#4338CA',
+                        accent: '#D97706',
+                      },
+                      {
+                        name: bi('Classic Charcoal', 'ক্লাসিক চারকোল'),
+                        primary: '#0F172A',
+                        accent: '#2563EB',
+                      },
                     ].map((preset) => (
                       <button
                         key={preset.primary + preset.accent}
@@ -2803,7 +3101,10 @@ export default function SetupPage() {
                         type="color"
                         value={brandingForm.primaryColor || '#1E40AF'}
                         onChange={(e) =>
-                          setBrandingForm({ ...brandingForm, primaryColor: e.target.value.toUpperCase() })
+                          setBrandingForm({
+                            ...brandingForm,
+                            primaryColor: e.target.value.toUpperCase(),
+                          })
                         }
                         className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
                         title={bi('Pick color', 'রঙ বাছাই করুন')}
@@ -2828,7 +3129,10 @@ export default function SetupPage() {
                         type="color"
                         value={brandingForm.accentColor || '#0F766E'}
                         onChange={(e) =>
-                          setBrandingForm({ ...brandingForm, accentColor: e.target.value.toUpperCase() })
+                          setBrandingForm({
+                            ...brandingForm,
+                            accentColor: e.target.value.toUpperCase(),
+                          })
                         }
                         className="w-10 h-10 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
                         title={bi('Pick color', 'রঙ বাছাই করুন')}
@@ -2891,7 +3195,8 @@ export default function SetupPage() {
                         className="text-base sm:text-lg font-bold truncate"
                         style={{ color: brandingForm.primaryColor || '#1E40AF' }}
                       >
-                        {brandingForm.institutionNameBn || bi('Institution Name (Bangla)', 'প্রতিষ্ঠানের নাম (বাংলা)')}
+                        {brandingForm.institutionNameBn ||
+                          bi('Institution Name (Bangla)', 'প্রতিষ্ঠানের নাম (বাংলা)')}
                       </h4>
                       <p className="text-xs font-medium text-slate-600 truncate">
                         {brandingForm.institutionNameEn || 'Institution Name (English)'}
@@ -2899,8 +3204,12 @@ export default function SetupPage() {
                       <p className="text-[11px] text-slate-500 truncate">
                         {[
                           brandingForm.address || bi('Institution Address', 'প্রতিষ্ঠানের ঠিকানা'),
-                          brandingForm.phone ? `${bi('Phone:', 'ফোন:')} ${brandingForm.phone}` : null,
-                          brandingForm.email ? `${bi('Email:', 'ইমেইল:')} ${brandingForm.email}` : null,
+                          brandingForm.phone
+                            ? `${bi('Phone:', 'ফোন:')} ${brandingForm.phone}`
+                            : null,
+                          brandingForm.email
+                            ? `${bi('Email:', 'ইমেইল:')} ${brandingForm.email}`
+                            : null,
                         ]
                           .filter(Boolean)
                           .join(' • ')}
@@ -2928,7 +3237,8 @@ export default function SetupPage() {
                     )}
                     <div>
                       <p className="text-xs font-bold leading-tight">
-                        {brandingForm.institutionNameBn || bi('Smart Campus Portal', 'স্মার্ট ক্যাম্পাস পোর্টাল')}
+                        {brandingForm.institutionNameBn ||
+                          bi('Smart Campus Portal', 'স্মার্ট ক্যাম্পাস পোর্টাল')}
                       </p>
                       <p className="text-[10px] text-white/80 leading-tight">
                         {brandingForm.institutionNameEn || 'Smart Campus Portal'}
@@ -3064,11 +3374,7 @@ export default function SetupPage() {
                 >
                   {bi('Cancel', 'বাতিল')}
                 </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  isLoading={isSubmittingPlanRequest}
-                >
+                <Button type="submit" variant="primary" isLoading={isSubmittingPlanRequest}>
                   {bi('Send Request', 'অনুরোধ পাঠান')}
                 </Button>
               </div>
@@ -3076,7 +3382,6 @@ export default function SetupPage() {
           </div>
         </div>
       )}
-
 
       {/* Edit Subject Modal */}
       {editingSubject && (
@@ -3114,6 +3419,41 @@ export default function SetupPage() {
                 onChange={(e) => setEditingSubject({ ...editingSubject, code: e.target.value })}
                 required
               />
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  {bi('Assign to Class(es)', 'কোন শ্রেণির বিষয় (নির্বাচন করুন)')}
+                </label>
+                <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-xl">
+                  {levels.map((lvl) => {
+                    const checked = editingSubject.levelIds.includes(lvl.id);
+                    return (
+                      <label
+                        key={lvl.id}
+                        className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer ${
+                          checked
+                            ? 'bg-white border-indigo-400 text-indigo-900 font-semibold'
+                            : 'bg-white/70 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            setEditingSubject({
+                              ...editingSubject,
+                              levelIds: e.target.checked
+                                ? [...editingSubject.levelIds, lvl.id]
+                                : editingSubject.levelIds.filter((id) => id !== lvl.id),
+                            });
+                          }}
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span className="truncate">{getLevelName(lvl)}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="flex justify-end space-x-2 pt-2">
                 <Button
                   type="button"
@@ -3171,6 +3511,41 @@ export default function SetupPage() {
                 placeholder={bi('e.g. PLAY-RHY', 'যেমন: PLAY-RHY')}
                 required
               />
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  {bi('Assign to Class(es)', 'কোন শ্রেণির বিষয় (নির্বাচন করুন)')}
+                </label>
+                <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 bg-slate-50 border border-slate-200 rounded-xl">
+                  {levels.map((lvl) => {
+                    const checked = newSubjectForm.levelIds.includes(lvl.id);
+                    return (
+                      <label
+                        key={lvl.id}
+                        className={`flex items-center gap-2 p-2 rounded-lg border text-xs cursor-pointer ${
+                          checked
+                            ? 'bg-white border-indigo-400 text-indigo-900 font-semibold'
+                            : 'bg-white/70 border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            setNewSubjectForm({
+                              ...newSubjectForm,
+                              levelIds: e.target.checked
+                                ? [...newSubjectForm.levelIds, lvl.id]
+                                : newSubjectForm.levelIds.filter((id) => id !== lvl.id),
+                            });
+                          }}
+                          className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        <span className="truncate">{getLevelName(lvl)}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="flex justify-end space-x-2 pt-2">
                 <Button
                   type="button"
@@ -3374,7 +3749,10 @@ export default function SetupPage() {
               ) : (
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
                   {currentLevelSections.map((sec) => (
-                    <div key={sec.id} className="p-3 bg-white flex items-center justify-between hover:bg-slate-50">
+                    <div
+                      key={sec.id}
+                      className="p-3 bg-white flex items-center justify-between hover:bg-slate-50"
+                    >
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-sm text-slate-900">
@@ -3387,7 +3765,10 @@ export default function SetupPage() {
                           )}
                         </div>
                         <p className="text-xs text-slate-500">
-                          {bi(`Capacity: ${sec.capacity} students`, `ধারণক্ষমতা: ${sec.capacity} জন শিক্ষার্থী`)}
+                          {bi(
+                            `Capacity: ${sec.capacity} students`,
+                            `ধারণক্ষমতা: ${sec.capacity} জন শিক্ষার্থী`,
+                          )}
                         </p>
                       </div>
                       <div>
@@ -3457,7 +3838,8 @@ export default function SetupPage() {
                           : 'bg-white text-blue-700 border-blue-300 hover:bg-blue-50'
                       }`}
                     >
-                      + Section &quot;{engLetter}&quot; {alreadyExists ? bi('(Added)', '(যুক্ত)') : ''}
+                      + Section &quot;{engLetter}&quot;{' '}
+                      {alreadyExists ? bi('(Added)', '(যুক্ত)') : ''}
                     </button>
                   );
                 })}
@@ -3490,7 +3872,10 @@ export default function SetupPage() {
             </div>
 
             {/* Custom Add Form */}
-            <form onSubmit={handleCreateSection} className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
+            <form
+              onSubmit={handleCreateSection}
+              className="p-4 bg-white border border-slate-200 rounded-xl space-y-3"
+            >
               <span className="text-xs font-bold text-slate-800">
                 {bi('Create Custom Section:', 'পছন্দমতো নতুন শাখা তৈরি করুন:')}
               </span>
@@ -3510,7 +3895,10 @@ export default function SetupPage() {
                     type="number"
                     value={String(newSectionForm.capacity)}
                     onChange={(e) =>
-                      setNewSectionForm({ ...newSectionForm, capacity: Number(e.target.value) || 40 })
+                      setNewSectionForm({
+                        ...newSectionForm,
+                        capacity: Number(e.target.value) || 40,
+                      })
                     }
                     min="1"
                     max="500"
@@ -3520,8 +3908,10 @@ export default function SetupPage() {
                 <div className="sm:col-span-1">
                   <Select
                     label={bi('Shift *', 'শিফট *')}
-                    value={newSectionForm.shiftId || (shifts[0]?.id || '')}
-                    onChange={(e) => setNewSectionForm({ ...newSectionForm, shiftId: e.target.value })}
+                    value={newSectionForm.shiftId || shifts[0]?.id || ''}
+                    onChange={(e) =>
+                      setNewSectionForm({ ...newSectionForm, shiftId: e.target.value })
+                    }
                     options={
                       shifts.length > 0
                         ? shifts.map((s) => ({ value: s.id, label: s.name }))
@@ -3587,7 +3977,10 @@ export default function SetupPage() {
                   border: 'border-emerald-200',
                 },
                 {
-                  title: bi('🏅 Annual & Session Charges', '🏅 বাৎসরিক ও সেশন চার্জ (Annual Charges)'),
+                  title: bi(
+                    '🏅 Annual & Session Charges',
+                    '🏅 বাৎসরিক ও সেশন চার্জ (Annual Charges)',
+                  ),
                   freq: 'YEARLY',
                   bg: 'bg-amber-50/50',
                   border: 'border-amber-200',
@@ -3599,7 +3992,10 @@ export default function SetupPage() {
                   border: 'border-indigo-200',
                 },
                 {
-                  title: bi('🎓 Admission & One-Time Charges', '🎓 ভর্তি ও এককালীন ফি (One-Time Charges)'),
+                  title: bi(
+                    '🎓 Admission & One-Time Charges',
+                    '🎓 ভর্তি ও এককালীন ফি (One-Time Charges)',
+                  ),
                   freq: 'ONE_TIME',
                   bg: 'bg-blue-50/50',
                   border: 'border-blue-200',
@@ -3608,7 +4004,10 @@ export default function SetupPage() {
                 const groupHeads = dbFeeHeads.filter((h) => h.frequency === grp.freq);
                 if (groupHeads.length === 0) return null;
                 return (
-                  <div key={grp.freq} className={`p-3.5 rounded-xl border ${grp.border} ${grp.bg} space-y-2.5`}>
+                  <div
+                    key={grp.freq}
+                    className={`p-3.5 rounded-xl border ${grp.border} ${grp.bg} space-y-2.5`}
+                  >
                     <h4 className="font-bold text-xs text-slate-800">{grp.title}</h4>
                     <div className="space-y-2">
                       {groupHeads.map((head) => (
@@ -3618,7 +4017,9 @@ export default function SetupPage() {
                         >
                           <div className="flex-1">
                             <p className="font-bold text-slate-900 text-xs">
-                              {locale === 'bn' ? head.nameBn || head.name : head.nameEn || head.name}
+                              {locale === 'bn'
+                                ? head.nameBn || head.name
+                                : head.nameEn || head.name}
                             </p>
                             {(locale === 'bn' ? head.nameEn : head.nameBn) && (
                               <p className="text-[10px] text-slate-400 font-sans">
@@ -3633,7 +4034,10 @@ export default function SetupPage() {
                               min="0"
                               value={classFeeAmounts[head.id] || '0'}
                               onChange={(e) =>
-                                setClassFeeAmounts({ ...classFeeAmounts, [head.id]: e.target.value })
+                                setClassFeeAmounts({
+                                  ...classFeeAmounts,
+                                  [head.id]: e.target.value,
+                                })
                               }
                               className="text-right font-mono font-bold text-xs py-1"
                               required
@@ -3666,10 +4070,12 @@ export default function SetupPage() {
                   <div className="p-3 bg-slate-900 text-white rounded-xl flex items-center justify-between text-xs">
                     <div>
                       <p className="font-semibold text-slate-300">
-                        {bi('Monthly Payable:', 'মাসিক প্রদেয়:')} ৳ {monthlySum.toLocaleString(numLocale)}
+                        {bi('Monthly Payable:', 'মাসিক প্রদেয়:')} ৳{' '}
+                        {monthlySum.toLocaleString(numLocale)}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        {bi('Annual Charges:', 'বার্ষিক এককালীন:')} ৳ {yearlySum.toLocaleString(numLocale)}
+                        {bi('Annual Charges:', 'বার্ষিক এককালীন:')} ৳{' '}
+                        {yearlySum.toLocaleString(numLocale)}
                       </p>
                     </div>
                     <div className="text-right">
@@ -3749,7 +4155,9 @@ export default function SetupPage() {
                   className="w-full text-sm rounded-lg border border-slate-300 p-2.5 focus:border-brand-primary focus:ring-1 focus:ring-brand-primary bg-white"
                 >
                   <option value="MONTHLY">{bi('Monthly', 'মাসিক (Monthly)')}</option>
-                  <option value="YEARLY">{bi('Yearly / Annual', 'বার্ষিক (Yearly / Annual)')}</option>
+                  <option value="YEARLY">
+                    {bi('Yearly / Annual', 'বার্ষিক (Yearly / Annual)')}
+                  </option>
                   <option value="TERM">{bi('Term', 'টার্ম / সাময়িক (Term)')}</option>
                   <option value="ONE_TIME">{bi('One-Time', 'এককালীন (One-Time)')}</option>
                 </select>
@@ -3794,16 +4202,26 @@ export default function SetupPage() {
                 label={bi('Fee Head Name (Bangla)', 'খাতের নাম (বাংলা)')}
                 value={newFeeHeadForm.nameBn}
                 onChange={(e) =>
-                  setNewFeeHeadForm({ ...newFeeHeadForm, nameBn: e.target.value, name: e.target.value })
+                  setNewFeeHeadForm({
+                    ...newFeeHeadForm,
+                    nameBn: e.target.value,
+                    name: e.target.value,
+                  })
                 }
-                placeholder={bi('e.g. মডেল টেস্ট ফি বা পরিবহন ফি', 'যেমন: মডেল টেস্ট ফি বা পরিবহন ফি')}
+                placeholder={bi(
+                  'e.g. মডেল টেস্ট ফি বা পরিবহন ফি',
+                  'যেমন: মডেল টেস্ট ফি বা পরিবহন ফি',
+                )}
                 required
               />
               <Input
                 label={bi('Fee Head Name (English)', 'খাতের নাম (English)')}
                 value={newFeeHeadForm.nameEn}
                 onChange={(e) => setNewFeeHeadForm({ ...newFeeHeadForm, nameEn: e.target.value })}
-                placeholder={bi('e.g. Model Test Fee or Transport Fee', 'যেমন: Model Test Fee বা Transport Fee')}
+                placeholder={bi(
+                  'e.g. Model Test Fee or Transport Fee',
+                  'যেমন: Model Test Fee বা Transport Fee',
+                )}
                 required
               />
               <Input

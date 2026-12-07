@@ -2,9 +2,10 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
-const CORE_MODULES = [
+const ADMIN_MODULES = [
   {
     href: '/dashboard/setup',
     icon: '⚙️',
@@ -103,18 +104,78 @@ const CORE_MODULES = [
   },
 ] as const;
 
+const TEACHER_MODULES = [
+  {
+    href: '/dashboard/attendance',
+    icon: '⏱️',
+    titleEn: 'Daily Attendance',
+    titleBn: 'দৈনিক উপস্থিতি',
+    descEn: 'Mark daily or period attendance strictly for your assigned classes and sections.',
+    descBn: 'আপনার নির্ধারিত শ্রেণি ও শাখাসমূহের দৈনিক হাজিরা গ্রহণ করুন।',
+  },
+  {
+    href: '/dashboard/people',
+    icon: '👥',
+    titleEn: 'My Students & Profile',
+    titleBn: 'আমার শিক্ষার্থী ও প্রোফাইল',
+    descEn:
+      'View students in your classes (Guide Teachers can view contact info) and your own profile.',
+    descBn: 'আপনার ক্লাসের শিক্ষার্থী তালিকা (গাইড টিচার হলে যোগাযোগের তথ্য) ও নিজের প্রোফাইল দেখুন।',
+  },
+  {
+    href: '/dashboard/exams',
+    icon: '📊',
+    titleEn: 'Exams & Marks Entry',
+    titleBn: 'পরীক্ষা ও নম্বর এন্ট্রি',
+    descEn: 'Enter exam marks and review published results for your assigned classes.',
+    descBn: 'আপনার নির্ধারিত ক্লাসের পরীক্ষার নম্বর এন্ট্রি ও ফলাফল পর্যালোচনা করুন।',
+  },
+  {
+    href: '/dashboard/courses',
+    icon: '💻',
+    titleEn: 'LMS & Courses',
+    titleBn: 'এলএমএস ও কোর্স',
+    descEn: 'Publish lessons, study materials, and assignments for your students.',
+    descBn: 'শিক্ষার্থীদের জন্য পাঠ, লেকচার নোট ও অ্যাসাইনমেন্ট প্রকাশ করুন।',
+  },
+  {
+    href: '/dashboard/notices',
+    icon: '📢',
+    titleEn: 'Notice Board',
+    titleBn: 'নোটিশ বোর্ড',
+    descEn: 'Read official school circulars and announcements.',
+    descBn: 'প্রতিষ্ঠানের অফিসিয়াল নোটিশ ও ঘোষণা পড়ুন।',
+  },
+  {
+    href: '/dashboard/events',
+    icon: '📅',
+    titleEn: 'Events & Calendar',
+    titleBn: 'ইভেন্ট ও ক্যালেন্ডার',
+    descEn: 'View upcoming academic events, meetings, and holidays.',
+    descBn: 'আসন্ন একাডেমিক ইভেন্ট, মিটিং ও ছুটির তালিকা দেখুন।',
+  },
+] as const;
+
 export function DashboardModulesGrid() {
+  const { user } = useAuth();
   const { bi } = useDashboardI18n();
+  const role = (user?.role ?? '').toUpperCase();
+  const isTeacher = role === 'TEACHER' || role === 'CLASS_TEACHER';
+  const modules = isTeacher ? TEACHER_MODULES : ADMIN_MODULES;
 
   return (
     <div className="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-xs">
       <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center space-x-2">
         <span>🏛️</span>
-        <span>{bi('Core Management Modules', 'প্রধান ম্যানেজমেন্ট মডিউলসমূহ')}</span>
+        <span>
+          {isTeacher
+            ? bi('Teacher Workspace', 'শিক্ষক ওয়ার্কস্পেস')
+            : bi('Core Management Modules', 'প্রধান ম্যানেজমেন্ট মডিউলসমূহ')}
+        </span>
       </h2>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {CORE_MODULES.map((mod) => (
+        {modules.map((mod) => (
           <Link
             key={mod.href}
             href={mod.href}

@@ -22,6 +22,7 @@ interface StudentsDirectoryTabProps {
   onSectionFilterChange: (value: string) => void;
   onPageChange: (page: number) => void;
   onOpenProfile: (student: StudentItem) => void;
+  isTeacher?: boolean;
 }
 
 export function StudentsDirectoryTab({
@@ -40,6 +41,7 @@ export function StudentsDirectoryTab({
   onSectionFilterChange,
   onPageChange,
   onOpenProfile,
+  isTeacher = false,
 }: StudentsDirectoryTabProps) {
   const { locale, bi } = useDashboardI18n();
   const pickName = (en?: string | null, bn?: string | null, fallback = '') =>
@@ -167,14 +169,20 @@ export function StudentsDirectoryTab({
                       </td>
                       <td className="py-3 px-4 text-slate-700">{displayGuardian}</td>
                       <td className="py-3 px-4 text-center">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => onOpenProfile(student)}
-                        >
-                          {bi('View Profile', 'প্রোফাইল দেখুন')}
-                        </Button>
+                        {isTeacher && student.canViewProfile === false ? (
+                          <span className="text-[11px] text-slate-400 italic">
+                            {bi('Attendance Only', 'শুধু হাজিরা')}
+                          </span>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onOpenProfile(student)}
+                          >
+                            {bi('View Profile', 'প্রোফাইল দেখুন')}
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   );

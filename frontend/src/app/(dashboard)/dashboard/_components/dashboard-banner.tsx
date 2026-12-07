@@ -17,11 +17,14 @@ export function DashboardBanner({ activeYearName, isRefreshing, onRefresh }: Das
   const { branding } = useBranding();
   const { locale, bi } = useDashboardI18n();
 
+  const role = (user?.role ?? '').toUpperCase();
+  const isTeacher = role === 'TEACHER' || role === 'CLASS_TEACHER';
   const isPrincipal =
-    user?.role === 'PRINCIPAL' ||
-    user?.role === 'HEADMASTER' ||
-    user?.role === 'ADMIN' ||
-    user?.role === 'SUPER_ADMIN' ||
+    role === 'PRINCIPAL' ||
+    role === 'HEADMASTER' ||
+    role === 'ADMIN' ||
+    role === 'SUPER_ADMIN' ||
+    role === 'OWNER' ||
     user?.permissions?.includes('*');
 
   const activeBranch = user?.branches?.find((b) => b.id === user?.activeBranchId);
@@ -46,7 +49,9 @@ export function DashboardBanner({ activeYearName, isRefreshing, onRefresh }: Das
             <span>
               {isPrincipal
                 ? bi('Principal / Headmaster Dashboard', 'অধ্যক্ষ / প্রধান শিক্ষক ড্যাশবোর্ড')
-                : bi('Staff Portal', 'স্টাফ পোর্টাল')}
+                : isTeacher
+                  ? bi('Teacher Dashboard', 'শিক্ষক ড্যাশবোর্ড')
+                  : bi('Staff Portal', 'স্টাফ পোর্টাল')}
             </span>
             <span>•</span>
             <span>{activeBranchName}</span>
@@ -58,13 +63,21 @@ export function DashboardBanner({ activeYearName, isRefreshing, onRefresh }: Das
             )}
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-normal">
-            {bi(`Welcome, ${user?.name || 'Principal'}!`, `স্বাগতম, ${user?.name || 'অধ্যক্ষ'}!`)}
+            {bi(
+              `Welcome, ${user?.name || (isTeacher ? 'Teacher' : 'Principal')}!`,
+              `স্বাগতম, ${user?.name || (isTeacher ? 'শিক্ষক' : 'অধ্যক্ষ')}!`,
+            )}
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            {bi(
-              `${brandDisplayName} — Manage all academic and administrative operations of your institution from here.`,
-              `${brandDisplayName} — প্রতিষ্ঠানের যাবতীয় একাডেমিক ও প্রশাসনিক কার্যক্রম এখান থেকে পরিচালনা করুন।`,
-            )}
+            {isTeacher
+              ? bi(
+                  `${brandDisplayName} — View your assigned classes, students, attendance, and exam activities from here.`,
+                  `${brandDisplayName} — আপনার নির্ধারিত শ্রেণি, শিক্ষার্থী, দৈনিক হাজিরা এবং পরীক্ষা কার্যক্রম এখান থেকে পরিচালনা করুন।`,
+                )
+              : bi(
+                  `${brandDisplayName} — Manage all academic and administrative operations of your institution from here.`,
+                  `${brandDisplayName} — প্রতিষ্ঠানের যাবতীয় একাডেমিক ও প্রশাসনিক কার্যক্রম এখান থেকে পরিচালনা করুন।`,
+                )}
           </p>
         </div>
 
@@ -84,20 +97,42 @@ export function DashboardBanner({ activeYearName, isRefreshing, onRefresh }: Das
               )}
             </span>
           </button>
-          <Link
-            href="/dashboard/setup"
-            className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition-all flex items-center space-x-1.5"
-          >
-            <span>⚙️</span>
-            <span>{bi('Academic Setup', 'একাডেমিক সেটআপ')}</span>
-          </Link>
-          <Link
-            href="/dashboard/admissions"
-            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-all flex items-center space-x-1.5"
-          >
-            <span>📝</span>
-            <span>{bi('New Admission', 'নতুন ভর্তি')}</span>
-          </Link>
+
+          {isTeacher ? (
+            <>
+              <Link
+                href="/dashboard/attendance"
+                className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition-all flex items-center space-x-1.5"
+              >
+                <span>⏱️</span>
+                <span>{bi('Take Attendance', 'হাজিরা নিন')}</span>
+              </Link>
+              <Link
+                href="/dashboard/people"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-all flex items-center space-x-1.5"
+              >
+                <span>👥</span>
+                <span>{bi('My Students', 'আমার শিক্ষার্থী')}</span>
+              </Link>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/dashboard/setup"
+                className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shadow-xs transition-all flex items-center space-x-1.5"
+              >
+                <span>⚙️</span>
+                <span>{bi('Academic Setup', 'একাডেমিক সেটআপ')}</span>
+              </Link>
+              <Link
+                href="/dashboard/admissions"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-all flex items-center space-x-1.5"
+              >
+                <span>📝</span>
+                <span>{bi('New Admission', 'নতুন ভর্তি')}</span>
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </div>

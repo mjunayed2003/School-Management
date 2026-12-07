@@ -2,7 +2,6 @@ import { z } from 'zod';
 import {
   safeCodeString,
   safeUnicodeString,
-  sanitizeUnicodeText,
   safeUuidSchema,
 } from '../../../core/validation/unicode-sanitizer.js';
 
@@ -168,6 +167,7 @@ export const createSubjectSchema = z
     creditHours: z.number().min(0).max(30).optional().nullable(),
     passRule: safeUnicodeString(1, 100).optional().nullable(),
     isOptional: z.boolean().default(false),
+    levelIds: z.array(safeUuidSchema).max(50).optional(),
   })
   .strict();
 
@@ -184,12 +184,15 @@ export const updateSubjectSchema = z
     creditHours: z.number().min(0).max(30).optional().nullable(),
     passRule: safeUnicodeString(1, 100).optional().nullable(),
     isOptional: z.boolean().optional(),
+    levelIds: z.array(safeUuidSchema).max(50).optional(),
   })
   .strict();
 
 export type UpdateSubjectDto = z.infer<typeof updateSubjectSchema>;
 
 // 8. Section DTOs
+export const sectionAttendanceModeSchema = z.enum(['DAILY', 'SUBJECT_WISE']);
+
 export const createSectionSchema = z
   .object({
     academicYearId: safeUuidSchema,
@@ -198,6 +201,7 @@ export const createSectionSchema = z
     name: safeUnicodeString(1, 50),
     capacity: z.number().int().min(1).max(500).default(40),
     classTeacherId: safeUuidSchema.optional().nullable(),
+    attendanceMode: sectionAttendanceModeSchema.default('DAILY').optional(),
   })
   .strict();
 
@@ -209,6 +213,7 @@ export const updateSectionSchema = z
     capacity: z.number().int().min(1).max(500).optional(),
     classTeacherId: safeUuidSchema.optional().nullable(),
     shiftId: safeUuidSchema.optional(),
+    attendanceMode: sectionAttendanceModeSchema.optional(),
   })
   .strict();
 
@@ -266,4 +271,3 @@ export const createPlanUpgradeRequestSchema = z
   .strict();
 
 export type CreatePlanUpgradeRequestDto = z.infer<typeof createPlanUpgradeRequestSchema>;
-

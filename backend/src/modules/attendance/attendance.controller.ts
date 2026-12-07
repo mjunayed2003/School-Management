@@ -80,6 +80,7 @@ export class AttendanceController {
       sectionId,
       date,
       period ?? 'DAILY',
+      principal,
     );
   }
 

@@ -1,5 +1,5 @@
 import { cookies, headers } from 'next/headers';
-import type { DashboardInitialData, DashboardNotice } from './types';
+import type { DashboardAssignedSection, DashboardInitialData, DashboardNotice } from './types';
 
 function getInternalApiBaseUrl(): string {
   const raw =
@@ -38,10 +38,18 @@ async function serverFetchJson<T>(
   }
 }
 
+interface RawSectionApi {
+  id: string;
+  name: string;
+  levelId: string;
+  level?: { name?: string; nameBn?: string | null } | null;
+  classTeacher?: { nameEn?: string; nameBn?: string } | null;
+}
+
 /**
- * Fetches all Dashboard Home KPIs on the Next.js server (SSR) in parallel,
- * forwarding httpOnly session cookies so the first paint has real live numbers
- * with zero client-side loading flicker or duplicate API calls.
+ * Fetches Dashboard Home KPIs on the Next.js server (SSR) in parallel.
+ * For teachers, skips admin-only endpoints (hr/staff, admissions/cycles, branches, teachers)
+ * and loads their assigned sections/classes cleanly with zero 403s.
  */
 export async function fetchDashboardInitialData(): Promise<DashboardInitialData> {
   const cookieStore = await cookies();
@@ -52,6 +60,8 @@ export async function fetchDashboardInitialData(): Promise<DashboardInitialData>
     .map((c) => `${c.name}=${c.value}`)
     .join('; ');
   const hostHeader = headerStore.get('x-forwarded-host') || headerStore.get('host');
+  const authRole = (cookieStore.get('auth_role')?.value ?? '').toUpperCase();
+  const isTeacher = authRole === 'TEACHER' || authRole === 'CLASS_TEACHER';
 
   if (!cookieHeader) {
     return {
@@ -62,6 +72,9 @@ export async function fetchDashboardInitialData(): Promise<DashboardInitialData>
         activeAdmissions: 0,
         totalExams: 0,
         branchesCount: 1,
+        assignedClassesCount: 0,
+        assignedSectionsCount: 0,
+        assignedSections: [],
         activeYearName: null,
         recentNotices: [],
         loaded: false,
@@ -78,27 +91,34 @@ export async function fetchDashboardInitialData(): Promise<DashboardInitialData>
     noticesRes,
     yearsRes,
     branchesRes,
+    sectionsRes,
   ] = await Promise.all([
     serverFetchJson<{ total?: number; data?: unknown[] }>(
       '/students?limit=1',
       cookieHeader,
       hostHeader,
     ),
-    serverFetchJson<{ total?: number; data?: unknown[] }>(
-      '/teachers?limit=1',
-      cookieHeader,
-      hostHeader,
-    ),
-    serverFetchJson<{ total?: number; data?: unknown[] } | unknown[]>(
-      '/hr/staff',
-      cookieHeader,
-      hostHeader,
-    ),
-    serverFetchJson<Array<{ status?: string }> | { data?: Array<{ status?: string }> }>(
-      '/admissions/cycles',
-      cookieHeader,
-      hostHeader,
-    ),
+    isTeacher
+      ? Promise.resolve(null)
+      : serverFetchJson<{ total?: number; data?: unknown[] }>(
+          '/teachers?limit=1',
+          cookieHeader,
+          hostHeader,
+        ),
+    isTeacher
+      ? Promise.resolve(null)
+      : serverFetchJson<{ total?: number; data?: unknown[] } | unknown[]>(
+          '/hr/staff',
+          cookieHeader,
+          hostHeader,
+        ),
+    isTeacher
+      ? Promise.resolve(null)
+      : serverFetchJson<Array<{ status?: string }> | { data?: Array<{ status?: string }> }>(
+          '/admissions/cycles',
+          cookieHeader,
+          hostHeader,
+        ),
     serverFetchJson<unknown[] | { data?: unknown[] }>('/exams', cookieHeader, hostHeader),
     serverFetchJson<DashboardNotice[] | { data?: DashboardNotice[] }>(
       '/notices',
@@ -110,7 +130,10 @@ export async function fetchDashboardInitialData(): Promise<DashboardInitialData>
       cookieHeader,
       hostHeader,
     ),
-    serverFetchJson<unknown[]>('/branches', cookieHeader, hostHeader),
+    isTeacher
+      ? Promise.resolve(null)
+      : serverFetchJson<unknown[]>('/branches', cookieHeader, hostHeader),
+    serverFetchJson<RawSectionApi[]>('/academic-structure/sections', cookieHeader, hostHeader),
   ]);
 
   const anySucceeded = Boolean(
@@ -121,7 +144,8 @@ export async function fetchDashboardInitialData(): Promise<DashboardInitialData>
     examsRes !== null ||
     noticesRes !== null ||
     yearsRes !== null ||
-    branchesRes !== null,
+    branchesRes !== null ||
+    sectionsRes !== null,
   );
 
   const totalStudents = studentsRes?.total ?? studentsRes?.data?.length ?? 0;
@@ -142,6 +166,17 @@ export async function fetchDashboardInitialData(): Promise<DashboardInitialData>
     yearsList.find((y) => y.isActive || y.status === 'ACTIVE') ?? yearsList[0] ?? null;
   const branchesCount = Array.isArray(branchesRes) ? branchesRes.length : 1;
 
+  const rawSections = Array.isArray(sectionsRes) ? sectionsRes : [];
+  const assignedSections: DashboardAssignedSection[] = rawSections.map((s) => ({
+    id: s.id,
+    name: s.name,
+    levelId: s.levelId,
+    levelName: s.level?.name || s.level?.nameBn || 'Class',
+    levelNameBn: s.level?.nameBn || s.level?.name || 'শ্রেণি',
+    classTeacherName: s.classTeacher?.nameBn || s.classTeacher?.nameEn || null,
+  }));
+  const uniqueLevelIds = new Set(assignedSections.map((s) => s.levelId));
+
   return {
     hydratedFromServer: anySucceeded,
     kpis: {
@@ -150,6 +185,9 @@ export async function fetchDashboardInitialData(): Promise<DashboardInitialData>
       activeAdmissions,
       totalExams: examsList.length,
       branchesCount,
+      assignedClassesCount: uniqueLevelIds.size,
+      assignedSectionsCount: assignedSections.length,
+      assignedSections,
       activeYearName: activeYear?.name ?? null,
       recentNotices: noticesList.slice(0, 5),
       loaded: anySucceeded,

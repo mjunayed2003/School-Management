@@ -18,6 +18,11 @@ export interface TeachersPublicService {
   getTeacherByUserId(tenantId: string, userId: string): Promise<TeacherSummary | null>;
   getTeacherById(tenantId: string, teacherId: string): Promise<TeacherSummary | null>;
   getTeacherAssignedSectionIds(tenantId: string, userId: string): Promise<string[]>;
+  getTeacherAssignedSubjectIdsForSection?(
+    tenantId: string,
+    userId: string,
+    sectionId: string,
+  ): Promise<string[]>;
   getClassTeacherSectionId(tenantId: string, userId: string): Promise<string | null>;
   createTeacher(
     tenantId: string,
@@ -25,4 +30,3 @@ export interface TeachersPublicService {
     principal?: AuthenticatedPrincipal,
   ): Promise<TeacherProfile>;
 }
-

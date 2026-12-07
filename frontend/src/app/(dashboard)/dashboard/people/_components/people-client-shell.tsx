@@ -49,11 +49,15 @@ function buildStudentsCacheKey(
 export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
   const { bi } = useDashboardI18n();
   const { user, hasPermission } = useAuth();
-  const canEditStudent =
-    hasPermission('student.update') ||
-    ['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER', 'ADMIN'].includes(
-      (user?.role ?? '').toUpperCase(),
-    );
+  const normalizedRole = (user?.role ?? '').toUpperCase();
+  const isAdmin = ['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER', 'ADMIN'].includes(
+    normalizedRole,
+  );
+  const isTeacher = normalizedRole === 'TEACHER' || normalizedRole === 'CLASS_TEACHER';
+  const canEditStudent = hasPermission('student.update') || isAdmin;
+  const canCreateStudent = hasPermission('student.create') || isAdmin;
+  const canViewGuardians = hasPermission('guardian.read') || isAdmin;
+  const canImportData = hasPermission('import.run') || isAdmin;
 
   const [activeTab, setActiveTab] = useState<PeopleTab>('students');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -304,40 +308,48 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {bi('Teachers & Guide Teachers', 'শিক্ষক তালিকা ও গাইড শিক্ষক (Teachers)')}
+            {isTeacher
+              ? bi('My Teacher Profile', 'আমার শিক্ষক প্রোফাইল')
+              : bi('Teachers & Guide Teachers', 'শিক্ষক তালিকা ও গাইড শিক্ষক (Teachers)')}
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('guardians')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
-              activeTab === 'guardians'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {bi('Guardians & Linking', 'অভিভাবক ও লিংক (Guardians)')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('import')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
-              activeTab === 'import'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {bi('Bulk Import Wizard', 'বাল্ক ইমপোর্ট উইজার্ড (Bulk Import)')}
-          </button>
+          {canViewGuardians && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('guardians')}
+              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+                activeTab === 'guardians'
+                  ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {bi('Guardians & Linking', 'অভিভাবক ও লিংক (Guardians)')}
+            </button>
+          )}
+          {canImportData && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('import')}
+              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+                activeTab === 'import'
+                  ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {bi('Bulk Import Wizard', 'বাল্ক ইমপোর্ট উইজার্ড (Bulk Import)')}
+            </button>
+          )}
         </div>
 
-        <Button
-          type="button"
-          variant="primary"
-          onClick={() => setShowAddStudentModal(true)}
-          className="text-xs sm:text-sm shadow-xs mb-1"
-        >
-          {bi('+ Admit New Student', '+ নতুন শিক্ষার্থী ভর্তি')}
-        </Button>
+        {canCreateStudent && (
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => setShowAddStudentModal(true)}
+            className="text-xs sm:text-sm shadow-xs mb-1"
+          >
+            {bi('+ Admit New Student', '+ নতুন শিক্ষার্থী ভর্তি')}
+          </Button>
+        )}
       </div>
 
       {/* Tab Content Components */}
@@ -368,6 +380,7 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
           }}
           onPageChange={setCurrentPage}
           onOpenProfile={(student) => setSelectedStudent(student)}
+          isTeacher={isTeacher}
         />
       )}
 
@@ -377,6 +390,7 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
           isLoadingTeachers={isLoadingTeachers}
           levels={levels}
           sections={sections}
+          isAdmin={isAdmin}
           onGuideUpdated={(msg) => {
             setErrorMessage(null);
             setSuccessMessage(msg);
@@ -430,6 +444,7 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
         levels={levels}
         sections={sections}
         canEditStudent={canEditStudent}
+        isTeacher={isTeacher}
         onClose={() => setSelectedStudent(null)}
         onDetailLoaded={(detail) => {
           studentDetailCacheRef.current.set(detail.id, detail);

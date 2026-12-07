@@ -24,6 +24,7 @@ export interface StudentProfile {
   currentLevelId?: string | null;
   currentSectionId?: string | null;
   currentRollNumber?: string | null;
+  canViewProfile?: boolean;
   guardians?: Array<{
     guardianId: string;
     relationship: string;

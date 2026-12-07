@@ -2,10 +2,17 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export function DashboardSecurityFooter() {
+  const { user, hasPermission } = useAuth();
   const { bi } = useDashboardI18n();
+  const canViewAudit =
+    hasPermission('security.manage') ||
+    ['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER', 'ADMIN'].includes(
+      (user?.role ?? '').toUpperCase(),
+    );
 
   return (
     <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -19,10 +26,14 @@ export function DashboardSecurityFooter() {
         </span>
       </div>
       <div className="flex items-center space-x-3">
-        <Link href="/dashboard/users" className="text-amber-800 font-semibold hover:underline">
-          {bi('View Audit Trail', 'অডিট ট্রেইল দেখুন')}
-        </Link>
-        <span>•</span>
+        {canViewAudit && (
+          <>
+            <Link href="/dashboard/users" className="text-amber-800 font-semibold hover:underline">
+              {bi('View Audit Trail', 'অডিট ট্রেইল দেখুন')}
+            </Link>
+            <span>•</span>
+          </>
+        )}
         <Link
           href="/dashboard/settings/sessions"
           className="text-amber-800 font-semibold hover:underline"

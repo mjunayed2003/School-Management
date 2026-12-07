@@ -433,6 +433,27 @@ export class TeachersService implements TeachersPublicService, OnModuleInit {
     });
   }
 
+  async getTeacherAssignedSubjectIdsForSection(
+    tenantId: string,
+    userId: string,
+    sectionId: string,
+  ): Promise<string[]> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const teacher = await tx.teacher.findFirst({
+        where: { tenantId, userId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!teacher) return [];
+
+      const subjectAssignments = await tx.sectionSubjectTeacher.findMany({
+        where: { tenantId, teacherId: teacher.id, sectionId, deletedAt: null },
+        select: { subjectId: true },
+      });
+
+      return Array.from(new Set(subjectAssignments.map((a) => a.subjectId)));
+    });
+  }
+
   async getClassTeacherSectionId(tenantId: string, userId: string): Promise<string | null> {
     return this.tenantDb.run(tenantId, async (tx) => {
       const teacher = await tx.teacher.findFirst({

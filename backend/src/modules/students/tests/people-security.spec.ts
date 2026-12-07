@@ -795,6 +795,11 @@ describe('People & Community Domain Security Suite (Teachers, Students, Guardian
         deletedAt: null,
       });
 
+      const sec10A = dbSections.find((s) => s.id === 'sec_10A');
+      if (sec10A) {
+        sec10A.classTeacherId = 'tea_1';
+      }
+
       // Student in sec_10A (Assigned)
       const student10A = await studentsService.createStudent(
         TENANT_A,

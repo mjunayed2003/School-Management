@@ -59,6 +59,104 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
     this.accessService.registerPolicy(this.studentPolicy);
   }
 
+  private isTeacherRole(principal: AuthenticatedPrincipal): boolean {
+    const role = (principal.role ?? '').toUpperCase();
+    return role === 'TEACHER' || role === 'CLASS_TEACHER';
+  }
+
+  private async getTeacherGuidedSectionIds(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    userId: string,
+  ): Promise<string[]> {
+    if (!tx.teacher?.findFirst || !tx.section?.findMany) {
+      return [];
+    }
+    const teacher = await tx.teacher.findFirst({
+      where: { tenantId, userId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!teacher) return [];
+
+    const guidedSections = await tx.section.findMany({
+      where: { tenantId, classTeacherId: teacher.id, deletedAt: null },
+      select: { id: true },
+    });
+    return guidedSections.map((s) => s.id);
+  }
+
+  /**
+   * Guide Teachers may ONLY view student name, mobile number, father's name, and address
+   * (plus class/section/roll/ID). All other fields (birthRegNo, DOB, religion, bloodGroup,
+   * motherName, previousInstitution, guardian email) are strictly stripped.
+   */
+  private toGuideTeacherProfile(profile: StudentProfile): StudentProfile {
+    const rawAddr = profile.address ?? null;
+    const safeAddress: Record<string, unknown> | null =
+      rawAddr && typeof rawAddr === 'object'
+        ? {
+            ...(typeof rawAddr.present === 'string' && rawAddr.present.trim()
+              ? { present: rawAddr.present.trim() }
+              : {}),
+            ...(typeof rawAddr.permanent === 'string' && rawAddr.permanent.trim()
+              ? { permanent: rawAddr.permanent.trim() }
+              : {}),
+          }
+        : null;
+
+    const primaryGuardian = profile.guardians?.find((g) => g.isPrimary) ?? profile.guardians?.[0];
+
+    return {
+      ...profile,
+      dateOfBirth: '',
+      religion: null,
+      bloodGroup: null,
+      birthRegNo: '',
+      motherName: null,
+      previousInstitution: null,
+      photoUrl: null,
+      categoryId: null,
+      address: safeAddress && Object.keys(safeAddress).length > 0 ? safeAddress : null,
+      guardians: primaryGuardian
+        ? [
+            {
+              guardianId: primaryGuardian.guardianId,
+              relationship: primaryGuardian.relationship,
+              isPrimary: primaryGuardian.isPrimary,
+              isEmergencyContact: primaryGuardian.isEmergencyContact,
+              nameEn: primaryGuardian.nameEn,
+              nameBn: primaryGuardian.nameBn ?? null,
+              email: null,
+              phone: primaryGuardian.phone,
+            },
+          ]
+        : [],
+      canViewProfile: true,
+    };
+  }
+
+  /**
+   * Subject Teachers who are NOT the Guide Teacher for a student's section only receive
+   * minimal class-roster fields (ID, name, class/section/roll) for taking attendance.
+   */
+  private toSubjectTeacherRosterRow(profile: StudentProfile): StudentProfile {
+    return {
+      ...profile,
+      fatherName: null,
+      motherName: null,
+      dateOfBirth: '',
+      religion: null,
+      bloodGroup: null,
+      birthRegNo: '',
+      address: null,
+      photoUrl: null,
+      categoryId: null,
+      previousInstitution: null,
+      guardians: [],
+      canViewProfile: false,
+    };
+  }
+
   private canViewUnmaskedStudentPii(principal: AuthenticatedPrincipal): boolean {
     const role = (principal.role ?? '').toUpperCase();
     return (
@@ -514,6 +612,47 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         throw new NotFoundException('Student not found');
       }
 
+      if (this.isTeacherRole(principal)) {
+        // 1. First enforce object-level section scope (throws 404 NotFoundException on unassigned sections to prevent IDOR enumeration)
+        const baseProfile = this.mapToProfile(student, student.guardians ?? [], {
+          unmaskPii: true,
+        });
+        const authorizedProfile = await this.accessService.enforce(
+          principal,
+          'READ',
+          'Student',
+          baseProfile,
+        );
+
+        // 2. Then enforce Guide Teacher requirement for viewing student contact/profile details
+        const guidedSectionIds = await this.getTeacherGuidedSectionIds(
+          tx,
+          tenantId,
+          principal.userId,
+        );
+        if (!student.currentSectionId || !guidedSectionIds.includes(student.currentSectionId)) {
+          throw new ForbiddenException(
+            'Access denied: Only the assigned Guide Teacher can view student profile information',
+          );
+        }
+
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'STUDENT_PII_VIEWED',
+          entityType: 'Student',
+          entityId: student.id,
+          oldValues: null,
+          newValues: {
+            fieldsViewed: ['guardianPhone', 'fatherName', 'address'],
+            reason: 'Guide teacher student contact view',
+          },
+        });
+
+        return this.toGuideTeacherProfile(authorizedProfile);
+      }
+
       const unmaskPii = this.canViewUnmaskedStudentPii(principal);
       const profile = this.mapToProfile(student, student.guardians ?? [], { unmaskPii });
       const authorizedProfile = await this.accessService.enforce(
@@ -539,7 +678,7 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         });
       }
 
-      return authorizedProfile;
+      return { ...authorizedProfile, canViewProfile: true };
     });
   }
 
@@ -612,7 +751,21 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         tx.student.count({ where }),
       ]);
 
-      const data = records.map((s) => this.mapToProfile(s, s.guardians ?? []));
+      const isTeacher = this.isTeacherRole(principal);
+      const guidedSectionIds = isTeacher
+        ? await this.getTeacherGuidedSectionIds(tx, tenantId, principal.userId)
+        : [];
+
+      const data = records.map((s) => {
+        const mapped = this.mapToProfile(s, s.guardians ?? []);
+        if (!isTeacher) {
+          return { ...mapped, canViewProfile: true };
+        }
+        if (s.currentSectionId && guidedSectionIds.includes(s.currentSectionId)) {
+          return this.toGuideTeacherProfile(mapped);
+        }
+        return this.toSubjectTeacherRosterRow(mapped);
+      });
       return {
         data,
         total,

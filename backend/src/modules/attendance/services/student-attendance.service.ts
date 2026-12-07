@@ -57,6 +57,24 @@ export class StudentAttendanceService {
     private readonly guardiansPublicService?: GuardiansPublicService,
   ) {}
 
+  private isAdminRole(role?: string | null): boolean {
+    const normalized = (role ?? '').toUpperCase();
+    return (
+      normalized === 'SUPER_ADMIN' ||
+      normalized === 'OWNER' ||
+      normalized === 'ADMIN' ||
+      normalized === 'PRINCIPAL' ||
+      normalized === 'HEADMASTER'
+    );
+  }
+
+  private extractSubjectIdFromPeriod(period: string): string | null {
+    const match = /^SUBJECT:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+      period.trim(),
+    );
+    return match ? match[1]! : null;
+  }
+
   /**
    * Asserts whether a principal has authorization to mark attendance for a specific section.
    * Admins/Principals have tenant-wide authority.
@@ -71,8 +89,7 @@ export class StudentAttendanceService {
       throw new ForbiddenException('Unauthenticated request');
     }
 
-    const role = (principal.role ?? '').toUpperCase();
-    if (role === 'SUPER_ADMIN' || role === 'OWNER' || role === 'ADMIN' || role === 'PRINCIPAL') {
+    if (this.isAdminRole(principal.role)) {
       return; // Tenant-level authority
     }
 
@@ -113,15 +130,51 @@ export class StudentAttendanceService {
       throw new BadRequestException('Invalid date format');
     }
 
-    // 2. Section existence verification
-    await this.tenantDb.run(tenantId, async (tx) => {
-      const section = await tx.section.findFirst({
+    // 2. Section existence & attendanceMode verification
+    const section = await this.tenantDb.run(tenantId, async (tx) => {
+      const found = await tx.section.findFirst({
         where: { tenantId, id: input.sectionId },
       });
-      if (!section) {
+      if (!found) {
         throw new NotFoundException('Section not found');
       }
+      return found;
     });
+
+    const sectionAttendanceMode =
+      (section as { attendanceMode?: string }).attendanceMode ?? 'DAILY';
+    const isAdmin = this.isAdminRole(principal?.role);
+
+    if (sectionAttendanceMode === 'SUBJECT_WISE') {
+      const subjectId = this.extractSubjectIdFromPeriod(period);
+      if (!subjectId) {
+        throw new BadRequestException(
+          'This section uses subject-wise attendance. Please select an assigned subject.',
+        );
+      }
+
+      if (
+        !isAdmin &&
+        principal &&
+        typeof this.teachersPublicService?.getTeacherAssignedSubjectIdsForSection === 'function'
+      ) {
+        const assignedSubjectIds =
+          await this.teachersPublicService.getTeacherAssignedSubjectIdsForSection(
+            tenantId,
+            principal.userId,
+            input.sectionId,
+          );
+        if (!assignedSubjectIds.includes(subjectId)) {
+          throw new ForbiddenException(
+            'Access denied: You are only allowed to take attendance for your assigned subjects in this section.',
+          );
+        }
+      }
+    } else if (period.startsWith('SUBJECT:')) {
+      throw new BadRequestException(
+        'This section uses single daily attendance. Subject-wise attendance is disabled for this section.',
+      );
+    }
 
     const settings = await this.calendarService.getOrCreateSettings(tenantId);
     const workingDayCheck =
@@ -138,6 +191,34 @@ export class StudentAttendanceService {
 
     // 3. Process records inside an isolated transaction
     await this.tenantDb.run(tenantId, async (tx) => {
+      // In DAILY mode, once one teacher has taken today's attendance for the section,
+      // another non-admin teacher cannot overwrite it.
+      if (
+        sectionAttendanceMode === 'DAILY' &&
+        !isAdmin &&
+        principal?.userId &&
+        typeof tx.studentAttendanceRecord.findFirst === 'function'
+      ) {
+        const existingSectionDaily = await tx.studentAttendanceRecord.findFirst({
+          where: {
+            tenantId,
+            sectionId: input.sectionId,
+            date: targetDate,
+            period,
+            markedById: { not: null },
+          },
+          select: { markedById: true },
+        });
+        if (
+          existingSectionDaily?.markedById &&
+          existingSectionDaily.markedById !== principal.userId
+        ) {
+          throw new ConflictException(
+            "Today's daily attendance for this class has already been taken by another teacher.",
+          );
+        }
+      }
+
       // Pre-load students who already have an approved DAILY LEAVE on this date
       const dailyLeaveSet = new Set<string>();
       if (typeof tx.studentAttendanceRecord.findMany === 'function') {
@@ -660,13 +741,36 @@ export class StudentAttendanceService {
     sectionId: string,
     date: string,
     period = 'DAILY',
+    principal?: AuthenticatedPrincipal,
   ) {
     if (!sectionId || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
       return [];
     }
+    const role = (principal?.role ?? '').toUpperCase();
+    if (role === 'TEACHER' || role === 'CLASS_TEACHER') {
+      await this.assertTeacherCanMarkSection(tenantId, sectionId, principal);
+      const subjectId = this.extractSubjectIdFromPeriod(period);
+      if (
+        subjectId &&
+        principal &&
+        typeof this.teachersPublicService?.getTeacherAssignedSubjectIdsForSection === 'function'
+      ) {
+        const assignedSubjectIds =
+          await this.teachersPublicService.getTeacherAssignedSubjectIdsForSection(
+            tenantId,
+            principal.userId,
+            sectionId,
+          );
+        if (!assignedSubjectIds.includes(subjectId)) {
+          throw new ForbiddenException(
+            'Access denied: You can only view attendance for your assigned subjects in this section.',
+          );
+        }
+      }
+    }
     const targetDate = new Date(date);
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.studentAttendanceRecord.findMany({
+      const records = await tx.studentAttendanceRecord.findMany({
         where: {
           tenantId,
           sectionId,
@@ -678,10 +782,30 @@ export class StudentAttendanceService {
           studentId: true,
           status: true,
           remarks: true,
+          markedById: true,
           updatedAt: true,
         },
         take: 200,
       });
+
+      const markerIds = Array.from(
+        new Set(records.map((r) => r.markedById).filter((id): id is string => Boolean(id))),
+      );
+      const markerNameMap = new Map<string, string>();
+      if (markerIds.length > 0 && typeof tx.user?.findMany === 'function') {
+        const users = await tx.user.findMany({
+          where: { id: { in: markerIds } },
+          select: { id: true, fullName: true },
+        });
+        for (const u of users) {
+          if (u.fullName) markerNameMap.set(u.id, u.fullName);
+        }
+      }
+
+      return records.map((r) => ({
+        ...r,
+        markedByName: r.markedById ? (markerNameMap.get(r.markedById) ?? null) : null,
+      }));
     });
   }
 }

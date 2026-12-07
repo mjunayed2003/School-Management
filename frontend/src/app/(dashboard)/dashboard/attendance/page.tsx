@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { Can } from '@/components/auth/can';
 import { Button, Select, Modal } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { formatDigits } from '@/lib/i18n/formatters';
 import { IdCardCameraScanner } from '@/components/attendance/id-card-scanner';
@@ -17,11 +18,25 @@ interface AcademicLevelOption {
   nameBn?: string;
 }
 
+interface SectionSubjectAssignmentOption {
+  id: string;
+  subjectId: string;
+  teacherId: string;
+  subject?: {
+    id: string;
+    name: string;
+    nameBn?: string | null;
+    code?: string;
+  };
+}
+
 interface AcademicSectionOption {
   id: string;
   name: string;
   nameBn?: string;
   levelId: string;
+  attendanceMode?: 'DAILY' | 'SUBJECT_WISE';
+  sectionSubjectTeachers?: SectionSubjectAssignmentOption[];
 }
 
 interface StudentAttendanceRow {
@@ -105,51 +120,12 @@ const PERIOD_OPTIONS = [
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const FALLBACK_STUDENTS: StudentAttendanceRow[] = [
-  {
-    studentId: 'st-01',
-    studentCode: 'ST-01',
-    nameEn: 'Abdur Rahman',
-    nameBn: 'আব্দুর রহমান',
-    roll: 1,
-    status: 'PRESENT',
-  },
-  {
-    studentId: 'st-02',
-    studentCode: 'ST-02',
-    nameEn: 'Fatima Akter',
-    nameBn: 'ফাতিমা আক্তার',
-    roll: 2,
-    status: 'PRESENT',
-  },
-  {
-    studentId: 'st-03',
-    studentCode: 'ST-03',
-    nameEn: 'Tanvir Hasan',
-    nameBn: 'তানভীর হাসান',
-    roll: 3,
-    status: 'ABSENT',
-  },
-  {
-    studentId: 'st-04',
-    studentCode: 'ST-04',
-    nameEn: 'Nusrat Jahan',
-    nameBn: 'নুসরাত জাহান',
-    roll: 4,
-    status: 'PRESENT',
-  },
-  {
-    studentId: 'st-05',
-    studentCode: 'ST-05',
-    nameEn: 'Sakib Mahmud',
-    nameBn: 'সাকিব মাহমুদ',
-    roll: 5,
-    status: 'LATE',
-  },
-];
-
 export default function AttendancePage() {
   const { locale, bi } = useDashboardI18n();
+  const { user } = useAuth();
+  const isAdmin = ['SUPER_ADMIN', 'OWNER', 'ADMIN', 'PRINCIPAL', 'HEADMASTER'].includes(
+    (user?.role ?? '').toUpperCase(),
+  );
   const [activeTab, setActiveTab] = useState<AttendanceTab>('marking');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
@@ -162,6 +138,15 @@ export default function AttendancePage() {
   const [selectedSection, setSelectedSection] = useState('SEC-A');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [selectedPeriod, setSelectedPeriod] = useState('PERIOD_1');
+  const [selectedSubjectId, setSelectedSubjectId] = useState('');
+  const [allSubjectsFallback, setAllSubjectsFallback] = useState<
+    Array<{ id: string; name: string; nameBn?: string | null; code?: string }>
+  >([]);
+  const [dailyTakenInfo, setDailyTakenInfo] = useState<{
+    count: number;
+    markedById: string | null;
+    markedByName: string | null;
+  } | null>(null);
 
   // Principal Attendance Mode Settings (Live from GET/PATCH /api/attendance/settings)
   const [policySettings, setPolicySettings] = useState<AttendancePolicySettings>({
@@ -173,10 +158,68 @@ export default function AttendancePage() {
   const [showPolicyPanel, setShowPolicyPanel] = useState(false);
   const [isSavingPolicy, setIsSavingPolicy] = useState(false);
 
-  const effectivePeriod = policySettings.enablePeriodAttendance ? selectedPeriod : 'DAILY';
+  const activeSectionObj = useMemo(
+    () => sections.find((s) => s.id === selectedSection) ?? null,
+    [sections, selectedSection],
+  );
+  const sectionAttendanceMode: 'DAILY' | 'SUBJECT_WISE' =
+    activeSectionObj?.attendanceMode === 'SUBJECT_WISE' ? 'SUBJECT_WISE' : 'DAILY';
 
-  // Attendance Sheet State (Instant Auto-Save on every click)
-  const [attendanceSheet, setAttendanceSheet] = useState<StudentAttendanceRow[]>(FALLBACK_STUDENTS);
+  const sectionSubjectOptions = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; nameBn?: string | null }>();
+    for (const a of activeSectionObj?.sectionSubjectTeachers ?? []) {
+      if (a.subject?.id && !map.has(a.subject.id)) {
+        map.set(a.subject.id, {
+          id: a.subject.id,
+          name: a.subject.name,
+          nameBn: a.subject.nameBn ?? null,
+        });
+      }
+    }
+    if (map.size === 0 && isAdmin) {
+      for (const s of allSubjectsFallback) {
+        if (!map.has(s.id)) {
+          map.set(s.id, { id: s.id, name: s.name, nameBn: s.nameBn ?? null });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [activeSectionObj, isAdmin, allSubjectsFallback]);
+
+  useEffect(() => {
+    if (sectionAttendanceMode !== 'SUBJECT_WISE') {
+      return;
+    }
+    if (
+      sectionSubjectOptions.length > 0 &&
+      !sectionSubjectOptions.some((s) => s.id === selectedSubjectId)
+    ) {
+      setSelectedSubjectId(sectionSubjectOptions[0]!.id);
+    } else if (sectionSubjectOptions.length === 0 && selectedSubjectId !== '') {
+      setSelectedSubjectId('');
+    }
+  }, [sectionAttendanceMode, sectionSubjectOptions, selectedSubjectId]);
+
+  const effectivePeriod =
+    sectionAttendanceMode === 'SUBJECT_WISE'
+      ? selectedSubjectId
+        ? `SUBJECT:${selectedSubjectId}`
+        : ''
+      : policySettings.enablePeriodAttendance
+        ? selectedPeriod
+        : 'DAILY';
+
+  const isLockedByAnotherTeacher =
+    sectionAttendanceMode === 'DAILY' &&
+    !isAdmin &&
+    Boolean(
+      dailyTakenInfo?.count && dailyTakenInfo.markedById && dailyTakenInfo.markedById !== user?.id,
+    );
+
+  const isMissingAssignedSubject = sectionAttendanceMode === 'SUBJECT_WISE' && !selectedSubjectId;
+
+  // Attendance Sheet State (Live from backend)
+  const [attendanceSheet, setAttendanceSheet] = useState<StudentAttendanceRow[]>([]);
   const [isLoadingStudents, setIsLoadingStudents] = useState(false);
   const [savingStudentIds, setSavingStudentIds] = useState<Record<string, boolean>>({});
   const [isBulkSaving, setIsBulkSaving] = useState(false);
@@ -216,7 +259,7 @@ export default function AttendancePage() {
     let active = true;
     async function loadAcademicStructure() {
       try {
-        const [levelsRes, sectionsRes, settingsRes] = await Promise.all([
+        const [levelsRes, sectionsRes, settingsRes, subjectsRes] = await Promise.all([
           apiClient.get<AcademicLevelOption[]>('/api/academic-structure/levels').catch(() => []),
           apiClient
             .get<AcademicSectionOption[]>('/api/academic-structure/sections')
@@ -224,8 +267,18 @@ export default function AttendancePage() {
           apiClient
             .get<Partial<AttendancePolicySettings>>('/api/attendance/settings')
             .catch(() => null),
+          isAdmin
+            ? apiClient
+                .get<Array<{ id: string; name: string; nameBn?: string | null; code?: string }>>(
+                  '/api/academic-structure/subjects',
+                )
+                .catch(() => [])
+            : Promise.resolve([]),
         ]);
         if (!active) return;
+        if (Array.isArray(subjectsRes)) {
+          setAllSubjectsFallback(subjectsRes);
+        }
 
         if (settingsRes && typeof settingsRes === 'object') {
           setPolicySettings((prev) => ({
@@ -271,7 +324,48 @@ export default function AttendancePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdmin]);
+
+  // Update Per-Section Attendance Mode (DAILY vs SUBJECT_WISE) for Principal/Admin
+  const handleUpdateSectionMode = async (mode: 'DAILY' | 'SUBJECT_WISE') => {
+    if (!UUID_REGEX.test(selectedSection) || sectionAttendanceMode === mode) return;
+    setIsSavingPolicy(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      await apiClient.patch(`/api/academic-structure/sections/${selectedSection}`, {
+        attendanceMode: mode,
+      });
+      setSections((prev) =>
+        prev.map((sec) => (sec.id === selectedSection ? { ...sec, attendanceMode: mode } : sec)),
+      );
+      setSuccessMessage(
+        mode === 'SUBJECT_WISE'
+          ? bi(
+              'This section now uses Subject-wise Attendance (teachers take attendance only for their assigned subjects).',
+              'এই শাখায় এখন "সাবজেক্ট ভিত্তিক উপস্থিতি" চালু করা হয়েছে (শিক্ষকরা শুধু নির্ধারিত সাবজেক্টের উপস্থিতি নেবেন)।',
+            )
+          : bi(
+              'This section now uses Single Daily Attendance (1x per day by any assigned teacher).',
+              'এই শাখায় এখন "দিনে ১ বার (দৈনিক উপস্থিতি)" চালু করা হয়েছে।',
+            ),
+      );
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+        setErrorRequestId(err.requestId || null);
+      } else {
+        setErrorMessage(
+          bi(
+            'Failed to update section attendance mode.',
+            'শাখার উপস্থিতি মোড পরিবর্তন করতে সমস্যা হয়েছে।',
+          ),
+        );
+      }
+    } finally {
+      setIsSavingPolicy(false);
+    }
+  };
 
   // Update Principal Attendance Policy Settings (Persists to DB for whole institution)
   const handleUpdatePolicy = async (patch: Partial<AttendancePolicySettings>) => {
@@ -345,17 +439,32 @@ export default function AttendancePage() {
             }>;
           }>(`/api/students?${qs.toString()}`)
           .catch(() => null),
-        apiClient
-          .get<Array<{ studentId: string; status: AttendanceStatus }>>(
-            `/api/attendance/students/records?sectionId=${encodeURIComponent(selectedSection)}&date=${encodeURIComponent(selectedDate)}&period=${encodeURIComponent(effectivePeriod)}`,
-          )
-          .catch(() => []),
+        effectivePeriod
+          ? apiClient
+              .get<
+                Array<{
+                  studentId: string;
+                  status: AttendanceStatus;
+                  markedById?: string | null;
+                  markedByName?: string | null;
+                }>
+              >(
+                `/api/attendance/students/records?sectionId=${encodeURIComponent(selectedSection)}&date=${encodeURIComponent(selectedDate)}&period=${encodeURIComponent(effectivePeriod)}`,
+              )
+              .catch(() => [])
+          : Promise.resolve([]),
       ]);
 
       if (studentsRes && Array.isArray(studentsRes.data)) {
         const savedMap = new Map<string, AttendanceStatus>();
+        let firstMarkerId: string | null = null;
+        let firstMarkerName: string | null = null;
         if (Array.isArray(recordsRes)) {
           for (const rec of recordsRes) {
+            if (!firstMarkerId && rec.markedById) {
+              firstMarkerId = rec.markedById;
+              firstMarkerName = rec.markedByName ?? null;
+            }
             if (
               rec.status === 'PRESENT' ||
               rec.status === 'ABSENT' ||
@@ -365,6 +474,17 @@ export default function AttendancePage() {
               savedMap.set(rec.studentId, rec.status);
             }
           }
+          setDailyTakenInfo(
+            recordsRes.length > 0
+              ? {
+                  count: recordsRes.length,
+                  markedById: firstMarkerId,
+                  markedByName: firstMarkerName,
+                }
+              : null,
+          );
+        } else {
+          setDailyTakenInfo(null);
         }
 
         const mapped: StudentAttendanceRow[] = studentsRes.data.map((s, idx) => ({
@@ -750,59 +870,55 @@ export default function AttendancePage() {
         </div>
       )}
 
-      {/* Principal Attendance Mode Settings Bar (Daily Once vs Period-by-Period) */}
-      <Can permission="attendance.mark">
+      {/* Principal Per-Section Attendance Mode Settings Bar (Daily Once vs Subject-wise) */}
+      <Can permission="academic.manage">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="text-xs font-bold text-slate-800">
-                ⚙️ {bi('Attendance Mode:', 'উপস্থিতি গ্রহণের ধরন:')}
+                ⚙️{' '}
+                {bi(
+                  `Section Mode (${activeSectionObj?.name ?? 'Selected'}):`,
+                  `শাখার উপস্থিতি মোড (${activeSectionObj?.name ?? 'নির্বাচিত'}):`,
+                )}
               </span>
               <div className="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
                 <button
                   type="button"
                   data-testid="mode-daily-btn"
-                  disabled={isSavingPolicy}
-                  onClick={() => {
-                    if (policySettings.enablePeriodAttendance) {
-                      void handleUpdatePolicy({ enablePeriodAttendance: false });
-                    }
-                  }}
+                  disabled={isSavingPolicy || !UUID_REGEX.test(selectedSection)}
+                  onClick={() => void handleUpdateSectionMode('DAILY')}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                    !policySettings.enablePeriodAttendance
+                    sectionAttendanceMode === 'DAILY'
                       ? 'bg-emerald-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {bi('Once Daily (Roll-Call)', 'দিনে একবার (দৈনিক)')}
+                  {bi('Once Daily (1x/day)', 'দিনে ১ বার (দৈনিক)')}
                 </button>
                 <button
                   type="button"
                   data-testid="mode-period-btn"
-                  disabled={isSavingPolicy}
-                  onClick={() => {
-                    if (!policySettings.enablePeriodAttendance) {
-                      void handleUpdatePolicy({ enablePeriodAttendance: true });
-                    }
-                  }}
+                  disabled={isSavingPolicy || !UUID_REGEX.test(selectedSection)}
+                  onClick={() => void handleUpdateSectionMode('SUBJECT_WISE')}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                    policySettings.enablePeriodAttendance
+                    sectionAttendanceMode === 'SUBJECT_WISE'
                       ? 'bg-indigo-600 text-white shadow-2xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {bi('Every Period / Class', 'প্রতি পিরিয়ড / ক্লাস ভিত্তিক')}
+                  {bi('Subject-wise', 'সাবজেক্ট ভিত্তিক')}
                 </button>
               </div>
               <span className="text-[11px] text-slate-500">
-                {policySettings.enablePeriodAttendance
+                {sectionAttendanceMode === 'SUBJECT_WISE'
                   ? bi(
-                      'Each teacher marks attendance per class period.',
-                      'প্রতিটি ক্লাস পিরিয়ডে শিক্ষক আলাদাভাবে হাজিরা নিতে পারবেন।',
+                      'Each teacher marks attendance only for their assigned subject(s) in this section.',
+                      'এই শাখায় শিক্ষকরা শুধু তাদের নির্ধারিত সাবজেক্টেরই উপস্থিতি নিতে পারবেন।',
                     )
                   : bi(
-                      'Attendance is taken once per day for each section.',
-                      'প্রতিটি সেকশনে দিনে একবার হাজিরা নেওয়া হবে।',
+                      'Attendance is taken once per day by any assigned teacher for this section.',
+                      'এই শাখায় দিনে ১ বার যেকোনো নির্ধারিত শিক্ষক উপস্থিতি নিতে পারবেন।',
                     )}
               </span>
             </div>
@@ -945,7 +1061,9 @@ export default function AttendancePage() {
             {/* Filter Controls Bar */}
             <div
               className={`grid grid-cols-1 gap-3 ${
-                policySettings.enablePeriodAttendance ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+                sectionAttendanceMode === 'SUBJECT_WISE' || policySettings.enablePeriodAttendance
+                  ? 'sm:grid-cols-4'
+                  : 'sm:grid-cols-3'
               }`}
             >
               <Select
@@ -960,7 +1078,26 @@ export default function AttendancePage() {
                 onChange={(e) => setSelectedSection(e.target.value)}
                 options={sectionOptions}
               />
-              {policySettings.enablePeriodAttendance && (
+              {sectionAttendanceMode === 'SUBJECT_WISE' ? (
+                <Select
+                  label={bi('Subject', 'সাবজেক্ট')}
+                  value={selectedSubjectId}
+                  onChange={(e) => setSelectedSubjectId(e.target.value)}
+                  options={
+                    sectionSubjectOptions.length > 0
+                      ? sectionSubjectOptions.map((sub) => ({
+                          value: sub.id,
+                          label: locale === 'bn' ? sub.nameBn || sub.name : sub.name,
+                        }))
+                      : [
+                          {
+                            value: '',
+                            label: bi('No assigned subject', 'কোনো সাবজেক্ট নির্ধারিত নেই'),
+                          },
+                        ]
+                  }
+                />
+              ) : policySettings.enablePeriodAttendance ? (
                 <Select
                   label={bi('Period / Class Slot', 'পিরিয়ড / ক্লাস')}
                   value={selectedPeriod}
@@ -970,7 +1107,7 @@ export default function AttendancePage() {
                     label: locale === 'bn' ? p.bn : p.en,
                   }))}
                 />
-              )}
+              ) : null}
               <div className="w-full">
                 <label className="block text-sm font-medium text-slate-700 mb-1">
                   {bi('Date', 'তারিখ')}
@@ -983,6 +1120,44 @@ export default function AttendancePage() {
                 />
               </div>
             </div>
+
+            {/* Section Mode / Already-Taken Status Banner */}
+            {sectionAttendanceMode === 'DAILY' && dailyTakenInfo && dailyTakenInfo.count > 0 && (
+              <div
+                className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-2 ${
+                  isLockedByAnotherTeacher
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                }`}
+              >
+                <span className="font-semibold">
+                  ✓{' '}
+                  {dailyTakenInfo.markedByName
+                    ? bi(
+                        `Today's daily attendance for this class has already been taken by ${dailyTakenInfo.markedByName}.`,
+                        `এই ক্লাসের আজকের দৈনিক উপস্থিতি ইতিমধ্যে ${dailyTakenInfo.markedByName} নিয়েছেন।`,
+                      )
+                    : bi(
+                        "Today's daily attendance for this class has already been taken.",
+                        'এই ক্লাসের আজকের দৈনিক উপস্থিতি ইতিমধ্যে নেওয়া হয়েছে।',
+                      )}
+                </span>
+                {isLockedByAnotherTeacher && (
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                    {bi('View Only', 'শুধু দেখার জন্য')}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {isMissingAssignedSubject && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
+                {bi(
+                  'This section uses Subject-wise Attendance, and you have no subject assigned here yet. Please ask the Principal to assign your subject.',
+                  'এই শাখায় সাবজেক্ট ভিত্তিক উপস্থিতি চালু আছে, কিন্তু আপনার নামে এখানে কোনো সাবজেক্ট অ্যাসাইন করা নেই। প্রিন্সিপালকে সাবজেক্ট অ্যাসাইন করতে বলুন।',
+                )}
+              </div>
+            )}
 
             {/* Live Counter & Quick Actions Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
@@ -1010,7 +1185,12 @@ export default function AttendancePage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={attendanceSheet.length === 0 || isBulkSaving}
+                disabled={
+                  attendanceSheet.length === 0 ||
+                  isBulkSaving ||
+                  isLockedByAnotherTeacher ||
+                  isMissingAssignedSubject
+                }
                 onClick={handleMarkAllPresent}
               >
                 {bi('✓ Mark All Present', '✓ সবাইকে উপস্থিত চিহ্নিত করুন')}
@@ -1063,8 +1243,9 @@ export default function AttendancePage() {
                       <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                         <button
                           type="button"
+                          disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
                           onClick={() => handleStatusChange(student.studentId, 'PRESENT')}
-                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                             student.status === 'PRESENT'
                               ? 'bg-emerald-600 text-white shadow-xs'
                               : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
@@ -1074,8 +1255,9 @@ export default function AttendancePage() {
                         </button>
                         <button
                           type="button"
+                          disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
                           onClick={() => handleStatusChange(student.studentId, 'ABSENT')}
-                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                             student.status === 'ABSENT'
                               ? 'bg-rose-600 text-white shadow-xs'
                               : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
@@ -1085,8 +1267,9 @@ export default function AttendancePage() {
                         </button>
                         <button
                           type="button"
+                          disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
                           onClick={() => handleStatusChange(student.studentId, 'LATE')}
-                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                             student.status === 'LATE'
                               ? 'bg-amber-500 text-white shadow-xs'
                               : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
@@ -1096,8 +1279,9 @@ export default function AttendancePage() {
                         </button>
                         <button
                           type="button"
+                          disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
                           onClick={() => handleStatusChange(student.studentId, 'LEAVE')}
-                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
                             student.status === 'LEAVE'
                               ? 'bg-blue-600 text-white shadow-xs'
                               : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'

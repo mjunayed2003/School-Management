@@ -6,8 +6,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { ACADEMIC_AUDIT_ACTIONS } from '../academic.constants.js';
 import type {
   AssignSectionTeacherDto,
@@ -21,14 +23,9 @@ import type {
   CreateSubjectGroupDto,
   CreateTermDto,
   UpdateAcademicYearDto,
-  UpdateDepartmentDto,
   UpdateLevelDto,
-  UpdateLevelSubjectDto,
   UpdateSectionDto,
-  UpdateShiftDto,
   UpdateSubjectDto,
-  UpdateSubjectGroupDto,
-  UpdateTermDto,
 } from '../dto/academic.dto.js';
 
 @Injectable()
@@ -416,15 +413,70 @@ export class AcademicStructureService {
     });
   }
 
-  async listLevels(tenantId: string) {
+  private async resolveTeacherScopedSectionIds(
+    tx: Prisma.TransactionClient,
+    tenantId: string,
+    principal?: AuthenticatedPrincipal,
+  ): Promise<string[] | null> {
+    if (!principal) return null;
+    const role = (principal.role ?? '').toUpperCase();
+    if (role !== 'TEACHER' && role !== 'CLASS_TEACHER') {
+      return null;
+    }
+
+    const teacher = await tx.teacher.findFirst({
+      where: { tenantId, userId: principal.userId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!teacher) return [];
+
+    const [subjectAssignments, guidedSections] = await Promise.all([
+      tx.sectionSubjectTeacher.findMany({
+        where: { tenantId, teacherId: teacher.id, deletedAt: null },
+        select: { sectionId: true },
+      }),
+      tx.section.findMany({
+        where: { tenantId, classTeacherId: teacher.id, deletedAt: null },
+        select: { id: true },
+      }),
+    ]);
+
+    const sectionSet = new Set<string>();
+    subjectAssignments.forEach((a: { sectionId: string }) => sectionSet.add(a.sectionId));
+    guidedSections.forEach((s: { id: string }) => sectionSet.add(s.id));
+    return Array.from(sectionSet);
+  }
+
+  async listLevels(tenantId: string, principal?: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
+      const assignedSectionIds = await this.resolveTeacherScopedSectionIds(tx, tenantId, principal);
+      if (assignedSectionIds !== null && assignedSectionIds.length === 0) {
+        return [];
+      }
+
       return tx.level.findMany({
-        where: { tenantId, deletedAt: null },
+        where: {
+          tenantId,
+          deletedAt: null,
+          ...(assignedSectionIds !== null
+            ? {
+                sections: {
+                  some: {
+                    id: { in: assignedSectionIds },
+                    deletedAt: null,
+                  },
+                },
+              }
+            : {}),
+        },
         include: {
           _count: {
             select: {
               sections: {
-                where: { deletedAt: null },
+                where: {
+                  deletedAt: null,
+                  ...(assignedSectionIds !== null ? { id: { in: assignedSectionIds } } : {}),
+                },
               },
             },
           },
@@ -579,13 +631,49 @@ export class AcademicStructureService {
         });
       }
 
+      if (Array.isArray(dto.levelIds) && dto.levelIds.length > 0) {
+        const uniqueLevelIds = Array.from(new Set(dto.levelIds));
+        const validLevels = await tx.level.findMany({
+          where: { tenantId, id: { in: uniqueLevelIds }, deletedAt: null },
+          select: { id: true },
+        });
+        for (const lvl of validLevels) {
+          const existingLink = await tx.levelSubject.findFirst({
+            where: {
+              tenantId,
+              levelId: lvl.id,
+              subjectId: subject.id,
+              subjectGroupId: null,
+            },
+          });
+          if (existingLink) {
+            if (existingLink.deletedAt !== null) {
+              await tx.levelSubject.update({
+                where: { tenantId_id: { tenantId, id: existingLink.id } },
+                data: { deletedAt: null },
+              });
+            }
+          } else {
+            await tx.levelSubject.create({
+              data: {
+                tenantId,
+                levelId: lvl.id,
+                subjectId: subject.id,
+                subjectGroupId: null,
+                marksDistribution: {},
+              },
+            });
+          }
+        }
+      }
+
       await this.auditService.record(tx, {
         tenantId,
         userId: actorId,
         action: ACADEMIC_AUDIT_ACTIONS.SUBJECT_CREATED,
         entityType: 'Subject',
         entityId: subject.id,
-        newValues: { name: subject.name, code: subject.code },
+        newValues: { name: subject.name, code: subject.code, levelIds: dto.levelIds ?? [] },
       });
 
       return subject;
@@ -596,6 +684,23 @@ export class AcademicStructureService {
     return this.tenantDb.run(tenantId, async (tx) => {
       return tx.subject.findMany({
         where: { tenantId, deletedAt: null },
+        include: {
+          levelSubjects: {
+            where: { deletedAt: null },
+            select: {
+              id: true,
+              levelId: true,
+              level: {
+                select: {
+                  id: true,
+                  name: true,
+                  nameBn: true,
+                  code: true,
+                },
+              },
+            },
+          },
+        },
         orderBy: { code: 'asc' },
       });
     });
@@ -634,6 +739,52 @@ export class AcademicStructureService {
         },
       });
 
+      if (Array.isArray(dto.levelIds)) {
+        const desiredSet = new Set(dto.levelIds);
+        const existingLinks = await tx.levelSubject.findMany({
+          where: { tenantId, subjectId: id, subjectGroupId: null },
+        });
+
+        // Soft-delete links no longer selected
+        for (const link of existingLinks) {
+          if (link.deletedAt === null && !desiredSet.has(link.levelId)) {
+            await tx.levelSubject.update({
+              where: { tenantId_id: { tenantId, id: link.id } },
+              data: { deletedAt: new Date() },
+            });
+          }
+        }
+
+        if (desiredSet.size > 0) {
+          const validLevels = await tx.level.findMany({
+            where: { tenantId, id: { in: Array.from(desiredSet) }, deletedAt: null },
+            select: { id: true },
+          });
+          const existingByLevelId = new Map(existingLinks.map((l) => [l.levelId, l]));
+          for (const lvl of validLevels) {
+            const existingLink = existingByLevelId.get(lvl.id);
+            if (existingLink) {
+              if (existingLink.deletedAt !== null) {
+                await tx.levelSubject.update({
+                  where: { tenantId_id: { tenantId, id: existingLink.id } },
+                  data: { deletedAt: null },
+                });
+              }
+            } else {
+              await tx.levelSubject.create({
+                data: {
+                  tenantId,
+                  levelId: lvl.id,
+                  subjectId: id,
+                  subjectGroupId: null,
+                  marksDistribution: {},
+                },
+              });
+            }
+          }
+        }
+      }
+
       await this.auditService.record(tx, {
         tenantId,
         userId: actorId,
@@ -641,7 +792,11 @@ export class AcademicStructureService {
         entityType: 'Subject',
         entityId: id,
         oldValues: { name: subject.name, code: subject.code },
-        newValues: { name: updated.name, code: updated.code },
+        newValues: {
+          name: updated.name,
+          code: updated.code,
+          ...(Array.isArray(dto.levelIds) ? { levelIds: dto.levelIds } : {}),
+        },
       });
 
       return updated;
@@ -747,6 +902,7 @@ export class AcademicStructureService {
           name: dto.name,
           capacity: dto.capacity,
           classTeacherId: dto.classTeacherId || null,
+          attendanceMode: dto.attendanceMode ?? 'DAILY',
         },
       });
 
@@ -756,21 +912,46 @@ export class AcademicStructureService {
         action: ACADEMIC_AUDIT_ACTIONS.SECTION_CREATED,
         entityType: 'Section',
         entityId: section.id,
-        newValues: { name: section.name, capacity: section.capacity },
+        newValues: {
+          name: section.name,
+          capacity: section.capacity,
+          attendanceMode: section.attendanceMode,
+        },
       });
 
       return section;
     });
   }
 
-  async listSections(tenantId: string, levelId?: string, academicYearId?: string) {
+  async listSections(
+    tenantId: string,
+    levelId?: string,
+    academicYearId?: string,
+    principal?: AuthenticatedPrincipal,
+  ) {
     return this.tenantDb.run(tenantId, async (tx) => {
+      const assignedSectionIds = await this.resolveTeacherScopedSectionIds(tx, tenantId, principal);
+      if (assignedSectionIds !== null && assignedSectionIds.length === 0) {
+        return [];
+      }
+
+      const role = (principal?.role ?? '').toUpperCase();
+      let scopedTeacherId: string | null = null;
+      if (principal && (role === 'TEACHER' || role === 'CLASS_TEACHER')) {
+        const teacherRow = await tx.teacher.findFirst({
+          where: { tenantId, userId: principal.userId, deletedAt: null },
+          select: { id: true },
+        });
+        scopedTeacherId = teacherRow?.id ?? null;
+      }
+
       return tx.section.findMany({
         where: {
           tenantId,
           deletedAt: null,
           ...(levelId ? { levelId } : {}),
           ...(academicYearId ? { academicYearId } : {}),
+          ...(assignedSectionIds !== null ? { id: { in: assignedSectionIds } } : {}),
         },
         include: {
           level: true,
@@ -782,6 +963,29 @@ export class AcademicStructureService {
               nameBn: true,
               nameEn: true,
               designation: true,
+            },
+          },
+          sectionSubjectTeachers: {
+            where: {
+              deletedAt: null,
+              ...(scopedTeacherId ? { teacherId: scopedTeacherId } : {}),
+            },
+            include: {
+              subject: {
+                select: {
+                  id: true,
+                  name: true,
+                  nameBn: true,
+                  code: true,
+                },
+              },
+              teacher: {
+                select: {
+                  id: true,
+                  nameEn: true,
+                  nameBn: true,
+                },
+              },
             },
           },
         },
@@ -838,6 +1042,7 @@ export class AcademicStructureService {
           capacity: dto.capacity ?? section.capacity,
           classTeacherId: targetClassTeacherId,
           shiftId: dto.shiftId ?? section.shiftId,
+          attendanceMode: dto.attendanceMode ?? section.attendanceMode,
         },
       });
 
@@ -847,8 +1052,18 @@ export class AcademicStructureService {
         action: ACADEMIC_AUDIT_ACTIONS.SECTION_UPDATED,
         entityType: 'Section',
         entityId: section.id,
-        oldValues: { name: section.name, capacity: section.capacity },
-        newValues: { name: updated.name, capacity: updated.capacity },
+        oldValues: {
+          name: section.name,
+          capacity: section.capacity,
+          classTeacherId: section.classTeacherId,
+          attendanceMode: section.attendanceMode,
+        },
+        newValues: {
+          name: updated.name,
+          capacity: updated.capacity,
+          classTeacherId: updated.classTeacherId,
+          attendanceMode: updated.attendanceMode,
+        },
       });
 
       return updated;
@@ -941,7 +1156,7 @@ export class AcademicStructureService {
           levelId: dto.levelId,
           subjectId: dto.subjectId,
           subjectGroupId: dto.subjectGroupId || null,
-          marksDistribution: (dto.marksDistribution as any) || {},
+          marksDistribution: (dto.marksDistribution as Prisma.InputJsonValue) || {},
         },
       });
     });
@@ -991,17 +1206,42 @@ export class AcademicStructureService {
       });
       if (!subject) throw new NotFoundException(`Subject '${dto.subjectId}' not found`);
 
+      const teacher = await tx.teacher.findFirst({
+        where: { tenantId, id: dto.teacherId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!teacher) throw new NotFoundException(`Teacher '${dto.teacherId}' not found`);
+
       const existing = await tx.sectionSubjectTeacher.findFirst({
         where: {
           tenantId,
           sectionId: dto.sectionId,
           subjectId: dto.subjectId,
           teacherId: dto.teacherId,
-          deletedAt: null,
         },
       });
       if (existing) {
-        return existing;
+        if (existing.deletedAt === null) {
+          return existing;
+        }
+        const restored = await tx.sectionSubjectTeacher.update({
+          where: { tenantId_id: { tenantId, id: existing.id } },
+          data: { deletedAt: null },
+        });
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: actorId,
+          action: ACADEMIC_AUDIT_ACTIONS.TEACHER_ASSIGNED,
+          entityType: 'SectionSubjectTeacher',
+          entityId: restored.id,
+          newValues: {
+            sectionId: dto.sectionId,
+            subjectId: dto.subjectId,
+            teacherId: dto.teacherId,
+            restored: true,
+          },
+        });
+        return restored;
       }
 
       const assignment = await tx.sectionSubjectTeacher.create({
@@ -1026,6 +1266,75 @@ export class AcademicStructureService {
     });
   }
 
+  async listTeacherAssignments(
+    tenantId: string,
+    teacherId: string,
+    principal?: AuthenticatedPrincipal,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const role = (principal?.role ?? '').toUpperCase();
+      if (principal && (role === 'TEACHER' || role === 'CLASS_TEACHER')) {
+        const selfTeacher = await tx.teacher.findFirst({
+          where: { tenantId, userId: principal.userId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!selfTeacher || selfTeacher.id !== teacherId) {
+          throw new ForbiddenException('You can only view your own subject assignments');
+        }
+      }
+
+      return tx.sectionSubjectTeacher.findMany({
+        where: { tenantId, teacherId, deletedAt: null },
+        include: {
+          subject: {
+            select: { id: true, name: true, nameBn: true, code: true },
+          },
+          section: {
+            select: {
+              id: true,
+              name: true,
+              levelId: true,
+              attendanceMode: true,
+              level: { select: { id: true, name: true, nameBn: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  }
+
+  async removeSectionTeacherAssignment(tenantId: string, assignmentId: string, actorId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.sectionSubjectTeacher.findFirst({
+        where: { tenantId, id: assignmentId, deletedAt: null },
+      });
+      if (!existing) {
+        throw new NotFoundException(`Teacher assignment '${assignmentId}' not found`);
+      }
+
+      await tx.sectionSubjectTeacher.update({
+        where: { tenantId_id: { tenantId, id: assignmentId } },
+        data: { deletedAt: new Date() },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actorId,
+        action: 'ACADEMIC_TEACHER_UNASSIGNED',
+        entityType: 'SectionSubjectTeacher',
+        entityId: existing.id,
+        oldValues: {
+          sectionId: existing.sectionId,
+          subjectId: existing.subjectId,
+          teacherId: existing.teacherId,
+        },
+      });
+
+      return { success: true };
+    });
+  }
+
   async listSectionSubjectTeachers(tenantId: string, sectionId: string) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const section = await tx.section.findFirst({
@@ -1047,7 +1356,11 @@ export class AcademicStructureService {
   async createPlanUpgradeRequest(
     tenantId: string,
     actorId: string,
-    dto: { requestedType: any; requestedPlan: string; reason?: string | null },
+    dto: {
+      requestedType: 'KG' | 'SCHOOL' | 'MADRASA' | 'COLLEGE' | 'POLYTECHNIC';
+      requestedPlan: string;
+      reason?: string | null;
+    },
   ) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const tenant = await tx.tenant.findUnique({
@@ -1112,4 +1425,3 @@ export class AcademicStructureService {
     });
   }
 }
-

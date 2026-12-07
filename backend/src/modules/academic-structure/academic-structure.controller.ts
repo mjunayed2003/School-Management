@@ -19,46 +19,22 @@ import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
-  type ApplyTemplateDto,
   applyTemplateSchema,
-  type AssignSectionTeacherDto,
   assignSectionTeacherSchema,
   createPlanUpgradeRequestSchema,
-  type CreatePlanUpgradeRequestDto,
-  type CreateAcademicYearDto,
   createAcademicYearSchema,
-  type CreateDepartmentDto,
   createDepartmentSchema,
-  type CreateLevelDto,
   createLevelSchema,
-  type CreateLevelSubjectDto,
   createLevelSubjectSchema,
-  type CreateSectionDto,
   createSectionSchema,
-  type CreateShiftDto,
   createShiftSchema,
-  type CreateSubjectDto,
   createSubjectSchema,
-  type CreateSubjectGroupDto,
   createSubjectGroupSchema,
-  type CreateTermDto,
   createTermSchema,
-  type UpdateAcademicYearDto,
   updateAcademicYearSchema,
-  type UpdateDepartmentDto,
-  updateDepartmentSchema,
-  type UpdateLevelDto,
   updateLevelSchema,
-  type UpdateSectionDto,
   updateSectionSchema,
-  type UpdateShiftDto,
-  updateShiftSchema,
-  type UpdateSubjectDto,
   updateSubjectSchema,
-  type UpdateSubjectGroupDto,
-  updateSubjectGroupSchema,
-  type UpdateTermDto,
-  updateTermSchema,
 } from './dto/academic.dto.js';
 import {
   AcademicPermissionGuard,
@@ -118,11 +94,7 @@ export class AcademicStructureController {
   @RateLimit({ max: 10, ttlMs: 60000 })
   async submitPlanRequest(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const dto = createPlanUpgradeRequestSchema.parse(body);
-    return this.academicService.createPlanUpgradeRequest(
-      req.user!.tenantId,
-      req.user!.userId,
-      dto,
-    );
+    return this.academicService.createPlanUpgradeRequest(req.user!.tenantId, req.user!.userId, dto);
   }
 
   @Get('plan-requests/my')
@@ -131,7 +103,6 @@ export class AcademicStructureController {
   async getMyPlanRequests(@Req() req: RequestWithPrincipal) {
     return this.academicService.getMyPlanUpgradeRequests(req.user!.tenantId);
   }
-
 
   // ============================================================================
   // ACADEMIC YEARS
@@ -222,7 +193,7 @@ export class AcademicStructureController {
   @RequireAcademicPermission('read')
   @RateLimit({ max: 100, ttlMs: 60000 })
   async listLevels(@Req() req: RequestWithPrincipal) {
-    return this.academicService.listLevels(req.user!.tenantId);
+    return this.academicService.listLevels(req.user!.tenantId, req.user);
   }
 
   @Patch('levels/:id')
@@ -359,7 +330,7 @@ export class AcademicStructureController {
     @Query('levelId') levelId?: string,
     @Query('academicYearId') academicYearId?: string,
   ) {
-    return this.academicService.listSections(req.user!.tenantId, levelId, academicYearId);
+    return this.academicService.listSections(req.user!.tenantId, levelId, academicYearId, req.user);
   }
 
   @Patch('sections/:id')
@@ -411,11 +382,32 @@ export class AcademicStructureController {
   // TEACHER ASSIGNMENTS
   // ============================================================================
 
+  @Get('teachers/:teacherId/assignments')
+  @RequireAcademicPermission('read')
+  @RateLimit({ max: 100, ttlMs: 60000 })
+  async listTeacherAssignments(
+    @Req() req: RequestWithPrincipal,
+    @Param('teacherId') teacherId: string,
+  ) {
+    return this.academicService.listTeacherAssignments(req.user!.tenantId, teacherId, req.user);
+  }
+
   @Post('teachers/assign')
   @RequireAcademicPermission('manage')
   @RateLimit({ max: 30, ttlMs: 60000 })
   async assignSectionTeacher(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const dto = assignSectionTeacherSchema.parse(body);
     return this.academicService.assignSectionTeacher(req.user!.tenantId, dto, req.user!.userId);
+  }
+
+  @Delete('teachers/assignments/:id')
+  @RequireAcademicPermission('manage')
+  @RateLimit({ max: 30, ttlMs: 60000 })
+  async removeSectionTeacherAssignment(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+    return this.academicService.removeSectionTeacherAssignment(
+      req.user!.tenantId,
+      id,
+      req.user!.userId,
+    );
   }
 }

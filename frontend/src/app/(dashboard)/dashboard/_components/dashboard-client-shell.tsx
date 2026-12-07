@@ -8,7 +8,12 @@ import { DashboardKpisGrid } from './dashboard-kpis-grid';
 import { DashboardModulesGrid } from './dashboard-modules-grid';
 import { DashboardNoticesCard } from './dashboard-notices-card';
 import { DashboardSecurityFooter } from './dashboard-security-footer';
-import type { DashboardInitialData, DashboardKpis, DashboardNotice } from './types';
+import type {
+  DashboardAssignedSection,
+  DashboardInitialData,
+  DashboardKpis,
+  DashboardNotice,
+} from './types';
 
 interface DashboardClientShellProps {
   initialData?: DashboardInitialData;
@@ -20,13 +25,22 @@ const EMPTY_KPIS: DashboardKpis = {
   activeAdmissions: 0,
   totalExams: 0,
   branchesCount: 1,
+  assignedClassesCount: 0,
+  assignedSectionsCount: 0,
+  assignedSections: [],
   activeYearName: null,
   recentNotices: [],
   loaded: false,
 };
 
-// Module-level in-memory cache (keyed by userId + activeBranchId, cleared on logout)
-// Prevents redundant 8-API-call bursts when navigating back and forth between dashboard tabs.
+interface RawSectionApi {
+  id: string;
+  name: string;
+  levelId: string;
+  level?: { name?: string; nameBn?: string | null } | null;
+  classTeacher?: { nameEn?: string; nameBn?: string } | null;
+}
+
 const dashboardKpisCache = new Map<string, DashboardKpis>();
 
 export function clearDashboardKpisCache(): void {
@@ -35,7 +49,9 @@ export function clearDashboardKpisCache(): void {
 
 export function DashboardClientShell({ initialData }: DashboardClientShellProps) {
   const { user } = useAuth();
-  const cacheKey = `${user?.id ?? 'anon'}|${user?.activeBranchId ?? 'default'}`;
+  const role = (user?.role ?? '').toUpperCase();
+  const isTeacher = role === 'TEACHER' || role === 'CLASS_TEACHER';
+  const cacheKey = `${user?.id ?? 'anon'}|${role}|${user?.activeBranchId ?? 'default'}`;
 
   const [kpis, setKpis] = useState<DashboardKpis>(() => {
     if (initialData?.hydratedFromServer) {
@@ -52,14 +68,12 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
   const [isRefreshing, setIsRefreshing] = useState(false);
   const hydratedRef = useRef(Boolean(initialData?.hydratedFromServer));
 
-  // Seed cache from SSR data so subsequent client navigations back to /dashboard are instant
   useEffect(() => {
     if (initialData?.hydratedFromServer) {
       dashboardKpisCache.set(cacheKey, initialData.kpis);
     }
   }, [cacheKey, initialData]);
 
-  // Clear in-memory cache on logout/session expiry
   useEffect(() => {
     const clear = () => dashboardKpisCache.clear();
     window.addEventListener('auth:session-expired', clear);
@@ -92,19 +106,27 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
           noticesRes,
           yearsRes,
           branchesRes,
+          sectionsRes,
         ] = await Promise.allSettled([
           apiClient.get<{ total?: number; data?: unknown[] }>('/api/v1/students?limit=1'),
-          apiClient.get<{ total?: number; data?: unknown[] }>('/api/v1/teachers?limit=1'),
-          apiClient.get<{ total?: number; data?: unknown[] } | unknown[]>('/api/v1/hr/staff'),
-          apiClient.get<Array<{ status?: string }> | { data?: Array<{ status?: string }> }>(
-            '/api/v1/admissions/cycles',
-          ),
+          isTeacher
+            ? Promise.resolve(null)
+            : apiClient.get<{ total?: number; data?: unknown[] }>('/api/v1/teachers?limit=1'),
+          isTeacher
+            ? Promise.resolve(null)
+            : apiClient.get<{ total?: number; data?: unknown[] } | unknown[]>('/api/v1/hr/staff'),
+          isTeacher
+            ? Promise.resolve(null)
+            : apiClient.get<Array<{ status?: string }> | { data?: Array<{ status?: string }> }>(
+                '/api/v1/admissions/cycles',
+              ),
           apiClient.get<unknown[] | { data?: unknown[] }>('/api/v1/exams'),
           apiClient.get<DashboardNotice[] | { data?: DashboardNotice[] }>('/api/v1/notices'),
           apiClient.get<Array<{ name?: string; isActive?: boolean; status?: string }>>(
             '/api/v1/academic-structure/years',
           ),
-          apiClient.get<unknown[]>('/api/v1/branches'),
+          isTeacher ? Promise.resolve(null) : apiClient.get<unknown[]>('/api/v1/branches'),
+          apiClient.get<RawSectionApi[]>('/api/v1/academic-structure/sections'),
         ]);
 
         const totalStudents =
@@ -112,21 +134,21 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
             ? (studentsRes.value?.total ?? studentsRes.value?.data?.length ?? 0)
             : 0;
         const teachersCount =
-          teachersRes.status === 'fulfilled'
-            ? (teachersRes.value?.total ?? teachersRes.value?.data?.length ?? 0)
+          teachersRes.status === 'fulfilled' && teachersRes.value
+            ? (teachersRes.value.total ?? teachersRes.value.data?.length ?? 0)
             : 0;
         const hrCount =
-          hrStaffRes.status === 'fulfilled'
+          hrStaffRes.status === 'fulfilled' && hrStaffRes.value
             ? Array.isArray(hrStaffRes.value)
               ? hrStaffRes.value.length
-              : (hrStaffRes.value?.total ?? hrStaffRes.value?.data?.length ?? 0)
+              : (hrStaffRes.value.total ?? hrStaffRes.value.data?.length ?? 0)
             : 0;
 
         const cyclesList =
-          cyclesRes.status === 'fulfilled'
+          cyclesRes.status === 'fulfilled' && cyclesRes.value
             ? Array.isArray(cyclesRes.value)
               ? cyclesRes.value
-              : (cyclesRes.value?.data ?? [])
+              : (cyclesRes.value.data ?? [])
             : [];
         const activeAdmissions =
           cyclesList.filter((c) => c.status === 'OPEN' || c.status === 'ACTIVE').length ||
@@ -156,12 +178,29 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
             ? branchesRes.value.length
             : (user?.branches?.length ?? 1);
 
+        const rawSections =
+          sectionsRes.status === 'fulfilled' && Array.isArray(sectionsRes.value)
+            ? sectionsRes.value
+            : [];
+        const assignedSections: DashboardAssignedSection[] = rawSections.map((s) => ({
+          id: s.id,
+          name: s.name,
+          levelId: s.levelId,
+          levelName: s.level?.name || s.level?.nameBn || 'Class',
+          levelNameBn: s.level?.nameBn || s.level?.name || 'শ্রেণি',
+          classTeacherName: s.classTeacher?.nameBn || s.classTeacher?.nameEn || null,
+        }));
+        const uniqueLevelIds = new Set(assignedSections.map((s) => s.levelId));
+
         const nextKpis: DashboardKpis = {
           totalStudents,
           totalStaff: Math.max(teachersCount, hrCount),
           activeAdmissions,
           totalExams: examsList.length,
           branchesCount,
+          assignedClassesCount: uniqueLevelIds.size,
+          assignedSectionsCount: assignedSections.length,
+          assignedSections,
           activeYearName: activeYear?.name ?? null,
           recentNotices: noticesList.slice(0, 5),
           loaded: true,
@@ -174,7 +213,7 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
         setIsRefreshing(false);
       }
     },
-    [cacheKey, user?.branches?.length],
+    [cacheKey, isTeacher, user?.branches?.length],
   );
 
   useEffect(() => {

@@ -20,8 +20,14 @@ export class TeacherAccessPolicy implements ResourceAccessPolicy<
   ): Promise<AccessScope<TeacherQueryFilter>> {
     const role = (principal.role ?? '').toUpperCase();
 
-    // 1. Management Authority: SUPER_ADMIN, ADMIN, PRINCIPAL
-    if (role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'PRINCIPAL') {
+    // 1. Management Authority: SUPER_ADMIN, OWNER, ADMIN, PRINCIPAL, HEADMASTER
+    if (
+      role === 'SUPER_ADMIN' ||
+      role === 'OWNER' ||
+      role === 'ADMIN' ||
+      role === 'PRINCIPAL' ||
+      role === 'HEADMASTER'
+    ) {
       return {
         type: 'ALL',
         filter: {},
@@ -29,24 +35,24 @@ export class TeacherAccessPolicy implements ResourceAccessPolicy<
       };
     }
 
-    // 2. Read Actions: All authenticated tenant members can view the teacher directory
-    if (action === 'READ' || action === 'LIST') {
-      return {
-        type: 'ALL',
-        filter: { status: 'ACTIVE' },
-        reason: 'Tenant-wide active teacher directory access',
-      };
-    }
-
-    // 3. Mutation Actions for Teacher: Self profile update
+    // 2. Teacher / Class Teacher: STRICTLY self profile only (cannot view other teachers)
     if (role === 'TEACHER' || role === 'CLASS_TEACHER') {
-      if (action === 'UPDATE') {
+      if (action === 'READ' || action === 'LIST' || action === 'UPDATE') {
         return {
           type: 'RESTRICTED',
           filter: { userId: principal.userId },
-          reason: 'Teacher self profile update',
+          reason: 'Teacher self-only profile scope',
         };
       }
+    }
+
+    // 3. Other authenticated non-teacher roles (e.g. Guardian/Student messaging lookup)
+    if ((action === 'READ' || action === 'LIST') && (role === 'GUARDIAN' || role === 'STUDENT')) {
+      return {
+        type: 'ALL',
+        filter: { status: 'ACTIVE' },
+        reason: 'Active teacher directory for student/guardian communication',
+      };
     }
 
     // Default: Deny
@@ -68,16 +74,25 @@ export class TeacherAccessPolicy implements ResourceAccessPolicy<
 
     const role = (principal.role ?? '').toUpperCase();
 
-    if (role === 'SUPER_ADMIN' || role === 'ADMIN' || role === 'PRINCIPAL') {
+    if (
+      role === 'SUPER_ADMIN' ||
+      role === 'OWNER' ||
+      role === 'ADMIN' ||
+      role === 'PRINCIPAL' ||
+      role === 'HEADMASTER'
+    ) {
       return true;
     }
 
-    if (action === 'READ' || action === 'LIST') {
-      return true;
+    if (role === 'TEACHER' || role === 'CLASS_TEACHER') {
+      if (action === 'READ' || action === 'LIST' || action === 'UPDATE') {
+        return resource.userId === principal.userId;
+      }
+      return false;
     }
 
-    if (action === 'UPDATE' && (role === 'TEACHER' || role === 'CLASS_TEACHER')) {
-      return resource.userId === principal.userId;
+    if ((action === 'READ' || action === 'LIST') && (role === 'GUARDIAN' || role === 'STUDENT')) {
+      return true;
     }
 
     return false;

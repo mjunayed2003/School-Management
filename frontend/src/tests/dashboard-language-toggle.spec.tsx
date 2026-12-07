@@ -175,6 +175,9 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
                       activeAdmissions: 2,
                       totalExams: 4,
                       branchesCount: 1,
+                      assignedClassesCount: 5,
+                      assignedSectionsCount: 10,
+                      assignedSections: [],
                       activeYearName: '2026',
                       recentNotices: [{ id: 'n-1', title: 'Annual Sports Day' }],
                       loaded: true,
@@ -205,5 +208,67 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
     } finally {
       getSpy.mockRestore();
     }
+  });
+
+  it('renders dedicated Teacher Dashboard with My Students, My Classes, My Sections, and hides admin-only modules', () => {
+    const teacherUser: CurrentUser = {
+      id: 'usr-teacher-1',
+      name: 'Md. Karim Teacher',
+      role: 'TEACHER',
+      permissions: [
+        'attendance.read',
+        'attendance.mark',
+        'student.read',
+        'teacher.read',
+        'notice.read',
+      ],
+    };
+
+    render(
+      <I18nProvider initialLocale="bn">
+        <BrandingProvider>
+          <AuthProvider initialUser={teacherUser}>
+            <DashboardLayout>
+              <DashboardClientShell
+                initialData={{
+                  hydratedFromServer: true,
+                  kpis: {
+                    totalStudents: 42,
+                    totalStaff: 0,
+                    activeAdmissions: 0,
+                    totalExams: 2,
+                    branchesCount: 1,
+                    assignedClassesCount: 2,
+                    assignedSectionsCount: 3,
+                    assignedSections: [
+                      {
+                        id: 'sec-1',
+                        name: 'A',
+                        levelId: 'lvl-1',
+                        levelName: 'Class 5',
+                        levelNameBn: '৫ম শ্রেণি',
+                        classTeacherName: 'Md. Karim Teacher',
+                      },
+                    ],
+                    activeYearName: '2026',
+                    recentNotices: [],
+                    loaded: true,
+                  },
+                }}
+              />
+            </DashboardLayout>
+          </AuthProvider>
+        </BrandingProvider>
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText('Teacher Dashboard')).toBeDefined();
+    expect(screen.getByTestId('kpi-students').textContent).toBe('42');
+    expect(screen.getByTestId('kpi-teacher-classes').textContent).toBe('2');
+    expect(screen.getByTestId('kpi-teacher-sections').textContent).toBe('3');
+    expect(screen.getByText('Class 5 — A')).toBeDefined();
+    expect(screen.queryByText('Academic Setup')).toBeNull();
+    expect(screen.queryByText('Payroll & Salaries')).toBeNull();
+    expect(screen.queryByText('View Audit Trail')).toBeNull();
   });
 });

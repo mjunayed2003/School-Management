@@ -43,6 +43,7 @@ export interface StudentItem {
   guardianNameBn?: string | undefined;
   guardianPhoneMasked?: string | undefined;
   guardians?: StudentGuardianSummary[] | undefined;
+  canViewProfile?: boolean | undefined;
   guideTeacherName?: string | undefined;
   guideTeacherNameBn?: string | undefined;
 }
@@ -75,6 +76,24 @@ export interface AcademicLevel {
   code: string;
 }
 
+export interface SectionSubjectAssignment {
+  id: string;
+  sectionId?: string;
+  subjectId: string;
+  teacherId: string;
+  subject?: {
+    id: string;
+    name: string;
+    nameBn?: string | null;
+    code?: string;
+  };
+  teacher?: {
+    id: string;
+    nameEn: string;
+    nameBn: string;
+  };
+}
+
 export interface AcademicSection {
   id: string;
   name: string;
@@ -82,12 +101,14 @@ export interface AcademicSection {
   levelId: string;
   academicYearId: string;
   classTeacherId?: string | null;
+  attendanceMode?: 'DAILY' | 'SUBJECT_WISE';
   classTeacher?: {
     id: string;
     nameBn: string;
     nameEn: string;
     designation: string;
   } | null;
+  sectionSubjectTeachers?: SectionSubjectAssignment[];
 }
 
 export interface AcademicYear {
@@ -125,6 +146,7 @@ export interface RawStudentApi {
   currentSectionId?: string | null;
   currentRollNumber?: string | null;
   birthRegNo?: string;
+  canViewProfile?: boolean;
   guardians?: StudentGuardianSummary[];
 }
 
@@ -197,6 +219,7 @@ export function mapRawStudents(
       guardianName: guardian?.nameEn || guardian?.nameBn || `Guardian of ${s.nameEn || s.nameBn}`,
       guardianNameBn: guardian?.nameBn || guardian?.nameEn || `${s.nameBn || s.nameEn} এর অভিভাবক`,
       guardians: s.guardians ?? [],
+      canViewProfile: s.canViewProfile,
       guideTeacherName:
         matchedSection?.classTeacher?.nameEn || matchedSection?.classTeacher?.nameBn,
       guideTeacherNameBn:
