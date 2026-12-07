@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 // Components under test
@@ -14,7 +14,7 @@ import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import { BrandingProvider } from '../lib/branding/branding-context';
 import { PortalChildProvider } from '../lib/portal/portal-child-context';
-import { apiClient } from '../lib/api-client';
+import { apiClient, ApiClientError } from '../lib/api-client';
 import type { CurrentUser } from '../lib/auth/types';
 
 // Mock next/navigation
@@ -41,6 +41,10 @@ function renderWithUser(ui: React.ReactElement, user: CurrentUser) {
 }
 
 describe('Higher Ed, Form Fill-Up & Timetable Screens', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const studentUser: CurrentUser = {
     id: 'usr-student-1',
     name: 'তানভীর আহমেদ (Student)',
@@ -78,34 +82,199 @@ describe('Higher Ed, Form Fill-Up & Timetable Screens', () => {
   };
 
   describe('1. Course Registration & Prerequisite Validation', () => {
-    it('displays prerequisite failure message in Bangla and locks registration for unfulfilled course', () => {
-      renderWithUser(<PortalSemesterPage />, studentUser);
+    const mockSemesterApi = () =>
+      vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/course-registration/windows') {
+          return [
+            {
+              id: 'win-sem-1',
+              termCode: '2026-FALL',
+              title: 'Fall 2026 Registration',
+              startDate: '2026-08-01',
+              endDate: '2026-08-20',
+              addDropDeadline: '2026-08-30',
+              minCredits: 3,
+              maxCredits: 18,
+            },
+          ];
+        }
+        if (url === '/api/v1/semester-system/offerings') {
+          return [
+            {
+              id: 'off-cse-111',
+              termCode: '2026-FALL',
+              sectionName: 'A',
+              capacity: 40,
+              enrolledCount: 25,
+              status: 'OPEN',
+              curriculumCourse: {
+                id: 'cc-111',
+                curriculumId: 'curr-1',
+                courseCode: 'CSE-111',
+                titleBn: 'প্রোগ্রামিং ফান্ডামেন্টালস',
+                titleEn: 'Programming Fundamentals',
+                creditHours: 3.0,
+                courseType: 'THEORY',
+                prerequisites: [],
+              },
+            },
+            {
+              id: 'off-cse-112',
+              termCode: '2026-FALL',
+              sectionName: 'A',
+              capacity: 40,
+              enrolledCount: 25,
+              status: 'OPEN',
+              curriculumCourse: {
+                id: 'cc-112',
+                curriculumId: 'curr-1',
+                courseCode: 'CSE-112',
+                titleBn: 'প্রোগ্রামিং ল্যাব',
+                titleEn: 'Programming Lab',
+                creditHours: 1.5,
+                courseType: 'LAB',
+                prerequisites: [],
+              },
+            },
+            {
+              id: 'off-mat-101',
+              termCode: '2026-FALL',
+              sectionName: 'A',
+              capacity: 45,
+              enrolledCount: 20,
+              status: 'OPEN',
+              curriculumCourse: {
+                id: 'cc-mat-101',
+                curriculumId: 'curr-1',
+                courseCode: 'MAT-101',
+                titleBn: 'ক্যালকুলাস ১',
+                titleEn: 'Calculus I',
+                creditHours: 3.0,
+                courseType: 'THEORY',
+                prerequisites: [],
+              },
+            },
+            {
+              id: 'off-cse-211',
+              termCode: '2026-FALL',
+              sectionName: 'A',
+              capacity: 40,
+              enrolledCount: 15,
+              status: 'OPEN',
+              curriculumCourse: {
+                id: 'cc-211',
+                curriculumId: 'curr-1',
+                courseCode: 'CSE-211',
+                titleBn: 'ডেটা স্ট্রাকচারস',
+                titleEn: 'Data Structures',
+                creditHours: 3.0,
+                courseType: 'THEORY',
+                prerequisites: [{ prerequisiteCourse: { courseCode: 'CSE-111' } }],
+              },
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/course-registration/student/')) {
+          return [
+            {
+              id: 'reg-1',
+              termCode: '2026-FALL',
+              courseOfferingId: 'off-cse-111',
+              status: 'REGISTERED',
+              courseOffering: {
+                id: 'off-cse-111',
+                termCode: '2026-FALL',
+                curriculumCourse: {
+                  id: 'cc-111',
+                  curriculumId: 'curr-1',
+                  courseCode: 'CSE-111',
+                  titleBn: 'প্রোগ্রামিং ফান্ডামেন্টালস',
+                  titleEn: 'Programming Fundamentals',
+                  creditHours: 3.0,
+                },
+              },
+            },
+            {
+              id: 'reg-2',
+              termCode: '2026-FALL',
+              courseOfferingId: 'off-cse-112',
+              status: 'REGISTERED',
+              courseOffering: {
+                id: 'off-cse-112',
+                termCode: '2026-FALL',
+                curriculumCourse: {
+                  id: 'cc-112',
+                  curriculumId: 'curr-1',
+                  courseCode: 'CSE-112',
+                  titleBn: 'প্রোগ্রামিং ল্যাব',
+                  titleEn: 'Programming Lab',
+                  creditHours: 1.5,
+                },
+              },
+            },
+          ];
+        }
+        return [];
+      });
 
-      // Verify page title and student identity
-      expect(screen.getByText(/কোর্স রেজিস্ট্রেশন ও অ্যাকাডেমিক ফলাফল/)).toBeDefined();
-      expect(screen.getByText('তানভীর আহমেদ (Student)')).toBeDefined();
+    it('displays prerequisite failure message in Bangla and blocks registration for unfulfilled course', async () => {
+      const getSpy = mockSemesterApi();
+      const postSpy = vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+        new ApiClientError({
+          status: 400,
+          code: 'PREREQUISITE_NOT_MET',
+          requestId: 'req-prereq-1',
+          userMessage: 'পূর্বশর্ত পূর্ণ হয়নি (CSE-111 উত্তীর্ণ হওয়া আবশ্যক)',
+        }),
+      );
 
-      // Prerequisite failure message in Bangla
-      const prereqNotice = screen.getByText(/পূর্বশর্ত পূর্ণ হয়নি \(CSE-111 উত্তীর্ণ হওয়া আবশ্যক\)/);
-      expect(prereqNotice).toBeDefined();
+      try {
+        renderWithUser(<PortalSemesterPage />, studentUser);
 
-      // Check that locked course displays locked badge and cannot be added
-      expect(screen.getByText('লকড (পূর্বশর্ত অপূর্ণ)')).toBeDefined();
+        // Verify page title and student identity
+        expect(screen.getByText(/কোর্স রেজিস্ট্রেশন ও অ্যাকাডেমিক ফলাফল/)).toBeDefined();
+        expect(screen.getByText('তানভীর আহমেদ (Student)')).toBeDefined();
+
+        // Prerequisite indicator is displayed on the course offering
+        expect(await screen.findByText(/পূর্বশর্ত: CSE-111/)).toBeDefined();
+
+        // Select the course with unmet prerequisite (CSE-211 is the 2nd unregistered course) and submit
+        const addButtons = screen.getAllByText('যোগ করুন (Add)');
+        fireEvent.click(addButtons[1]!);
+
+        const submitBtn = screen.getByText('রেজিস্ট্রেশন জমা দিন (Submit Course Registration)');
+        fireEvent.click(submitBtn);
+
+        // Server-side prerequisite failure message is displayed in Bangla
+        const prereqNotice = await screen.findByText(
+          /পূর্বশর্ত পূর্ণ হয়নি \(CSE-111 উত্তীর্ণ হওয়া আবশ্যক\)/,
+        );
+        expect(prereqNotice).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
 
-    it('allows toggling eligible courses and updates total selected credits', () => {
-      renderWithUser(<PortalSemesterPage />, studentUser);
+    it('allows toggling eligible courses and updates total selected credits', async () => {
+      const getSpy = mockSemesterApi();
 
-      // Initially selected credits (CSE-111 3.0 + CSE-112 1.5 = 4.5)
-      expect(screen.getByText('নির্বাচিত ক্রেডিট: 4.5')).toBeDefined();
+      try {
+        renderWithUser(<PortalSemesterPage />, studentUser);
 
-      // Add MAT-101 (3.0 credits)
-      const addButtons = screen.getAllByText('যোগ করুন (Add)');
-      expect(addButtons.length).toBeGreaterThan(0);
-      fireEvent.click(addButtons[0]!);
+        // Initially selected credits (CSE-111 3.0 + CSE-112 1.5 = 4.5)
+        expect(await screen.findByText('নির্বাচিত ক্রেডিট: 4.5')).toBeDefined();
 
-      // Selected credits should now be 7.5
-      expect(screen.getByText('নির্বাচিত ক্রেডিট: 7.5')).toBeDefined();
+        // Add MAT-101 (3.0 credits)
+        const addButtons = screen.getAllByText('যোগ করুন (Add)');
+        expect(addButtons.length).toBeGreaterThan(0);
+        fireEvent.click(addButtons[0]!);
+
+        // Selected credits should now be 7.5
+        expect(screen.getByText('নির্বাচিত ক্রেডিট: 7.5')).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 
@@ -235,82 +404,232 @@ describe('Higher Ed, Form Fill-Up & Timetable Screens', () => {
   });
 
   describe('3. Form Fill-Up Eligibility & Blocking for Ineligible Student', () => {
-    it('blocks form fill-up for ineligible student with clear reason', () => {
-      // Ineligible due to unpaid dues
-      renderWithUser(
-        <PortalFormFillupPage initialHasDues={true} initialAttendance={80} />,
-        studentUser,
-      );
+    const mockFormFillupApi = (opts: {
+      isEligible: boolean;
+      attendancePercentage: number;
+      duesCleared: boolean;
+      reasons?: string[];
+    }) => {
+      let submitted = false;
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/form-fillup/windows') {
+          return [
+            {
+              id: 'win-hsc-2026',
+              title: 'HSC Final Examination 2026',
+              examType: 'HSC',
+              startDate: '2026-11-01',
+              endDate: '2026-12-15',
+              regularFeePoisha: 250000,
+              minAttendancePercentage: 75,
+              requireDuesCleared: true,
+              isPublished: true,
+            },
+          ];
+        }
+        if (url === '/api/v1/form-fillup/combinations') {
+          return [
+            {
+              id: 'comb-sci',
+              code: 'SCI-2026',
+              nameEn: 'Science',
+              nameBn: 'বিজ্ঞান বিভাগ',
+              compulsorySubjects: [{ code: '101', nameBn: 'বাংলা' }],
+              electiveSubjects: [{ code: '174', nameBn: 'পদার্থবিজ্ঞান' }],
+              fourthSubjectOptions: [{ code: '265', nameBn: 'উচ্চতর গণিত' }],
+              requiresFourthSubject: true,
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/form-fillup/eligibility')) {
+          return {
+            isEligible: opts.isEligible,
+            reasons: opts.reasons ?? [],
+            attendancePercentage: opts.attendancePercentage,
+            duesCleared: opts.duesCleared,
+            priorResultsSatisfied: true,
+          };
+        }
+        if (url.startsWith('/api/v1/form-fillup/forms')) {
+          return submitted
+            ? [
+                {
+                  id: 'form-1',
+                  windowId: 'win-hsc-2026',
+                  combinationId: 'comb-sci',
+                  status: 'SUBMITTED',
+                  paymentStatus: 'UNPAID',
+                  feeAmountPoisha: 250000,
+                },
+              ]
+            : [];
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/form-fillup/choices') {
+          return { id: 'choice-1' };
+        }
+        if (url === '/api/v1/form-fillup/forms') {
+          submitted = true;
+          return { id: 'form-1', status: 'SUBMITTED' };
+        }
+        return { success: true };
+      });
+      return () => {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      };
+    };
 
-      // Verify ineligible banner
-      expect(screen.getByText(/ফরম ফিলাপের অযোগ্যতা নোটিশ \(Not Eligible\)/)).toBeDefined();
-      expect(
-        screen.getByText(/বকেয়া রয়েছে \(ফি পরিশোধ সাপেক্ষে ফরম ফিলাপ উন্মুক্ত হবে\)/),
-      ).toBeDefined();
+    it('blocks form fill-up for ineligible student with clear reason', async () => {
+      const cleanup = mockFormFillupApi({
+        isEligible: false,
+        attendancePercentage: 80,
+        duesCleared: false,
+      });
 
-      // Submit button must be disabled
-      const submitBtn = screen.getByText('শর্ত অপূর্ণ থাকায় ফরম ফিলাপ বন্ধ') as HTMLButtonElement;
-      expect(submitBtn.disabled).toBe(true);
+      try {
+        renderWithUser(<PortalFormFillupPage />, studentUser);
+
+        // Verify ineligible banner
+        expect(await screen.findByText(/ফরম ফিলাপের অযোগ্যতা নোটিশ \(Not Eligible\)/)).toBeDefined();
+        expect(
+          screen.getByText(/বকেয়া রয়েছে \(ফি পরিশোধ সাপেক্ষে ফরম ফিলাপ উন্মুক্ত হবে\)/),
+        ).toBeDefined();
+
+        // Submit button must be disabled
+        const submitBtn = screen.getByText('শর্ত অপূর্ণ থাকায় ফরম ফিলাপ বন্ধ') as HTMLButtonElement;
+        expect(submitBtn.disabled).toBe(true);
+      } finally {
+        cleanup();
+      }
     });
 
-    it('blocks form fill-up for student with low attendance (< 75%)', () => {
-      // Ineligible due to low attendance
-      renderWithUser(
-        <PortalFormFillupPage initialAttendance={68.0} initialHasDues={false} />,
-        studentUser,
-      );
+    it('blocks form fill-up for student with low attendance (< 75%)', async () => {
+      const cleanup = mockFormFillupApi({
+        isEligible: false,
+        attendancePercentage: 68.0,
+        duesCleared: true,
+      });
 
-      expect(screen.getByText(/ফরম ফিলাপের অযোগ্যতা নোটিশ \(Not Eligible\)/)).toBeDefined();
-      expect(screen.getByText(/শর্ত অপূর্ণ - ন্যূনতম ৭৫% উপস্থিতি আবশ্যক/)).toBeDefined();
+      try {
+        renderWithUser(<PortalFormFillupPage />, studentUser);
 
-      const submitBtn = screen.getByText('শর্ত অপূর্ণ থাকায় ফরম ফিলাপ বন্ধ') as HTMLButtonElement;
-      expect(submitBtn.disabled).toBe(true);
+        expect(await screen.findByText(/ফরম ফিলাপের অযোগ্যতা নোটিশ \(Not Eligible\)/)).toBeDefined();
+        expect(screen.getByText(/শর্ত অপূর্ণ - ন্যূনতম 75% উপস্থিতি আবশ্যক/)).toBeDefined();
+
+        const submitBtn = screen.getByText('শর্ত অপূর্ণ থাকায় ফরম ফিলাপ বন্ধ') as HTMLButtonElement;
+        expect(submitBtn.disabled).toBe(true);
+      } finally {
+        cleanup();
+      }
     });
 
-    it('allows eligible student to submit form, complete payment, and download admit card with QR', () => {
-      renderWithUser(
-        <PortalFormFillupPage initialAttendance={85.0} initialHasDues={false} />,
-        studentUser,
-      );
+    it('allows eligible student to submit form, complete payment, and download admit card with QR', async () => {
+      const cleanup = mockFormFillupApi({
+        isEligible: true,
+        attendancePercentage: 85.0,
+        duesCleared: true,
+      });
 
-      // Eligible banner
-      expect(screen.getByText(/ফরম ফিলাপের যোগ্যতা যাচাই সম্পন্ন \(Eligible\)/)).toBeDefined();
+      try {
+        renderWithUser(<PortalFormFillupPage />, studentUser);
 
-      // Submit form
-      const submitBtn = screen.getByText('ফরম ফিলাপ আবেদন জমা দিন') as HTMLButtonElement;
-      expect(submitBtn.disabled).toBe(false);
-      fireEvent.click(submitBtn);
+        // Eligible banner
+        expect(
+          await screen.findByText(/ফরম ফিলাপের যোগ্যতা যাচাই সম্পন্ন \(Eligible\)/),
+        ).toBeDefined();
 
-      // Payment banner appears
-      expect(
-        screen.getByText(/✓ আপনার আবেদন জমা হয়েছে। ফি পরিশোধের মাধ্যমে নিশ্চিত করুন।/),
-      ).toBeDefined();
+        // Submit form
+        const submitBtn = screen.getByText('ফরম ফিলাপ আবেদন জমা দিন') as HTMLButtonElement;
+        expect(submitBtn.disabled).toBe(false);
+        fireEvent.click(submitBtn);
+
+        // Payment banner appears
+        expect(
+          await screen.findByText(
+            /✓ আপনার আবেদন জমা হয়েছে \(স্ট্যাটাস: SUBMITTED\)। ফি পরিশোধের রেফারেন্স দিয়ে নিশ্চিত করুন।/,
+          ),
+        ).toBeDefined();
+      } finally {
+        cleanup();
+      }
     });
   });
 
   describe('4. Student Result Privacy & IDOR Prevention', () => {
-    it('student sees only their own name and academic results, never another student', () => {
-      renderWithUser(<PortalSemesterPage />, studentUser);
+    it('student sees only their own name and academic results, never another student', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === `/api/v1/course-registration/student/${studentUser.id}`) {
+          return [
+            {
+              id: 'reg-eng-1',
+              termCode: '2026-SPRING',
+              courseOfferingId: 'off-eng-101',
+              status: 'COMPLETED',
+              gradePoint: 3.75,
+              letterGrade: 'A',
+              earnedCredits: 3,
+              courseOffering: {
+                id: 'off-eng-101',
+                termCode: '2026-SPRING',
+                curriculumCourse: {
+                  id: 'cc-eng-101',
+                  courseCode: 'ENG-101',
+                  titleEn: 'English Communication',
+                  titleBn: 'English Communication',
+                  creditHours: 3,
+                },
+              },
+            },
+          ];
+        }
+        return [];
+      });
 
-      // Switch to results tab
-      const resultsTab = screen.getByText('সেমিস্টার ফলাফল ও সিজিপিএ');
-      fireEvent.click(resultsTab);
+      try {
+        renderWithUser(<PortalSemesterPage />, studentUser);
 
-      // Student name is displayed
-      expect(screen.getByText('তানভীর আহমেদ (Student)')).toBeDefined();
-      // Other student's name must NOT be displayed
-      expect(screen.queryByText('ফারজানা আক্তার (Other Student)')).toBeNull();
+        // Switch to results tab
+        const resultsTab = screen.getByText('সেমিস্টার ফলাফল ও সিজিপিএ');
+        fireEvent.click(resultsTab);
 
-      // CGPA and term details
-      expect(screen.getAllByText(/3\.75/).length).toBeGreaterThan(0);
-      expect(screen.getByText(/English Communication/)).toBeDefined();
+        // Student name is displayed
+        expect(screen.getByText('তানভীর আহমেদ (Student)')).toBeDefined();
+        // Other student's name must NOT be displayed
+        expect(screen.queryByText('ফারজানা আক্তার (Other Student)')).toBeNull();
+
+        // CGPA and term details
+        await waitFor(() => {
+          expect(screen.getAllByText(/3\.75/).length).toBeGreaterThan(0);
+          expect(screen.getByText(/English Communication/)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
-    it('different student context strictly renders their own separate session identity', () => {
-      renderWithUser(<PortalSemesterPage />, otherStudentUser);
+    it('different student context strictly renders their own separate session identity', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
 
-      expect(screen.getByText('ফারজানা আক্তার (Other Student)')).toBeDefined();
-      expect(screen.queryByText('তানভীর আহমেদ (Student)')).toBeNull();
+      try {
+        renderWithUser(<PortalSemesterPage />, otherStudentUser);
+
+        expect(screen.getByText('ফারজানা আক্তার (Other Student)')).toBeDefined();
+        expect(screen.queryByText('তানভীর আহমেদ (Student)')).toBeNull();
+
+        await waitFor(() => {
+          expect(getSpy).toHaveBeenCalledWith(
+            `/api/v1/course-registration/student/${otherStudentUser.id}`,
+          );
+        });
+        expect(getSpy).not.toHaveBeenCalledWith(
+          `/api/v1/course-registration/student/${studentUser.id}`,
+        );
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 
@@ -361,12 +680,48 @@ describe('Higher Ed, Form Fill-Up & Timetable Screens', () => {
       expect(screen.getByText('অফিশিয়াল স্বাক্ষরিত ট্রান্সক্রিপ্ট ইস্যু করুন')).toBeDefined();
     });
 
-    it('student portal timetable displays personal class routine with substitute indicator', () => {
-      renderWithUser(<PortalTimetablePage />, studentUser);
+    it('student portal timetable displays personal class routine with substitute indicator', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/timetable?status=PUBLISHED') {
+          return [{ id: 'tt-pub-1', title: 'Published Routine 2026', status: 'PUBLISHED' }];
+        }
+        if (url === '/api/v1/timetable/tt-pub-1') {
+          return {
+            id: 'tt-pub-1',
+            title: 'Published Routine 2026',
+            status: 'PUBLISHED',
+            slots: [
+              {
+                id: 'slot-sub-1',
+                dayOfWeek: 'SUNDAY',
+                subjectName: 'উচ্চতর গণিত',
+                teacherName: 'মোঃ জাহিদ হাসান',
+                substituteTeacherName: 'মোঃ রফিকুল ইসলাম (বিকল্প শিক্ষক)',
+                period: {
+                  periodNumber: 1,
+                  name: '১ম পিরিয়ড',
+                  startTime: '09:00',
+                  endTime: '09:45',
+                },
+                room: {
+                  name: 'Room 201',
+                },
+              },
+            ],
+          };
+        }
+        return [];
+      });
 
-      expect(screen.getByText(/ব্যক্তিগত ক্লাস রুটিন \(Personal Class Timetable\)/)).toBeDefined();
-      expect(screen.getByText(/বিকল্প শিক্ষক/)).toBeDefined();
-      expect(screen.getByText(/মোঃ রফিকুল ইসলাম \(বিকল্প শিক্ষক\)/)).toBeDefined();
+      try {
+        renderWithUser(<PortalTimetablePage />, studentUser);
+
+        expect(screen.getByText(/ব্যক্তিগত ক্লাস রুটিন \(Personal Class Timetable\)/)).toBeDefined();
+        expect(await screen.findByText(/মোঃ রফিকুল ইসলাম \(বিকল্প শিক্ষক\)/)).toBeDefined();
+        expect(screen.getByText(/বিকল্প শিক্ষক/)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 });

@@ -183,12 +183,67 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
   });
 
   describe('4. Employee Self-Service Portal Scoped Privacy', () => {
-    it('renders personal leave balances and payslips for teacher', () => {
-      renderWithUser(<EmployeeSelfServicePortalPage />, teacherUser);
+    it('renders personal leave balances and payslips for teacher', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/hr/staff/me') {
+          return {
+            id: 'stf-teacher-1',
+            teacherId: 'tch-01',
+            employeeId: 'EMP-2001',
+            name: 'সহকারী শিক্ষক',
+            department: 'Science',
+            designation: 'Assistant Teacher',
+          };
+        }
+        if (url === '/api/v1/hr/leave/types') {
+          return [
+            {
+              id: 'lt-cl',
+              code: 'CL',
+              name: 'Casual Leave',
+              nameBn: 'নৈমিত্তিক ছুটি',
+              daysPerYear: 14,
+              isActive: true,
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/hr/staff/stf-teacher-1/leave/balances')) {
+          return [
+            {
+              id: 'lb-1',
+              leaveTypeId: 'lt-cl',
+              leaveTypeCode: 'CL',
+              leaveTypeName: 'নৈমিত্তিক ছুটি (Casual Leave)',
+              allocatedDays: 14,
+              usedDays: 4,
+              pendingDays: 0,
+              remainingDays: 10,
+            },
+          ];
+        }
+        if (url === '/api/v1/payroll/assignments/teacher/tch-01') {
+          return {
+            id: 'sal-1',
+            teacherId: 'tch-01',
+            effectiveFrom: '2026-01-01',
+            baseSalaryMinorUnits: 3000000,
+            isActive: true,
+          };
+        }
+        return [];
+      });
 
-      expect(screen.getByText(/এমপ্লয়ি সেলফ-সার্ভিস পোর্টাল/i)).toBeDefined();
-      expect(screen.getAllByText(/নৈমিত্তিক ছুটি/i)[0]).toBeDefined();
-      expect(screen.getByText(/সহকারী শিক্ষক/i)).toBeDefined();
+      try {
+        renderWithUser(<EmployeeSelfServicePortalPage />, teacherUser);
+
+        expect(screen.getByText(/এমপ্লয়ি সেলফ-সার্ভিস পোর্টাল/i)).toBeDefined();
+        await waitFor(() => {
+          expect(screen.getAllByText(/নৈমিত্তিক ছুটি/i)[0]).toBeDefined();
+          expect(screen.getByText(/সহকারী শিক্ষক/i)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 

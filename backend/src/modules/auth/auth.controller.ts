@@ -516,10 +516,20 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const cookies = req.cookies as Record<string, string> | undefined;
-    const token = cookies?.[AUTH_COOKIES.REFRESH_TOKEN] ?? body.refreshToken;
+    const token =
+      cookies?.[AUTH_COOKIES.REFRESH_TOKEN] ?? cookies?.['refreshToken'] ?? body?.refreshToken;
     const rotated = await this.authService.rotateRefreshToken(token, ipAddress, userAgent);
 
     this.setAuthCookies(res, rotated.accessToken, rotated.refreshToken);
+    if (rotated.role && rotated.role !== 'USER') {
+      res.cookie('auth_role', rotated.role, {
+        httpOnly: false,
+        secure: this.isProduction,
+        sameSite: 'strict',
+        path: '/',
+        maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
+      });
+    }
 
     return {
       success: true,

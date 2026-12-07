@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePortalChild } from '@/lib/portal/portal-child-context';
 import { Button, Modal, Select } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
@@ -25,92 +25,135 @@ interface PaidReceipt {
 }
 
 export default function PortalFeesPage() {
-  const { activeChild } = usePortalChild();
+  const { activeChild, isLoading: isChildLoading } = usePortalChild();
   const [activeTab, setActiveTab] = useState<'due' | 'history'>('due');
+  const [dueInvoices, setDueInvoices] = useState<DueInvoice[]>([]);
+  const [paidHistory, setPaidHistory] = useState<PaidReceipt[]>([]);
+  const [isLoadingFees, setIsLoadingFees] = useState(false);
 
-  // Checkout Modal State
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [selectedGateway, setSelectedGateway] = useState<'BKASH' | 'NAGAD' | 'SSLCOMMERZ'>('BKASH');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!activeChild) return;
+    let active = true;
+    async function loadFees() {
+      setIsLoadingFees(true);
+      try {
+        const res = await apiClient.get<{
+          data?: Array<{
+            id: string;
+            invoiceNumber?: string;
+            invoiceNo?: string;
+            billingMonth?: string;
+            period?: string;
+            dueDate?: string;
+            status?: string;
+            totalAmount?: number;
+            paidAmount?: number;
+            dueAmount?: number;
+            items?: Array<{ name?: string; description?: string; amount?: number }>;
+            payments?: Array<{
+              id: string;
+              receiptNumber?: string;
+              amount?: number;
+              method?: string;
+              paidAt?: string;
+            }>;
+          }>;
+        }>(`/api/v1/finance/reports/due-list?studentId=${encodeURIComponent(activeChild!.id)}`);
+
+        if (!active) return;
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        const dues: DueInvoice[] = [];
+        const receipts: PaidReceipt[] = [];
+
+        for (const inv of rows) {
+          const duePoisha =
+            inv.dueAmount ?? Math.max(0, (inv.totalAmount ?? 0) - (inv.paidAmount ?? 0));
+          if (duePoisha > 0 && inv.status !== 'PAID') {
+            dues.push({
+              id: inv.id,
+              invoiceNo: inv.invoiceNumber || inv.invoiceNo || inv.id.slice(0, 8),
+              period: inv.billingMonth || inv.period || '-',
+              dueDate: inv.dueDate
+                ? new Date(inv.dueDate).toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })
+                : '-',
+              heads: (inv.items ?? []).map((it) => ({
+                name: it.name || it.description || 'ফি',
+                amountPoisha: it.amount ?? 0,
+              })),
+              totalDuePoisha: duePoisha,
+            });
+          }
+          for (const p of inv.payments ?? []) {
+            receipts.push({
+              id: p.id,
+              receiptNo: p.receiptNumber || p.id.slice(0, 8),
+              invoiceNo: inv.invoiceNumber || inv.invoiceNo || '-',
+              period: inv.billingMonth || inv.period || '-',
+              amountPoisha: p.amount ?? 0,
+              paymentMethod: p.method || 'Online',
+              paidAt: p.paidAt
+                ? new Date(p.paidAt).toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })
+                : '-',
+            });
+          }
+        }
+        setDueInvoices(dues);
+        setPaidHistory(receipts);
+      } catch {
+        if (active) {
+          setDueInvoices([]);
+          setPaidHistory([]);
+        }
+      } finally {
+        if (active) setIsLoadingFees(false);
+      }
+    }
+    void loadFees();
+    return () => {
+      active = false;
+    };
+  }, [activeChild]);
+
+  if (isChildLoading) {
+    return <div className="p-8 text-center text-sm text-slate-500">তথ্য লোড হচ্ছে...</div>;
+  }
+
   if (!activeChild) {
     return <div className="p-8 text-center text-slate-500">কোনো তথ্য নেই।</div>;
   }
 
-  // Scoped Mock Invoices per child
-  const hasDues = activeChild.unpaidFeesPoisha > 0;
-  const dueInvoices: DueInvoice[] = hasDues
-    ? [
-        {
-          id: 'inv-101',
-          invoiceNo: 'INV-2026-00101',
-          period: 'নভেম্বর ২০২৬',
-          dueDate: '২০২৬-১১-২৫',
-          heads: [
-            { name: 'মাসিক টিউশন ফি (Monthly Tuition)', amountPoisha: 120000 },
-            { name: 'আইসিটি ল্যাব ও কম্পিউটার ফি', amountPoisha: 40000 },
-          ],
-          totalDuePoisha: 160000,
-        },
-      ]
-    : [];
-
-  const paidHistory: PaidReceipt[] = [
-    {
-      id: 'rec-01',
-      receiptNo: 'REC-2026-8801',
-      invoiceNo: 'INV-2026-00088',
-      period: 'অক্টোবর ২০২৬',
-      amountPoisha: 160000,
-      paymentMethod: 'bKash Online',
-      paidAt: '২০২৬-১০-১০',
-    },
-    {
-      id: 'rec-02',
-      receiptNo: 'REC-2026-7721',
-      invoiceNo: 'INV-2026-00072',
-      period: 'সেপ্টেম্বর ২০২৬',
-      amountPoisha: 160000,
-      paymentMethod: 'Nagad Online',
-      paidAt: '২০২৬-০৯-০৮',
-    },
-  ];
-
-  // Gateway Surcharge calculation (Disclosed beforehand)
-  const baseAmountPoisha = activeChild.unpaidFeesPoisha;
+  const baseAmountPoisha = dueInvoices.reduce((acc, inv) => acc + inv.totalDuePoisha, 0);
   const gatewayRate =
     selectedGateway === 'BKASH' ? 0.015 : selectedGateway === 'NAGAD' ? 0.012 : 0.02;
   const surchargePoisha = Math.round(baseAmountPoisha * gatewayRate);
   const totalChargePoisha = baseAmountPoisha + surchargePoisha;
 
   const handleInitiateOnlinePayment = async () => {
+    if (dueInvoices.length === 0) return;
     setIsProcessingPayment(true);
     setCheckoutError(null);
     try {
-      // In production calls payments API to initialize intent:
-      // POST /api/v1/payments/initiate { invoiceIds: ['inv-101'], gateway: selectedGateway }
-      const res = await apiClient.post<any>('/api/v1/payments/initiate', {
+      const res = await apiClient.post<{ redirectUrl?: string }>('/api/v1/payments/initiate', {
         invoiceIds: dueInvoices.map((i) => i.id),
         gateway: selectedGateway,
         childId: activeChild.id,
       });
 
-      // Redirect to payment gateway sandbox URL or return page
-      if (res && res.redirectUrl) {
+      if (res?.redirectUrl) {
         window.location.href = res.redirectUrl;
       } else {
-        // Fallback simulation for sandbox testing
-        const simulatedRef = `PAY-INTENT-${Date.now().toString(36).toUpperCase()}`;
-        window.location.href = `/portal/fees/payment-return?reference=${simulatedRef}`;
+        setCheckoutError('পেমেন্ট গেটওয়ে থেকে কোনো রিডাইরেক্ট লিংক পাওয়া যায়নি।');
       }
     } catch (err: unknown) {
       if (err instanceof ApiClientError) {
         setCheckoutError(err.userMessage);
       } else {
-        // Fallback simulation
-        const simulatedRef = `PAY-INTENT-${Date.now().toString(36).toUpperCase()}`;
-        window.location.href = `/portal/fees/payment-return?reference=${simulatedRef}`;
+        setCheckoutError('অনলাইন পেমেন্ট শুরু করতে সমস্যা হয়েছে। অনুগ্রহ করে পরে চেষ্টা করুন।');
       }
     } finally {
       setIsProcessingPayment(false);
@@ -160,7 +203,9 @@ export default function PortalFeesPage() {
       {/* Tab 1: Due Fees List */}
       {activeTab === 'due' && (
         <div className="space-y-4">
-          {dueInvoices.length > 0 ? (
+          {isLoadingFees ? (
+            <p className="p-6 text-center text-xs text-slate-400">ফি তালিকা লোড হচ্ছে...</p>
+          ) : dueInvoices.length > 0 ? (
             dueInvoices.map((invoice) => (
               <div
                 key={invoice.id}
@@ -178,18 +223,19 @@ export default function PortalFeesPage() {
                   </span>
                 </div>
 
-                {/* Itemized heads */}
                 <div className="space-y-2 text-xs">
-                  <div className="divide-y divide-slate-100 bg-slate-50 rounded-xl p-3 border border-slate-100">
-                    {invoice.heads.map((h, i) => (
-                      <div key={i} className="py-2 flex justify-between">
-                        <span className="text-slate-700">{h.name}</span>
-                        <span className="font-mono font-bold text-slate-900">
-                          ৳ {(h.amountPoisha / 100).toLocaleString('bn-BD')}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                  {invoice.heads.length > 0 && (
+                    <div className="divide-y divide-slate-100 bg-slate-50 rounded-xl p-3 border border-slate-100">
+                      {invoice.heads.map((h, i) => (
+                        <div key={i} className="py-2 flex justify-between">
+                          <span className="text-slate-700">{h.name}</span>
+                          <span className="font-mono font-bold text-slate-900">
+                            ৳ {(h.amountPoisha / 100).toLocaleString('bn-BD')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between pt-2 text-sm font-bold text-slate-900">
                     <span>সর্বমোট বকেয়া পরিমাণ:</span>
@@ -223,42 +269,54 @@ export default function PortalFeesPage() {
       {/* Tab 2: Payment History & Receipts */}
       {activeTab === 'history' && (
         <div className="space-y-3">
-          {paidHistory.map((receipt) => (
-            <div
-              key={receipt.id}
-              className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            >
-              <div>
-                <p className="text-xs font-bold text-slate-900">{receipt.period} ফি পরিশোধ</p>
-                <p className="text-[11px] text-slate-500 font-mono">
-                  মানি রসিদ নং: {receipt.receiptNo} • {receipt.paidAt}
-                </p>
-                <p className="text-[11px] text-emerald-700 font-medium">
-                  মাধ্যম: {receipt.paymentMethod}
-                </p>
-              </div>
-
-              <div className="flex items-center space-x-3 rtl:space-x-reverse justify-between sm:justify-end">
-                <span className="font-mono font-bold text-slate-900 text-sm">
-                  ৳ {(receipt.amountPoisha / 100).toLocaleString('bn-BD')}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    alert(`রসিদ ডাউনলোড হচ্ছে (QR ভেরিফাইড): ${receipt.receiptNo}`);
-                  }}
-                >
-                  📥 রসিদ ডাউনলোড (PDF)
-                </Button>
-              </div>
+          {isLoadingFees ? (
+            <p className="p-6 text-center text-xs text-slate-400">রসিদ লোড হচ্ছে...</p>
+          ) : paidHistory.length === 0 ? (
+            <div className="p-8 text-center bg-white rounded-2xl border border-slate-200">
+              <p className="text-xs text-slate-500">এখনও কোনো পরিশোধিত রসিদ পাওয়া যায়নি।</p>
             </div>
-          ))}
+          ) : (
+            paidHistory.map((receipt) => (
+              <div
+                key={receipt.id}
+                className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-xs font-bold text-slate-900">{receipt.period} ফি পরিশোধ</p>
+                  <p className="text-[11px] text-slate-500 font-mono">
+                    মানি রসিদ নং: {receipt.receiptNo} • {receipt.paidAt}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 font-medium">
+                    মাধ্যম: {receipt.paymentMethod}
+                  </p>
+                </div>
+
+                <div className="flex items-center space-x-3 rtl:space-x-reverse justify-between sm:justify-end">
+                  <span className="font-mono font-bold text-slate-900 text-sm">
+                    ৳ {(receipt.amountPoisha / 100).toLocaleString('bn-BD')}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      window.open(
+                        `/api/v1/finance/payments/${encodeURIComponent(receipt.id)}/receipt-pdf`,
+                        '_blank',
+                        'noopener,noreferrer',
+                      );
+                    }}
+                  >
+                    📥 রসিদ ডাউনলোড (PDF)
+                  </Button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       )}
 
-      {/* Online Payment Checkout Modal (Disclosing Convenience Charges Beforehand) */}
+      {/* Online Payment Checkout Modal */}
       <Modal
         isOpen={showCheckoutModal}
         onClose={() => setShowCheckoutModal(false)}
@@ -283,7 +341,7 @@ export default function PortalFeesPage() {
           <Select
             label="পেমেন্ট গেটওয়ে নির্বাচন করুন"
             value={selectedGateway}
-            onChange={(e) => setSelectedGateway(e.target.value as any)}
+            onChange={(e) => setSelectedGateway(e.target.value as 'BKASH' | 'NAGAD' | 'SSLCOMMERZ')}
             options={[
               { value: 'BKASH', label: 'বিকাশ (bKash Payment Gateway - 1.5% চার্জ)' },
               { value: 'NAGAD', label: 'নগদ (Nagad Payment Gateway - 1.2% চার্জ)' },
@@ -294,7 +352,6 @@ export default function PortalFeesPage() {
             ]}
           />
 
-          {/* Breakdown with charge shown beforehand */}
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2">
             <div className="flex justify-between text-slate-600">
               <span>মূল ফি পরিমাণ:</span>
@@ -303,15 +360,7 @@ export default function PortalFeesPage() {
               </span>
             </div>
             <div className="flex justify-between text-slate-600">
-              <span>
-                গেটওয়ে সার্ভিস চার্জ (
-                {selectedGateway === 'BKASH'
-                  ? '১.৫%'
-                  : selectedGateway === 'NAGAD'
-                    ? '১.২%'
-                    : '২.০%'}
-                ):
-              </span>
+              <span>গেটওয়ে সার্ভিস চার্জ:</span>
               <span className="font-mono text-amber-700">
                 ৳ {(surchargePoisha / 100).toLocaleString('bn-BD')}
               </span>
@@ -322,10 +371,6 @@ export default function PortalFeesPage() {
                 ৳ {(totalChargePoisha / 100).toLocaleString('bn-BD')}
               </span>
             </div>
-          </div>
-
-          <div className="text-[11px] text-slate-500 bg-blue-50 p-2.5 rounded-lg border border-blue-200 text-blue-900">
-            🔒 বাংলাদেশ ব্যাংকের পিএসও নির্দেশিকা অনুযায়ী চার্জ পূর্বাহ্নে প্রদর্শিত। পেমেন্ট সম্পূর্ণ এনক্রিপ্টেড।
           </div>
 
           <div className="flex justify-end space-x-2 rtl:space-x-reverse pt-2">

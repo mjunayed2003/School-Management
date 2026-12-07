@@ -5,8 +5,12 @@ import type { AuditLog, HashChainVerificationResult } from '../../../core/audit/
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { AuditQueryDto } from '../dto/audit-query.dto.js';
 
+export type SerializedAuditLog = Omit<AuditLog, 'sequenceNumber'> & {
+  sequenceNumber: number;
+};
+
 export interface PaginatedAuditResult {
-  data: AuditLog[];
+  data: SerializedAuditLog[];
   meta: {
     total: number;
     page: number;
@@ -31,8 +35,8 @@ export class AuditQueryService {
    * Hard page size limit of 100 enforced.
    */
   async queryAuditLogs(tenantId: string, query: AuditQueryDto): Promise<PaginatedAuditResult> {
-    const page = Math.max(1, query.page);
-    const limit = Math.min(Math.max(1, query.limit), 100);
+    const page = Math.max(1, Number(query?.page) || 1);
+    const limit = Math.min(Math.max(1, Number(query?.limit) || 20), 100);
     const skip = (page - 1) * limit;
 
     return this.tenantDb.runWithTenant(tenantId, async (tx) => {
@@ -74,7 +78,10 @@ export class AuditQueryService {
       ]);
 
       return {
-        data: records,
+        data: records.map((r) => ({
+          ...r,
+          sequenceNumber: Number(r.sequenceNumber),
+        })),
         meta: {
           total,
           page,
@@ -98,7 +105,7 @@ export class AuditQueryService {
       userAgent?: string | undefined;
     },
     query: AuditQueryDto,
-  ): Promise<{ records: AuditLog[]; count: number }> {
+  ): Promise<{ records: SerializedAuditLog[]; count: number }> {
     return this.tenantDb.runWithTenant(tenantId, async (tx) => {
       const where: Prisma.AuditLogWhereInput = {
         tenantId,
@@ -144,7 +151,10 @@ export class AuditQueryService {
       });
 
       return {
-        records,
+        records: records.map((r) => ({
+          ...r,
+          sequenceNumber: Number(r.sequenceNumber),
+        })),
         count: records.length,
       };
     });

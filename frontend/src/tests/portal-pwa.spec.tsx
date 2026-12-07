@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import PaymentReturnPage from '../app/(portal)/portal/fees/payment-return/page';
 import OfflinePage from '../app/offline/page';
@@ -77,6 +77,10 @@ describe('Mobile-First PWA Portal & Privacy Security', () => {
     });
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const guardianUser: CurrentUser = {
     id: 'grd-01',
     name: 'মোঃ রফিকুল ইসলাম',
@@ -92,7 +96,58 @@ describe('Mobile-First PWA Portal & Privacy Security', () => {
   };
 
   describe('Children Switcher & Scoped Data Isolation', () => {
-    it('guardian sees only linked children and switching child updates data without cross-child leakage', () => {
+    const mockLinkedStudents = [
+      {
+        id: 'child-1',
+        studentCode: 'ST-2026-001',
+        nameBn: 'আব্দুর রহমান',
+        nameEn: 'Abdur Rahman',
+        currentLevelId: 'lvl-1',
+        currentSectionId: 'sec-1',
+        currentRollNumber: '1',
+        attendancePercentage: 92,
+        unpaidFeesPoisha: 160000,
+        latestGpa: 4.75,
+        latestGrade: 'A',
+      },
+      {
+        id: 'child-2',
+        studentCode: 'ST-2026-002',
+        nameBn: 'আয়েশা খাতুন',
+        nameEn: 'Ayesha Khatun',
+        currentLevelId: 'lvl-2',
+        currentSectionId: 'sec-2',
+        currentRollNumber: '5',
+        attendancePercentage: 96,
+        unpaidFeesPoisha: 0,
+        latestGpa: 5.0,
+        latestGrade: 'A+',
+      },
+    ];
+
+    const mockPortalChildrenApi = () =>
+      vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return { data: mockLinkedStudents };
+        }
+        if (url === '/api/v1/academic-structure/levels') {
+          return [
+            { id: 'lvl-1', name: 'Class 8', nameBn: 'অষ্টম শ্রেণি' },
+            { id: 'lvl-2', name: 'Class 5', nameBn: 'পঞ্চম শ্রেণি' },
+          ];
+        }
+        if (url === '/api/v1/academic-structure/sections') {
+          return [
+            { id: 'sec-1', name: 'Section A' },
+            { id: 'sec-2', name: 'Section B' },
+          ];
+        }
+        return [];
+      });
+
+    it('guardian sees only linked children and switching child updates data without cross-child leakage', async () => {
+      const getSpy = mockPortalChildrenApi();
+
       function TestSwitcher() {
         const { activeChild, childrenList, setActiveChildId } = usePortalChild();
         return (
@@ -111,32 +166,46 @@ describe('Mobile-First PWA Portal & Privacy Security', () => {
         );
       }
 
-      renderPortalWithUser(<TestSwitcher />, guardianUser);
+      try {
+        renderPortalWithUser(<TestSwitcher />, guardianUser);
 
-      // Guardian has exactly 2 linked children
-      expect(screen.getByTestId('children-count').textContent).toBe('2');
+        // Guardian has exactly 2 linked children loaded from API
+        await waitFor(() => {
+          expect(screen.getByTestId('children-count').textContent).toBe('2');
+        });
 
-      // Initially active child is Child 1 (Abdur Rahman, has dues 160000 poisha)
-      expect(screen.getByTestId('active-child-name').textContent).toBe('আব্দুর রহমান');
-      expect(screen.getByTestId('active-child-dues').textContent).toBe('160000');
+        // Initially active child is Child 1 (Abdur Rahman, has dues 160000 poisha)
+        expect(screen.getByTestId('active-child-name').textContent).toBe('আব্দুর রহমান');
+        expect(screen.getByTestId('active-child-dues').textContent).toBe('160000');
 
-      // Switch to Child 2 (Ayesha Khatun, 0 dues)
-      fireEvent.click(screen.getByTestId('switch-child-2'));
+        // Switch to Child 2 (Ayesha Khatun, 0 dues)
+        fireEvent.click(screen.getByTestId('switch-child-2'));
 
-      expect(screen.getByTestId('active-child-name').textContent).toBe('আয়েশা খাতুন');
-      expect(screen.getByTestId('active-child-dues').textContent).toBe('0');
+        expect(screen.getByTestId('active-child-name').textContent).toBe('আয়েশা খাতুন');
+        expect(screen.getByTestId('active-child-dues').textContent).toBe('0');
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
-    it('student role sees only their own single profile and cannot see or switch to other children', () => {
+    it('student role sees only their own single profile and cannot see or switch to other children', async () => {
+      const getSpy = mockPortalChildrenApi();
+
       function TestStudentView() {
         const { childrenList } = usePortalChild();
         return <div data-testid="student-children-count">{childrenList.length}</div>;
       }
 
-      renderPortalWithUser(<TestStudentView />, studentUser);
+      try {
+        renderPortalWithUser(<TestStudentView />, studentUser);
 
-      // Student is restricted strictly to 1 profile
-      expect(screen.getByTestId('student-children-count').textContent).toBe('1');
+        // Student is restricted strictly to 1 profile even if API returned multiple records
+        await waitFor(() => {
+          expect(screen.getByTestId('student-children-count').textContent).toBe('1');
+        });
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 

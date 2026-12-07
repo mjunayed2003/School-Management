@@ -1,8 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePortalChild } from '@/lib/portal/portal-child-context';
+import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/index';
+
+interface ExamItem {
+  id: string;
+  name: string;
+  nameBn?: string;
+}
 
 interface SubjectResult {
   subjectName: string;
@@ -12,88 +19,102 @@ interface SubjectResult {
   gradePoint: number;
 }
 
+interface StudentExamResultApi {
+  gpa?: number;
+  grade?: string;
+  status?: string;
+  totalMarks?: number;
+  obtainedMarks?: number;
+  subjects?: SubjectResult[];
+  marks?: Array<{
+    subjectName?: string;
+    subject?: { name?: string; nameBn?: string };
+    fullMarks?: number;
+    totalMarks?: number;
+    obtainedMarks?: number;
+    marksObtained?: number;
+    grade?: string;
+    gradePoint?: number;
+  }>;
+}
+
 export default function PortalResultsPage() {
-  const { activeChild } = usePortalChild();
-  const [selectedExam, setSelectedExam] = useState('ANNUAL-2026');
+  const { activeChild, isLoading: isChildLoading } = usePortalChild();
+  const [exams, setExams] = useState<ExamItem[]>([]);
+  const [selectedExamId, setSelectedExamId] = useState<string>('');
+  const [result, setResult] = useState<StudentExamResultApi | null>(null);
+  const [isLoadingResult, setIsLoadingResult] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadExams() {
+      try {
+        const res = await apiClient.get<ExamItem[] | { data?: ExamItem[] }>('/api/v1/exams');
+        if (!active) return;
+        const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+        setExams(list);
+        if (list[0]?.id) setSelectedExamId(list[0].id);
+      } catch {
+        if (active) setExams([]);
+      }
+    }
+    void loadExams();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!activeChild || !selectedExamId) {
+      setResult(null);
+      return;
+    }
+    let active = true;
+    async function loadResult() {
+      setIsLoadingResult(true);
+      try {
+        const res = await apiClient.get<StudentExamResultApi>(
+          `/api/v1/exams/${encodeURIComponent(selectedExamId)}/results/students/${encodeURIComponent(activeChild!.id)}`,
+        );
+        if (active) setResult(res ?? null);
+      } catch {
+        if (active) setResult(null);
+      } finally {
+        if (active) setIsLoadingResult(false);
+      }
+    }
+    void loadResult();
+    return () => {
+      active = false;
+    };
+  }, [activeChild, selectedExamId]);
+
+  if (isChildLoading) {
+    return <div className="p-8 text-center text-sm text-slate-500">তথ্য লোড হচ্ছে...</div>;
+  }
 
   if (!activeChild) {
     return <div className="p-8 text-center text-slate-500">কোনো তথ্য নেই।</div>;
   }
 
-  // Scoped mock subject results per child
-  const isSecondChild = activeChild.id === 'child-2';
+  const subjectResults: SubjectResult[] = Array.isArray(result?.subjects)
+    ? result.subjects
+    : Array.isArray(result?.marks)
+      ? result.marks.map((m) => ({
+          subjectName: m.subjectName || m.subject?.nameBn || m.subject?.name || 'বিষয়',
+          totalMarks: m.totalMarks ?? m.fullMarks ?? 100,
+          obtainedMarks: m.obtainedMarks ?? m.marksObtained ?? 0,
+          grade: m.grade || '-',
+          gradePoint: typeof m.gradePoint === 'number' ? m.gradePoint : 0,
+        }))
+      : [];
 
-  const subjectResults: SubjectResult[] = isSecondChild
-    ? [
-        {
-          subjectName: 'বাংলা (Bangla)',
-          totalMarks: 100,
-          obtainedMarks: 90,
-          grade: 'A+',
-          gradePoint: 5.0,
-        },
-        {
-          subjectName: 'ইংরেজি (English)',
-          totalMarks: 100,
-          obtainedMarks: 88,
-          grade: 'A+',
-          gradePoint: 5.0,
-        },
-        {
-          subjectName: 'সাধারণ গণিত (Math)',
-          totalMarks: 100,
-          obtainedMarks: 95,
-          grade: 'A+',
-          gradePoint: 5.0,
-        },
-        {
-          subjectName: 'বিজ্ঞান (Science)',
-          totalMarks: 100,
-          obtainedMarks: 86,
-          grade: 'A+',
-          gradePoint: 5.0,
-        },
-      ]
-    : [
-        {
-          subjectName: 'বাংলা প্রথম পত্র (Bangla 1st)',
-          totalMarks: 100,
-          obtainedMarks: 82,
-          grade: 'A+',
-          gradePoint: 5.0,
-        },
-        {
-          subjectName: 'ইংরেজি প্রথম পত্র (English 1st)',
-          totalMarks: 100,
-          obtainedMarks: 76,
-          grade: 'A',
-          gradePoint: 4.0,
-        },
-        {
-          subjectName: 'সাধারণ গণিত (General Math)',
-          totalMarks: 100,
-          obtainedMarks: 88,
-          grade: 'A+',
-          gradePoint: 5.0,
-        },
-        {
-          subjectName: 'পদার্থবিজ্ঞান (Physics)',
-          totalMarks: 100,
-          obtainedMarks: 85,
-          grade: 'A+',
-          gradePoint: 5.0,
-        },
-        {
-          subjectName: 'উচ্চতর গণিত (Higher Math)',
-          totalMarks: 100,
-          obtainedMarks: 74,
-          grade: 'A',
-          gradePoint: 4.0,
-        },
-      ];
-
-  const totalMarks = subjectResults.reduce((acc, curr) => acc + curr.totalMarks, 0);
-  const totalObtained = subjectResults.reduce((acc, curr) => acc + curr.obtainedMarks, 0);
+  const totalMarks =
+    result?.totalMarks ?? subjectResults.reduce((acc, curr) => acc + curr.totalMarks, 0);
+  const totalObtained =
+    result?.obtainedMarks ?? subjectResults.reduce((acc, curr) => acc + curr.obtainedMarks, 0);
+  const gpa = typeof result?.gpa === 'number' ? result.gpa : 0;
+  const grade = result?.grade || '-';
 
   return (
     <div className="space-y-5">
@@ -109,12 +130,20 @@ export default function PortalResultsPage() {
         </div>
 
         <select
-          value={selectedExam}
-          onChange={(e) => setSelectedExam(e.target.value)}
+          value={selectedExamId}
+          onChange={(e) => setSelectedExamId(e.target.value)}
+          disabled={exams.length === 0}
           className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xs min-h-[40px]"
         >
-          <option value="ANNUAL-2026">বার্ষিক পরীক্ষা ২০২৬ (Annual Exam)</option>
-          <option value="MIDTERM-2026">অর্ধ-বার্ষিক পরীক্ষা ২০২৬ (Mid-term)</option>
+          {exams.length === 0 ? (
+            <option value="">কোনো পরীক্ষা প্রকাশিত হয়নি</option>
+          ) : (
+            exams.map((ex) => (
+              <option key={ex.id} value={ex.id}>
+                {ex.nameBn || ex.name}
+              </option>
+            ))
+          )}
         </select>
       </div>
 
@@ -125,16 +154,16 @@ export default function PortalResultsPage() {
             <span className="text-xs text-slate-500 font-medium">অর্জিত সার্বিক জিপিএ (GPA)</span>
             <div className="flex items-baseline space-x-2 rtl:space-x-reverse mt-0.5">
               <span className="text-3xl font-mono font-bold text-emerald-700">
-                {activeChild.latestGpa.toFixed(2)}
+                {isLoadingResult ? '...' : gpa > 0 ? gpa.toFixed(2) : '-'}
               </span>
               <span className="text-sm font-bold text-slate-500">/ ৫.০০</span>
               <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                গ্রেড {activeChild.latestGrade}
+                গ্রেড {grade}
               </span>
             </div>
             <p className="text-xs text-slate-600 mt-1">
               মোট নম্বর: <span className="font-mono font-bold text-slate-900">{totalObtained}</span>{' '}
-              / {totalMarks} • <span className="text-emerald-700 font-bold">উত্তীর্ণ (Passed)</span>
+              / {totalMarks}
             </p>
           </div>
 
@@ -142,8 +171,13 @@ export default function PortalResultsPage() {
             type="button"
             variant="primary"
             className="w-full sm:w-auto min-h-[44px]"
+            disabled={!selectedExamId || !result}
             onClick={() => {
-              alert(`ডিজিটাল রিপোর্ট কার্ড ডাউনলোড হচ্ছে: ${activeChild.nameBn}`);
+              window.open(
+                `/api/v1/exams/${encodeURIComponent(selectedExamId)}/results/students/${encodeURIComponent(activeChild.id)}/pdf`,
+                '_blank',
+                'noopener,noreferrer',
+              );
             }}
           >
             📥 রিপোর্ট কার্ড (PDF) ডাউনলোড
@@ -159,36 +193,46 @@ export default function PortalResultsPage() {
           </h2>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
-            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
-              <tr>
-                <th className="py-2.5 px-4 font-semibold">বিষয়ের নাম</th>
-                <th className="py-2.5 px-4 font-semibold text-center">পূর্ণমান</th>
-                <th className="py-2.5 px-4 font-semibold text-center">প্রাপ্ত নম্বর</th>
-                <th className="py-2.5 px-4 font-semibold text-center">লেটার গ্রেড</th>
-                <th className="py-2.5 px-4 font-semibold text-right rtl:text-left">গ্রেড পয়েন্ট</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {subjectResults.map((subj, idx) => (
-                <tr key={idx} className="hover:bg-slate-50/50">
-                  <td className="py-3 px-4 font-semibold text-slate-900">{subj.subjectName}</td>
-                  <td className="py-3 px-4 text-center font-mono text-slate-500">
-                    {subj.totalMarks}
-                  </td>
-                  <td className="py-3 px-4 text-center font-mono font-bold text-slate-800">
-                    {subj.obtainedMarks}
-                  </td>
-                  <td className="py-3 px-4 text-center font-bold text-emerald-700">{subj.grade}</td>
-                  <td className="py-3 px-4 text-right rtl:text-left font-mono font-semibold text-slate-700">
-                    {subj.gradePoint.toFixed(1)}
-                  </td>
+        {isLoadingResult ? (
+          <p className="p-6 text-center text-xs text-slate-400">ফলাফল লোড হচ্ছে...</p>
+        ) : subjectResults.length === 0 ? (
+          <p className="p-6 text-center text-xs text-slate-500">
+            এই পরীক্ষার জন্য এখনো কোনো ফলাফল প্রকাশিত হয়নি।
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
+              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs">
+                <tr>
+                  <th className="py-2.5 px-4 font-semibold">বিষয়ের নাম</th>
+                  <th className="py-2.5 px-4 font-semibold text-center">পূর্ণমান</th>
+                  <th className="py-2.5 px-4 font-semibold text-center">প্রাপ্ত নম্বর</th>
+                  <th className="py-2.5 px-4 font-semibold text-center">লেটার গ্রেড</th>
+                  <th className="py-2.5 px-4 font-semibold text-right rtl:text-left">গ্রেড পয়েন্ট</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {subjectResults.map((subj, idx) => (
+                  <tr key={idx} className="hover:bg-slate-50/50">
+                    <td className="py-3 px-4 font-semibold text-slate-900">{subj.subjectName}</td>
+                    <td className="py-3 px-4 text-center font-mono text-slate-500">
+                      {subj.totalMarks}
+                    </td>
+                    <td className="py-3 px-4 text-center font-mono font-bold text-slate-800">
+                      {subj.obtainedMarks}
+                    </td>
+                    <td className="py-3 px-4 text-center font-bold text-emerald-700">
+                      {subj.grade}
+                    </td>
+                    <td className="py-3 px-4 text-right rtl:text-left font-mono font-semibold text-slate-700">
+                      {subj.gradePoint.toFixed(1)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* QR Verification Notice Card */}

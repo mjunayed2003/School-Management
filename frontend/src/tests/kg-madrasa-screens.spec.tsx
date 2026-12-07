@@ -17,6 +17,7 @@ import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import { BrandingProvider } from '../lib/branding/branding-context';
 import { PortalChildProvider } from '../lib/portal/portal-child-context';
+import { apiClient } from '../lib/api-client';
 import type { CurrentUser } from '../lib/auth/types';
 
 // Mock next/navigation
@@ -112,40 +113,146 @@ describe('KG & Madrasa Frontend Screens & Security Controls', () => {
   // 2. Guardian Sees Only Own Child Media & Controls
   // ==========================================================================
   describe("2. Guardian Portal: Own Child's Media & Privacy Toggle", () => {
-    it("renders linked child's diary feed, signed photo gallery and allows consent revocation", async () => {
-      renderWithUser(<GuardianKgPortalPage />, guardianUser);
+    const linkedStudentId = '11111111-1111-4111-8111-111111111111';
 
-      // Verify page loaded for linked child
-      expect(screen.getByText(/কেজি ও শিশু বিকাশ পোর্টাল/i)).toBeDefined();
-      expect(screen.getByText(/আজকের ডায়েরি ও ক্লাসরুম আপডেট/i)).toBeDefined();
-
-      // Consent status initially active
-      expect(screen.getByText(/সম্মতি সক্রিয়/i)).toBeDefined();
-
-      // Revoke consent
-      const revokeBtn = screen.getByRole('button', { name: /সম্মতি প্রত্যাহার করুন/i });
-      fireEvent.click(revokeBtn);
-
-      await waitFor(() => {
-        expect(screen.getByText(/সম্মতি প্রত্যাহারকৃত/i)).toBeDefined();
-        // Gallery shows hidden notice when consent is revoked
-        expect(screen.getByText(/ছবি শেয়ারিং সম্মতি প্রত্যাহার করা রয়েছে/i)).toBeDefined();
+    function mockKgPortalGets() {
+      return vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return {
+            data: [
+              {
+                id: linkedStudentId,
+                studentCode: 'KG-2026-001',
+                nameBn: 'আফরিন জাহান মেহজাবিন',
+                nameEn: 'Afrin Jahan Mehjabin',
+                currentLevelId: 'lvl-kg1',
+                currentSectionId: 'sec-a',
+                currentRollNumber: '1',
+                guardians: [
+                  {
+                    nameBn: 'সুলতানা রাজিয়া',
+                    phone: '01711000001',
+                  },
+                ],
+              },
+            ],
+          };
+        }
+        if (url === '/api/v1/academic-structure/levels') {
+          return [{ id: 'lvl-kg1', name: 'KG-1', nameBn: 'কেজি-১' }];
+        }
+        if (url === '/api/v1/academic-structure/sections') {
+          return [{ id: 'sec-a', name: 'ক' }];
+        }
+        if (url === `/api/v1/kg/pickup/authorized/students/${linkedStudentId}`) {
+          return [
+            {
+              id: 'auth-1',
+              studentId: linkedStudentId,
+              name: 'মোহাম্মদ রফিকুল ইসলাম',
+              relationship: 'বাবা',
+              phoneDecrypted: '01711000001',
+              isActive: true,
+            },
+          ];
+        }
+        if (url === `/api/v1/kg/diary?studentId=${linkedStudentId}`) {
+          return [
+            {
+              id: 'diary-1',
+              entryDate: '2026-12-07',
+              meals: { breakfast: 'ডিম ও রুটি', lunch: 'খিচুড়ি' },
+              nap: { quality: 'RESTFUL', durationMinutes: 45 },
+              mood: 'খুশি ও চঞ্চল',
+              activities: ['ছবি আঁকা', 'ছড়া গান'],
+              noteToParents: 'আজ ক্লাসে খুব মনোযোগী ছিল।',
+            },
+          ];
+        }
+        if (url === `/api/v1/kg/media/students/${linkedStudentId}`) {
+          return [
+            {
+              id: 'media-1',
+              mediaType: 'IMAGE',
+              caption: 'বার্ষিক চিত্রাঙ্কন প্রতিযোগিতা',
+              signedUrl: 'https://storage.example.com/signed/photo-1.jpg?sig=abc',
+              createdAt: '2026-12-07T06:00:00Z',
+            },
+          ];
+        }
+        return [];
       });
+    }
+
+    it("renders linked child's diary feed, signed photo gallery and allows consent revocation", async () => {
+      const getSpy = mockKgPortalGets();
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true });
+
+      try {
+        renderWithUser(<GuardianKgPortalPage />, guardianUser);
+
+        // Verify page loaded for linked child
+        expect(await screen.findByText(/কেজি ও শিশু বিকাশ পোর্টাল/i)).toBeDefined();
+        expect(screen.getByText(/আজকের ডায়েরি ও ক্লাসরুম আপডেট/i)).toBeDefined();
+        expect(await screen.findByText(/বার্ষিক চিত্রাঙ্কন প্রতিযোগিতা/i)).toBeDefined();
+
+        // Consent status initially active
+        expect(screen.getByText(/সম্মতি সক্রিয়/i)).toBeDefined();
+
+        // Revoke consent
+        const revokeBtn = screen.getByRole('button', { name: /সম্মতি প্রত্যাহার করুন/i });
+        fireEvent.click(revokeBtn);
+
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith(
+            '/api/v1/kg/media/consent/revoke',
+            expect.objectContaining({ studentId: linkedStudentId }),
+          );
+          expect(screen.getByText(/সম্মতি প্রত্যাহারকৃত/i)).toBeDefined();
+          // Gallery shows hidden notice when consent is revoked
+          expect(screen.getByText(/ছবি শেয়ারিং সম্মতি প্রত্যাহার করা রয়েছে/i)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
 
     it('generates 10-minute countdown OTP pickup code for gate handover', async () => {
-      renderWithUser(<GuardianKgPortalPage />, guardianUser);
-
-      const generateBtn = screen.getByRole('button', {
-        name: /নতুন পিকআপ ওটিপি জেনারেট করুন/i,
+      const getSpy = mockKgPortalGets();
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/kg/pickup/otp') {
+          return {
+            tokenId: 'otp-tok-1',
+            code: '482913',
+            expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+          };
+        }
+        return { success: true };
       });
-      fireEvent.click(generateBtn);
 
-      // Generates 6-digit OTP and starts timer
-      await waitFor(() => {
-        expect(screen.getByText(/আপনার ওটিপি কোড:/i)).toBeDefined();
-        expect(screen.getByText(/মেয়াদ বাকি:/i)).toBeDefined();
-      });
+      try {
+        renderWithUser(<GuardianKgPortalPage />, guardianUser);
+
+        const generateBtn = await screen.findByRole('button', {
+          name: /নতুন পিকআপ ওটিপি জেনারেট করুন/i,
+        });
+        fireEvent.click(generateBtn);
+
+        // Generates 6-digit OTP and starts timer
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith(
+            '/api/v1/kg/pickup/otp',
+            expect.objectContaining({ studentId: linkedStudentId, tokenType: 'OTP_CODE' }),
+          );
+          expect(screen.getByText(/আপনার ওটিপি কোড:/i)).toBeDefined();
+          expect(screen.getByText('482913')).toBeDefined();
+          expect(screen.getByText(/মেয়াদ বাকি:/i)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
   });
 
@@ -379,19 +486,105 @@ describe('KG & Madrasa Frontend Screens & Security Controls', () => {
     });
 
     it('allows guardian in portal to confirm outpass request', async () => {
-      // Mock confirm dialog
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
-
-      renderWithUser(<GuardianMadrasaPortalPage />, guardianUser);
-
-      expect(screen.getByText(/হোস্টেল আউটপাস অনুমোদন অনুরোধ/i)).toBeDefined();
-
-      const confirmBtn = screen.getByRole('button', { name: /আউটপাস নিশ্চিত করুন/i });
-      fireEvent.click(confirmBtn);
-
-      await waitFor(() => {
-        expect(screen.getByText(/আপনি সম্মতি প্রদান করেছেন/i)).toBeDefined();
+      const studentId = '22222222-2222-4222-8222-222222222222';
+      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return {
+            data: [
+              {
+                id: studentId,
+                studentCode: 'MDR-2026-101',
+                nameBn: 'মুহাম্মদ আব্দুল্লাহ',
+                nameEn: 'Muhammad Abdullah',
+                currentLevelId: 'lvl-hifz',
+                currentSectionId: 'sec-h1',
+                currentRollNumber: '101',
+              },
+            ],
+          };
+        }
+        if (url === '/api/v1/academic-structure/levels') {
+          return [{ id: 'lvl-hifz', name: 'Hifz', nameBn: 'হিফজ বিভাগ' }];
+        }
+        if (url === '/api/v1/academic-structure/sections') {
+          return [{ id: 'sec-h1', name: 'হালকা-১' }];
+        }
+        if (url === `/api/v1/madrasa/hifz/dashboard/student/${studentId}`) {
+          return {
+            studentId,
+            studentNameBn: 'মুহাম্মদ আব্দুল্লাহ',
+            studentNameAr: 'محمد عبد الله',
+            currentPara: 12,
+            totalParasMemorized: 11,
+            recentRecords: [],
+            averageRating: 'MUMTAZ',
+          };
+        }
+        if (url.startsWith('/api/v1/notices')) {
+          return { data: [] };
+        }
+        return [];
       });
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/madrasa/hostel/outpass') {
+          return {
+            id: 'out-portal-1',
+            reason: 'পারিবারিক জরুরি কাজ',
+            destination: 'নিজ বাসা',
+            outTimeExpected: '2026-12-08T04:00:00.000Z',
+            returnTimeExpected: '2026-12-08T10:00:00.000Z',
+            status: 'REQUESTED',
+          };
+        }
+        if (url === '/api/v1/madrasa/hostel/outpass/confirm') {
+          return {
+            id: 'out-portal-1',
+            status: 'GUARDIAN_CONFIRMED',
+          };
+        }
+        return { success: true };
+      });
+
+      try {
+        renderWithUser(<GuardianMadrasaPortalPage />, guardianUser);
+
+        expect(await screen.findByText(/হোস্টেল আউটপাস অনুমোদন অনুরোধ/i)).toBeDefined();
+
+        // Create an outpass request in the portal first
+        const openModalBtn = screen.getByRole('button', { name: /\+ আউটপাস আবেদন/i });
+        fireEvent.click(openModalBtn);
+
+        fireEvent.change(screen.getByLabelText(/ছুটির কারণ/i), {
+          target: { value: 'পারিবারিক জরুরি কাজ' },
+        });
+        fireEvent.change(screen.getByLabelText(/গন্তব্য/i), {
+          target: { value: 'নিজ বাসা' },
+        });
+        fireEvent.change(screen.getByLabelText(/প্রস্থানের সময়/i), {
+          target: { value: '2026-12-08T10:00' },
+        });
+        fireEvent.change(screen.getByLabelText(/ফেরার সম্ভাব্য সময়/i), {
+          target: { value: '2026-12-08T16:00' },
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /আবেদন জমা দিন/i }));
+
+        // Confirm the requested outpass as guardian
+        const confirmBtn = await screen.findByRole('button', { name: /আউটপাস নিশ্চিত করুন/i });
+        fireEvent.click(confirmBtn);
+
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith('/api/v1/madrasa/hostel/outpass/confirm', {
+            outpassId: 'out-portal-1',
+          });
+          expect(screen.getByText(/আপনি সম্মতি প্রদান করেছেন/i)).toBeDefined();
+        });
+      } finally {
+        confirmSpy.mockRestore();
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
   });
 });

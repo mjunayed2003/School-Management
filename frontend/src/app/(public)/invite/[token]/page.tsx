@@ -15,6 +15,8 @@ export default function AcceptInvitationPage() {
   const params = useParams();
   const token = (params?.token as string) || '';
 
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -24,6 +26,11 @@ export default function AcceptInvitationPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+
+    if (fullName.trim().length < 2) {
+      setErrorMessage('অনুগ্রহ করে আপনার পূর্ণ নাম (কমপক্ষে ২ অক্ষর) লিখুন।');
+      return;
+    }
 
     const strength = evaluatePasswordStrength(password);
     if (!strength.isValid) {
@@ -45,7 +52,9 @@ export default function AcceptInvitationPage() {
     try {
       await apiClient.post('/api/auth/invitations/accept', {
         token,
+        fullName: fullName.trim(),
         password,
+        ...(phone.trim() ? { phone: phone.trim() } : {}),
       });
 
       setIsSuccess(true);
@@ -125,6 +134,27 @@ export default function AcceptInvitationPage() {
               <span>{errorMessage}</span>
             </div>
           )}
+
+          <div>
+            <Input
+              label="পূর্ণ নাম (Full Name)"
+              type="text"
+              placeholder="যেমন: মোঃ রফিকুল ইসলাম"
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
+              required
+            />
+          </div>
+
+          <div>
+            <Input
+              label="মোবাইল নম্বর (ঐচ্ছিক)"
+              type="tel"
+              placeholder="যেমন: 01711000000"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </div>
 
           <div>
             <Input

@@ -26,6 +26,7 @@ export interface AuthTokens {
   accessToken: string;
   refreshToken: string;
   sessionId: string;
+  role?: string;
 }
 
 export interface LoginResult {

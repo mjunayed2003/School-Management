@@ -1,64 +1,174 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiClient, ApiClientError } from '@/lib/api-client';
 import { SafeHtml } from '@/components/ui/safe-html';
+
+type NoticeCategory = 'EXAM' | 'HOLIDAY' | 'FEE' | 'GENERAL';
+
+interface RawNoticeSummary {
+  id: string;
+  title: string;
+  body: string;
+  isRichText?: boolean;
+  targetType: 'ALL' | 'ROLE' | 'LEVEL' | 'SECTION' | 'INDIVIDUAL';
+  targetRoles?: string[];
+  isPinned?: boolean;
+  publishedAt?: string | null;
+  createdAt: string;
+  hasRead?: boolean;
+}
 
 interface NoticeItem {
   id: string;
   title: string;
-  category: 'EXAM' | 'HOLIDAY' | 'FEE' | 'GENERAL';
+  category: NoticeCategory;
   publishedDate: string;
-  isImportant?: boolean;
+  isImportant: boolean;
   content: string;
   targetAudience: string;
   isRead: boolean;
 }
 
+function inferNoticeCategory(title: string, body: string): NoticeCategory {
+  const combined = `${title} ${body}`.toLowerCase();
+  if (/(পরীক্ষা|exam|test|মূল্যায়ন|প্রবেশপত্র|রুটিন)/i.test(combined)) {
+    return 'EXAM';
+  }
+  if (/(ছুটি|holiday|দিবস|বন্ধ|vacation)/i.test(combined)) {
+    return 'HOLIDAY';
+  }
+  if (/(ফি|fee|টিউশন|বেতন|বকেয়া|পেমেন্ট|payment)/i.test(combined)) {
+    return 'FEE';
+  }
+  return 'GENERAL';
+}
+
+function formatAudienceBn(notice: RawNoticeSummary): string {
+  switch (notice.targetType) {
+    case 'ALL':
+      return 'সকল';
+    case 'ROLE':
+      return notice.targetRoles && notice.targetRoles.length > 0
+        ? notice.targetRoles.join(', ')
+        : 'নির্দিষ্ট ভূমিকা';
+    case 'LEVEL':
+      return 'নির্দিষ্ট শ্রেণি';
+    case 'SECTION':
+      return 'নির্দিষ্ট শাখা';
+    case 'INDIVIDUAL':
+      return 'ব্যক্তিগত';
+    default:
+      return 'সকল';
+  }
+}
+
+function formatDhakaDate(isoDate?: string | null): string {
+  if (!isoDate) return '';
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('bn-BD', {
+    timeZone: 'Asia/Dhaka',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+}
+
+function mapNotice(raw: RawNoticeSummary): NoticeItem {
+  return {
+    id: raw.id,
+    title: raw.title,
+    category: inferNoticeCategory(raw.title, raw.body),
+    publishedDate: formatDhakaDate(raw.publishedAt || raw.createdAt),
+    isImportant: Boolean(raw.isPinned),
+    content: raw.body,
+    targetAudience: formatAudienceBn(raw),
+    isRead: Boolean(raw.hasRead),
+  };
+}
+
 export default function PortalNoticesPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [notices, setNotices] = useState<NoticeItem[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [markingIds, setMarkingIds] = useState<Record<string, boolean>>({});
+  const [isMarkingAll, setIsMarkingAll] = useState<boolean>(false);
 
-  const [notices, setNotices] = useState<NoticeItem[]>([
-    {
-      id: 'not-01',
-      title: 'বার্ষিক পরীক্ষা ২০২৬-এর সময়সূচি ও প্রবেশপত্র সংগ্রহ',
-      category: 'EXAM',
-      publishedDate: '১৫ নভেম্বর ২০২৬',
-      isImportant: true,
-      targetAudience: 'সকল শিক্ষার্থী ও অভিভাবক',
-      isRead: false,
-      content:
-        '<p>সকল অভিভাবক ও শিক্ষার্থীদের অবগতির জন্য জানানো যাচ্ছে যে, আগামী <strong>২৫ নভেম্বর</strong> হতে বার্ষিক পরীক্ষা শুরু হবে। পরীক্ষার পূর্বেই যাবতীয় বকেয়া ফি পরিশোধ করে অফিস কক্ষ থেকে প্রবেশপত্র সংগ্রহের জন্য অনুরোধ করা হচ্ছে।</p>',
-    },
-    {
-      id: 'not-02',
-      title: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস উপলক্ষে ছুটি',
-      category: 'HOLIDAY',
-      publishedDate: '১৮ ফেব্রুয়ারি ২০২৬',
-      isImportant: false,
-      targetAudience: 'সকল',
-      isRead: true,
-      content:
-        '<p>আগামী <strong>২১ ফেব্রুয়ারি</strong> আন্তর্জাতিক মাতৃভাষা দিবস উপলক্ষে বিদ্যালয় বন্ধ থাকবে। সকালে জাতীয় পতাকা উত্তোলন ও প্রভাতফেরী অনুষ্ঠিত হবে।</p>',
-    },
-    {
-      id: 'not-03',
-      title: 'নভেম্বর মেয়াদের টিউশন ফি অনলাইন পরিশোধ সংক্রান্ত',
-      category: 'FEE',
-      publishedDate: '১ নভেম্বর ২০২৬',
-      isImportant: false,
-      targetAudience: 'সকল অভিভাবক',
-      isRead: false,
-      content:
-        '<p>অভিভাবকবৃন্দ এখন ঘরে বসেই <em>বিকাশ, নগদ ও ভিসা/মাস্টারকার্ডের</em> মাধ্যমে কোনো লাইনে না দাঁড়িয়ে পোর্টাল থেকে তাৎক্ষণিক ফি পরিশোধ ও রসিদ ডাউনলোড করতে পারবেন।</p>',
-    },
-  ]);
+  const loadNotices = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await apiClient.get<{ data?: RawNoticeSummary[] } | RawNoticeSummary[]>(
+        '/api/v1/notices?limit=50',
+      );
+      const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      setNotices(list.map(mapNotice));
+    } catch (err) {
+      const message =
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'নোটিশ তালিকা লোড করা সম্ভব হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।';
+      setError(message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  const toggleReadStatus = (id: string) => {
-    setNotices((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: !n.isRead } : n)));
+  useEffect(() => {
+    void loadNotices();
+  }, [loadNotices]);
+
+  const markAsRead = async (id: string) => {
+    const target = notices.find((n) => n.id === id);
+    if (!target || target.isRead || markingIds[id]) return;
+
+    setMarkingIds((prev) => ({ ...prev, [id]: true }));
+    try {
+      await apiClient.post(`/api/v1/notices/${encodeURIComponent(id)}/read`, {});
+      setNotices((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    } catch (err) {
+      const message =
+        err instanceof ApiClientError ? err.userMessage : 'পঠিত হিসেবে চিহ্নিত করা যায়নি।';
+      setError(message);
+    } finally {
+      setMarkingIds((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
   };
 
-  const markAllAsRead = () => {
-    setNotices((prev) => prev.map((n) => ({ ...n, isRead: true })));
+  const markAllAsRead = async () => {
+    const unread = notices.filter((n) => !n.isRead);
+    if (unread.length === 0 || isMarkingAll) return;
+
+    setIsMarkingAll(true);
+    setError(null);
+    try {
+      const results = await Promise.allSettled(
+        unread.map((n) => apiClient.post(`/api/v1/notices/${encodeURIComponent(n.id)}/read`, {})),
+      );
+      const succeededIds = new Set<string>();
+      results.forEach((result, index) => {
+        const notice = unread[index];
+        if (result.status === 'fulfilled' && notice) {
+          succeededIds.add(notice.id);
+        }
+      });
+      if (succeededIds.size > 0) {
+        setNotices((prev) =>
+          prev.map((n) => (succeededIds.has(n.id) ? { ...n, isRead: true } : n)),
+        );
+      }
+      if (succeededIds.size < unread.length) {
+        setError('কিছু নোটিশ পঠিত হিসেবে চিহ্নিত করা যায়নি।');
+      }
+    } finally {
+      setIsMarkingAll(false);
+    }
   };
 
   const filteredNotices = notices.filter(
@@ -86,10 +196,11 @@ export default function PortalNoticesPage() {
         {unreadCount > 0 && (
           <button
             type="button"
-            onClick={markAllAsRead}
-            className="text-xs font-semibold text-brand-primary hover:underline self-start sm:self-auto"
+            disabled={isMarkingAll}
+            onClick={() => void markAllAsRead()}
+            className="text-xs font-semibold text-brand-primary hover:underline self-start sm:self-auto disabled:opacity-50"
           >
-            ✓ সবগুলো পঠিত হিসেবে চিহ্নিত করুন
+            {isMarkingAll ? 'আপডেট হচ্ছে...' : '✓ সবগুলো পঠিত হিসেবে চিহ্নিত করুন'}
           </button>
         )}
       </div>
@@ -101,6 +212,7 @@ export default function PortalNoticesPage() {
           { id: 'EXAM', label: 'পরীক্ষা' },
           { id: 'HOLIDAY', label: 'ছুটি' },
           { id: 'FEE', label: 'ফি সংক্রান্ত' },
+          { id: 'GENERAL', label: 'সাধারণ' },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -117,10 +229,31 @@ export default function PortalNoticesPage() {
         ))}
       </div>
 
+      {/* Error State */}
+      {error && (
+        <div
+          role="alert"
+          className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-800 flex items-center justify-between gap-3"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadNotices()}
+            className="px-3 py-1.5 bg-white border border-red-300 text-red-700 rounded-lg font-semibold hover:bg-red-50 whitespace-nowrap"
+          >
+            আবার চেষ্টা করুন
+          </button>
+        </div>
+      )}
+
       {/* Notices List */}
       <div className="space-y-3">
-        {filteredNotices.length === 0 ? (
-          <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-slate-400">
+        {isLoading ? (
+          <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-slate-400 text-xs">
+            নোটিশ লোড হচ্ছে...
+          </div>
+        ) : filteredNotices.length === 0 ? (
+          <div className="p-8 text-center bg-white rounded-2xl border border-slate-200 text-slate-400 text-xs">
             এই ক্যাটাগরিতে কোনো নোটিশ নেই।
           </div>
         ) : (
@@ -139,7 +272,9 @@ export default function PortalNoticesPage() {
                         ? 'পরীক্ষা'
                         : notice.category === 'HOLIDAY'
                           ? 'ছুটি'
-                          : 'ফি'}
+                          : notice.category === 'FEE'
+                            ? 'ফি'
+                            : 'সাধারণ'}
                     </span>
                     {notice.isImportant && (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-100 text-red-700">
@@ -158,14 +293,19 @@ export default function PortalNoticesPage() {
                 <div>
                   <button
                     type="button"
-                    onClick={() => toggleReadStatus(notice.id)}
-                    className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-all ${
+                    disabled={notice.isRead || Boolean(markingIds[notice.id])}
+                    onClick={() => void markAsRead(notice.id)}
+                    className={`text-xs px-2.5 py-1 rounded-lg border font-medium transition-all disabled:opacity-70 ${
                       notice.isRead
-                        ? 'border-slate-200 text-slate-500 hover:bg-slate-50'
+                        ? 'border-slate-200 text-slate-500'
                         : 'border-brand-primary text-brand-primary bg-white hover:bg-brand-primary/10 font-bold'
                     }`}
                   >
-                    {notice.isRead ? '✓ পঠিত' : 'পড়ুন ও নিশ্চিত করুন'}
+                    {markingIds[notice.id]
+                      ? 'সংরক্ষণ হচ্ছে...'
+                      : notice.isRead
+                        ? '✓ পঠিত'
+                        : 'পড়ুন ও নিশ্চিত করুন'}
                   </button>
                 </div>
               </div>

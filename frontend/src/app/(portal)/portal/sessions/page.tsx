@@ -1,50 +1,88 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { Button, ConfirmDialog } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 
 interface PortalSession {
   id: string;
-  ip: string;
-  device: string;
-  isCurrent: boolean;
-  lastActive: string;
+  ipAddress?: string;
+  userAgent?: string;
+  isCurrent?: boolean;
+  createdAt?: string;
+  lastUsedAt?: string;
 }
 
 export default function PortalSessionsPage() {
-  const [sessions, setSessions] = useState<PortalSession[]>([
-    {
-      id: 'sess-current',
-      ip: '103.145.23.45',
-      device: 'Chrome Mobile / Android (বর্তমান ডিভাইস)',
-      isCurrent: true,
-      lastActive: 'আজ দুপুর ৩:২০',
-    },
-    {
-      id: 'sess-old-1',
-      ip: '103.145.23.12',
-      device: 'Safari / iOS iPhone',
-      isCurrent: false,
-      lastActive: 'গতকাল রাত ৮:১৫',
-    },
-  ]);
-
+  const [sessions, setSessions] = useState<PortalSession[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null);
   const [showRevokeAllConfirm, setShowRevokeAllConfirm] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleRevokeSingle = (sessionId: string) => {
-    setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-    setRevokingSessionId(null);
-    setSuccessMessage('সেশনটি সফলভাবে বাতিল (Revoked) করা হয়েছে।');
+  const loadSessions = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await apiClient.get<
+        PortalSession[] | { sessions?: PortalSession[]; data?: PortalSession[] }
+      >('/api/v1/auth/sessions');
+      const list = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.sessions)
+          ? res.sessions
+          : Array.isArray(res?.data)
+            ? res.data
+            : [];
+      setSessions(list);
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+      } else {
+        setErrorMessage('সক্রিয় সেশন তালিকা লোড করা যায়নি।');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSessions();
+  }, [loadSessions]);
+
+  const handleRevokeSingle = async (sessionId: string) => {
+    setErrorMessage(null);
+    try {
+      await apiClient.delete(`/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      setSuccessMessage('সেশনটি সফলভাবে বাতিল (Revoked) করা হয়েছে।');
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof ApiClientError ? err.userMessage : 'সেশন বাতিল করতে সমস্যা হয়েছে।',
+      );
+    } finally {
+      setRevokingSessionId(null);
+    }
   };
 
-  const handleRevokeAllOther = () => {
-    setSessions((prev) => prev.filter((s) => s.isCurrent));
-    setShowRevokeAllConfirm(false);
-    setSuccessMessage('বর্তমান ডিভাইস ব্যতীত অন্য সকল সক্রিয় সেশন বাতিল করা হয়েছে।');
+  const handleRevokeAllOther = async () => {
+    setErrorMessage(null);
+    try {
+      const others = sessions.filter((s) => !s.isCurrent);
+      await Promise.all(
+        others.map((s) => apiClient.delete(`/api/v1/auth/sessions/${encodeURIComponent(s.id)}`)),
+      );
+      setSessions((prev) => prev.filter((s) => s.isCurrent));
+      setSuccessMessage('বর্তমান ডিভাইস ব্যতীত অন্য সকল সক্রিয় সেশন বাতিল করা হয়েছে।');
+    } catch (err: unknown) {
+      setErrorMessage(
+        err instanceof ApiClientError ? err.userMessage : 'সেশনগুলো বাতিল করতে সমস্যা হয়েছে।',
+      );
+    } finally {
+      setShowRevokeAllConfirm(false);
+    }
   };
 
   return (
@@ -66,6 +104,15 @@ export default function PortalSessionsPage() {
         </Link>
       </div>
 
+      {errorMessage && (
+        <div
+          role="alert"
+          className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl"
+        >
+          {errorMessage}
+        </div>
+      )}
+
       {successMessage && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl font-medium">
           {successMessage}
@@ -74,38 +121,50 @@ export default function PortalSessionsPage() {
 
       {/* Sessions List */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs divide-y divide-slate-100 overflow-hidden">
-        {sessions.map((sess) => (
-          <div key={sess.id} className="p-4 flex items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                <span className="text-xs font-bold text-slate-900">{sess.device}</span>
-                {sess.isCurrent && (
-                  <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                    বর্তমান
+        {isLoading ? (
+          <p className="p-6 text-center text-xs text-slate-400">সেশন লোড হচ্ছে...</p>
+        ) : sessions.length === 0 ? (
+          <p className="p-6 text-center text-xs text-slate-500">কোনো সক্রিয় সেশন পাওয়া যায়নি।</p>
+        ) : (
+          sessions.map((sess) => (
+            <div key={sess.id} className="p-4 flex items-center justify-between gap-3">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center space-x-2 rtl:space-x-reverse">
+                  <span className="text-xs font-bold text-slate-900 truncate">
+                    {sess.userAgent || 'Unknown Device'}
                   </span>
-                )}
+                  {sess.isCurrent && (
+                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full shrink-0">
+                      বর্তমান
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 font-mono">
+                  আইপি: {sess.ipAddress || '-'} •{' '}
+                  {sess.lastUsedAt || sess.createdAt
+                    ? new Date(sess.lastUsedAt || sess.createdAt!).toLocaleString('bn-BD', {
+                        timeZone: 'Asia/Dhaka',
+                      })
+                    : '-'}
+                </p>
               </div>
-              <p className="text-[11px] text-slate-500 font-mono">
-                আইপি: {sess.ip} • {sess.lastActive}
-              </p>
-            </div>
 
-            {!sess.isCurrent && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 flex-shrink-0"
-                onClick={() => setRevokingSessionId(sess.id)}
-              >
-                বাতিল করুন
-              </Button>
-            )}
-          </div>
-        ))}
+              {!sess.isCurrent && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 flex-shrink-0"
+                  onClick={() => setRevokingSessionId(sess.id)}
+                >
+                  বাতিল করুন
+                </Button>
+              )}
+            </div>
+          ))
+        )}
       </div>
 
-      {/* Bulk Revoke Button */}
       {sessions.filter((s) => !s.isCurrent).length > 0 && (
         <Button
           type="button"
@@ -117,11 +176,10 @@ export default function PortalSessionsPage() {
         </Button>
       )}
 
-      {/* Confirm Single Revoke */}
       <ConfirmDialog
         isOpen={Boolean(revokingSessionId)}
         onCancel={() => setRevokingSessionId(null)}
-        onConfirm={() => revokingSessionId && handleRevokeSingle(revokingSessionId)}
+        onConfirm={() => revokingSessionId && void handleRevokeSingle(revokingSessionId)}
         title="সেশন বাতিল নিশ্চিতকরণ"
         message="আপনি কি নিশ্চিতভাবে এই ডিভাইস থেকে লগআউট করতে চান? ব্যবহারকারীকে পুনরায় পাসওয়ার্ড দিয়ে প্রবেশ করতে হবে।"
         confirmLabel="হ্যাঁ, বাতিল করুন"
@@ -129,11 +187,10 @@ export default function PortalSessionsPage() {
         isDestructive={true}
       />
 
-      {/* Confirm Revoke All */}
       <ConfirmDialog
         isOpen={showRevokeAllConfirm}
         onCancel={() => setShowRevokeAllConfirm(false)}
-        onConfirm={handleRevokeAllOther}
+        onConfirm={() => void handleRevokeAllOther()}
         title="অন্য সকল ডিভাইস থেকে লগআউট"
         message="বর্তমান ডিভাইস ছাড়া অন্য সমস্ত মোবাইল ও কম্পিউটার সেশন অবিলম্বে নিষ্ক্রিয় করা হবে। আপনি কি নিশ্চিত?"
         confirmLabel="হ্যাঁ, সব বাতিল করুন"

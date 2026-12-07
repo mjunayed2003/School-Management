@@ -1117,11 +1117,42 @@ export class AuthService implements AuthPublicService {
         },
       });
 
-      // 4. Generate new JWT access token
+      // 4. Resolve user's actual primary role so refreshed JWT preserves full RBAC permissions
+      let resolvedRole = 'USER';
+      if (tx.userRole?.findMany) {
+        const userRoles = await tx.userRole.findMany({
+          where: { tenantId, userId: tokenRecord.userId },
+          include: { role: true },
+        });
+        const roleNames = userRoles
+          .map((ur: { role?: { name?: string | null } | null }) => ur.role?.name)
+          .filter((name): name is string => Boolean(name));
+        if (roleNames.length > 0) {
+          const priorityOrder = [
+            'SUPER_ADMIN',
+            'OWNER',
+            'PRINCIPAL',
+            'HEADMASTER',
+            'ADMIN',
+            'ACCOUNTANT',
+            'HR_MANAGER',
+            'CLASS_TEACHER',
+            'TEACHER',
+            'LIBRARIAN',
+            'STAFF',
+            'GUARDIAN',
+            'STUDENT',
+          ];
+          const matched = priorityOrder.find((p) => roleNames.some((rn) => rn.toUpperCase() === p));
+          resolvedRole = matched ?? roleNames[0]!.toUpperCase();
+        }
+      }
+
+      // 5. Generate new JWT access token with preserved role
       const accessToken = this.tokenService.generateAccessToken({
         userId: tokenRecord.userId,
         tenantId,
-        userType: 'USER',
+        userType: resolvedRole,
         sessionId: newSession.id,
         mfaVerified: Boolean(tokenRecord.user?.twoFactorEnabled),
       });
@@ -1130,6 +1161,7 @@ export class AuthService implements AuthPublicService {
         accessToken,
         refreshToken: newOpaqueRefresh.token,
         sessionId: newSession.id,
+        role: resolvedRole,
       };
     });
   }

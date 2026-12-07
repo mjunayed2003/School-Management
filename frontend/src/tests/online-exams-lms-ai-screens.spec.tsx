@@ -253,65 +253,182 @@ describe('LMS, Online Exams & AI Screens Unit/Integration Tests', () => {
   });
 
   describe('4. Online Exam Taking Screen (Authoritative Timer & Zero Answer Keys)', () => {
+    function mockStartExamAttempt() {
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/online-exams/attempts/exam-201/start') {
+          return {
+            attemptId: 'att-201',
+            examId: 'exam-201',
+            attemptNumber: 1,
+            startedAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+            expiresAt: new Date(Date.now() + 25 * 60 * 1000).toISOString(),
+            durationSecondsRemaining: 1500,
+            activeSessionToken: 'sess-tok-201',
+            questions: [
+              {
+                questionId: 'q-101',
+                orderIndex: 0,
+                type: 'MCQ',
+                questionText: 'নিচের কোনটি ভেক্টর রাশি?',
+                points: 2,
+                options: [
+                  { id: 'opt-a', text: 'ভর' },
+                  { id: 'opt-b', text: 'বেগ' },
+                  { id: 'opt-c', text: 'সময়' },
+                  { id: 'opt-d', text: 'দূরত্ব' },
+                ],
+              },
+            ],
+            autosavedAnswers: [
+              {
+                questionId: 'q-101',
+                selectedOptionIds: ['opt-b'],
+                textAnswer: null,
+              },
+            ],
+          };
+        }
+        return { success: true };
+      });
+      return { getSpy, postSpy };
+    }
+
     it('renders questions with ZERO answer keys in the DOM or element attributes', async () => {
-      await act(async () => {
-        renderWithUser(
-          <OnlineExamTakingPage params={Promise.resolve({ examId: 'exam-201' })} />,
-          studentUser,
-        );
-      });
+      const { getSpy, postSpy } = mockStartExamAttempt();
 
-      // Wait for questions to load
-      await waitFor(() => {
-        expect(screen.getByText('পদার্থবিজ্ঞান ১ম সাময়িক অনলাইন টেস্ট (গতি ও বল)')).toBeDefined();
-      });
+      try {
+        await act(async () => {
+          renderWithUser(
+            <OnlineExamTakingPage params={Promise.resolve({ examId: 'exam-201' })} />,
+            studentUser,
+          );
+        });
 
-      // Verify question text appears
-      expect(screen.getByText('নিচের কোনটি ভেক্টর রাশি?')).toBeDefined();
+        // Wait for questions to load
+        expect(await screen.findByText(/অনলাইন পরীক্ষা \(প্রচেষ্টা #1\)/)).toBeDefined();
 
-      // Ensure NO correct option indicator or answer keys appear
-      expect(screen.queryByText('সঠিক উত্তর')).toBeNull();
-      expect(screen.queryByText('isCorrect')).toBeNull();
-      expect(screen.queryByText('answerKey')).toBeNull();
-      expect(screen.queryByText('correctAnswers')).toBeNull();
+        // Verify question text appears
+        expect(screen.getByText('নিচের কোনটি ভেক্টর রাশি?')).toBeDefined();
+
+        // Ensure NO correct option indicator or answer keys appear
+        expect(screen.queryByText('সঠিক উত্তর')).toBeNull();
+        expect(screen.queryByText('isCorrect')).toBeNull();
+        expect(screen.queryByText('answerKey')).toBeNull();
+        expect(screen.queryByText('correctAnswers')).toBeNull();
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
 
     it('handles reconnect by restoring existing answers and server-driven timer countdown', async () => {
-      await act(async () => {
-        renderWithUser(
-          <OnlineExamTakingPage params={Promise.resolve({ examId: 'exam-201' })} />,
-          studentUser,
-        );
-      });
+      const { getSpy, postSpy } = mockStartExamAttempt();
 
-      await waitFor(() => {
-        expect(screen.getByText('পদার্থবিজ্ঞান ১ম সাময়িক অনলাইন টেস্ট (গতি ও বল)')).toBeDefined();
-      });
+      try {
+        await act(async () => {
+          renderWithUser(
+            <OnlineExamTakingPage params={Promise.resolve({ examId: 'exam-201' })} />,
+            studentUser,
+          );
+        });
 
-      // q-101 was preloaded with option 'opt-b' in savedAnswers
-      // Option 'বেগ' should have the active dot
-      expect(screen.getByText('বেগ')).toBeDefined();
+        expect(await screen.findByText(/অনলাইন পরীক্ষা \(প্রচেষ্টা #1\)/)).toBeDefined();
 
-      // Verify authoritative timer display exists
-      expect(screen.getByText(/⏱️/)).toBeDefined();
+        // q-101 was preloaded with option 'opt-b' in autosavedAnswers
+        // Option 'বেগ' should be rendered and have the active dot '●'
+        const selectedOptionText = screen.getByText('বেগ');
+        expect(selectedOptionText).toBeDefined();
+        expect(selectedOptionText.closest('button')?.textContent).toContain('●');
+
+        // Verify authoritative timer display exists
+        expect(screen.getByText(/⏱️/)).toBeDefined();
+        expect(screen.getByText(/25:00|24:59/)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
   });
 
   describe('5. Guardian Portal Child Progress Scoping', () => {
-    it('renders course completion and exam marks strictly for the linked child', () => {
-      renderWithUser(<GuardianChildProgressPage />, guardianUser);
+    it('renders course completion and exam marks strictly for the linked child', async () => {
+      const linkedChildId = '33333333-3333-4333-8333-333333333333';
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return {
+            data: [
+              {
+                id: linkedChildId,
+                studentCode: 'STD-10-005',
+                nameBn: 'আব্দুর রহমান',
+                nameEn: 'Abdur Rahman',
+                currentLevelId: 'lvl-10',
+                currentSectionId: 'sec-sci',
+                currentRollNumber: '5',
+              },
+            ],
+          };
+        }
+        if (url === '/api/v1/academic-structure/levels') {
+          return [{ id: 'lvl-10', name: 'Class 10', nameBn: '১০ম শ্রেণি' }];
+        }
+        if (url === '/api/v1/academic-structure/sections') {
+          return [{ id: 'sec-sci', name: 'বিজ্ঞান' }];
+        }
+        if (url === `/api/v1/lms/courses?studentId=${linkedChildId}`) {
+          return [
+            {
+              id: 'course-phy-10',
+              title: '১০ম শ্রেণি পদার্থবিজ্ঞান (গতি, বল ও শক্তি)',
+              subject: { name: 'পদার্থবিজ্ঞান' },
+              teacher: { nameBn: 'মোঃ রফিকুল ইসলাম' },
+              totalLessons: 12,
+              completedLessons: 7,
+              updatedAt: '2026-11-20T10:00:00Z',
+            },
+          ];
+        }
+        if (url === `/api/v1/online-exams?studentId=${linkedChildId}`) {
+          return [
+            {
+              id: 'exam-chem-3',
+              title: 'রসায়ন অধ্যায় ৩ মূল্যায়ন পরীক্ষা',
+              subject: { name: 'রসায়ন' },
+              score: 26,
+              maxScore: 30,
+              submittedAt: '2026-11-19T10:00:00Z',
+            },
+          ];
+        }
+        if (url === `/api/v1/lms/assignments?studentId=${linkedChildId}`) {
+          return [];
+        }
+        return [];
+      });
 
-      // Verify guardian child progress view
-      expect(screen.getByText('সন্তানের অনলাইন কোর্স ও মূল্যায়ন অগ্রগতি')).toBeDefined();
-      expect(screen.getByText(/ভেরিফাইড অভিভাবক/)).toBeDefined();
+      try {
+        renderWithUser(<GuardianChildProgressPage />, guardianUser);
 
-      // Verify course progress bars
-      expect(screen.getByText('১০ম শ্রেণি পদার্থবিজ্ঞান (গতি, বল ও শক্তি)')).toBeDefined();
-      expect(screen.getByText(/7\/12 পাঠ সম্পন্ন \(58%\)/)).toBeDefined();
+        // Verify guardian child progress view
+        expect(screen.getByText('সন্তানের অনলাইন কোর্স ও মূল্যায়ন অগ্রগতি')).toBeDefined();
+        expect(screen.getByText(/ভেরিফাইড অভিভাবক/)).toBeDefined();
 
-      // Verify exam results
-      expect(screen.getByText('রসায়ন অধ্যায় ৩ মূল্যায়ন পরীক্ষা')).toBeDefined();
-      expect(screen.getByText('26 / 30')).toBeDefined();
+        // Verify course progress bars scoped to linked child
+        expect(await screen.findByText('১০ম শ্রেণি পদার্থবিজ্ঞান (গতি, বল ও শক্তি)')).toBeDefined();
+        expect(screen.getByText(/7\/12 পাঠ সম্পন্ন \(58%\)/)).toBeDefined();
+
+        // Verify exam results scoped to linked child
+        expect(screen.getByText('রসায়ন অধ্যায় ৩ মূল্যায়ন পরীক্ষা')).toBeDefined();
+        expect(screen.getByText('26 / 30')).toBeDefined();
+
+        // Verify API queries were strictly scoped to linkedChildId
+        expect(getSpy).toHaveBeenCalledWith(`/api/v1/lms/courses?studentId=${linkedChildId}`);
+        expect(getSpy).toHaveBeenCalledWith(`/api/v1/online-exams?studentId=${linkedChildId}`);
+        expect(getSpy).toHaveBeenCalledWith(`/api/v1/lms/assignments?studentId=${linkedChildId}`);
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 });

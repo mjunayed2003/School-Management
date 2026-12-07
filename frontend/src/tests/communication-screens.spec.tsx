@@ -1,6 +1,6 @@
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -45,6 +45,10 @@ function renderWithUser(ui: React.ReactElement, user: CurrentUser) {
 }
 
 describe('Communication, Academics & Security Screens', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   const guardianUser: CurrentUser = {
     id: 'usr-guardian-1',
     name: 'সুলতানা রাজিয়া (Guardian)',
@@ -60,51 +64,109 @@ describe('Communication, Academics & Security Screens', () => {
   };
 
   describe('1. Parent-Teacher Messaging & Recipient Isolation', () => {
-    it('guardian sees only assigned child teachers in recipient list and office', () => {
-      renderWithUser(<PortalMessagingPage />, guardianUser);
+    const mockMessagingApi = () =>
+      vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/messaging/conversations')) {
+          return { data: [] };
+        }
+        if (url === '/api/v1/messaging/config') {
+          return {
+            quietHoursEnabled: false,
+            quietHoursStartUtc: '16:00',
+            quietHoursEndUtc: '01:00',
+            allowStudentMessaging: false,
+          };
+        }
+        if (url.startsWith('/api/v1/teachers')) {
+          return {
+            data: [
+              {
+                id: 't-1',
+                userId: 'usr-teacher-1',
+                nameBn: 'মোঃ আব্দুল্লাহ স্যার',
+                department: 'গণিত',
+                designation: 'শ্রেণি শিক্ষক',
+              },
+              {
+                id: 't-2',
+                userId: 'usr-teacher-2',
+                nameBn: 'তানজিলা তাসনিম ম্যাম',
+                department: 'ইংরেজি',
+                designation: 'বিষয় শিক্ষক',
+              },
+              {
+                id: 't-3',
+                userId: 'usr-office-1',
+                nameBn: 'প্রধান শিক্ষক / প্রশাসন সেল',
+                department: 'প্রশাসন',
+                designation: 'প্রধান কার্যালয়',
+              },
+            ],
+          };
+        }
+        return [];
+      });
 
-      // Open new conversation modal
-      const newChatBtn = screen.getByText('+ নতুন বার্তা লিখুন');
-      fireEvent.click(newChatBtn);
+    it('guardian sees only assigned child teachers in recipient list and office', async () => {
+      const getSpy = mockMessagingApi();
+      try {
+        renderWithUser(<PortalMessagingPage />, guardianUser);
 
-      // Verify prompt modal title
-      expect(screen.getByText('নতুন বার্তা শুরু করুন')).toBeDefined();
+        // Open new conversation modal
+        const newChatBtn = screen.getByText('+ নতুন বার্তা লিখুন');
+        fireEvent.click(newChatBtn);
 
-      // Recipient select options must only contain assigned teachers or administration
-      const select = screen.getByRole('combobox') as HTMLSelectElement;
-      const options = Array.from(select.options).map((opt) => opt.text);
+        // Verify prompt modal title
+        expect(await screen.findByText('নতুন বার্তা শুরু করুন')).toBeDefined();
 
-      // Check assigned teachers are present
-      expect(options.some((t) => t.includes('মোঃ আব্দুল্লাহ স্যার'))).toBe(true);
-      expect(options.some((t) => t.includes('তানজিলা তাসনিম ম্যাম'))).toBe(true);
-      expect(options.some((t) => t.includes('প্রধান শিক্ষক / প্রশাসন সেল'))).toBe(true);
+        // Recipient select options must only contain assigned teachers or administration
+        const select = (await screen.findByRole('combobox')) as HTMLSelectElement;
+        const options = Array.from(select.options).map((opt) => opt.text);
 
-      // Must NOT include unrelated random teachers or arbitrary recipients
-      expect(options.some((t) => t.includes('অন্য বিভাগের শিক্ষক'))).toBe(false);
-      expect(options.some((t) => t.includes('অন্য অভিভাবক'))).toBe(false);
+        // Check assigned teachers are present
+        expect(options.some((t) => t.includes('মোঃ আব্দুল্লাহ স্যার'))).toBe(true);
+        expect(options.some((t) => t.includes('তানজিলা তাসনিম ম্যাম'))).toBe(true);
+        expect(options.some((t) => t.includes('প্রধান শিক্ষক / প্রশাসন সেল'))).toBe(true);
+
+        // Must NOT include unrelated random teachers or arbitrary recipients
+        expect(options.some((t) => t.includes('অন্য বিভাগের শিক্ষক'))).toBe(false);
+        expect(options.some((t) => t.includes('অন্য অভিভাবক'))).toBe(false);
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
     it('document title stays generic and never exposes message text', () => {
-      renderWithUser(<PortalMessagingPage />, guardianUser);
-      expect(document.title).toBe('বার্তা ও যোগাযোগ | স্মার্ট ক্যাম্পাস');
-      expect(document.title).not.toContain('আসসালামু আলাইকুম');
+      const getSpy = mockMessagingApi();
+      try {
+        renderWithUser(<PortalMessagingPage />, guardianUser);
+        expect(document.title).toBe('বার্তা ও যোগাযোগ | স্মার্ট ক্যাম্পাস');
+        expect(document.title).not.toContain('আসসালামু আলাইকুম');
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
     it('no message contents stored in client storage', () => {
-      renderWithUser(<PortalMessagingPage />, guardianUser);
+      const getSpy = mockMessagingApi();
+      try {
+        renderWithUser(<PortalMessagingPage />, guardianUser);
 
-      if (typeof window !== 'undefined' && window.localStorage) {
-        for (let i = 0; i < window.localStorage.length; i++) {
-          const key = window.localStorage.key(i) || '';
-          expect(key).not.toContain('message');
-          expect(key).not.toContain('chat');
+        if (typeof window !== 'undefined' && window.localStorage) {
+          for (let i = 0; i < window.localStorage.length; i++) {
+            const key = window.localStorage.key(i) || '';
+            expect(key).not.toContain('message');
+            expect(key).not.toContain('chat');
+          }
         }
-      }
-      if (typeof window !== 'undefined' && window.sessionStorage) {
-        for (let i = 0; i < window.sessionStorage.length; i++) {
-          const key = window.sessionStorage.key(i) || '';
-          expect(key).not.toContain('message');
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          for (let i = 0; i < window.sessionStorage.length; i++) {
+            const key = window.sessionStorage.key(i) || '';
+            expect(key).not.toContain('message');
+          }
         }
+      } finally {
+        getSpy.mockRestore();
       }
     });
   });
@@ -135,46 +197,90 @@ describe('Communication, Academics & Security Screens', () => {
 
   describe('3. Anonymous Feedback & Complaint Flow', () => {
     it('submits complaint anonymously and generates CMP- tracking receipt', async () => {
-      renderWithUser(<PortalComplaintsPage />, guardianUser);
-
-      // Fill in complaint form
-      const titleInput = screen.getByPlaceholderText(/সংক্ষেপে অভিযোগ বা পরামর্শের মূল কথা/i);
-      const descInput = screen.getByPlaceholderText(/ঘটনাক্রম, স্থান, সময়/i);
-      const anonCheckbox = screen.getByLabelText(/সম্পূর্ণ বেনামে \(Anonymous\) দাখিল করতে চাই/i);
-
-      fireEvent.change(titleInput, { target: { value: 'ক্যান্টিনের বিশুদ্ধ পানির ফিল্টার নষ্ট' } });
-      fireEvent.change(descInput, {
-        target: { value: '৩য় তলার ফিল্টারে ময়লা পানি আসছে, দ্রুত মেরামত আবশ্যক।' },
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+        id: 'cmp-anon-1',
+        trackingCode: 'CMP-2026-4821',
+        status: 'OPEN',
       });
-      fireEvent.click(anonCheckbox);
 
-      const submitBtn = screen.getByText('আবেদন দাখিল করুন');
-      fireEvent.click(submitBtn);
+      try {
+        renderWithUser(<PortalComplaintsPage />, guardianUser);
 
-      // Verify success receipt display
-      const receiptElement = await screen.findByText(/আপনার গোপনীয় ট্র্যাকিং রসিদ কোড:/i);
-      expect(receiptElement).toBeDefined();
-      expect(screen.getByText(/CMP-2026-/i)).toBeDefined();
+        // Fill in complaint form
+        const titleInput = screen.getByPlaceholderText(/সংক্ষেপে অভিযোগ বা পরামর্শের মূল কথা/i);
+        const descInput = screen.getByPlaceholderText(/ঘটনাক্রম, স্থান, সময়/i);
+        const anonCheckbox = screen.getByLabelText(/সম্পূর্ণ বেনামে \(Anonymous\) দাখিল করতে চাই/i);
+
+        fireEvent.change(titleInput, { target: { value: 'ক্যান্টিনের বিশুদ্ধ পানির ফিল্টার নষ্ট' } });
+        fireEvent.change(descInput, {
+          target: { value: '৩য় তলার ফিল্টারে ময়লা পানি আসছে, দ্রুত মেরামত আবশ্যক।' },
+        });
+        fireEvent.click(anonCheckbox);
+
+        const submitBtn = screen.getByText('আবেদন দাখিল করুন');
+        fireEvent.click(submitBtn);
+
+        // Verify success receipt display and anonymous flag sent to backend
+        const receiptElement = await screen.findByText(/আপনার গোপনীয় ট্র্যাকিং রসিদ কোড:/i);
+        expect(receiptElement).toBeDefined();
+        expect(screen.getByText(/CMP-2026-/i)).toBeDefined();
+        expect(postSpy).toHaveBeenCalledWith(
+          '/api/v1/complaints',
+          expect.objectContaining({
+            isAnonymous: true,
+          }),
+        );
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
 
     it('tracks complaint status via tracking receipt code', async () => {
-      renderWithUser(<PortalComplaintsPage />, guardianUser);
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.includes('/api/v1/complaints?search=CMP-2026-1001')) {
+          return {
+            data: [
+              {
+                id: 'cmp-1001',
+                trackingCode: 'CMP-2026-1001',
+                category: 'FACILITY',
+                type: 'COMPLAINT',
+                status: 'IN_PROGRESS',
+                isAnonymous: true,
+                title: 'শ্রেণিকক্ষের ফ্যান ও লাইট নষ্ট',
+                resolutionSummary: 'ফ্যান ও লাইট মেরামতের কাজ প্রক্রিয়াধীন রয়েছে।',
+                dueDate: '2026-12-15T00:00:00Z',
+                createdAt: '2026-12-01T10:00:00Z',
+              },
+            ],
+          };
+        }
+        return [];
+      });
 
-      // Switch to tracking tab
-      const trackTabBtn = screen.getByText('রসিদ কোড দিয়ে স্ট্যাটাস ট্র্যাকিং');
-      fireEvent.click(trackTabBtn);
+      try {
+        renderWithUser(<PortalComplaintsPage />, guardianUser);
 
-      const trackInput = screen.getByPlaceholderText('CMP-2026-XXXX');
-      const searchBtn = screen.getByText('অনুসন্ধান');
+        // Switch to tracking tab
+        const trackTabBtn = screen.getByText('রসিদ কোড দিয়ে স্ট্যাটাস ট্র্যাকিং');
+        fireEvent.click(trackTabBtn);
 
-      fireEvent.change(trackInput, { target: { value: 'CMP-2026-1001' } });
-      fireEvent.click(searchBtn);
+        const trackInput = screen.getByPlaceholderText('CMP-XXXXXXXXXXXXXXXX');
+        const searchBtn = screen.getByText('অনুসন্ধান');
 
-      // Verify tracking result details
-      expect(await screen.findByText('CMP-2026-1001')).toBeDefined();
-      expect(screen.getByText('তদন্ত প্রক্রিয়াধীন')).toBeDefined();
-      expect(screen.getByText('বেনামী (Anonymous)')).toBeDefined();
-      expect(screen.getByText(/ফ্যান ও লাইট মেরামতের কাজ প্রক্রিয়াধীন/i)).toBeDefined();
+        fireEvent.change(trackInput, { target: { value: 'CMP-2026-1001' } });
+        fireEvent.click(searchBtn);
+
+        // Verify tracking result details
+        expect(await screen.findByText('CMP-2026-1001')).toBeDefined();
+        expect(screen.getByText('তদন্ত প্রক্রিয়াধীন')).toBeDefined();
+        expect(screen.getByText('বেনামী (Anonymous)')).toBeDefined();
+        expect(screen.getByText(/ফ্যান ও লাইট মেরামতের কাজ প্রক্রিয়াধীন/i)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
     it('staff complaints inbox loads live complaints from API and allows status resolution', async () => {
@@ -241,48 +347,107 @@ describe('Communication, Academics & Security Screens', () => {
   });
 
   describe('4. Notice Board & Audience Targeting', () => {
-    it('portal notices display category badges, read status, and safe content', () => {
-      renderWithUser(<PortalNoticesPage />, guardianUser);
+    it('portal notices display category badges, read status, and safe content', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/notices')) {
+          return {
+            data: [
+              {
+                id: 'not-1',
+                title: 'বার্ষিক পরীক্ষা ২০২৬-এর সময়সূচি প্রকাশিত',
+                body: '<p>সকল শ্রেণির বার্ষিক পরীক্ষা আগামী ১ ডিসেম্বর থেকে শুরু হবে।</p>',
+                targetType: 'ALL',
+                isPinned: true,
+                publishedAt: '2026-11-15T06:00:00Z',
+                createdAt: '2026-11-15T06:00:00Z',
+                hasRead: false,
+              },
+              {
+                id: 'not-2',
+                title: 'শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস উপলক্ষে ছুটি',
+                body: '<p>২১ ফেব্রুয়ারি বিদ্যালয় বন্ধ থাকবে।</p>',
+                targetType: 'ALL',
+                isPinned: false,
+                publishedAt: '2026-02-18T06:00:00Z',
+                createdAt: '2026-02-18T06:00:00Z',
+                hasRead: false,
+              },
+            ],
+          };
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true });
 
-      // Check notices exist
-      expect(screen.getByText(/বার্ষিক পরীক্ষা ২০২৬-এর সময়সূচি/i)).toBeDefined();
-      expect(screen.getByText(/শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস/i)).toBeDefined();
+      try {
+        renderWithUser(<PortalNoticesPage />, guardianUser);
 
-      // Read status toggle
-      const markButtons = screen.getAllByText('পড়ুন ও নিশ্চিত করুন');
-      expect(markButtons.length).toBeGreaterThan(0);
-      if (markButtons[0]) {
-        fireEvent.click(markButtons[0]);
+        // Check notices exist
+        expect(await screen.findByText(/বার্ষিক পরীক্ষা ২০২৬-এর সময়সূচি/i)).toBeDefined();
+        expect(screen.getByText(/শহীদ দিবস ও আন্তর্জাতিক মাতৃভাষা দিবস/i)).toBeDefined();
+
+        // Read status toggle
+        const markButtons = screen.getAllByText('পড়ুন ও নিশ্চিত করুন');
+        expect(markButtons.length).toBeGreaterThan(0);
+        if (markButtons[0]) {
+          fireEvent.click(markButtons[0]);
+        }
+
+        // Now marked as read
+        await waitFor(() => {
+          expect(screen.getAllByText('✓ পঠিত').length).toBeGreaterThan(0);
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
       }
-
-      // Now marked as read
-      expect(screen.getAllByText('✓ পঠিত').length).toBeGreaterThan(0);
     });
   });
 
   describe('5. Institutional Evaluation / Feedback Forms', () => {
     it('allows student/guardian to fill survey questions with rating and submit', async () => {
-      renderWithUser(<PortalFeedbackPage />, guardianUser);
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/complaints?type=SUGGESTION')) {
+          return { data: [] };
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+        id: 'fb-1',
+        trackingCode: 'CMP-FB-2026',
+        status: 'OPEN',
+      });
 
-      // Verify survey card
-      expect(screen.getByText(/শিক্ষক পাঠদান ও শ্রেণিকক্ষ কার্যকারিতা মূল্যায়ন/i)).toBeDefined();
+      try {
+        renderWithUser(<PortalFeedbackPage />, guardianUser);
 
-      // Start survey
-      const startBtn = screen.getByText('ফর্ম পূরণ করুন');
-      fireEvent.click(startBtn);
+        // Verify feedback page heading and open form
+        expect(screen.getByText(/মতামত ও মূল্যায়ন ফর্ম/i)).toBeDefined();
+        const startBtn = await screen.findByText('ফর্ম পূরণ করুন');
+        fireEvent.click(startBtn);
 
-      // Fill star rating
-      const ratingStars = screen.getAllByText(/⭐ 5/i);
-      if (ratingStars[0]) {
-        fireEvent.click(ratingStars[0]);
+        // Fill title
+        const titleInput = screen.getByPlaceholderText(/যেমন: শ্রেণিকক্ষ পাঠদান মূল্যায়ন/i);
+        fireEvent.change(titleInput, {
+          target: { value: 'শিক্ষক পাঠদান ও শ্রেণিকক্ষ কার্যকারিতা মূল্যায়ন' },
+        });
+
+        // Fill star rating
+        const ratingStars = screen.getAllByText(/⭐ 5/i);
+        if (ratingStars[0]) {
+          fireEvent.click(ratingStars[0]);
+        }
+
+        // Submit survey
+        const submitBtn = screen.getByText('ফর্ম জমা দিন');
+        fireEvent.click(submitBtn);
+
+        // Success message
+        expect(await screen.findByText(/ধন্যবাদ! আপনার মূল্যবান মতামত গৃহীত হয়েছে/i)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
       }
-
-      // Submit survey
-      const submitBtn = screen.getByText('ফর্ম জমা দিন');
-      fireEvent.click(submitBtn);
-
-      // Success message
-      expect(await screen.findByText(/ধন্যবাদ! আপনার মূল্যবান মতামত গৃহীত হয়েছে/i)).toBeDefined();
     });
 
     it('evaluation dashboard loads live performance cycles from HR API', async () => {

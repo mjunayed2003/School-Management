@@ -1,12 +1,50 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePortalChild } from '@/lib/portal/portal-child-context';
+import { apiClient } from '@/lib/api-client';
 import { Button } from '@/components/ui/index';
 
+interface PortalNoticeItem {
+  id: string;
+  title: string;
+  category?: string;
+  publishedAt?: string;
+  createdAt?: string;
+}
+
 export default function PortalDashboardPage() {
-  const { activeChild, childrenList, setActiveChildId, isGuardian } = usePortalChild();
+  const { activeChild, childrenList, setActiveChildId, isGuardian, isLoading } = usePortalChild();
+  const [recentNotices, setRecentNotices] = useState<PortalNoticeItem[]>([]);
+  const [loadingNotices, setLoadingNotices] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function loadNotices() {
+      setLoadingNotices(true);
+      try {
+        const res = await apiClient.get<PortalNoticeItem[] | { data?: PortalNoticeItem[] }>(
+          '/api/v1/notices?limit=3',
+        );
+        if (!active) return;
+        const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+        setRecentNotices(list.slice(0, 3));
+      } catch {
+        if (active) setRecentNotices([]);
+      } finally {
+        if (active) setLoadingNotices(false);
+      }
+    }
+    void loadNotices();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (isLoading) {
+    return <div className="p-8 text-center text-sm text-slate-500">শিক্ষার্থীর তথ্য লোড হচ্ছে...</div>;
+  }
 
   if (!activeChild) {
     return <div className="p-8 text-center text-slate-500">কোনো শিক্ষার্থীর তথ্য পাওয়া যায়নি।</div>;
@@ -14,7 +52,7 @@ export default function PortalDashboardPage() {
 
   return (
     <div className="space-y-5">
-      {/* Guardian Multiple Children Switcher Card (Mobile & Desktop) */}
+      {/* Guardian Multiple Children Switcher Card */}
       {isGuardian && childrenList.length > 1 && (
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-2xs space-y-2">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
@@ -66,7 +104,6 @@ export default function PortalDashboardPage() {
           </div>
         </div>
 
-        {/* Quick Highlights Grid */}
         <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-white/20 text-center">
           <div className="bg-white/10 p-2.5 rounded-xl backdrop-blur-xs">
             <p className="text-[10px] text-blue-100">উপস্থিতি</p>
@@ -83,13 +120,13 @@ export default function PortalDashboardPage() {
           <div className="bg-white/10 p-2.5 rounded-xl backdrop-blur-xs">
             <p className="text-[10px] text-blue-100">সর্বশেষ ফলাফল</p>
             <p className="text-base sm:text-lg font-bold font-mono mt-0.5">
-              {activeChild.latestGpa.toFixed(2)}
+              {activeChild.latestGpa > 0 ? activeChild.latestGpa.toFixed(2) : '-'}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Urgent Fee Due Alert (if any) */}
+      {/* Urgent Fee Due Alert */}
       {activeChild.unpaidFeesPoisha > 0 && (
         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center space-x-3 rtl:space-x-reverse">
@@ -99,9 +136,7 @@ export default function PortalDashboardPage() {
                 চলতি মেয়াদের ফি বকেয়া রয়েছে: ৳{' '}
                 {(activeChild.unpaidFeesPoisha / 100).toLocaleString('bn-BD')}
               </p>
-              <p className="text-[11px] text-amber-800">
-                দেরি ফি এড়াতে বিকাশ, নগদ বা কার্ডের মাধ্যমে অনলাইনে পরিশোধ করুন
-              </p>
+              <p className="text-[11px] text-amber-800">দেরি ফি এড়াতে অনলাইনে পরিশোধ করুন</p>
             </div>
           </div>
           <Link href="/portal/fees">
@@ -117,7 +152,7 @@ export default function PortalDashboardPage() {
         </div>
       )}
 
-      {/* Quick Action Cards Grid (Touch Friendly) */}
+      {/* Quick Action Cards Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Link
           href="/portal/attendance"
@@ -149,7 +184,7 @@ export default function PortalDashboardPage() {
         </Link>
       </div>
 
-      {/* Recent School Notice Snippet */}
+      {/* Live Recent School Notices */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
         <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
           <h2 className="font-bold text-slate-900 text-sm">সর্বশেষ স্কুল নোটিশ</h2>
@@ -160,27 +195,44 @@ export default function PortalDashboardPage() {
             সব নোটিশ দেখুন →
           </Link>
         </div>
-        <div className="space-y-2">
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start justify-between gap-3">
-            <div>
-              <span className="inline-block text-[10px] font-bold bg-brand-primary/10 text-brand-primary px-2 py-0.5 rounded mb-1">
-                পরীক্ষা
-              </span>
-              <p className="text-xs font-bold text-slate-900 leading-snug">
-                ২০২৬ শিক্ষাবর্ষের বার্ষিক পরীক্ষা রুটিন ও আসন বিন্যাস প্রকাশ
-              </p>
-              <p className="text-[10px] text-slate-500 mt-1 font-mono">
-                প্রকাশের তারিখ: ১৫ নভেম্বর ২০২৬
-              </p>
-            </div>
-            <Link
-              href="/portal/notices"
-              className="text-xs font-bold text-brand-primary hover:underline flex-shrink-0"
-            >
-              বিস্তারিত
-            </Link>
+        {loadingNotices ? (
+          <p className="text-xs text-slate-400 py-2">নোটিশ লোড হচ্ছে...</p>
+        ) : recentNotices.length === 0 ? (
+          <p className="text-xs text-slate-500 py-2">কোনো সাম্প্রতিক নোটিশ প্রকাশিত হয়নি।</p>
+        ) : (
+          <div className="space-y-2">
+            {recentNotices.map((notice) => (
+              <div
+                key={notice.id}
+                className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start justify-between gap-3"
+              >
+                <div>
+                  {notice.category && (
+                    <span className="inline-block text-[10px] font-bold bg-brand-primary/10 text-brand-primary px-2 py-0.5 rounded mb-1">
+                      {notice.category}
+                    </span>
+                  )}
+                  <p className="text-xs font-bold text-slate-900 leading-snug">{notice.title}</p>
+                  {(notice.publishedAt || notice.createdAt) && (
+                    <p className="text-[10px] text-slate-500 mt-1 font-mono">
+                      প্রকাশের তারিখ:{' '}
+                      {new Date(notice.publishedAt || notice.createdAt!).toLocaleDateString(
+                        'bn-BD',
+                        { timeZone: 'Asia/Dhaka' },
+                      )}
+                    </p>
+                  )}
+                </div>
+                <Link
+                  href="/portal/notices"
+                  className="text-xs font-bold text-brand-primary hover:underline flex-shrink-0"
+                >
+                  বিস্তারিত
+                </Link>
+              </div>
+            ))}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

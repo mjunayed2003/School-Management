@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
+import { apiClient, ApiClientError } from '@/lib/api-client';
 
 // STRICT ZERO-LEAKAGE INVARIANT:
 // Question data delivered to student client MUST NOT contain `isCorrect`,
@@ -12,7 +13,7 @@ import { Modal } from '@/components/ui/modal';
 interface ClientExamQuestion {
   id: string;
   order: number;
-  type: 'MCQ' | 'MULTIPLE_SELECT' | 'TRUE_FALSE' | 'SHORT_ANSWER';
+  type: 'MCQ' | 'MULTI_SELECT' | 'MULTIPLE_SELECT' | 'TRUE_FALSE' | 'SHORT_ANSWER';
   text: string;
   points: number;
   options?: { id: string; text: string }[] | undefined; // strictly id and text ONLY!
@@ -22,28 +23,102 @@ interface AttemptSession {
   attemptId: string;
   examId: string;
   examTitle: string;
-  durationMinutes: number;
   startedAt: string;
   expiresAt: string; // Server authoritative ISO string
+  activeSessionToken: string;
   questions: ClientExamQuestion[];
-  savedAnswers: Record<string, string | string[]>;
-  resultsPolicy: 'IMMEDIATELY' | 'AFTER_EXAM_END' | 'MANUAL_RELEASE';
 }
 
-export default function OnlineExamTakingPage({
-  params,
-}: {
-  params: Promise<{ examId: string }>;
-}) {
+interface RawStartAttemptResponse {
+  attemptId: string;
+  examId: string;
+  attemptNumber: number;
+  startedAt: string;
+  expiresAt: string;
+  durationSecondsRemaining: number;
+  activeSessionToken: string;
+  questions: Array<{
+    questionId: string;
+    orderIndex: number;
+    type: 'MCQ' | 'MULTI_SELECT' | 'TRUE_FALSE' | 'SHORT_ANSWER';
+    questionText: string;
+    options?: Array<{ id: string; text: string }>;
+    points: number;
+  }>;
+  autosavedAnswers?: Array<{
+    questionId: string;
+    selectedOptionIds: string[];
+    textAnswer?: string | null;
+  }>;
+}
+
+interface SubmitAttemptResponse {
+  attemptId: string;
+  examId: string;
+  submittedAt: string;
+  isAutoSubmitted: boolean;
+  status: string;
+  resultsAvailable: boolean;
+  score: number | null;
+  maxScore: number | null;
+  isPassed: boolean | null;
+  message: string;
+}
+
+interface AnswerPayloadItem {
+  questionId: string;
+  selectedOptionIds: string[];
+  textAnswer?: string | null;
+}
+
+function buildAnswerPayload(
+  questions: ClientExamQuestion[],
+  answersMap: Record<string, string | string[]>,
+): AnswerPayloadItem[] {
+  const payload: AnswerPayloadItem[] = [];
+  for (const q of questions) {
+    const val = answersMap[q.id];
+    if (val === undefined) continue;
+
+    if (q.type === 'SHORT_ANSWER') {
+      const text = typeof val === 'string' ? val : '';
+      payload.push({
+        questionId: q.id,
+        selectedOptionIds: [],
+        textAnswer: text,
+      });
+    } else if (Array.isArray(val)) {
+      payload.push({
+        questionId: q.id,
+        selectedOptionIds: val,
+        textAnswer: null,
+      });
+    } else if (typeof val === 'string' && val.length > 0) {
+      payload.push({
+        questionId: q.id,
+        selectedOptionIds: [val],
+        textAnswer: null,
+      });
+    }
+  }
+  return payload;
+}
+
+export default function OnlineExamTakingPage({ params }: { params: Promise<{ examId: string }> }) {
   const resolvedParams = use(params);
   const examId = resolvedParams.examId;
   const router = useRouter();
 
   // Attempt session state
   const [session, setSession] = useState<AttemptSession | null>(null);
+  const [isLoadingSession, setIsLoadingSession] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, string | string[]>>({});
-  const [autosaveStatus, setAutosaveStatus] = useState<'IDLE' | 'SAVING' | 'SAVED' | 'ERROR'>('IDLE');
+  const [autosaveStatus, setAutosaveStatus] = useState<'IDLE' | 'SAVING' | 'SAVED' | 'ERROR'>(
+    'IDLE',
+  );
   const [lastSavedTime, setLastSavedTime] = useState<string | null>(null);
 
   // Authoritative server-driven timer countdown
@@ -56,6 +131,7 @@ export default function OnlineExamTakingPage({
 
   // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<{
     score?: number;
@@ -63,81 +139,120 @@ export default function OnlineExamTakingPage({
     message: string;
   } | null>(null);
 
-  const autosaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const selectedAnswersRef = useRef<Record<string, string | string[]>>({});
+  const hasAutoSubmittedRef = useRef(false);
 
-  // Initialize or Reconnect session on mount
   useEffect(() => {
-    // In production, loads from `/api/online-exams/:examId/attempts/start`
-    // Returns randomized questions for this attempt seed WITHOUT answer keys
-    const mockSession: AttemptSession = {
-      attemptId: `att-${examId}-student-01`,
-      examId,
-      examTitle: 'পদার্থবিজ্ঞান ১ম সাময়িক অনলাইন টেস্ট (গতি ও বল)',
-      durationMinutes: 30,
-      startedAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-      expiresAt: new Date(Date.now() + 25 * 60 * 1000).toISOString(), // 25 mins left
-      resultsPolicy: 'AFTER_EXAM_END',
-      questions: [
-        {
-          id: 'q-101',
-          order: 1,
-          type: 'MCQ',
-          text: 'নিচের কোনটি ভেক্টর রাশি?',
-          points: 1,
-          options: [
-            { id: 'opt-a', text: 'দ্রুতি' },
-            { id: 'opt-b', text: 'বেগ' },
-            { id: 'opt-c', text: 'কাজ' },
-            { id: 'opt-d', text: 'শক্তি' },
-          ],
-        },
-        {
-          id: 'q-102',
-          order: 2,
-          type: 'MULTIPLE_SELECT',
-          text: 'গতির সমীকরণ সম্পর্কিত সঠিক সম্পর্ক কোনগুলো? (একাধিক উত্তর হতে পারে)',
-          points: 2,
-          options: [
-            { id: 'opt-2a', text: 'v = u + at' },
-            { id: 'opt-2b', text: 's = ut + (1/2)at²' },
-            { id: 'opt-2c', text: 'v² = u² + 2as' },
-            { id: 'opt-2d', text: 's = (u + v)t' },
-          ],
-        },
-        {
-          id: 'q-103',
-          order: 3,
-          type: 'TRUE_FALSE',
-          text: 'সমবেগে চলমান কোনো বস্তুর ত্বরণ সর্বদা শূন্য।',
-          points: 1,
-          options: [
-            { id: 'opt-tf-true', text: 'সত্য (True)' },
-            { id: 'opt-tf-false', text: 'মিথ্যা (False)' },
-          ],
-        },
-        {
-          id: 'q-104',
-          order: 4,
-          type: 'SHORT_ANSWER',
-          text: 'নিউটনের গতির ১ম সূত্রটি বিবৃত কর এবং এর থেকে জড়তার ধারণা কীভাবে পাওয়া যায় ব্যাখ্যা কর।',
-          points: 4,
-        },
-      ],
-      savedAnswers: {
-        'q-101': 'opt-b', // reconnected with saved answer
-      },
-    };
+    selectedAnswersRef.current = selectedAnswers;
+  }, [selectedAnswers]);
 
-    setSession(mockSession);
-    setSelectedAnswers(mockSession.savedAnswers);
+  const startOrReconnectAttempt = useCallback(async () => {
+    setIsLoadingSession(true);
+    setSessionError(null);
+    try {
+      const data = await apiClient.post<RawStartAttemptResponse>(
+        `/api/v1/online-exams/attempts/${examId}/start`,
+        {},
+      );
 
-    // Initial countdown calculation against authoritative server expiresAt
-    const initialSeconds = Math.max(
-      0,
-      Math.floor((new Date(mockSession.expiresAt).getTime() - Date.now()) / 1000),
-    );
-    setRemainingSeconds(initialSeconds);
+      const mappedQuestions: ClientExamQuestion[] = (data.questions ?? []).map((q) => ({
+        id: q.questionId,
+        order: q.orderIndex + 1,
+        type: q.type,
+        text: q.questionText,
+        points: q.points,
+        options: (q.options ?? []).map((opt) => ({ id: opt.id, text: opt.text })),
+      }));
+
+      const restoredAnswers: Record<string, string | string[]> = {};
+      for (const ans of data.autosavedAnswers ?? []) {
+        const question = mappedQuestions.find((q) => q.id === ans.questionId);
+        if (!question) continue;
+        if (question.type === 'SHORT_ANSWER') {
+          if (ans.textAnswer) restoredAnswers[ans.questionId] = ans.textAnswer;
+        } else if (question.type === 'MULTI_SELECT' || question.type === 'MULTIPLE_SELECT') {
+          if (ans.selectedOptionIds.length > 0) {
+            restoredAnswers[ans.questionId] = ans.selectedOptionIds;
+          }
+        } else if (ans.selectedOptionIds[0]) {
+          restoredAnswers[ans.questionId] = ans.selectedOptionIds[0];
+        }
+      }
+
+      const loadedSession: AttemptSession = {
+        attemptId: data.attemptId,
+        examId: data.examId,
+        examTitle: `অনলাইন পরীক্ষা (প্রচেষ্টা #${data.attemptNumber})`,
+        startedAt: data.startedAt,
+        expiresAt: data.expiresAt,
+        activeSessionToken: data.activeSessionToken,
+        questions: mappedQuestions,
+      };
+
+      setSession(loadedSession);
+      setSelectedAnswers(restoredAnswers);
+      selectedAnswersRef.current = restoredAnswers;
+
+      const initialSeconds =
+        typeof data.durationSecondsRemaining === 'number'
+          ? Math.max(0, data.durationSecondsRemaining)
+          : Math.max(0, Math.floor((new Date(data.expiresAt).getTime() - Date.now()) / 1000));
+      setRemainingSeconds(initialSeconds);
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'পরীক্ষার সেশন শুরু করা সম্ভব হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।';
+      setSessionError(msg);
+    } finally {
+      setIsLoadingSession(false);
+    }
   }, [examId]);
+
+  useEffect(() => {
+    void startOrReconnectAttempt();
+  }, [startOrReconnectAttempt]);
+
+  const submitAttemptToServer = useCallback(
+    async (isAutoSubmitted: boolean) => {
+      if (!session || submissionResult) return;
+      setIsSubmitting(true);
+      setSubmitError(null);
+      setShowSubmitModal(false);
+
+      try {
+        const finalAnswers = buildAnswerPayload(session.questions, selectedAnswersRef.current);
+        const res = await apiClient.post<SubmitAttemptResponse>(
+          `/api/v1/online-exams/attempts/${session.attemptId}/submit`,
+          {
+            sessionToken: session.activeSessionToken,
+            finalAnswers,
+            isAutoSubmitted,
+          },
+        );
+
+        setSubmissionResult({
+          ...(res.resultsAvailable && res.score !== null && res.maxScore !== null
+            ? { score: res.score, maxScore: res.maxScore }
+            : {}),
+          message:
+            res.message ||
+            (isAutoSubmitted
+              ? 'পরীক্ষার নির্ধারিত সময় সমাপ্ত হয়েছে। আপনার উত্তরপত্র স্বয়ংক্রিয়ভাবে জমা নেওয়া হয়েছে।'
+              : 'আপনার উত্তরপত্র সফলভাবে জমা হয়েছে।'),
+        });
+      } catch (err) {
+        const msg =
+          err instanceof ApiClientError
+            ? err.userMessage
+            : 'উত্তরপত্র জমা দেওয়া সম্ভব হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।';
+        setSubmitError(msg);
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [session, submissionResult],
+  );
 
   // Authoritative server-driven timer countdown tick
   useEffect(() => {
@@ -152,19 +267,21 @@ export default function OnlineExamTakingPage({
         setRemainingSeconds(0);
         setIsExpired(true);
         clearInterval(interval);
-        // Server authoritative expiry trigger
-        handleAutoSubmitOnExpiry();
+        if (!hasAutoSubmittedRef.current) {
+          hasAutoSubmittedRef.current = true;
+          void submitAttemptToServer(true);
+        }
       } else {
         setRemainingSeconds(diff);
       }
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [session, isExpired, submissionResult]);
+  }, [session, isExpired, submissionResult, submitAttemptToServer]);
 
   // Warning before leaving / closing tab
   useEffect(() => {
-    if (submissionResult) return;
+    if (!session || submissionResult) return;
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
@@ -174,40 +291,34 @@ export default function OnlineExamTakingPage({
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [submissionResult]);
+  }, [session, submissionResult]);
 
   // Anti-cheating advisory telemetry listener (tab switch & paste detection)
   useEffect(() => {
-    if (submissionResult) return;
+    if (!session || submissionResult) return;
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
         setTabSwitchCount((prev) => prev + 1);
-        // Telemetry beacon to backend (advisory flag)
-        if (session) {
-          fetch(`/api/online-exams/attempts/${session.attemptId}/telemetry`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ eventType: 'TAB_SWITCH', timestamp: new Date().toISOString() }),
-            keepalive: true,
-          }).catch(() => {});
-        }
+        void apiClient
+          .post(`/api/v1/online-exams/attempts/${session.attemptId}/signals`, {
+            sessionToken: session.activeSessionToken,
+            signalType: 'TAB_SWITCH',
+            contextSummary: 'Student switched away from exam tab',
+          })
+          .catch(() => {});
       }
     };
 
-    const handleCopyPaste = (e: ClipboardEvent) => {
+    const handleCopyPaste = () => {
       setClipboardCount((prev) => prev + 1);
-      if (session) {
-        fetch(`/api/online-exams/attempts/${session.attemptId}/telemetry`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            eventType: 'CLIPBOARD_PASTE',
-            timestamp: new Date().toISOString(),
-          }),
-          keepalive: true,
-        }).catch(() => {});
-      }
+      void apiClient
+        .post(`/api/v1/online-exams/attempts/${session.attemptId}/signals`, {
+          sessionToken: session.activeSessionToken,
+          signalType: 'COPY_PASTE',
+          contextSummary: 'Clipboard paste event detected during exam',
+        })
+        .catch(() => {});
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -219,97 +330,76 @@ export default function OnlineExamTakingPage({
     };
   }, [session, submissionResult]);
 
-  // Autosave answers with debounce
-  const triggerAutosave = useCallback(
-    (updatedAnswers: Record<string, string | string[]>) => {
-      if (!session) return;
+  // Real autosave to backend API
+  const saveAnswerToServer = useCallback(
+    async (question: ClientExamQuestion, value: string | string[]) => {
+      if (!session || isExpired || submissionResult) return;
       setAutosaveStatus('SAVING');
 
-      if (autosaveTimeoutRef.current) {
-        clearTimeout(autosaveTimeoutRef.current);
-      }
+      const item: AnswerPayloadItem =
+        question.type === 'SHORT_ANSWER'
+          ? {
+              questionId: question.id,
+              selectedOptionIds: [],
+              textAnswer: typeof value === 'string' ? value : '',
+            }
+          : {
+              questionId: question.id,
+              selectedOptionIds: Array.isArray(value) ? value : value ? [value] : [],
+              textAnswer: null,
+            };
 
-      autosaveTimeoutRef.current = setTimeout(async () => {
-        try {
-          // Simulate PATCH /api/online-exams/attempts/:id/answers
-          await new Promise((resolve) => setTimeout(resolve, 400));
-          setAutosaveStatus('SAVED');
-          setLastSavedTime(new Date().toLocaleTimeString('bn-BD'));
-        } catch {
-          setAutosaveStatus('ERROR');
-        }
-      }, 600);
+      try {
+        await apiClient.post(`/api/v1/online-exams/attempts/${session.attemptId}/autosave`, {
+          sessionToken: session.activeSessionToken,
+          answers: [item],
+        });
+        setAutosaveStatus('SAVED');
+        setLastSavedTime(new Date().toLocaleTimeString('bn-BD', { timeZone: 'Asia/Dhaka' }));
+      } catch {
+        setAutosaveStatus('ERROR');
+      }
     },
-    [session],
+    [session, isExpired, submissionResult],
   );
 
-  const handleSelectOption = (questionId: string, optionId: string) => {
-    const updated = { ...selectedAnswers, [questionId]: optionId };
+  const handleSelectOption = (question: ClientExamQuestion, optionId: string) => {
+    const updated = { ...selectedAnswers, [question.id]: optionId };
     setSelectedAnswers(updated);
-    triggerAutosave(updated);
+    void saveAnswerToServer(question, optionId);
   };
 
-  const handleToggleMultiOption = (questionId: string, optionId: string) => {
-    const current = (selectedAnswers[questionId] as string[]) || [];
+  const handleToggleMultiOption = (question: ClientExamQuestion, optionId: string) => {
+    const current = (selectedAnswers[question.id] as string[]) || [];
     const updatedList = current.includes(optionId)
       ? current.filter((id) => id !== optionId)
       : [...current, optionId];
 
-    const updated = { ...selectedAnswers, [questionId]: updatedList };
+    const updated = { ...selectedAnswers, [question.id]: updatedList };
     setSelectedAnswers(updated);
-    triggerAutosave(updated);
+    void saveAnswerToServer(question, updatedList);
   };
 
   const handleShortAnswerChange = (questionId: string, text: string) => {
     const updated = { ...selectedAnswers, [questionId]: text };
     setSelectedAnswers(updated);
-    triggerAutosave(updated);
   };
 
-  const handleAutoSubmitOnExpiry = async () => {
-    if (!session || submissionResult) return;
-    setIsSubmitting(true);
-    // Submit current answers before server closes attempt
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmissionResult({
-        message: 'পরীক্ষার নির্ধারিত সময় সমাপ্ত হয়েছে। আপনার উত্তরপত্র স্বয়ংক্রিয়ভাবে জমা নেওয়া হয়েছে।',
-      });
-    }, 800);
-  };
+  if (isLoadingSession) {
+    return <div className="p-12 text-center text-slate-500 text-sm">পরীক্ষা সেশন লোড হচ্ছে...</div>;
+  }
 
-  const handleManualSubmit = async () => {
-    if (!session) return;
-    setIsSubmitting(true);
-    setShowSubmitModal(false);
-
-    // Call submit endpoint
-    setTimeout(() => {
-      setIsSubmitting(false);
-      if (session.resultsPolicy === 'IMMEDIATELY') {
-        setSubmissionResult({
-          score: 3,
-          maxScore: 4,
-          message: 'আপনার উত্তরপত্র সফলভাবে জমা হয়েছে। অটো-গ্রেডিং ফলাফল নিচে প্রদর্শিত হলো:',
-        });
-      } else if (session.resultsPolicy === 'AFTER_EXAM_END') {
-        setSubmissionResult({
-          message:
-            'আপনার উত্তরপত্র সফলভাবে জমা হয়েছে। প্রতিষ্ঠানের নীতি অনুযায়ী পরীক্ষার নির্ধারিত সময় শেষ হওয়ার পর পূর্ণ ফলাফল প্রকাশিত হবে।',
-        });
-      } else {
-        setSubmissionResult({
-          message:
-            'আপনার উত্তরপত্র সফলভাবে জমা হয়েছে। সংক্ষিপ্ত লিখিত উত্তরসমূহ শিক্ষক কর্তৃক মূল্যায়িত হওয়ার পর ফলাফল দেখতে পাবেন।',
-        });
-      }
-    }, 800);
-  };
-
-  if (!session) {
+  if (sessionError || !session) {
     return (
-      <div className="p-12 text-center text-slate-500 text-sm">
-        পরীক্ষা সেশন লোড হচ্ছে...
+      <div className="max-w-xl mx-auto my-12 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl p-6 text-center space-y-4">
+        <h1 className="text-lg font-bold">পরীক্ষা শুরু করা সম্ভব হয়নি</h1>
+        <p className="text-xs leading-relaxed">{sessionError || 'পরীক্ষার সেশন পাওয়া যায়নি।'}</p>
+        <div className="flex items-center justify-center gap-3">
+          <Button variant="secondary" onClick={() => router.push('/portal/online-exams')}>
+            তালিকায় ফিরে যান
+          </Button>
+          <Button onClick={() => void startOrReconnectAttempt()}>আবার চেষ্টা করুন</Button>
+        </div>
       </div>
     );
   }
@@ -345,18 +435,24 @@ export default function OnlineExamTakingPage({
   const currentQ = session.questions[currentQuestionIndex];
   if (!currentQ) {
     return (
-      <div className="p-12 text-center text-slate-500 text-sm">
-        প্রশ্ন পাওয়া যায়নি।
+      <div className="p-12 text-center text-slate-500 text-sm space-y-4">
+        <p>এই পরীক্ষায় কোনো প্রশ্ন পাওয়া যায়নি।</p>
+        <Button variant="secondary" onClick={() => router.push('/portal/online-exams')}>
+          অনলাইন পরীক্ষা তালিকায় ফিরে যান
+        </Button>
       </div>
     );
   }
+
   const minutes = Math.floor((remainingSeconds || 0) / 60);
   const seconds = (remainingSeconds || 0) % 60;
-  const answeredCount = Object.keys(selectedAnswers).filter(
-    (k) =>
-      selectedAnswers[k] &&
-      (Array.isArray(selectedAnswers[k]) ? (selectedAnswers[k] as string[]).length > 0 : true),
-  ).length;
+  const answeredCount = Object.keys(selectedAnswers).filter((k) => {
+    const val = selectedAnswers[k];
+    if (!val) return false;
+    return Array.isArray(val) ? val.length > 0 : val.trim().length > 0;
+  }).length;
+
+  const isMultiSelect = currentQ.type === 'MULTI_SELECT' || currentQ.type === 'MULTIPLE_SELECT';
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-20 select-none">
@@ -411,6 +507,7 @@ export default function OnlineExamTakingPage({
           <Button
             size="sm"
             onClick={() => setShowSubmitModal(true)}
+            disabled={isSubmitting}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
           >
             পরীক্ষা জমা দিন ➔
@@ -418,13 +515,20 @@ export default function OnlineExamTakingPage({
         </div>
       </div>
 
+      {submitError && (
+        <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-semibold">
+          ⚠️ {submitError}
+        </div>
+      )}
+
       {/* Warning banner for anti-cheat proctoring */}
       {(tabSwitchCount > 0 || clipboardCount > 0) && (
         <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span>⚠️</span>
             <span>
-              দৃষ্টি আকর্ষণ: স্ক্রিন পরিবর্তন ({tabSwitchCount} বার) বা কপি-পেস্ট সনাক্ত হয়েছে। এই তথ্য শিক্ষকের অডিট লগে সংরক্ষিত হচ্ছে।
+              দৃষ্টি আকর্ষণ: স্ক্রিন পরিবর্তন ({tabSwitchCount} বার) বা কপি-পেস্ট সনাক্ত হয়েছে। এই তথ্য
+              শিক্ষকের অডিট লগে সংরক্ষিত হচ্ছে।
             </span>
           </div>
           <span className="text-[10px] text-amber-700 font-semibold">সতর্কতামূলক সংকেত</span>
@@ -441,11 +545,11 @@ export default function OnlineExamTakingPage({
             নম্বর: {currentQ.points} | ধরন:{' '}
             {currentQ.type === 'MCQ'
               ? 'একক পছন্দ'
-              : currentQ.type === 'MULTIPLE_SELECT'
-              ? 'একাধিক পছন্দ'
-              : currentQ.type === 'TRUE_FALSE'
-              ? 'সত্য / মিথ্যা'
-              : 'সংক্ষিপ্ত উত্তর'}
+              : isMultiSelect
+                ? 'একাধিক পছন্দ'
+                : currentQ.type === 'TRUE_FALSE'
+                  ? 'সত্য / মিথ্যা'
+                  : 'সংক্ষিপ্ত উত্তর'}
           </span>
         </div>
 
@@ -461,7 +565,7 @@ export default function OnlineExamTakingPage({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => handleSelectOption(currentQ.id, opt.id)}
+                  onClick={() => handleSelectOption(currentQ, opt.id)}
                   className={`w-full text-left p-4 rounded-xl border text-sm font-medium transition-all flex items-center justify-between ${
                     isSelected
                       ? 'border-brand-primary bg-brand-primary/5 text-brand-primary font-bold shadow-xs'
@@ -471,7 +575,9 @@ export default function OnlineExamTakingPage({
                   <span>{opt.text}</span>
                   <div
                     className={`w-5 h-5 rounded-full border flex items-center justify-center ${
-                      isSelected ? 'border-brand-primary bg-brand-primary text-white' : 'border-slate-300'
+                      isSelected
+                        ? 'border-brand-primary bg-brand-primary text-white'
+                        : 'border-slate-300'
                     }`}
                   >
                     {isSelected && <span className="text-xs font-bold">●</span>}
@@ -480,7 +586,7 @@ export default function OnlineExamTakingPage({
               );
             })}
           </div>
-        ) : currentQ.type === 'MULTIPLE_SELECT' ? (
+        ) : isMultiSelect ? (
           <div className="space-y-3">
             {currentQ.options?.map((opt) => {
               const currentList = (selectedAnswers[currentQ.id] as string[]) || [];
@@ -489,7 +595,7 @@ export default function OnlineExamTakingPage({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => handleToggleMultiOption(currentQ.id, opt.id)}
+                  onClick={() => handleToggleMultiOption(currentQ, opt.id)}
                   className={`w-full text-left p-4 rounded-xl border text-sm font-medium transition-all flex items-center justify-between ${
                     isSelected
                       ? 'border-brand-primary bg-brand-primary/5 text-brand-primary font-bold shadow-xs'
@@ -499,7 +605,9 @@ export default function OnlineExamTakingPage({
                   <span>{opt.text}</span>
                   <div
                     className={`w-5 h-5 rounded border flex items-center justify-center ${
-                      isSelected ? 'border-brand-primary bg-brand-primary text-white' : 'border-slate-300'
+                      isSelected
+                        ? 'border-brand-primary bg-brand-primary text-white'
+                        : 'border-slate-300'
                     }`}
                   >
                     {isSelected && <span className="text-xs font-bold">✓</span>}
@@ -518,6 +626,7 @@ export default function OnlineExamTakingPage({
               placeholder="এখানে উত্তর লিখুন..."
               value={(selectedAnswers[currentQ.id] as string) || ''}
               onChange={(e) => handleShortAnswerChange(currentQ.id, e.target.value)}
+              onBlur={(e) => void saveAnswerToServer(currentQ, e.target.value)}
             />
           </div>
         )}
@@ -527,22 +636,35 @@ export default function OnlineExamTakingPage({
           <Button
             variant="secondary"
             disabled={currentQuestionIndex === 0}
-            onClick={() => setCurrentQuestionIndex((prev) => Math.max(0, prev - 1))}
+            onClick={() => {
+              if (currentQ.type === 'SHORT_ANSWER') {
+                void saveAnswerToServer(currentQ, (selectedAnswers[currentQ.id] as string) || '');
+              }
+              setCurrentQuestionIndex((prev) => Math.max(0, prev - 1));
+            }}
           >
             ← পূর্ববর্তী প্রশ্ন
           </Button>
 
           {currentQuestionIndex < session.questions.length - 1 ? (
             <Button
-              onClick={() =>
-                setCurrentQuestionIndex((prev) => Math.min(session.questions.length - 1, prev + 1))
-              }
+              onClick={() => {
+                if (currentQ.type === 'SHORT_ANSWER') {
+                  void saveAnswerToServer(currentQ, (selectedAnswers[currentQ.id] as string) || '');
+                }
+                setCurrentQuestionIndex((prev) => Math.min(session.questions.length - 1, prev + 1));
+              }}
             >
               পরবর্তী প্রশ্ন ➔
             </Button>
           ) : (
             <Button
-              onClick={() => setShowSubmitModal(true)}
+              onClick={() => {
+                if (currentQ.type === 'SHORT_ANSWER') {
+                  void saveAnswerToServer(currentQ, (selectedAnswers[currentQ.id] as string) || '');
+                }
+                setShowSubmitModal(true);
+              }}
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
             >
               পরীক্ষা পর্যালোচনা ও জমা দিন
@@ -553,27 +675,35 @@ export default function OnlineExamTakingPage({
 
       {/* Question Palette / Quick Jumper */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-        <h3 className="text-xs font-bold text-slate-700 mb-3">সকল প্রশ্নের তালিকা (Question Palette):</h3>
+        <h3 className="text-xs font-bold text-slate-700 mb-3">
+          সকল প্রশ্নের তালিকা (Question Palette):
+        </h3>
         <div className="flex flex-wrap gap-2">
           {session.questions.map((q, idx) => {
+            const val = selectedAnswers[q.id];
             const hasAnswer =
-              selectedAnswers[q.id] &&
-              (Array.isArray(selectedAnswers[q.id])
-                ? (selectedAnswers[q.id] as string[]).length > 0
-                : true);
+              val !== undefined && (Array.isArray(val) ? val.length > 0 : val.trim().length > 0);
             const isCurrent = idx === currentQuestionIndex;
 
             return (
               <button
                 key={q.id}
                 type="button"
-                onClick={() => setCurrentQuestionIndex(idx)}
+                onClick={() => {
+                  if (currentQ.type === 'SHORT_ANSWER') {
+                    void saveAnswerToServer(
+                      currentQ,
+                      (selectedAnswers[currentQ.id] as string) || '',
+                    );
+                  }
+                  setCurrentQuestionIndex(idx);
+                }}
                 className={`w-9 h-9 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${
                   isCurrent
                     ? 'ring-2 ring-brand-primary font-black bg-brand-primary text-white shadow-xs'
                     : hasAnswer
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
                 {idx + 1}
@@ -597,20 +727,19 @@ export default function OnlineExamTakingPage({
 
           {answeredCount < session.questions.length && (
             <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs">
-              ⚠️ এখনও {session.questions.length - answeredCount} টি প্রশ্ন অনুত্তরিত রয়েছে। একবার জমা দেওয়ার পর আর পরিবর্তন করা সম্ভব হবে না।
+              ⚠️ এখনও {session.questions.length - answeredCount} টি প্রশ্ন অনুত্তরিত রয়েছে। একবার জমা
+              দেওয়ার পর আর পরিবর্তন করা সম্ভব হবে না।
             </div>
           )}
 
-          <p className="text-xs text-slate-500">
-            আপনি কি নিশ্চিত যে আপনার উত্তরপত্র জমা দিতে চান?
-          </p>
+          <p className="text-xs text-slate-500">আপনি কি নিশ্চিত যে আপনার উত্তরপত্র জমা দিতে চান?</p>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setShowSubmitModal(false)}>
               ফিরে যান ও পরীক্ষা চালিয়ে যান
             </Button>
             <Button
-              onClick={handleManualSubmit}
+              onClick={() => void submitAttemptToServer(false)}
               disabled={isSubmitting}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
             >

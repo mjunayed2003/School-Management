@@ -415,43 +415,135 @@ describe('Welfare & Lifecycle Frontend Screens (Unit & Integration)', () => {
   // 4. Guardian Portal: Certificates, Health & Discipline Notices
   // ============================================================================
   describe('4. Guardian Portal Welfare Access', () => {
-    it('allows guardian to submit certificate requests and health update requests', async () => {
-      renderWithUser(<GuardianWelfarePage />, guardianUser);
+    const linkedStudentId = '77777777-7777-4777-8777-777777777777';
 
-      expect(screen.getByText(/স্বাস্থ্য, সনদ ও আচরণিক বিজ্ঞপ্তি/i)).toBeDefined();
-      expect(screen.getByText(/সন্তানের বর্তমান স্বাস্থ্য প্রোফাইল/i)).toBeDefined();
-
-      // Switch to certificates
-      const certTab = screen.getByRole('button', { name: /সনদপত্র আবেদন/i });
-      fireEvent.click(certTab);
-
-      const requestCertBtn = screen.getByRole('button', { name: /\+ নতুন সনদ আবেদন/i });
-      fireEvent.click(requestCertBtn);
-
-      expect(screen.getByText(/নতুন সনদপত্রের আবেদন/i)).toBeDefined();
-      const purposeField = screen.getByLabelText(/আবেদনের সুনির্দিষ্ট উদ্দেশ্য/i);
-      fireEvent.change(purposeField, { target: { value: 'পাসপোর্ট তৈরির প্রয়োজনে প্রশংসাপত্র' } });
-
-      const submitCertBtn = screen.getByRole('button', { name: /আবেদন জমা দিন/i });
-      fireEvent.click(submitCertBtn);
-
-      await waitFor(() => {
-        expect(screen.getByText(/সনদপত্রের আবেদন সফলভাবে জমা হয়েছে/i)).toBeDefined();
+    function mockGuardianWelfareGets() {
+      return vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return {
+            data: [
+              {
+                id: linkedStudentId,
+                studentCode: 'STD-2026-014',
+                nameBn: 'তানভীর আহমেদ',
+                nameEn: 'Tanvir Ahmed',
+                currentLevelId: 'lvl-9',
+                currentSectionId: 'sec-a',
+                currentRollNumber: '14',
+              },
+            ],
+          };
+        }
+        if (url === '/api/v1/academic-structure/levels') {
+          return [{ id: 'lvl-9', name: 'Class 9', nameBn: '৯ম শ্রেণি' }];
+        }
+        if (url === '/api/v1/academic-structure/sections') {
+          return [{ id: 'sec-a', name: 'ক' }];
+        }
+        if (url === `/api/v1/health/students/${linkedStudentId}`) {
+          return {
+            id: 'hlth-1',
+            studentId: linkedStudentId,
+            bloodGroup: 'O+',
+            allergies: 'চিনাবাদামে হালকা এলার্জি',
+            emergencyContactName: 'মোঃ রফিকুল ইসলাম',
+            emergencyContactRelation: 'পিতা',
+            emergencyContactPhone: '01711000001',
+          };
+        }
+        if (url.startsWith(`/api/v1/certificates?studentId=${linkedStudentId}`)) {
+          return { data: [] };
+        }
+        if (url.startsWith(`/api/v1/discipline?studentId=${linkedStudentId}`)) {
+          return {
+            data: [
+              {
+                id: 'disc-1',
+                incidentNumber: 'INC-2026-0012',
+                incidentDate: '2026-11-18',
+                title: 'বিরতির সময় শ্রেণিকক্ষে মারামারি ও নিয়মভঙ্গ',
+                actionTaken: 'অভিভাবককে অবহিতকরণ ও লিখিত সতর্কবার্তা',
+                followUp: '১ সপ্তাহ পর শ্রেণি শিক্ষকের সাথে সাক্ষাৎ',
+                severity: 'MEDIUM',
+                internalStaffNotes: 'পারিবারিক কাউন্সিলিং প্রয়োজন - পূর্ববর্তী আচরণ পর্যবেক্ষণ',
+              },
+            ],
+          };
+        }
+        return [];
       });
+    }
+
+    it('allows guardian to submit certificate requests and health update requests', async () => {
+      const getSpy = mockGuardianWelfareGets();
+      const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/certificates/requests') {
+          return {
+            id: 'cert-req-1',
+            typeCode: 'TESTIMONIAL',
+            status: 'PENDING',
+            reason: 'পাসপোর্ট তৈরির প্রয়োজনে প্রশংসাপত্র',
+            createdAt: '2026-12-07T08:00:00Z',
+          };
+        }
+        return { success: true };
+      });
+
+      try {
+        renderWithUser(<GuardianWelfarePage />, guardianUser);
+
+        expect(await screen.findByText(/স্বাস্থ্য, সনদ ও আচরণিক বিজ্ঞপ্তি/i)).toBeDefined();
+        expect(screen.getByText(/সন্তানের বর্তমান স্বাস্থ্য প্রোফাইল/i)).toBeDefined();
+
+        // Switch to certificates
+        const certTab = screen.getByRole('button', { name: /সনদপত্র আবেদন/i });
+        fireEvent.click(certTab);
+
+        const requestCertBtn = screen.getByRole('button', { name: /\+ নতুন সনদ আবেদন/i });
+        fireEvent.click(requestCertBtn);
+
+        expect(screen.getByText(/নতুন সনদপত্রের আবেদন/i)).toBeDefined();
+        const purposeField = screen.getByLabelText(/আবেদনের সুনির্দিষ্ট উদ্দেশ্য/i);
+        fireEvent.change(purposeField, { target: { value: 'পাসপোর্ট তৈরির প্রয়োজনে প্রশংসাপত্র' } });
+
+        const submitCertBtn = screen.getByRole('button', { name: /আবেদন জমা দিন/i });
+        fireEvent.click(submitCertBtn);
+
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith(
+            '/api/v1/certificates/requests',
+            expect.objectContaining({
+              studentId: linkedStudentId,
+              typeCode: 'TESTIMONIAL',
+              reason: 'পাসপোর্ট তৈরির প্রয়োজনে প্রশংসাপত্র',
+            }),
+          );
+          expect(screen.getByText(/সনদপত্রের আবেদন সফলভাবে জমা হয়েছে/i)).toBeDefined();
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
 
-    it('displays shared discipline notices but strictly excludes internal staff notes', () => {
-      renderWithUser(<GuardianWelfarePage />, guardianUser);
+    it('displays shared discipline notices but strictly excludes internal staff notes', async () => {
+      const getSpy = mockGuardianWelfareGets();
 
-      const disciplineTab = screen.getByRole('button', { name: /আচরণিক নোটিশ/i });
-      fireEvent.click(disciplineTab);
+      try {
+        renderWithUser(<GuardianWelfarePage />, guardianUser);
 
-      expect(screen.getByText(/বিরতির সময় শ্রেণিকক্ষে মারামারি ও নিয়মভঙ্গ/i)).toBeDefined();
-      expect(screen.getByText(/গৃহীত পদক্ষেপ:/i)).toBeDefined();
+        const disciplineTab = await screen.findByRole('button', { name: /আচরণিক নোটিশ/i });
+        fireEvent.click(disciplineTab);
 
-      // STRICT PRIVACY: Internal staff notes must never be in document
-      expect(screen.queryByText(/পারিবারিক কাউন্সিলিং প্রয়োজন/i)).toBeNull();
-      expect(screen.queryByText(/পূর্ববর্তী আচরণ পর্যবেক্ষণ/i)).toBeNull();
+        expect(await screen.findByText(/বিরতির সময় শ্রেণিকক্ষে মারামারি ও নিয়মভঙ্গ/i)).toBeDefined();
+        expect(screen.getByText(/গৃহীত পদক্ষেপ:/i)).toBeDefined();
+
+        // STRICT PRIVACY: Internal staff notes must never be in document
+        expect(screen.queryByText(/পারিবারিক কাউন্সিলিং প্রয়োজন/i)).toBeNull();
+        expect(screen.queryByText(/পূর্ববর্তী আচরণ পর্যবেক্ষণ/i)).toBeNull();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 

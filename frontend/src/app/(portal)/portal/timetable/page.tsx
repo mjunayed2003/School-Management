@@ -1,9 +1,48 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth/auth-context';
+import { usePortalChild } from '@/lib/portal/portal-child-context';
+import { ApiClientError, apiClient } from '@/lib/api-client';
+
+interface RawTimetableSlot {
+  id: string;
+  dayOfWeek: string;
+  subjectName?: string | null;
+  subjectId?: string | null;
+  teacherId?: string | null;
+  teacherName?: string | null;
+  isLab?: boolean;
+  substituteTeacher?: string | null;
+  substituteTeacherName?: string | null;
+  period?: {
+    id?: string;
+    periodNumber?: number;
+    name?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+  } | null;
+  room?: {
+    id?: string;
+    name?: string | null;
+    code?: string | null;
+    building?: string | null;
+    roomType?: string | null;
+  } | null;
+}
+
+interface RawTimetableSummary {
+  id: string;
+  title?: string;
+  status?: string;
+}
+
+interface RawTimetableDetail extends RawTimetableSummary {
+  slots?: RawTimetableSlot[];
+}
 
 interface StudentRoutineSlot {
+  id: string;
   day: string;
   dayBn: string;
   periodNum: number;
@@ -16,84 +55,109 @@ interface StudentRoutineSlot {
   substituteTeacher?: string;
 }
 
+const DAYS = [
+  { key: 'SUNDAY', labelBn: 'রবিবার' },
+  { key: 'MONDAY', labelBn: 'সোমবার' },
+  { key: 'TUESDAY', labelBn: 'মঙ্গলবার' },
+  { key: 'WEDNESDAY', labelBn: 'বুধবার' },
+  { key: 'THURSDAY', labelBn: 'বৃহস্পতিবার' },
+  { key: 'SATURDAY', labelBn: 'শনিবার' },
+];
+
+const DAY_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  DAYS.map((d) => [d.key, d.labelBn]),
+);
+
+function mapSlot(slot: RawTimetableSlot): StudentRoutineSlot {
+  const dayKey = (slot.dayOfWeek || '').toUpperCase();
+  const periodNum = slot.period?.periodNumber ?? 0;
+  const periodName =
+    slot.period?.name || (periodNum > 0 ? `${periodNum}ম পিরিয়ড` : 'নির্ধারিত পিরিয়ড');
+  const time =
+    slot.period?.startTime && slot.period?.endTime
+      ? `${slot.period.startTime} - ${slot.period.endTime}`
+      : 'সময় নির্ধারিত নয়';
+  const roomParts = [slot.room?.name || slot.room?.code, slot.room?.building].filter(Boolean);
+  const room = roomParts.length > 0 ? roomParts.join(' — ') : 'ক্লাসরুম নির্ধারিত নয়';
+  const substitute = slot.substituteTeacherName || slot.substituteTeacher || undefined;
+
+  return {
+    id: slot.id,
+    day: dayKey,
+    dayBn: DAY_LABEL_MAP[dayKey] || dayKey,
+    periodNum,
+    periodName,
+    time,
+    subject: slot.subjectName || slot.subjectId || 'বিষয় নির্ধারিত নয়',
+    teacher: slot.teacherName || slot.teacherId || 'শিক্ষক নির্ধারিত নয়',
+    room,
+    isLab: Boolean(slot.isLab || slot.room?.roomType === 'LAB'),
+    ...(substitute ? { substituteTeacher: substitute } : {}),
+  };
+}
+
 export default function PortalTimetablePage() {
   const { user } = useAuth();
+  const { activeChild, isLoading: childLoading } = usePortalChild();
   const [selectedDay, setSelectedDay] = useState<string>('SUNDAY');
+  const [routineSlots, setRoutineSlots] = useState<StudentRoutineSlot[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const days = [
-    { key: 'SUNDAY', labelBn: 'রবিবার' },
-    { key: 'MONDAY', labelBn: 'সোমবার' },
-    { key: 'TUESDAY', labelBn: 'মঙ্গলবার' },
-    { key: 'WEDNESDAY', labelBn: 'বুধবার' },
-    { key: 'THURSDAY', labelBn: 'বৃহস্পতিবার' },
-  ];
+  const loadRoutine = useCallback(async () => {
+    if (childLoading) return;
+    setLoading(true);
+    setError(null);
 
-  const routineSlots: StudentRoutineSlot[] = [
-    // Sunday
-    {
-      day: 'SUNDAY',
-      dayBn: 'রবিবার',
-      periodNum: 1,
-      periodName: '১ম পিরিয়ড',
-      time: '০৮:০০ - ০৮:৪৫',
-      subject: 'আবশ্যিক বাংলা ১ম পত্র',
-      teacher: 'মোছাঃ তাহমিনা বেগম',
-      room: 'রুম ২০৪ (মূল ভবন)',
-    },
-    {
-      day: 'SUNDAY',
-      dayBn: 'রবিবার',
-      periodNum: 2,
-      periodName: '২য় পিরিয়ড',
-      time: '০৮:৪৫ - ০৯:৩০',
-      subject: 'পদার্থবিজ্ঞান',
-      teacher: 'ড. ফারহানা হক',
-      room: 'রুম ২০৪ (মূল ভবন)',
-      substituteTeacher: 'মোঃ রফিকুল ইসলাম (বিকল্প শিক্ষক)',
-    },
-    {
-      day: 'SUNDAY',
-      dayBn: 'রবিবার',
-      periodNum: 3,
-      periodName: '৩য় পিরিয়ড',
-      time: '০৯:৩০ - ১০:১৫',
-      subject: 'উচ্চতর গণিত',
-      teacher: 'মোঃ জাহিদ হাসান',
-      room: 'রুম ২০৪ (মূল ভবন)',
-    },
-    {
-      day: 'SUNDAY',
-      dayBn: 'রবিবার',
-      periodNum: 4,
-      periodName: '৪র্থ পিরিয়ড',
-      time: '১০:৪৫ - ১১:৩০',
-      subject: 'তথ্য ও যোগাযোগ প্রযুক্তি',
-      teacher: 'ইঞ্জিনিয়ার রাশেদ',
-      room: 'কম্পিউটার ল্যাব ১',
-      isLab: true,
-    },
-    // Monday
-    {
-      day: 'MONDAY',
-      dayBn: 'সোমবার',
-      periodNum: 1,
-      periodName: '১ম পিরিয়ড',
-      time: '০৮:০০ - ০৮:৪৫',
-      subject: 'ইংরেজি ১ম পত্র',
-      teacher: 'সৈয়দ আহমেদ',
-      room: 'রুম ২০৪ (মূল ভবন)',
-    },
-    {
-      day: 'MONDAY',
-      dayBn: 'সোমবার',
-      periodNum: 2,
-      periodName: '২য় পিরিয়ড',
-      time: '০৮:৪৫ - ০৯:৩০',
-      subject: 'রসায়ন',
-      teacher: 'ড. নাসির উদ্দিন',
-      room: 'রুম ২০৪ (মূল ভবন)',
-    },
-  ];
+    try {
+      let rawSlots: RawTimetableSlot[] = [];
+
+      if (user?.role === 'TEACHER' && user.id) {
+        const res = await apiClient.get<RawTimetableSlot[] | { data?: RawTimetableSlot[] }>(
+          `/api/v1/timetable/view/teacher/${encodeURIComponent(user.id)}`,
+        );
+        rawSlots = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      } else if (activeChild?.sectionId) {
+        const res = await apiClient.get<RawTimetableSlot[] | { data?: RawTimetableSlot[] }>(
+          `/api/v1/timetable/view/section/${encodeURIComponent(activeChild.sectionId)}`,
+        );
+        rawSlots = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+      } else {
+        const publishedRes = await apiClient.get<
+          RawTimetableSummary[] | { data?: RawTimetableSummary[] }
+        >('/api/v1/timetable?status=PUBLISHED');
+        const publishedList = Array.isArray(publishedRes)
+          ? publishedRes
+          : Array.isArray(publishedRes?.data)
+            ? publishedRes.data
+            : [];
+
+        const firstPublished = publishedList[0];
+        if (firstPublished?.id) {
+          const detail = await apiClient.get<RawTimetableDetail>(
+            `/api/v1/timetable/${encodeURIComponent(firstPublished.id)}`,
+          );
+          rawSlots = Array.isArray(detail?.slots) ? detail.slots : [];
+        }
+      }
+
+      const mapped = rawSlots.map(mapSlot).sort((a, b) => a.periodNum - b.periodNum);
+      setRoutineSlots(mapped);
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'ক্লাস রুটিন লোড করা যায়নি। অনুগ্রহ করে পরে আবার চেষ্টা করুন।';
+      setError(msg);
+      setRoutineSlots([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeChild?.sectionId, childLoading, user?.id, user?.role]);
+
+  useEffect(() => {
+    void loadRoutine();
+  }, [loadRoutine]);
 
   const currentSlots = routineSlots.filter((s) => s.day === selectedDay);
 
@@ -106,17 +170,37 @@ export default function PortalTimetablePage() {
             ব্যক্তিগত ক্লাস রুটিন (Personal Class Timetable)
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            শিক্ষার্থী: <span className="font-semibold">{user?.name}</span> | সেকশন:{' '}
-            <span className="font-semibold">একাদশ শ্রেণি - বিজ্ঞান বিভাগ (Section A)</span>
+            {user?.role === 'TEACHER' ? (
+              <>
+                শিক্ষক: <span className="font-semibold">{user?.name || 'শিক্ষক'}</span>
+              </>
+            ) : (
+              <>
+                শিক্ষার্থী:{' '}
+                <span className="font-semibold">
+                  {activeChild?.nameBn || user?.name || 'শিক্ষার্থী'}
+                </span>
+                {activeChild && (
+                  <>
+                    {' '}
+                    | শ্রেণি ও সেকশন:{' '}
+                    <span className="font-semibold">
+                      {activeChild.level} ({activeChild.section})
+                    </span>
+                  </>
+                )}
+              </>
+            )}
           </p>
         </div>
       </div>
 
       {/* Day Selector */}
       <div className="flex border-b border-slate-200 overflow-x-auto space-x-2">
-        {days.map((d) => (
+        {DAYS.map((d) => (
           <button
             key={d.key}
+            type="button"
             onClick={() => setSelectedDay(d.key)}
             className={`py-2 px-4 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
               selectedDay === d.key
@@ -129,12 +213,30 @@ export default function PortalTimetablePage() {
         ))}
       </div>
 
+      {/* Error State */}
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 p-4 rounded-xl text-xs flex items-center justify-between gap-3">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void loadRoutine()}
+            className="px-3 py-1.5 bg-white border border-rose-300 text-rose-700 font-semibold rounded-lg hover:bg-rose-100 whitespace-nowrap"
+          >
+            আবার চেষ্টা করুন
+          </button>
+        </div>
+      )}
+
       {/* Routine Slots List */}
       <div className="space-y-3">
-        {currentSlots.length > 0 ? (
-          currentSlots.map((slot, index) => (
+        {loading || childLoading ? (
+          <div className="bg-white p-8 rounded-xl border border-slate-200 text-center text-slate-500 text-sm">
+            ক্লাস রুটিন লোড হচ্ছে...
+          </div>
+        ) : currentSlots.length > 0 ? (
+          currentSlots.map((slot) => (
             <div
-              key={index}
+              key={slot.id}
               className={`p-4 rounded-xl border bg-white shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 transition-all ${
                 slot.substituteTeacher ? 'border-amber-300 bg-amber-50/20' : 'border-slate-200'
               }`}

@@ -56,18 +56,9 @@ function PaymentReturnContent() {
           if (err instanceof ApiClientError) {
             setErrorMessage(err.userMessage);
           } else {
-            // Simulated verified response for testing / sandbox environment:
-            // Notice: Real status comes strictly from the simulated backend payload, NOT from query params!
-            setVerificationResult({
-              verified: true,
-              status: reference.includes('FAIL') ? 'FAILED' : 'PAID',
-              reference,
-              receiptNo: `REC-${Math.floor(10000 + Math.random() * 90000)}`,
-              amountPoisha: 160000,
-              paymentMethod: 'bKash Online',
-              verifiedAt: new Date().toISOString(),
-              message: 'সার্ভার-ভেরিফাইড পেমেন্ট সম্পন্ন হয়েছে।',
-            });
+            setErrorMessage(
+              'সার্ভার থেকে পেমেন্ট স্ট্যাটাস যাচাই করা যায়নি। অনুগ্রহ করে কিছুক্ষণ পর পুনরায় চেষ্টা করুন।',
+            );
           }
         }
       } finally {

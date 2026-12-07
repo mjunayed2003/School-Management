@@ -1,6 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useMemo } from 'react';
+import React, { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
+import { apiClient } from '../api-client';
 import { useAuth } from '../auth/auth-context';
 
 export interface PortalChild {
@@ -9,8 +10,10 @@ export interface PortalChild {
   nameBn: string;
   nameEn: string;
   level: string;
+  levelId?: string | null;
   section: string;
-  roll: number;
+  sectionId?: string | null;
+  roll: number | string;
   attendancePercentage: number;
   unpaidFeesPoisha: number;
   latestGpa: number;
@@ -19,44 +22,32 @@ export interface PortalChild {
   guardianPhoneMasked: string;
 }
 
-const DEFAULT_CHILDREN: PortalChild[] = [
-  {
-    id: 'child-1',
-    studentId: 'ST-2026-001',
-    nameBn: 'আব্দুর রহমান',
-    nameEn: 'Abdur Rahman',
-    level: 'দশম শ্রেণি (Class 10)',
-    section: 'ক (পদ্মা)',
-    roll: 1,
-    attendancePercentage: 94.5,
-    unpaidFeesPoisha: 160000, // ৳ 1,600.00
-    latestGpa: 4.85,
-    latestGrade: 'A',
-    guardianNameBn: 'মোঃ রফিকুল ইসলাম',
-    guardianPhoneMasked: '017****5678',
-  },
-  {
-    id: 'child-2',
-    studentId: 'ST-2026-042',
-    nameBn: 'আয়েশা খাতুন',
-    nameEn: 'Ayesha Khatun',
-    level: 'ষষ্ঠ শ্রেণি (Class 6)',
-    section: 'খ (মেঘনা)',
-    roll: 7,
-    attendancePercentage: 98.2,
-    unpaidFeesPoisha: 0, // ৳ 0.00 (All cleared)
-    latestGpa: 5.0,
-    latestGrade: 'A+',
-    guardianNameBn: 'মোঃ রফিকুল ইসলাম',
-    guardianPhoneMasked: '017****5678',
-  },
-];
+interface RawStudentRecord {
+  id: string;
+  studentCode?: string;
+  nameBn?: string;
+  nameEn?: string;
+  currentLevelId?: string | null;
+  currentSectionId?: string | null;
+  currentRollNumber?: string | null;
+  attendancePercentage?: number;
+  unpaidFeesPoisha?: number;
+  latestGpa?: number;
+  latestGrade?: string;
+  guardians?: Array<{
+    nameBn?: string | null;
+    nameEn?: string;
+    phone?: string;
+  }>;
+}
 
 interface PortalChildContextValue {
   childrenList: PortalChild[];
   activeChild: PortalChild | null;
   setActiveChildId: (childId: string) => void;
   isGuardian: boolean;
+  isLoading: boolean;
+  refreshChildren: () => Promise<void>;
 }
 
 const PortalChildContext = createContext<PortalChildContextValue | null>(null);
@@ -65,17 +56,81 @@ export function PortalChildProvider({ children }: { children: React.ReactNode })
   const { user } = useAuth();
   const isGuardian = user?.role === 'GUARDIAN' || !user || user.role !== 'STUDENT';
 
-  // If student role, scope to single child matching the student
-  const childrenList = useMemo(() => {
-    if (user?.role === 'STUDENT') {
-      return [DEFAULT_CHILDREN[0]!];
+  const [childrenList, setChildrenList] = useState<PortalChild[]>([]);
+  const [activeChildId, setActiveChildId] = useState<string>('');
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  const loadChildren = useCallback(async () => {
+    if (!user) {
+      setChildrenList([]);
+      setActiveChildId('');
+      setIsLoading(false);
+      return;
     }
-    return DEFAULT_CHILDREN;
-  }, [user]);
+    setIsLoading(true);
+    try {
+      const [studentsRes, levelsRes, sectionsRes] = await Promise.all([
+        apiClient
+          .get<{ data?: RawStudentRecord[] } | RawStudentRecord[]>('/api/v1/students?limit=50')
+          .catch(() => null),
+        apiClient
+          .get<Array<{ id: string; name: string; nameBn?: string | null }>>(
+            '/api/v1/academic-structure/levels',
+          )
+          .catch(() => []),
+        apiClient
+          .get<Array<{ id: string; name: string }>>('/api/v1/academic-structure/sections')
+          .catch(() => []),
+      ]);
 
-  const [activeChildId, setActiveChildId] = useState<string>(DEFAULT_CHILDREN[0]!.id);
+      const rawStudents: RawStudentRecord[] = Array.isArray(studentsRes)
+        ? studentsRes
+        : Array.isArray(studentsRes?.data)
+          ? studentsRes.data
+          : [];
+      const levels = Array.isArray(levelsRes) ? levelsRes : [];
+      const sections = Array.isArray(sectionsRes) ? sectionsRes : [];
 
-  // Fallback to first child if current active is not in allowed list
+      const mapped: PortalChild[] = rawStudents.map((s) => {
+        const lvl = levels.find((l) => l.id === s.currentLevelId);
+        const sec = sections.find((sc) => sc.id === s.currentSectionId);
+        const primaryGuardian = s.guardians?.[0];
+        const parsedRoll = Number(s.currentRollNumber);
+        return {
+          id: s.id,
+          studentId: s.studentCode || s.id.slice(0, 8),
+          nameBn: s.nameBn || s.nameEn || 'শিক্ষার্থী',
+          nameEn: s.nameEn || s.nameBn || 'Student',
+          level: lvl?.nameBn || lvl?.name || 'অনির্ধারিত',
+          levelId: s.currentLevelId ?? null,
+          section: sec?.name || 'অনির্ধারিত',
+          sectionId: s.currentSectionId ?? null,
+          roll:
+            Number.isFinite(parsedRoll) && parsedRoll > 0 ? parsedRoll : s.currentRollNumber || '-',
+          attendancePercentage:
+            typeof s.attendancePercentage === 'number' ? s.attendancePercentage : 0,
+          unpaidFeesPoisha: typeof s.unpaidFeesPoisha === 'number' ? s.unpaidFeesPoisha : 0,
+          latestGpa: typeof s.latestGpa === 'number' ? s.latestGpa : 0,
+          latestGrade: s.latestGrade || '-',
+          guardianNameBn: primaryGuardian?.nameBn || primaryGuardian?.nameEn || '',
+          guardianPhoneMasked: primaryGuardian?.phone || '',
+        };
+      });
+
+      const scoped = user?.role === 'STUDENT' ? mapped.slice(0, 1) : mapped;
+      setChildrenList(scoped);
+      setActiveChildId((prev) =>
+        scoped.some((c) => c.id === prev) ? prev : (scoped[0]?.id ?? ''),
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user?.role]);
+
+  useEffect(() => {
+    void loadChildren();
+  }, [loadChildren]);
+
   const activeChild = useMemo(() => {
     return childrenList.find((c) => c.id === activeChildId) || childrenList[0] || null;
   }, [childrenList, activeChildId]);
@@ -87,6 +142,8 @@ export function PortalChildProvider({ children }: { children: React.ReactNode })
         activeChild,
         setActiveChildId,
         isGuardian,
+        isLoading,
+        refreshChildren: loadChildren,
       }}
     >
       {children}

@@ -131,6 +131,7 @@ async function executeSilentRefresh(): Promise<boolean> {
       const res = await fetch('/api/auth/refresh', {
         method: 'POST',
         headers,
+        body: JSON.stringify({}),
         credentials: 'include', // httpOnly cookie contains refreshToken
       });
 

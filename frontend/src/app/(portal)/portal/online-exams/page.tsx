@@ -1,7 +1,29 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { apiClient, ApiClientError } from '@/lib/api-client';
+import { usePortalChild } from '@/lib/portal/portal-child-context';
+
+interface RawAvailableExam {
+  id: string;
+  title: string;
+  description?: string | null;
+  subjectId: string;
+  durationMinutes: number;
+  startTime: string;
+  endTime: string;
+  totalMarks: number | string;
+  passMarks: number | string;
+  attemptsAllowed: number;
+  showResultsPolicy: 'IMMEDIATELY' | 'AFTER_EXAM_END' | 'MANUAL_RELEASE';
+}
+
+interface RawSubject {
+  id: string;
+  nameEn?: string | null;
+  nameBn?: string | null;
+}
 
 interface StudentExamItem {
   id: string;
@@ -12,55 +34,100 @@ interface StudentExamItem {
   startTime: string;
   endTime: string;
   attemptsAllowed: number;
-  attemptsUsed: number;
-  status: 'UPCOMING' | 'ACTIVE' | 'EXPIRED' | 'COMPLETED';
-  lastScore?: number | null;
+  status: 'UPCOMING' | 'ACTIVE' | 'EXPIRED';
   resultsPolicy: 'IMMEDIATELY' | 'AFTER_EXAM_END' | 'MANUAL_RELEASE';
 }
 
+function formatDateTimeBn(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('bn-BD', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function StudentOnlineExamsPage() {
-  const [exams] = useState<StudentExamItem[]>([
-    {
-      id: 'exam-201',
-      title: 'পদার্থবিজ্ঞান ১ম সাময়িক অনলাইন টেস্ট (গতি ও বল)',
-      subject: 'পদার্থবিজ্ঞান',
-      durationMinutes: 30,
-      totalMarks: 25,
-      startTime: new Date(Date.now() - 10 * 60 * 1000).toISOString(), // started 10m ago
-      endTime: new Date(Date.now() + 50 * 60 * 1000).toISOString(), // ends in 50m
-      attemptsAllowed: 1,
-      attemptsUsed: 0,
-      status: 'ACTIVE',
-      resultsPolicy: 'AFTER_EXAM_END',
-    },
-    {
-      id: 'exam-202',
-      title: 'উচ্চতর গণিত সাপ্তাহিক কুইজ - ত্রিকোণমিতি',
-      subject: 'উচ্চতর গণিত',
-      durationMinutes: 20,
-      totalMarks: 15,
-      startTime: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
-      endTime: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000 + 4 * 60 * 60 * 1000).toISOString(),
-      attemptsAllowed: 1,
-      attemptsUsed: 0,
-      status: 'UPCOMING',
-      resultsPolicy: 'IMMEDIATELY',
-    },
-    {
-      id: 'exam-203',
-      title: 'রসায়ন অধ্যায় ৩ মূল্যায়ন পরীক্ষা',
-      subject: 'রসায়ন',
-      durationMinutes: 40,
-      totalMarks: 30,
-      startTime: '2026-11-15T10:00:00Z',
-      endTime: '2026-11-15T12:00:00Z',
-      attemptsAllowed: 1,
-      attemptsUsed: 1,
-      status: 'COMPLETED',
-      lastScore: 26,
-      resultsPolicy: 'IMMEDIATELY',
-    },
-  ]);
+  const { activeChild, isLoading: isChildLoading } = usePortalChild();
+  const [exams, setExams] = useState<StudentExamItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadExams = useCallback(async () => {
+    if (!activeChild?.levelId) {
+      setExams([]);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams({ levelId: activeChild.levelId });
+      if (activeChild.sectionId) {
+        params.set('sectionId', activeChild.sectionId);
+      }
+
+      const [rawExams, rawSubjects] = await Promise.all([
+        apiClient.get<RawAvailableExam[]>(
+          `/api/v1/online-exams/student/available?${params.toString()}`,
+        ),
+        apiClient
+          .get<RawSubject[] | { data?: RawSubject[] }>('/api/v1/academic-structure/subjects')
+          .catch(() => []),
+      ]);
+
+      const subjectList = Array.isArray(rawSubjects)
+        ? rawSubjects
+        : Array.isArray(rawSubjects?.data)
+          ? rawSubjects.data
+          : [];
+      const subjectMap = new Map(
+        subjectList.map((s) => [s.id, s.nameBn || s.nameEn || 'সাধারণ বিষয়']),
+      );
+
+      const now = Date.now();
+      const mapped: StudentExamItem[] = (Array.isArray(rawExams) ? rawExams : []).map((ex) => {
+        const startMs = new Date(ex.startTime).getTime();
+        const endMs = new Date(ex.endTime).getTime();
+        const status: StudentExamItem['status'] =
+          now < startMs ? 'UPCOMING' : now <= endMs ? 'ACTIVE' : 'EXPIRED';
+
+        return {
+          id: ex.id,
+          title: ex.title,
+          subject: subjectMap.get(ex.subjectId) || 'অনলাইন পরীক্ষা',
+          durationMinutes: ex.durationMinutes,
+          totalMarks: Number(ex.totalMarks) || 0,
+          startTime: ex.startTime,
+          endTime: ex.endTime,
+          attemptsAllowed: ex.attemptsAllowed,
+          status,
+          resultsPolicy: ex.showResultsPolicy,
+        };
+      });
+
+      setExams(mapped);
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.userMessage
+          : 'অনলাইন পরীক্ষার তালিকা লোড করা সম্ভব হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।';
+      setError(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeChild?.levelId, activeChild?.sectionId]);
+
+  useEffect(() => {
+    if (!isChildLoading) {
+      void loadExams();
+    }
+  }, [isChildLoading, loadExams]);
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto pb-12">
@@ -72,71 +139,95 @@ export default function StudentOnlineExamsPage() {
         </p>
       </div>
 
-      {/* Exams Grid */}
-      <div className="space-y-4">
-        {exams.map((exam) => (
-          <div
-            key={exam.id}
-            className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:border-slate-300 transition-all"
-          >
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                  {exam.subject}
-                </span>
-                <span
-                  className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                    exam.status === 'ACTIVE'
-                      ? 'bg-emerald-100 text-emerald-800 animate-pulse'
-                      : exam.status === 'UPCOMING'
-                      ? 'bg-blue-100 text-blue-800'
-                      : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {exam.status === 'ACTIVE'
-                    ? 'পরীক্ষা চলমান'
-                    : exam.status === 'UPCOMING'
-                    ? 'আসন্ন'
-                    : 'সমাপ্ত'}
-                </span>
-              </div>
-
-              <h2 className="text-base font-bold text-slate-900">{exam.title}</h2>
-              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                <span>⏱️ সময়কাল: {exam.durationMinutes} মিনিট</span>
-                <span>🎯 পূর্ণমান: {exam.totalMarks} নম্বর</span>
-                <span>
-                  🔄 প্রচেষ্টা: {exam.attemptsUsed}/{exam.attemptsAllowed}
-                </span>
-              </div>
+      {/* Loading / Error / Empty / Exams List */}
+      {isLoading || isChildLoading ? (
+        <div className="space-y-4">
+          {[1, 2].map((i) => (
+            <div
+              key={i}
+              className="bg-white p-5 rounded-2xl border border-slate-200 space-y-3 animate-pulse"
+            >
+              <div className="h-4 w-32 bg-slate-200 rounded" />
+              <div className="h-5 w-2/3 bg-slate-200 rounded" />
+              <div className="h-3 w-1/2 bg-slate-100 rounded" />
             </div>
-
-            <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-              {exam.status === 'COMPLETED' ? (
-                <div className="text-right">
-                  <span className="text-xs text-slate-400 block">প্রাপ্ত ফলাফল</span>
-                  <span className="text-base font-bold text-emerald-700">
-                    {exam.lastScore !== null && exam.lastScore !== undefined
-                      ? `${exam.lastScore} / ${exam.totalMarks}`
-                      : 'অপেক্ষমাণ'}
+          ))}
+        </div>
+      ) : error ? (
+        <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-6 text-center space-y-3">
+          <p className="text-sm font-semibold">{error}</p>
+          <button
+            type="button"
+            onClick={() => void loadExams()}
+            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-all"
+          >
+            আবার চেষ্টা করুন
+          </button>
+        </div>
+      ) : exams.length === 0 ? (
+        <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-500 text-sm">
+          বর্তমানে আপনার শ্রেণির জন্য কোনো চলমান বা আসন্ন অনলাইন পরীক্ষা নেই।
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {exams.map((exam) => (
+            <div
+              key={exam.id}
+              className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:border-slate-300 transition-all"
+            >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                    {exam.subject}
+                  </span>
+                  <span
+                    className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                      exam.status === 'ACTIVE'
+                        ? 'bg-emerald-100 text-emerald-800 animate-pulse'
+                        : exam.status === 'UPCOMING'
+                          ? 'bg-blue-100 text-blue-800'
+                          : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {exam.status === 'ACTIVE'
+                      ? 'পরীক্ষা চলমান'
+                      : exam.status === 'UPCOMING'
+                        ? 'আসন্ন'
+                        : 'সমাপ্ত'}
                   </span>
                 </div>
-              ) : exam.status === 'ACTIVE' ? (
-                <Link
-                  href={`/portal/online-exams/${exam.id}/take`}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs"
-                >
-                  {exam.attemptsUsed > 0 ? 'পরীক্ষা পুনরায় চালু করুন ➔' : 'পরীক্ষা শুরু করুন ➔'}
-                </Link>
-              ) : (
-                <span className="px-4 py-2 bg-slate-100 text-slate-500 text-xs font-medium rounded-xl">
-                  সময়সূচি এখনও শুরু হয়নি
-                </span>
-              )}
+
+                <h2 className="text-base font-bold text-slate-900">{exam.title}</h2>
+                <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
+                  <span>⏱️ সময়কাল: {exam.durationMinutes} মিনিট</span>
+                  <span>🎯 পূর্ণমান: {exam.totalMarks} নম্বর</span>
+                  <span>🔄 সর্বোচ্চ প্রচেষ্টা: {exam.attemptsAllowed} বার</span>
+                  <span>📅 শুরু: {formatDateTimeBn(exam.startTime)}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+                {exam.status === 'ACTIVE' ? (
+                  <Link
+                    href={`/portal/online-exams/${exam.id}/take`}
+                    className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs"
+                  >
+                    পরীক্ষা শুরু করুন ➔
+                  </Link>
+                ) : exam.status === 'UPCOMING' ? (
+                  <span className="px-4 py-2 bg-slate-100 text-slate-500 text-xs font-medium rounded-xl">
+                    সময়সূচি এখনও শুরু হয়নি
+                  </span>
+                ) : (
+                  <span className="px-4 py-2 bg-slate-100 text-slate-500 text-xs font-medium rounded-xl">
+                    সময়সীমা সমাপ্ত
+                  </span>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
