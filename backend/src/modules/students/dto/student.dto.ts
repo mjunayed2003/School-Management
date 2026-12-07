@@ -6,6 +6,8 @@ export const createStudentSchema = z
     nameBn: z.string().min(1, 'Bangla name is required').max(150),
     nameEn: z.string().min(1, 'English name is required').max(150),
     nameAr: z.string().max(150).optional().nullable(),
+    fatherName: z.string().max(150).optional().nullable(),
+    motherName: z.string().max(150).optional().nullable(),
     dateOfBirth: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'dateOfBirth must be in YYYY-MM-DD format'),
@@ -53,6 +55,9 @@ export const updateStudentSchema = z
     nameBn: z.string().min(1).max(150).optional(),
     nameEn: z.string().min(1).max(150).optional(),
     nameAr: z.string().max(150).optional().nullable(),
+    fatherName: z.string().max(150).optional().nullable(),
+    motherName: z.string().max(150).optional().nullable(),
+    guardianPhone: z.string().min(6).max(50).optional().nullable(),
     dateOfBirth: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -82,6 +87,9 @@ export const updateStudentSchema = z
     previousInstitution: z.string().max(255).optional().nullable(),
     userId: z.string().uuid().optional().nullable(),
     status: z.enum(['ACTIVE', 'TRANSFERRED', 'PASSED_OUT', 'DROPPED', 'SUSPENDED']).optional(),
+    currentLevelId: z.string().uuid().optional().nullable(),
+    currentSectionId: z.string().uuid().optional().nullable(),
+    currentRollNumber: z.string().min(1).max(50).optional().nullable(),
   })
   .strict();
 

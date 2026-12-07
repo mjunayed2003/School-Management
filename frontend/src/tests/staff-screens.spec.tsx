@@ -1,10 +1,10 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import FinancePage from '../app/(dashboard)/dashboard/finance/page';
 import AttendancePage from '../app/(dashboard)/dashboard/attendance/page';
 import ExamsPage from '../app/(dashboard)/dashboard/exams/page';
-import PeoplePage from '../app/(dashboard)/dashboard/people/page';
+import { PeopleClientShell } from '../app/(dashboard)/dashboard/people/_components/people-client-shell';
 import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import { apiClient } from '../lib/api-client';
@@ -185,14 +185,14 @@ describe('Staff Dashboard Screens (Unit & Integration)', () => {
           permissions: ['student.read', 'pii.reveal'],
         };
 
-        renderWithUser(<PeoplePage />, adminUser);
+        renderWithUser(<PeopleClientShell />, adminUser);
 
         // Wait for mocked student row to render and click profile modal
         const profileBtns = await screen.findAllByRole('button', { name: /প্রোফাইল দেখুন/i });
         fireEvent.click(profileBtns[0]!);
 
         // Check masked phone
-        expect(screen.getByText('017****5678')).toBeDefined();
+        expect(screen.getAllByText('017****5678').length).toBeGreaterThan(0);
 
         // Trigger reveal
         const revealBtn = screen.getAllByRole('button', { name: /উন্মোচন করুন \(Reveal\)/i })[0]!;
@@ -201,6 +201,255 @@ describe('Staff Dashboard Screens (Unit & Integration)', () => {
         // Expect audit confirmation dialog to warn about immutable audit logging
         expect(screen.getByText(/সংবেদনশীল ডেটা \(PII\) উন্মোচন নিশ্চিতকরণ/i)).toBeDefined();
         expect(screen.getByText(/কেন্দ্রীয় অডিট লগে অপরিবর্তনীয়ভাবে রেকর্ড করা হবে/i)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
+    });
+
+    it('lets Principal view full student details and edit/save student profile', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.includes('/api/students/std-1')) {
+          return {
+            id: 'std-1',
+            studentCode: 'STU-2026-0001',
+            nameBn: 'আব্দুর রহমান',
+            nameEn: 'Abdur Rahman',
+            fatherName: 'Md. Abdul Karim',
+            motherName: 'Mst. Halima Begum',
+            dateOfBirth: '2016-03-15',
+            gender: 'MALE',
+            religion: 'ISLAM',
+            bloodGroup: 'B_POSITIVE',
+            status: 'ACTIVE',
+            previousInstitution: 'Dhaka Model KG',
+            address: { present: 'Mirpur, Dhaka', permanent: 'Bogura' },
+            currentRollNumber: '01',
+            birthRegNo: '20161234567890123',
+            guardians: [
+              {
+                guardianId: 'g-1',
+                relationship: 'FATHER',
+                isPrimary: true,
+                isEmergencyContact: true,
+                nameEn: 'Abdul Karim',
+                nameBn: 'আব্দুল করিম',
+                email: 'karim@example.com',
+                phone: '01712345678',
+              },
+            ],
+          };
+        }
+        if (url.includes('/api/students')) {
+          return {
+            data: [
+              {
+                id: 'std-1',
+                studentCode: 'STU-2026-0001',
+                nameBn: 'আব্দুর রহমান',
+                nameEn: 'Abdur Rahman',
+                currentRollNumber: '01',
+                birthRegNo: '2016**********123',
+                guardians: [
+                  {
+                    guardianId: 'g-1',
+                    relationship: 'FATHER',
+                    isPrimary: true,
+                    isEmergencyContact: true,
+                    nameEn: 'Abdul Karim',
+                    nameBn: 'আব্দুল করিম',
+                    phone: '017****5678',
+                  },
+                ],
+              },
+            ],
+            total: 1,
+          };
+        }
+        return [];
+      });
+
+      const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValue({
+        id: 'std-1',
+        studentCode: 'STU-2026-0001',
+        nameBn: 'আব্দুর রহমান',
+        nameEn: 'Abdur Rahman Edited',
+        dateOfBirth: '2016-03-15',
+        gender: 'MALE',
+        religion: 'ISLAM',
+        bloodGroup: 'B_POSITIVE',
+        status: 'ACTIVE',
+        previousInstitution: 'Dhaka Model KG',
+        address: { present: 'Mirpur, Dhaka', permanent: 'Bogura' },
+        currentRollNumber: '01',
+        birthRegNo: '2016**********123',
+        guardians: [],
+      });
+
+      try {
+        const principalUser: CurrentUser = {
+          id: 'prin-01',
+          name: 'অধ্যক্ষ',
+          role: 'PRINCIPAL',
+          permissions: ['student.read', 'student.update', 'pii.reveal'],
+        };
+
+        renderWithUser(<PeopleClientShell />, principalUser);
+
+        const profileBtns = await screen.findAllByRole('button', { name: /প্রোফাইল দেখুন/i });
+        fireEvent.click(profileBtns[0]!);
+
+        // Full details loaded from GET /api/students/:id (including parent names, unmasked phone & birth reg)
+        expect(await screen.findByText('Dhaka Model KG')).toBeDefined();
+        expect(screen.getByText('Md. Abdul Karim')).toBeDefined();
+        expect(screen.getByText('Mst. Halima Begum')).toBeDefined();
+        expect(screen.getByText('2016-03-15')).toBeDefined();
+        expect(screen.getByText('B+')).toBeDefined();
+        expect(screen.getByText('karim@example.com')).toBeDefined();
+        expect(screen.getAllByText('01712345678').length).toBeGreaterThan(0);
+        expect(screen.getByText('20161234567890123')).toBeDefined();
+
+        // Enter Edit mode and save
+        const editBtn = screen.getByRole('button', { name: /প্রোফাইল এডিট করুন/i });
+        fireEvent.click(editBtn);
+
+        const nameEnInput = screen.getByDisplayValue('Abdur Rahman');
+        fireEvent.change(nameEnInput, { target: { value: 'Abdur Rahman Edited' } });
+        const fatherInput = screen.getByDisplayValue('Md. Abdul Karim');
+        fireEvent.change(fatherInput, { target: { value: 'Md. Karim Updated' } });
+
+        const saveBtn = screen.getByRole('button', { name: /পরিবর্তন সংরক্ষণ করুন/i });
+        fireEvent.click(saveBtn);
+
+        await waitFor(() => {
+          expect(patchSpy).toHaveBeenCalledWith(
+            '/api/students/std-1',
+            expect.objectContaining({
+              nameEn: 'Abdur Rahman Edited',
+              fatherName: 'Md. Karim Updated',
+              guardianPhone: '01712345678',
+              birthRegNo: '20161234567890123',
+            }),
+          );
+        });
+      } finally {
+        getSpy.mockRestore();
+        patchSpy.mockRestore();
+      }
+    });
+
+    it('renders SSR-hydrated initialData immediately without extra client list fetch', () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+      try {
+        const principalUser: CurrentUser = {
+          id: 'prin-01',
+          name: 'অধ্যক্ষ',
+          role: 'PRINCIPAL',
+          permissions: ['student.read', 'student.update', 'pii.reveal'],
+        };
+
+        renderWithUser(
+          <PeopleClientShell
+            initialData={{
+              hydratedFromServer: true,
+              levels: [{ id: 'lvl-1', name: 'Class 1', nameBn: '১ম শ্রেণি', code: 'C1' }],
+              sections: [
+                { id: 'sec-1', name: 'Section A', levelId: 'lvl-1', academicYearId: 'yr-1' },
+              ],
+              academicYears: [{ id: 'yr-1', name: '2026', status: 'ACTIVE' }],
+              activeYear: { id: 'yr-1', name: '2026', status: 'ACTIVE' },
+              students: [
+                {
+                  id: 'ssr-std-1',
+                  studentId: 'STU-2026-0099',
+                  nameBn: 'এসএসআর শিক্ষার্থী',
+                  nameEn: 'SSR Student',
+                  level: 'Class 1',
+                  levelBn: '১ম শ্রেণি',
+                  section: 'Section A',
+                  sectionBn: 'Section A',
+                  roll: '99',
+                  phoneMasked: '017****9999',
+                  nidOrBirthMasked: '2016**********999',
+                  guardianName: 'SSR Guardian',
+                  guardianNameBn: 'এসএসআর অভিভাবক',
+                },
+              ],
+              totalStudents: 1,
+              teachers: [],
+              guardians: [],
+            }}
+          />,
+          principalUser,
+        );
+
+        expect(screen.getByText('STU-2026-0099')).toBeDefined();
+        expect(screen.getByText('এসএসআর শিক্ষার্থী')).toBeDefined();
+        expect(getSpy).not.toHaveBeenCalled();
+      } finally {
+        getSpy.mockRestore();
+      }
+    });
+
+    it('lazy-loads Teachers tab once and avoids redundant API calls when switching tabs back and forth', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/teachers')) {
+          return {
+            data: [
+              {
+                id: 't-1',
+                nameBn: 'শিক্ষক ১',
+                nameEn: 'Teacher One',
+                designation: 'Assistant Teacher',
+                subjects: ['Math'],
+                phone: '01711111111',
+              },
+            ],
+            total: 1,
+          };
+        }
+        return [];
+      });
+
+      try {
+        const principalUser: CurrentUser = {
+          id: 'prin-01',
+          name: 'অধ্যক্ষ',
+          role: 'PRINCIPAL',
+          permissions: ['student.read', 'teacher.read', 'student.update', 'pii.reveal'],
+        };
+
+        renderWithUser(
+          <PeopleClientShell
+            initialData={{
+              hydratedFromServer: true,
+              levels: [],
+              sections: [],
+              academicYears: [],
+              activeYear: null,
+              students: [],
+              totalStudents: 0,
+              teachers: [],
+              guardians: [],
+            }}
+          />,
+          principalUser,
+        );
+
+        // Initial Students tab: 0 API calls (hydrated from SSR)
+        expect(getSpy).not.toHaveBeenCalled();
+
+        // Click Teachers tab -> fetches /api/teachers once
+        const teachersTabBtn = screen.getByRole('button', { name: /শিক্ষক তালিকা ও গাইড শিক্ষক/i });
+        fireEvent.click(teachersTabBtn);
+        expect(await screen.findByText('শিক্ষক ১')).toBeDefined();
+        expect(getSpy).toHaveBeenCalledTimes(1);
+
+        // Switch back to Students and then to Teachers again -> 0 additional API calls
+        const studentsTabBtn = screen.getByRole('button', { name: /শিক্ষার্থী তালিকা/i });
+        fireEvent.click(studentsTabBtn);
+        fireEvent.click(teachersTabBtn);
+        expect(screen.getByText('শিক্ষক ১')).toBeDefined();
+        expect(getSpy).toHaveBeenCalledTimes(1);
       } finally {
         getSpy.mockRestore();
       }

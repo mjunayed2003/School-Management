@@ -8,6 +8,8 @@ export interface StudentProfile {
   nameBn: string;
   nameEn: string;
   nameAr?: string | null;
+  fatherName?: string | null;
+  motherName?: string | null;
   dateOfBirth: string; // YYYY-MM-DD
   gender: Gender;
   religion?: Religion | null;
@@ -28,6 +30,8 @@ export interface StudentProfile {
     isPrimary: boolean;
     isEmergencyContact: boolean;
     nameEn: string;
+    nameBn?: string | null;
+    email?: string | null;
     phone: string;
   }>;
   guardianAccount?: {

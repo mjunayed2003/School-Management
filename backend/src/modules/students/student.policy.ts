@@ -34,6 +34,7 @@ export class StudentAccessPolicy implements ResourceAccessPolicy<
       role === 'SUPER_ADMIN' ||
       role === 'ADMIN' ||
       role === 'PRINCIPAL' ||
+      role === 'HEADMASTER' ||
       role === 'ACCOUNTANT'
     ) {
       return {
@@ -142,6 +143,7 @@ export class StudentAccessPolicy implements ResourceAccessPolicy<
       role === 'SUPER_ADMIN' ||
       role === 'ADMIN' ||
       role === 'PRINCIPAL' ||
+      role === 'HEADMASTER' ||
       role === 'ACCOUNTANT'
     ) {
       if (action === 'DELETE' && role === 'ACCOUNTANT') {

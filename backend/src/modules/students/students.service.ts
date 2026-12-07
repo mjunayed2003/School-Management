@@ -59,12 +59,42 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
     this.accessService.registerPolicy(this.studentPolicy);
   }
 
+  private canViewUnmaskedStudentPii(principal: AuthenticatedPrincipal): boolean {
+    const role = (principal.role ?? '').toUpperCase();
+    return (
+      role === 'SUPER_ADMIN' ||
+      role === 'OWNER' ||
+      role === 'PRINCIPAL' ||
+      role === 'HEADMASTER' ||
+      role === 'ADMIN'
+    );
+  }
+
   private mapToProfile(
     student: Student,
     guardians: (StudentGuardian & { guardian?: Guardian | null })[] = [],
+    options?: { unmaskPii?: boolean },
   ): StudentProfile {
+    const unmaskPii = Boolean(options?.unmaskPii);
     const rawBirthRegNo = this.fieldEncryption.decryptField(student.birthRegNo);
-    const maskedBirthRegNo = this.fieldEncryption.maskField(rawBirthRegNo, 'birth_reg_no');
+    const displayBirthRegNo = unmaskPii
+      ? rawBirthRegNo
+      : this.fieldEncryption.maskField(rawBirthRegNo, 'birth_reg_no');
+
+    const addressObj =
+      student.address && typeof student.address === 'object' && !Array.isArray(student.address)
+        ? (student.address as Record<string, unknown>)
+        : null;
+    const fatherGuardian = guardians.find((g) => g.relationship?.toUpperCase() === 'FATHER');
+    const motherGuardian = guardians.find((g) => g.relationship?.toUpperCase() === 'MOTHER');
+    const fatherName =
+      typeof addressObj?.fatherName === 'string' && addressObj.fatherName.trim()
+        ? addressObj.fatherName.trim()
+        : (fatherGuardian?.guardian?.nameEn ?? fatherGuardian?.guardian?.nameBn ?? null);
+    const motherName =
+      typeof addressObj?.motherName === 'string' && addressObj.motherName.trim()
+        ? addressObj.motherName.trim()
+        : (motherGuardian?.guardian?.nameEn ?? motherGuardian?.guardian?.nameBn ?? null);
 
     return {
       id: student.id,
@@ -74,12 +104,14 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       nameBn: student.nameBn,
       nameEn: student.nameEn,
       nameAr: student.nameAr,
+      fatherName,
+      motherName,
       dateOfBirth: student.dateOfBirth.toISOString().split('T')[0]!,
       gender: student.gender,
       religion: student.religion,
       bloodGroup: student.bloodGroup,
-      birthRegNo: maskedBirthRegNo,
-      address: student.address as Record<string, unknown> | null,
+      birthRegNo: displayBirthRegNo,
+      address: addressObj,
       photoUrl: student.photoUrl,
       categoryId: student.categoryId,
       previousInstitution: student.previousInstitution,
@@ -88,19 +120,23 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       currentLevelId: student.currentLevelId,
       currentSectionId: student.currentSectionId,
       currentRollNumber: student.currentRollNumber,
-      guardians: guardians.map((g) => ({
-        guardianId: g.guardianId,
-        relationship: g.relationship,
-        isPrimary: g.isPrimary,
-        isEmergencyContact: g.isEmergencyContact,
-        nameEn: g.guardian?.nameEn ?? '',
-        phone: g.guardian
-          ? this.fieldEncryption.maskField(
-              this.fieldEncryption.decryptField(g.guardian.phone),
-              'phone',
-            )
-          : '',
-      })),
+      guardians: guardians.map((g) => {
+        const rawPhone = g.guardian ? this.fieldEncryption.decryptField(g.guardian.phone) : '';
+        return {
+          guardianId: g.guardianId,
+          relationship: g.relationship,
+          isPrimary: g.isPrimary,
+          isEmergencyContact: g.isEmergencyContact,
+          nameEn: g.guardian?.nameEn ?? '',
+          nameBn: g.guardian?.nameBn ?? null,
+          email: g.guardian?.email ?? null,
+          phone: rawPhone
+            ? unmaskPii
+              ? rawPhone
+              : this.fieldEncryption.maskField(rawPhone, 'phone')
+            : '',
+        };
+      }),
       createdAt: student.createdAt.toISOString(),
       updatedAt: student.updatedAt.toISOString(),
       deletedAt: student.deletedAt ? student.deletedAt.toISOString() : null,
@@ -250,6 +286,12 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       const dateOfBirth = new Date(dto.dateOfBirth);
 
       // 5. Create student profile
+      const initialAddress: Record<string, unknown> = {
+        ...(dto.address ?? {}),
+        ...(dto.fatherName !== undefined ? { fatherName: dto.fatherName } : {}),
+        ...(dto.motherName !== undefined ? { motherName: dto.motherName } : {}),
+      };
+
       const student = await tx.student.create({
         data: {
           tenantId,
@@ -264,7 +306,10 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
           bloodGroup: dto.bloodGroup ?? null,
           birthRegNo: encryptedBirthRegNo,
           birthRegNoBidx,
-          address: dto.address ? (dto.address as Prisma.InputJsonValue) : Prisma.JsonNull,
+          address:
+            Object.keys(initialAddress).length > 0
+              ? (initialAddress as Prisma.InputJsonValue)
+              : Prisma.JsonNull,
           photoUrl: dto.photoUrl ?? null,
           categoryId: dto.categoryId ?? null,
           previousInstitution: dto.previousInstitution ?? null,
@@ -469,8 +514,32 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         throw new NotFoundException('Student not found');
       }
 
-      const profile = this.mapToProfile(student, student.guardians ?? []);
-      return this.accessService.enforce(principal, 'READ', 'Student', profile);
+      const unmaskPii = this.canViewUnmaskedStudentPii(principal);
+      const profile = this.mapToProfile(student, student.guardians ?? [], { unmaskPii });
+      const authorizedProfile = await this.accessService.enforce(
+        principal,
+        'READ',
+        'Student',
+        profile,
+      );
+
+      if (unmaskPii) {
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'STUDENT_PII_VIEWED',
+          entityType: 'Student',
+          entityId: student.id,
+          oldValues: null,
+          newValues: {
+            fieldsViewed: ['birthRegNo', 'guardianPhone'],
+            reason: 'Direct administrative profile view',
+          },
+        });
+      }
+
+      return authorizedProfile;
     });
   }
 
@@ -586,13 +655,83 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       if (dto.gender !== undefined) updateData.gender = dto.gender;
       if (dto.religion !== undefined) updateData.religion = dto.religion;
       if (dto.bloodGroup !== undefined) updateData.bloodGroup = dto.bloodGroup;
-      if (dto.address !== undefined) {
-        updateData.address = dto.address ? (dto.address as Prisma.InputJsonValue) : Prisma.JsonNull;
+      if (
+        dto.address !== undefined ||
+        dto.fatherName !== undefined ||
+        dto.motherName !== undefined
+      ) {
+        const existingAddress =
+          existing.address &&
+          typeof existing.address === 'object' &&
+          !Array.isArray(existing.address)
+            ? (existing.address as Record<string, unknown>)
+            : {};
+        const mergedAddress: Record<string, unknown> =
+          dto.address === null
+            ? {}
+            : {
+                ...existingAddress,
+                ...(dto.address ?? {}),
+              };
+        if (dto.fatherName !== undefined) {
+          if (dto.fatherName) {
+            mergedAddress.fatherName = dto.fatherName;
+          } else {
+            delete mergedAddress.fatherName;
+          }
+        }
+        if (dto.motherName !== undefined) {
+          if (dto.motherName) {
+            mergedAddress.motherName = dto.motherName;
+          } else {
+            delete mergedAddress.motherName;
+          }
+        }
+        updateData.address =
+          Object.keys(mergedAddress).length > 0
+            ? (mergedAddress as Prisma.InputJsonValue)
+            : Prisma.JsonNull;
       }
       if (dto.photoUrl !== undefined) updateData.photoUrl = dto.photoUrl;
       if (dto.previousInstitution !== undefined)
         updateData.previousInstitution = dto.previousInstitution;
       if (dto.status !== undefined) updateData.status = dto.status;
+      if (dto.currentLevelId !== undefined) {
+        if (dto.currentLevelId) {
+          const level = await tx.level.findFirst({
+            where: { tenantId, id: dto.currentLevelId, deletedAt: null },
+            select: { id: true },
+          });
+          if (!level) {
+            throw new BadRequestException(
+              'Selected class/level does not exist for this institution',
+            );
+          }
+        }
+        updateData.currentLevelId = dto.currentLevelId;
+      }
+      if (dto.currentSectionId !== undefined) {
+        if (dto.currentSectionId) {
+          const section = await tx.section.findFirst({
+            where: { tenantId, id: dto.currentSectionId, deletedAt: null },
+            select: { id: true, levelId: true },
+          });
+          if (!section) {
+            throw new BadRequestException('Selected section does not exist for this institution');
+          }
+          const targetLevelId =
+            dto.currentLevelId !== undefined ? dto.currentLevelId : existing.currentLevelId;
+          if (targetLevelId && section.levelId !== targetLevelId) {
+            throw new BadRequestException(
+              'Selected section does not belong to the selected class/level',
+            );
+          }
+        }
+        updateData.currentSectionId = dto.currentSectionId;
+      }
+      if (dto.currentRollNumber !== undefined) {
+        updateData.currentRollNumber = dto.currentRollNumber;
+      }
       if (dto.categoryId !== undefined) {
         updateData.category = dto.categoryId
           ? { connect: { tenantId_id: { tenantId, id: dto.categoryId } } }
@@ -609,6 +748,50 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         updateData.birthRegNoBidx = this.fieldEncryption.blindIndex(dto.birthRegNo, 'birth_reg_no');
       }
 
+      // Update primary guardian mobile phone if provided
+      let guardianPhoneUpdated = false;
+      if (dto.guardianPhone && dto.guardianPhone.trim()) {
+        const normalizedPhone = normalizePhoneNumber(dto.guardianPhone.trim());
+        const encryptedPhone = this.fieldEncryption.encryptField(normalizedPhone);
+        const phoneBidx = this.fieldEncryption.blindIndex(normalizedPhone, 'phone');
+
+        const primaryLink =
+          existing.guardians?.find((g) => g.isPrimary && g.deletedAt === null) ??
+          existing.guardians?.find((g) => g.deletedAt === null);
+
+        if (primaryLink) {
+          await tx.guardian.update({
+            where: { tenantId_id: { tenantId, id: primaryLink.guardianId } },
+            data: {
+              phone: encryptedPhone,
+              phoneBidx,
+            },
+          });
+        } else {
+          const createdGuardian = await tx.guardian.create({
+            data: {
+              tenantId,
+              nameEn: dto.fatherName?.trim() || `Guardian of ${dto.nameEn || existing.nameEn}`,
+              nameBn: dto.fatherName?.trim() || null,
+              relationshipType: 'FATHER',
+              phone: encryptedPhone,
+              phoneBidx,
+            },
+          });
+          await tx.studentGuardian.create({
+            data: {
+              tenantId,
+              studentId: id,
+              guardianId: createdGuardian.id,
+              relationship: 'FATHER',
+              isPrimary: true,
+              isEmergencyContact: true,
+            },
+          });
+        }
+        guardianPhoneUpdated = true;
+      }
+
       const updated = await tx.student.update({
         where: { tenantId_id: { tenantId, id } },
         data: updateData,
@@ -620,6 +803,32 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         },
       });
 
+      // Keep active enrollment record in sync if placement fields were updated
+      if (
+        (dto.currentLevelId !== undefined ||
+          dto.currentSectionId !== undefined ||
+          dto.currentRollNumber !== undefined) &&
+        updated.currentLevelId &&
+        updated.currentSectionId &&
+        updated.currentRollNumber
+      ) {
+        const activeEnrollment = await tx.studentEnrollment.findFirst({
+          where: { tenantId, studentId: id, status: 'ACTIVE' },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true },
+        });
+        if (activeEnrollment) {
+          await tx.studentEnrollment.update({
+            where: { tenantId_id: { tenantId, id: activeEnrollment.id } },
+            data: {
+              levelId: updated.currentLevelId,
+              sectionId: updated.currentSectionId,
+              rollNumber: updated.currentRollNumber,
+            },
+          });
+        }
+      }
+
       await this.auditService.record(tx, {
         tenantId,
         userId: principal.userId,
@@ -627,11 +836,29 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
         action: 'STUDENT_UPDATED',
         entityType: 'Student',
         entityId: id,
-        oldValues: { nameEn: existing.nameEn, status: existing.status },
-        newValues: { nameEn: updated.nameEn, status: updated.status },
+        oldValues: {
+          nameEn: existing.nameEn,
+          nameBn: existing.nameBn,
+          status: existing.status,
+          currentLevelId: existing.currentLevelId,
+          currentSectionId: existing.currentSectionId,
+          currentRollNumber: existing.currentRollNumber,
+        },
+        newValues: {
+          nameEn: updated.nameEn,
+          nameBn: updated.nameBn,
+          status: updated.status,
+          currentLevelId: updated.currentLevelId,
+          currentSectionId: updated.currentSectionId,
+          currentRollNumber: updated.currentRollNumber,
+          birthRegNoUpdated: Boolean(dto.birthRegNo),
+          guardianPhoneUpdated,
+        },
       });
 
-      return this.mapToProfile(updated, updated.guardians ?? []);
+      return this.mapToProfile(updated, updated.guardians ?? [], {
+        unmaskPii: this.canViewUnmaskedStudentPii(principal),
+      });
     });
   }
 
@@ -831,7 +1058,13 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       // 1. Assert that the caller has pii.reveal permission
       const actorPermissions: string[] = [];
       const role = (principal.role ?? '').toUpperCase();
-      if (role === 'SUPER_ADMIN' || role === 'OWNER' || role === 'PRINCIPAL') {
+      if (
+        role === 'SUPER_ADMIN' ||
+        role === 'OWNER' ||
+        role === 'PRINCIPAL' ||
+        role === 'HEADMASTER' ||
+        role === 'ADMIN'
+      ) {
         actorPermissions.push('pii.reveal');
       } else {
         const hasDbPerm = await tx.userRole.count({
@@ -875,8 +1108,19 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
       await this.accessService.enforce(principal, 'READ', 'Student', profile);
 
       let ciphertext: string;
+      let fieldType: 'birth_reg_no' | 'phone';
       if (fieldName === 'birthRegNo' || fieldName === 'birth_reg_no') {
         ciphertext = student.birthRegNo;
+        fieldType = 'birth_reg_no';
+      } else if (fieldName === 'phone' || fieldName === 'guardianPhone') {
+        const primaryLink =
+          student.guardians?.find((g) => g.isPrimary && g.guardian?.phone) ??
+          student.guardians?.find((g) => g.guardian?.phone);
+        if (!primaryLink?.guardian?.phone) {
+          throw new NotFoundException('No guardian phone number found for this student');
+        }
+        ciphertext = primaryLink.guardian.phone;
+        fieldType = 'phone';
       } else {
         throw new BadRequestException(
           `Field '${fieldName}' is not a supported encrypted PII field`,
@@ -894,7 +1138,7 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
           resourceId: student.id,
           fieldName,
           ciphertext,
-          fieldType: 'birth_reg_no',
+          fieldType,
           reason: reason ?? null,
           ipAddress: ipAddress ?? null,
           userAgent: userAgent ?? null,

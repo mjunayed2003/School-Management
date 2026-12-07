@@ -18,7 +18,7 @@ export const STUDENT_PERMISSION_KEY = 'student_permission_action';
 export const RequireStudentPermission = (action: StudentPermissionAction) =>
   SetMetadata(STUDENT_PERMISSION_KEY, action);
 
-const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN']);
+const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER', 'ADMIN']);
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;

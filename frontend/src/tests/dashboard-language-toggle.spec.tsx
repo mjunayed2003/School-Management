@@ -2,8 +2,12 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import DashboardLayout from '../app/(dashboard)/layout';
-import DashboardHomePage from '../app/(dashboard)/dashboard/page';
+import {
+  clearDashboardKpisCache,
+  DashboardClientShell,
+} from '../app/(dashboard)/dashboard/_components/dashboard-client-shell';
 import AttendancePage from '../app/(dashboard)/dashboard/attendance/page';
+import { apiClient } from '../lib/api-client';
 import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import { BrandingProvider } from '../lib/branding/branding-context';
@@ -62,6 +66,7 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
   let memoryStorage: MemoryStorage;
 
   beforeEach(() => {
+    clearDashboardKpisCache();
     memoryStorage = new MemoryStorage();
     Object.defineProperty(window, 'localStorage', {
       value: memoryStorage,
@@ -76,7 +81,7 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
         <BrandingProvider>
           <AuthProvider initialUser={principalUser}>
             <DashboardLayout>
-              <DashboardHomePage />
+              <DashboardClientShell />
             </DashboardLayout>
           </AuthProvider>
         </BrandingProvider>
@@ -102,7 +107,7 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
         <BrandingProvider>
           <AuthProvider initialUser={principalUser}>
             <DashboardLayout>
-              <DashboardHomePage />
+              <DashboardClientShell />
             </DashboardLayout>
           </AuthProvider>
         </BrandingProvider>
@@ -151,5 +156,54 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
     // Click header toggle to switch to Bangla
     fireEvent.click(screen.getByTestId('dashboard-lang-toggle'));
     expect(screen.getByRole('button', { name: /সবাইকে উপস্থিত চিহ্নিত করুন/i })).toBeDefined();
+  });
+
+  it('renders SSR-hydrated KPIs immediately without firing duplicate client API calls', () => {
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+    try {
+      render(
+        <I18nProvider initialLocale="bn">
+          <BrandingProvider>
+            <AuthProvider initialUser={principalUser}>
+              <DashboardLayout>
+                <DashboardClientShell
+                  initialData={{
+                    hydratedFromServer: true,
+                    kpis: {
+                      totalStudents: 245,
+                      totalStaff: 18,
+                      activeAdmissions: 2,
+                      totalExams: 4,
+                      branchesCount: 1,
+                      activeYearName: '2026',
+                      recentNotices: [{ id: 'n-1', title: 'Annual Sports Day' }],
+                      loaded: true,
+                    },
+                  }}
+                />
+              </DashboardLayout>
+            </AuthProvider>
+          </BrandingProvider>
+        </I18nProvider>,
+      );
+
+      expect(screen.getByTestId('kpi-students').textContent).toBe('245');
+      expect(screen.getByTestId('kpi-staff').textContent).toBe('18');
+      expect(screen.getByText('Annual Sports Day')).toBeDefined();
+      const kpiCalls = getSpy.mock.calls.filter(([url]) =>
+        [
+          '/api/v1/students',
+          '/api/v1/teachers',
+          '/api/v1/hr/staff',
+          '/api/v1/admissions/cycles',
+          '/api/v1/exams',
+          '/api/v1/notices',
+          '/api/v1/academic-structure/years',
+        ].some((prefix) => String(url).startsWith(prefix)),
+      );
+      expect(kpiCalls).toHaveLength(0);
+    } finally {
+      getSpy.mockRestore();
+    }
   });
 });

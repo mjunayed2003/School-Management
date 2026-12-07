@@ -1,0 +1,135 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+
+const CORE_MODULES = [
+  {
+    href: '/dashboard/setup',
+    icon: '⚙️',
+    titleEn: 'Setup & Curriculum',
+    titleBn: 'সেটআপ ও কারিকুলাম',
+    descEn: 'Configure academic years, classes, shifts, sections, and subject structures.',
+    descBn: 'শিক্ষাবর্ষ, ক্লাস, শিফট, সেকশন এবং বিষয় কাঠামো কনফিগার করুন।',
+  },
+  {
+    href: '/dashboard/admissions',
+    icon: '📝',
+    titleEn: 'Admissions & Students',
+    titleBn: 'ভর্তি ও শিক্ষার্থী',
+    descEn: 'Approve online admission applications, assign roll numbers, and generate ID cards.',
+    descBn: 'অনলাইন ভর্তি আবেদন অনুমোদন, রোল নম্বর বণ্টন ও আইডি কার্ড প্রস্তুত।',
+  },
+  {
+    href: '/dashboard/attendance',
+    icon: '⏱️',
+    titleEn: 'Daily Attendance',
+    titleBn: 'দৈনিক উপস্থিতি',
+    descEn: 'Record biometric or manual attendance with instant guardian SMS notifications.',
+    descBn: 'বায়োমেট্রিক ও ম্যানুয়াল হাজিরা গ্রহণ এবং তাৎক্ষণিক অভিভাবক এসএমএস।',
+  },
+  {
+    href: '/dashboard/finance',
+    icon: '💳',
+    titleEn: 'Finance & Fee Collection',
+    titleBn: 'হিসাব ও ফি কালেকশন',
+    descEn: 'Monthly fee invoices, overdue lists, online payments, and money receipts.',
+    descBn: 'মাসিক ফি ইনভয়েস, বকেয়া তালিকা, বিকাশ পেমেন্ট ও মানি রিসিট।',
+  },
+  {
+    href: '/dashboard/exams',
+    icon: '📊',
+    titleEn: 'Exams & Results',
+    titleBn: 'পরীক্ষা ও ফলাফল',
+    descEn: 'Marks entry, GPA grading scales, and progress report card downloads.',
+    descBn: 'নম্বর এন্ট্রি, জিপিএ গ্রেডিং স্কেল এবং প্রগ্রেস রিপোর্ট কার্ড ডাউনলোড।',
+  },
+  {
+    href: '/dashboard/accounting',
+    icon: '📈',
+    titleEn: 'Accounting & Ledger',
+    titleBn: 'অ্যাকাউন্টিং ও সাধারণ খতিয়ান',
+    descEn: 'Chart of accounts, debit/credit voucher approvals, and trial balance.',
+    descBn: 'চার্ট অব অ্যাকাউন্টস, ডেবিট-ক্রেডিট ভাউচার অনুমোদন ও ট্রায়াল ব্যালেন্স।',
+  },
+  {
+    href: '/dashboard/payroll',
+    icon: '💼',
+    titleEn: 'Payroll & Salaries',
+    titleBn: 'বেতন ও পেরোল',
+    descEn: 'Salary structures, monthly payroll runs, payslips, and bank advice.',
+    descBn: 'বেতন কাঠামো, মাসিক পেরোল রান, পে-স্লিপ ও ব্যাংক অ্যাডভাইস।',
+  },
+  {
+    href: '/dashboard/library',
+    icon: '📚',
+    titleEn: 'Library & Catalog',
+    titleBn: 'লাইব্রেরি ও বই',
+    descEn: 'Book cataloging, accession numbers, circulation desk, and overdue fines.',
+    descBn: 'বই ক্যাটালগ, ইস্যু-রিটার্ন ও বিলম্ব জরিমানা ব্যবস্থাপনা।',
+  },
+  {
+    href: '/dashboard/transport',
+    icon: '🚌',
+    titleEn: 'Transport & GPS',
+    titleBn: 'পরিবহন ও জিপিএস',
+    descEn: 'Fleet vehicles, bus routes, stops, student manifests, and live tracking.',
+    descBn: 'বাস বহর, রুট, স্টপেজ ও লাইভ জিপিএস ট্র্যাকিং।',
+  },
+  {
+    href: '/dashboard/inventory',
+    icon: '📦',
+    titleEn: 'Inventory & Store',
+    titleBn: 'ইনভেন্টরি ও স্টোর',
+    descEn: 'Stationery, lab consumables, purchase orders, and low-stock alerts.',
+    descBn: 'স্টেশনারি, ল্যাব সামগ্রী ও স্টক ব্যবস্থাপনা।',
+  },
+  {
+    href: '/dashboard/canteen',
+    icon: '🍽️',
+    titleEn: 'Canteen POS & Wallets',
+    titleBn: 'ক্যান্টিন পিওএস',
+    descEn: 'Cafeteria menu items, cashless student RFID wallets, and daily limits.',
+    descBn: 'ক্যান্টিন মেনু, ক্যাশলেস স্টুডেন্ট ওয়ালেট ও দৈনিক সীমা।',
+  },
+  {
+    href: '/dashboard/cms',
+    icon: '🌐',
+    titleEn: 'Website CMS & Devices',
+    titleBn: 'ওয়েবসাইট ও ডিভাইস',
+    descEn: 'Manage public school website pages, news, and biometric attendance devices.',
+    descBn: 'পাবলিক স্কুল ওয়েবসাইট, সংবাদ ও বায়োমেট্রিক ডিভাইস পরিচালনা।',
+  },
+] as const;
+
+export function DashboardModulesGrid() {
+  const { bi } = useDashboardI18n();
+
+  return (
+    <div className="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-xs">
+      <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center space-x-2">
+        <span>🏛️</span>
+        <span>{bi('Core Management Modules', 'প্রধান ম্যানেজমেন্ট মডিউলসমূহ')}</span>
+      </h2>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {CORE_MODULES.map((mod) => (
+          <Link
+            key={mod.href}
+            href={mod.href}
+            className="p-4 rounded-2xl border border-slate-100 bg-[#fbf9f4]/60 hover:bg-amber-50/50 hover:border-amber-200 transition-all group"
+          >
+            <div className="flex items-center space-x-3 mb-2">
+              <span className="text-xl">{mod.icon}</span>
+              <h3 className="font-semibold text-slate-900 text-sm group-hover:text-amber-900 transition-colors">
+                {bi(mod.titleEn, mod.titleBn)}
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 leading-relaxed">{bi(mod.descEn, mod.descBn)}</p>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}

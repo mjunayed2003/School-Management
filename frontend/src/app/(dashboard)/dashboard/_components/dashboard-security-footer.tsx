@@ -1,0 +1,42 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+
+export function DashboardSecurityFooter() {
+  const { bi } = useDashboardI18n();
+
+  return (
+    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="flex items-center space-x-2">
+        <span>🛡️</span>
+        <span>
+          {bi('Security Layer:', 'নিরাপত্তা স্তর:')}{' '}
+          <strong className="text-slate-700">
+            {bi('RLS Isolation & Audit Logging Active', 'RLS আইসোলেশন ও অডিট লগিং সক্রিয়')}
+          </strong>
+        </span>
+      </div>
+      <div className="flex items-center space-x-3">
+        <Link href="/dashboard/users" className="text-amber-800 font-semibold hover:underline">
+          {bi('View Audit Trail', 'অডিট ট্রেইল দেখুন')}
+        </Link>
+        <span>•</span>
+        <Link
+          href="/dashboard/settings/sessions"
+          className="text-amber-800 font-semibold hover:underline"
+        >
+          {bi('Active Sessions', 'সক্রিয় সেশন')}
+        </Link>
+        <span>•</span>
+        <Link
+          href="/dashboard/settings/security"
+          className="text-amber-800 font-semibold hover:underline"
+        >
+          {bi('Security Settings', 'নিরাপত্তা সেটিংস')}
+        </Link>
+      </div>
+    </div>
+  );
+}
