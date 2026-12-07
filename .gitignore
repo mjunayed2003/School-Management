@@ -65,3 +65,9 @@ backend/storage/
 
 # Git and hook artifacts
 .husky/_/
+
+# AI agent / CLI generated skill files
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
