@@ -238,7 +238,7 @@ export class AuthController {
           secure: this.isProduction,
           sameSite: 'strict',
           path: '/',
-          maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+          maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
         });
       }
       if (result.user?.role === 'SUPER_ADMIN') {
@@ -277,7 +277,7 @@ export class AuthController {
           secure: this.isProduction,
           sameSite: 'strict',
           path: '/',
-          maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+          maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
         });
       }
       if (result.user?.role === 'SUPER_ADMIN') {
@@ -349,7 +349,7 @@ export class AuthController {
           secure: this.isProduction,
           sameSite: 'strict',
           path: '/',
-          maxAge: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS * 1000,
+          maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
         });
       }
       if (result.user?.role === 'SUPER_ADMIN') {

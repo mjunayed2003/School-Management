@@ -14,7 +14,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <AuthProvider>
           <ToastProvider>
             {children}
-            <InactivityTracker />
+            <InactivityTracker enabled={false} />
           </ToastProvider>
         </AuthProvider>
       </BrandingProvider>

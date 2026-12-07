@@ -189,7 +189,7 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 pb-20 sm:pb-0">
-      <InactivityTracker />
+      <InactivityTracker enabled={false} />
       <PwaInstallBanner />
 
       {/* Offline Status Warning Banner */}

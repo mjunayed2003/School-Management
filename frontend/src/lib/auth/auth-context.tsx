@@ -42,8 +42,12 @@ export function AuthProvider({
       if (hasInitialUser) return;
       if (user && user.enabledFeatures !== undefined) return;
       try {
+        // On protected areas, allow silent refresh; if the session is truly expired the
+        // api-client redirects to /login. On public pages, never redirect.
+        const path = typeof window !== 'undefined' ? window.location.pathname : '';
+        const isProtectedArea = path.startsWith('/dashboard') || path.startsWith('/portal');
         const response = await apiClient.get<{ user: CurrentUser }>('/api/v1/auth/me', {
-          skipAuthRefresh: true,
+          skipAuthRefresh: !isProtectedArea,
         });
         if (isMounted && response?.user) {
           setRawUser(normalizeUser(response.user));

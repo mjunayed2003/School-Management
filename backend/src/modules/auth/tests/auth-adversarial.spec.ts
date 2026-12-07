@@ -44,7 +44,7 @@ describe('Auth Module Adversarial Security & Regression Suite', () => {
   let passwordResetTokensStore: Map<string, any>;
   let recordedAudits: any[];
 
-  function createTxMock(tenantId = TEST_TENANT_A.tenantId): TenantTx {
+  function createTxMock(_tenantId = TEST_TENANT_A.tenantId): TenantTx {
     return {
       tenant: {
         findUnique: vi.fn().mockImplementation(async ({ where }) => {
@@ -193,6 +193,9 @@ describe('Auth Module Adversarial Security & Regression Suite', () => {
           }
           return { count };
         }),
+      },
+      role: {
+        findFirst: vi.fn().mockResolvedValue({ name: 'PARENT_TEST_ROLE' }),
       },
       passwordResetToken: {
         updateMany: vi.fn().mockImplementation(async ({ where, data }) => {

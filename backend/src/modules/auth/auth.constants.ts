@@ -24,7 +24,7 @@ export const PASSWORD_POLICY = {
 
 export const TOKEN_LIFETIMES = {
   ACCESS_TOKEN_SECONDS: 15 * 60, // 15 minutes
-  REFRESH_TOKEN_DAYS: 7, // 7 days
+  REFRESH_TOKEN_DAYS: 30, // 30 days
   INVITATION_HOURS: 48, // 48 hours
   PASSWORD_RESET_MINUTES: 30, // 30 minutes
 } as const;
