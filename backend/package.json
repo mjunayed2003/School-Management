@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "NODE_OPTIONS='--max-old-space-size=4096' nest build",
+    "build": "pnpm --filter @smart-campus/shared build && pnpm prisma generate && NODE_OPTIONS='--max-old-space-size=4096' nest build",
     "start": "NODE_OPTIONS='--max-old-space-size=4096' nest start --env-file=.env",
     "dev": "NODE_OPTIONS='--max-old-space-size=4096' nest start --watch --env-file=.env",
     "start:dev": "NODE_OPTIONS='--max-old-space-size=4096' nest start --watch --env-file=.env",
