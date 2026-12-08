@@ -32,7 +32,8 @@ export class HrDocumentService {
     @Inject(CipherService)
     private readonly cipherService: CipherService,
   ) {
-    this.storageRoot = path.resolve(process.cwd(), 'uploads');
+    const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
+    this.storageRoot = path.resolve(baseRoot, 'uploads');
   }
 
   private getAppSecret(): string {
@@ -411,7 +412,19 @@ export class HrDocumentService {
     return crypto.createHmac('sha256', secret).update(payload).digest('hex');
   }
 
-  private mapDocument(doc: any): DocumentDetail {
+  private mapDocument(doc: {
+    id: string;
+    tenantId: string;
+    staffProfileId: string;
+    documentType: DocumentDetail['documentType'];
+    title: string;
+    fileName: string;
+    fileSizeBytes: number;
+    mimeType: string;
+    checksumSha256: string;
+    uploadedById: string;
+    createdAt: Date;
+  }): DocumentDetail {
     return {
       id: doc.id,
       tenantId: doc.tenantId,

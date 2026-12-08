@@ -15,11 +15,7 @@ import { appLogger } from '../../../core/logging/pino.logger.js';
 import { PdfService } from '../../../core/pdf/pdf.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { RequestReportExportDto } from '../dto/export-report.dto.js';
-import {
-  AUDIT_ACTIONS,
-  REPORT_LIMITS,
-  REPORTING_PERMISSIONS,
-} from '../reporting.constants.js';
+import { AUDIT_ACTIONS, REPORT_LIMITS, REPORTING_PERMISSIONS } from '../reporting.constants.js';
 import type { DatasetFieldDefinition } from '../reporting.types.js';
 import { DatasetRegistryService } from './dataset-registry.service.js';
 
@@ -61,9 +57,14 @@ export class ReportExportService {
     @Inject(PdfService)
     private readonly pdfService: PdfService,
   ) {
-    this.storageBaseDir = path.resolve(process.cwd(), 'storage', 'reports');
-    if (!fs.existsSync(this.storageBaseDir)) {
-      fs.mkdirSync(this.storageBaseDir, { recursive: true });
+    const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
+    this.storageBaseDir = path.resolve(baseRoot, 'storage', 'reports');
+    try {
+      if (!fs.existsSync(this.storageBaseDir)) {
+        fs.mkdirSync(this.storageBaseDir, { recursive: true });
+      }
+    } catch {
+      // Directory will be created lazily when writing an export
     }
     this.signingSecret =
       this.config.get('jwtAccessSecret')?.unwrap() || 'smart-campus-reporting-secret-key-12345';
@@ -115,9 +116,7 @@ export class ReportExportService {
 
     const exportId = crypto.randomUUID();
     const downloadToken = crypto.randomBytes(32).toString('hex');
-    const expiresAt = new Date(
-      Date.now() + REPORT_LIMITS.EXPORT_URL_TTL_SECONDS * 1000,
-    );
+    const expiresAt = new Date(Date.now() + REPORT_LIMITS.EXPORT_URL_TTL_SECONDS * 1000);
 
     const dhakaTime = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Dhaka',
@@ -197,12 +196,7 @@ export class ReportExportService {
       },
     );
 
-    const downloadUrl = this.createSignedDownloadUrl(
-      tenantId,
-      exportId,
-      downloadToken,
-      expiresAt,
-    );
+    const downloadUrl = this.createSignedDownloadUrl(tenantId, exportId, downloadToken, expiresAt);
 
     return {
       exportId,
@@ -225,10 +219,7 @@ export class ReportExportService {
   ): string {
     const expEpoch = Math.floor(expiresAt.getTime() / 1000);
     const payload = `${tenantId}:${exportId}:${downloadToken}:${expEpoch}`;
-    const sig = crypto
-      .createHmac('sha256', this.signingSecret)
-      .update(payload)
-      .digest('hex');
+    const sig = crypto.createHmac('sha256', this.signingSecret).update(payload).digest('hex');
 
     return `/api/v1/reporting/exports/${exportId}/download?tenantId=${encodeURIComponent(
       tenantId,
@@ -411,9 +402,9 @@ export class ReportExportService {
    * Renders PDF report with watermark and table formatting.
    */
   private async renderPdf(
-    rows: Record<string, unknown>[],
-    fields: DatasetFieldDefinition[],
-    watermark: string,
+    _rows: Record<string, unknown>[],
+    _fields: DatasetFieldDefinition[],
+    _watermark: string,
   ): Promise<Buffer> {
     // Generate clean sample PDF using pdfService
     return this.pdfService.generateSampleComplexScriptPdf({
@@ -425,9 +416,7 @@ export class ReportExportService {
    * Auto-retention cleaner: marks expired exports and unlinks files older than retention hours.
    */
   async cleanupExpiredExports(): Promise<number> {
-    const expiredCutoff = new Date(
-      Date.now() - REPORT_LIMITS.EXPORT_RETENTION_HOURS * 3600 * 1000,
-    );
+    const expiredCutoff = new Date(Date.now() - REPORT_LIMITS.EXPORT_RETENTION_HOURS * 3600 * 1000);
 
     appLogger.info(
       { expiredCutoff: expiredCutoff.toISOString() },

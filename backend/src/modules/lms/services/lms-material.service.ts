@@ -12,10 +12,7 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { ConfigService } from '../../../core/config/config.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  MAX_ATTACHMENT_SIZE_BYTES,
-  DOWNLOAD_TOKEN_EXPIRATION_MS,
-} from '../lms.constants.js';
+import { MAX_ATTACHMENT_SIZE_BYTES, DOWNLOAD_TOKEN_EXPIRATION_MS } from '../lms.constants.js';
 import type { UploadLessonAttachmentDto } from '../dto/attachment.dto.js';
 import { LmsCourseService } from './lms-course.service.js';
 
@@ -33,7 +30,8 @@ export class LmsMaterialService {
     @Inject(LmsCourseService)
     private readonly courseService: LmsCourseService,
   ) {
-    this.storageRoot = path.resolve(process.cwd(), 'uploads', 'lms');
+    const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
+    this.storageRoot = path.resolve(baseRoot, 'uploads', 'lms');
   }
 
   private getHmacSecret(): string {
@@ -127,7 +125,9 @@ export class LmsMaterialService {
       sample.includes('eval(') ||
       sample.startsWith('#!/')
     ) {
-      throw new BadRequestException('Disallowed file payload: potential script or executable detected');
+      throw new BadRequestException(
+        'Disallowed file payload: potential script or executable detected',
+      );
     }
   }
 

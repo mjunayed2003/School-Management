@@ -29,7 +29,8 @@ export class AdmissionFileService {
     @Inject(ConfigService)
     private readonly configService: ConfigService,
   ) {
-    this.storageRoot = path.resolve(process.cwd(), 'uploads');
+    const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
+    this.storageRoot = path.resolve(baseRoot, 'uploads');
   }
 
   private getAppSecret(): string {

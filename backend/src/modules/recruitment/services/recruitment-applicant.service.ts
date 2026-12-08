@@ -18,10 +18,7 @@ import type {
   AddInterviewNoteDto,
   ApplicantQueryDto,
 } from '../dto/applicant.dto.js';
-import type {
-  ApplicantSummary,
-  InterviewNoteDetail,
-} from '../recruitment.types.js';
+import type { ApplicantSummary, InterviewNoteDetail } from '../recruitment.types.js';
 
 const DEFAULT_MAX_CV_SIZE = 5 * 1024 * 1024; // 5 MB
 
@@ -37,7 +34,8 @@ export class RecruitmentApplicantService {
     @Inject(FieldEncryptionService)
     private readonly fieldEncryption: FieldEncryptionService,
   ) {
-    this.storageRoot = path.resolve(process.cwd(), 'uploads');
+    const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
+    this.storageRoot = path.resolve(baseRoot, 'uploads');
   }
 
   private getTenantCvDir(tenantId: string): string {
@@ -101,7 +99,12 @@ export class RecruitmentApplicantService {
 
       // 4. File-security validation on CV upload
       const safeBase = path.basename(dto.cvFileName);
-      if (safeBase !== dto.cvFileName || dto.cvFileName.includes('..') || dto.cvFileName.includes('/') || dto.cvFileName.includes('\\')) {
+      if (
+        safeBase !== dto.cvFileName ||
+        dto.cvFileName.includes('..') ||
+        dto.cvFileName.includes('/') ||
+        dto.cvFileName.includes('\\')
+      ) {
         throw new BadRequestException('Invalid filename path traversal attempt');
       }
 
@@ -120,7 +123,9 @@ export class RecruitmentApplicantService {
       const config = await tx.recruitmentConfig.findFirst({ where: { tenantId } });
       const maxSize = config?.maxCvSizeBytes ?? DEFAULT_MAX_CV_SIZE;
       if (cvBuffer.length > maxSize) {
-        throw new BadRequestException(`CV file exceeds allowed limit (${(cvBuffer.length / (1024 * 1024)).toFixed(2)} MB)`);
+        throw new BadRequestException(
+          `CV file exceeds allowed limit (${(cvBuffer.length / (1024 * 1024)).toFixed(2)} MB)`,
+        );
       }
 
       // Magic byte validation
@@ -137,7 +142,9 @@ export class RecruitmentApplicantService {
         sample.includes('<?php') ||
         sample.includes('eval(')
       ) {
-        throw new BadRequestException('Disallowed CV payload: executable or script content detected');
+        throw new BadRequestException(
+          'Disallowed CV payload: executable or script content detected',
+        );
       }
 
       // 5. Store file with random key
@@ -296,7 +303,9 @@ export class RecruitmentApplicantService {
   ): Promise<InterviewNoteDetail[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
       // Confidentiality check: Only HR, Principal, or interviewers can see notes
-      if (!['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER', 'TEACHER'].includes(principal.role)) {
+      if (
+        !['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER', 'TEACHER'].includes(principal.role)
+      ) {
         throw new ForbiddenException('You do not have access to confidential interview notes');
       }
 
@@ -325,7 +334,9 @@ export class RecruitmentApplicantService {
     query: ApplicantQueryDto,
   ): Promise<{ data: ApplicantSummary[]; total: number; page: number; limit: number }> {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const where: any = { tenantId };
+      const where: { tenantId: string; jobPostId?: string; stage?: ApplicantQueryDto['stage'] } = {
+        tenantId,
+      };
       if (query.jobPostId) where.jobPostId = query.jobPostId;
       if (query.stage) where.stage = query.stage;
 
@@ -405,7 +416,26 @@ export class RecruitmentApplicantService {
     });
   }
 
-  private mapApplicant(a: any): ApplicantSummary {
+  private mapApplicant(a: {
+    id: string;
+    tenantId: string;
+    jobPostId: string;
+    jobPost?: { title: string } | null;
+    applicantNumber: string;
+    name: string;
+    email: string;
+    phoneCipher?: string | null;
+    highestQualification: string;
+    experienceYears: number;
+    coverLetter?: string | null;
+    cvFileName: string;
+    stage: ApplicantSummary['stage'];
+    rating?: number | null;
+    rejectionReason?: string | null;
+    hiredStaffProfileId?: string | null;
+    isAnonymized: boolean;
+    createdAt: Date;
+  }): ApplicantSummary {
     let phoneMasked = '***';
     try {
       if (a.phoneCipher) {

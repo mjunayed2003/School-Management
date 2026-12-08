@@ -82,7 +82,8 @@ export async function processAndSaveImageVariants(
   validateImageMagicBytes(buffer);
 
   const hash = crypto.randomBytes(16).toString('hex');
-  const targetDir = path.resolve(process.cwd(), 'uploads', tenantId, 'cms', category);
+  const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
+  const targetDir = path.resolve(baseRoot, 'uploads', tenantId, 'cms', category);
 
   if (!fs.existsSync(targetDir)) {
     fs.mkdirSync(targetDir, { recursive: true });
