@@ -9,9 +9,10 @@ export function configureAppSecurity(app: INestApplication, config: ConfigServic
   expressApp.set('trust proxy', trustHops);
 
   // 2. Helmet with strict CSP & HSTS
-  const helmetFn =
-    (helmetModule as unknown as { default?: typeof helmetModule.default }).default ??
-    (helmetModule as unknown as typeof helmetModule.default);
+  type HelmetMiddlewareFactory = (options?: Record<string, unknown>) => unknown;
+  const helmetFn: HelmetMiddlewareFactory =
+    (helmetModule as unknown as { default?: HelmetMiddlewareFactory }).default ??
+    (helmetModule as unknown as HelmetMiddlewareFactory);
   app.use(
     helmetFn({
       contentSecurityPolicy: {
