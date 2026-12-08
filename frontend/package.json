@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "next dev --port 3000",
     "dev:turbo": "next dev --port 3000 --turbopack",
-    "build": "next build",
+    "build": "pnpm --filter @smart-campus/shared build && next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

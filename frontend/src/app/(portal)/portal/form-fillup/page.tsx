@@ -83,12 +83,7 @@ function parseSubjects(raw: unknown): SubjectOption[] {
   return result;
 }
 
-export interface PortalFormFillupPageProps {
-  initialAttendance?: number;
-  initialHasDues?: boolean;
-}
-
-export default function PortalFormFillupPage(_props?: PortalFormFillupPageProps) {
+export default function PortalFormFillupPage() {
   const { user } = useAuth();
   const { activeChild, isLoading: childLoading } = usePortalChild();
   const studentId = activeChild?.id || user?.id || '';
