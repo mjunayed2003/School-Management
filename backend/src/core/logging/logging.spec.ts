@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   SAFE_REQUEST_ID_REGEX,
   appLogger,
+  createDevStream,
   deepRedact,
   validateOrGenerateRequestId,
 } from './pino.logger.js';
@@ -77,5 +78,37 @@ describe('Core Foundation - Logging Module', () => {
     // Verify appLogger exists and is instantiated with valid formatters
     expect(appLogger).toBeDefined();
     expect(typeof appLogger.info).toBe('function');
+  });
+
+  it('createDevStream prints error name, message, and stack for 500 error payloads', () => {
+    const writes: string[] = [];
+    const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
+      writes.push(String(chunk));
+      return true;
+    });
+
+    try {
+      const stream = createDevStream();
+      stream.write(
+        JSON.stringify({
+          level: 50,
+          msg: '<-- GET /api/v1/auth/admin/users 500 INTERNAL_SERVER_ERROR - An internal server error occurred.',
+          error: {
+            name: 'PrismaClientKnownRequestError',
+            message: 'Unable to start a transaction in the given time.',
+            stack:
+              'PrismaClientKnownRequestError: Unable to start a transaction\n    at TenantDbService.run',
+          },
+        }),
+      );
+
+      expect(writes.length).toBe(1);
+      expect(writes[0]).toContain(
+        'PrismaClientKnownRequestError: Unable to start a transaction in the given time.',
+      );
+      expect(writes[0]).toContain('at TenantDbService.run');
+    } finally {
+      writeSpy.mockRestore();
+    }
   });
 });

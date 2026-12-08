@@ -89,6 +89,13 @@ const rawEnvSchema = z
       .string()
       .min(16)
       .default('dev_attendance_qr_token_hmac_secret_32bytes_min!'),
+    STORAGE_PROVIDER: z.enum(['local', 'r2']).default('local'),
+    R2_ENDPOINT: z.string().url().optional(),
+    R2_BUCKET: z.string().min(1).optional(),
+    R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+    R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    R2_PUBLIC_URL: z.string().url().optional(),
+    STORAGE_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(300),
   })
   .superRefine((data, ctx) => {
     if (!data.DATABASE_URL && !data.DIRECT_URL) {
@@ -155,6 +162,13 @@ export interface AppConfig {
   smsMaskingRatePoisha: number;
   smsNonMaskingRatePoisha: number;
   attendanceQrSecret: Secret<string>;
+  storageProvider: 'local' | 'r2';
+  r2Endpoint?: string;
+  r2Bucket?: string;
+  r2AccessKeyId?: Secret<string>;
+  r2SecretAccessKey?: Secret<string>;
+  r2PublicUrl?: string;
+  storageSignedUrlTtlSeconds: number;
 }
 
 export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -332,5 +346,18 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
     smtpFrom: raw.SMTP_FROM ?? 'Smart Campus <noreply@smartcampus.edu.bd>',
     smsMaskingRatePoisha: raw.SMS_MASKING_RATE_POISHA,
     smsNonMaskingRatePoisha: raw.SMS_NON_MASKING_RATE_POISHA,
+    storageProvider:
+      raw.STORAGE_PROVIDER === 'r2' ||
+      Boolean(raw.R2_ENDPOINT && raw.R2_BUCKET && raw.R2_ACCESS_KEY_ID && raw.R2_SECRET_ACCESS_KEY)
+        ? 'r2'
+        : 'local',
+    ...(raw.R2_ENDPOINT ? { r2Endpoint: raw.R2_ENDPOINT.replace(/\/+$/, '') } : {}),
+    ...(raw.R2_BUCKET ? { r2Bucket: raw.R2_BUCKET } : {}),
+    ...(raw.R2_ACCESS_KEY_ID ? { r2AccessKeyId: wrapSecret(raw.R2_ACCESS_KEY_ID) } : {}),
+    ...(raw.R2_SECRET_ACCESS_KEY
+      ? { r2SecretAccessKey: wrapSecret(raw.R2_SECRET_ACCESS_KEY) }
+      : {}),
+    ...(raw.R2_PUBLIC_URL ? { r2PublicUrl: raw.R2_PUBLIC_URL.replace(/\/+$/, '') } : {}),
+    storageSignedUrlTtlSeconds: raw.STORAGE_SIGNED_URL_TTL_SECONDS,
   };
 }

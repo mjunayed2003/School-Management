@@ -38,6 +38,17 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
     this.pool = new Pool({
       connectionString: cleanUrl,
       ssl: hasSsl ? { rejectUnauthorized: false } : undefined,
+      max: 20,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 15_000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
+    });
+    this.pool.on('error', (err) => {
+      appLogger.warn(
+        { context: 'TenantDb', err: err.message },
+        'Unexpected idle PostgreSQL pool error',
+      );
     });
     const adapter = new PrismaPg(this.pool);
     this.prisma = new PrismaClient({
@@ -117,8 +128,8 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-        maxWait: 5000,
-        timeout: 10000,
+        maxWait: 15000,
+        timeout: 20000,
       },
     );
   }
@@ -174,6 +185,8 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
       },
       {
         isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+        maxWait: 15000,
+        timeout: 20000,
       },
     );
   }

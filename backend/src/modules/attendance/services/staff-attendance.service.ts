@@ -1,20 +1,53 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { AuditService } from '../../../core/audit/audit.service.js';
-import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type {
+  BulkStaffAttendanceDto,
   CreateLeaveRequestDto,
+  MyStaffAttendanceQueryDto,
   ReviewLeaveRequestDto,
   StaffAttendanceDto,
+  StaffRosterQueryDto,
+  StaffSummaryQueryDto,
 } from '../dto/attendance.dto.js';
 import { AttendanceCalendarService } from './attendance-calendar.service.js';
 import { AttendanceLockService } from './attendance-lock.service.js';
+
+const PRINCIPAL_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'PRINCIPAL', 'HEADMASTER']);
+const ELIGIBLE_STAFF_ROLES = ['TEACHER', 'CLASS_TEACHER', 'ACCOUNTANT', 'LIBRARIAN'] as const;
+
+export type NormalizedStaffRole = 'TEACHER' | 'ACCOUNTANT' | 'LIBRARIAN';
+
+export interface StaffMemberInfo {
+  staffKey: string;
+  userId: string | null;
+  teacherId: string | null;
+  name: string;
+  nameBn: string | null;
+  email: string | null;
+  role: NormalizedStaffRole;
+  rawRole: string;
+  designation: string;
+}
+
+export interface StaffAttendanceCounts {
+  presentDays: number;
+  lateDays: number;
+  onLeaveDays: number;
+  absentDays: number;
+  halfDayDays: number;
+  holidayDays: number;
+  totalMarkedDays: number;
+  attendancePercentage: number;
+}
 
 const DEFAULT_LEAVE_TYPES = [
   { code: 'CASUAL', name: 'Casual Leave', daysPerYear: 10, isPaid: true },
@@ -71,105 +104,716 @@ export class StaffAttendanceService {
     });
   }
 
+  private assertPrincipal(principal?: AuthenticatedPrincipal): void {
+    const role = (principal?.role ?? '').toUpperCase();
+    if (!principal || !PRINCIPAL_ROLES.has(role)) {
+      throw new ForbiddenException(
+        'Only the Principal can manually take or manage staff attendance',
+      );
+    }
+  }
+
+  private normalizeStaffRole(rawRole?: string | null): NormalizedStaffRole | null {
+    const upper = (rawRole ?? '').toUpperCase();
+    if (upper === 'TEACHER' || upper === 'CLASS_TEACHER') return 'TEACHER';
+    if (upper === 'ACCOUNTANT') return 'ACCOUNTANT';
+    if (upper === 'LIBRARIAN') return 'LIBRARIAN';
+    return null;
+  }
+
+  private parseUtcDateOnly(dateStr: string): Date {
+    const d = new Date(`${dateStr}T00:00:00.000Z`);
+    if (Number.isNaN(d.getTime())) {
+      throw new BadRequestException('Invalid date format');
+    }
+    return d;
+  }
+
+  private resolveDateRange(input: {
+    month?: string | undefined;
+    from?: string | undefined;
+    to?: string | undefined;
+  }): {
+    fromStr: string;
+    toStr: string;
+    fromDate: Date;
+    toDate: Date;
+  } {
+    if (input.from && input.to) {
+      if (input.from > input.to) {
+        throw new BadRequestException('from date must be before or equal to to date');
+      }
+      return {
+        fromStr: input.from,
+        toStr: input.to,
+        fromDate: this.parseUtcDateOnly(input.from),
+        toDate: this.parseUtcDateOnly(input.to),
+      };
+    }
+
+    const now = new Date();
+    const targetMonth =
+      input.month ?? `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const [yearStr, monthStr] = targetMonth.split('-');
+    const year = Number(yearStr);
+    const monthIndex = Number(monthStr) - 1;
+    const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+    const fromStr = `${yearStr}-${monthStr}-01`;
+    const toStr = `${yearStr}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
+    return {
+      fromStr,
+      toStr,
+      fromDate: this.parseUtcDateOnly(fromStr),
+      toDate: this.parseUtcDateOnly(toStr),
+    };
+  }
+
+  private computeCounts(records: Array<{ status: string }>): StaffAttendanceCounts {
+    let presentDays = 0;
+    let lateDays = 0;
+    let onLeaveDays = 0;
+    let absentDays = 0;
+    let halfDayDays = 0;
+    let holidayDays = 0;
+
+    for (const r of records) {
+      switch (r.status) {
+        case 'PRESENT':
+          presentDays += 1;
+          break;
+        case 'LATE':
+          lateDays += 1;
+          break;
+        case 'ON_LEAVE':
+          onLeaveDays += 1;
+          break;
+        case 'ABSENT':
+          absentDays += 1;
+          break;
+        case 'HALF_DAY':
+          halfDayDays += 1;
+          break;
+        case 'HOLIDAY':
+          holidayDays += 1;
+          break;
+      }
+    }
+
+    const workingMarkedDays = presentDays + lateDays + onLeaveDays + absentDays + halfDayDays;
+    const totalMarkedDays = workingMarkedDays + holidayDays;
+    const attendedWeight = presentDays + lateDays + halfDayDays * 0.5;
+    const attendancePercentage =
+      workingMarkedDays > 0 ? Math.round((attendedWeight / workingMarkedDays) * 1000) / 10 : 0;
+
+    return {
+      presentDays,
+      lateDays,
+      onLeaveDays,
+      absentDays,
+      halfDayDays,
+      holidayDays,
+      totalMarkedDays,
+      attendancePercentage,
+    };
+  }
+
+  private async loadEligibleStaffRoster(
+    tx: TenantTx,
+    tenantId: string,
+    roleFilter: 'ALL' | 'TEACHER' | 'ACCOUNTANT' | 'LIBRARIAN' = 'ALL',
+  ): Promise<StaffMemberInfo[]> {
+    const teachers = await tx.teacher.findMany({
+      where: { tenantId, deletedAt: null, status: 'ACTIVE' },
+      orderBy: { nameEn: 'asc' },
+      select: {
+        id: true,
+        userId: true,
+        nameEn: true,
+        nameBn: true,
+        email: true,
+        designation: true,
+        user: {
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            userRoles: { select: { role: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+
+    const staffUsers = await tx.user.findMany({
+      where: {
+        tenantId,
+        deletedAt: null,
+        status: 'ACTIVE',
+        userRoles: {
+          some: {
+            role: {
+              name: { in: [...ELIGIBLE_STAFF_ROLES] },
+            },
+          },
+        },
+      },
+      orderBy: { fullName: 'asc' },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        userRoles: { select: { role: { select: { name: true } } } },
+        teacherProfile: {
+          select: {
+            id: true,
+            nameEn: true,
+            nameBn: true,
+            designation: true,
+            deletedAt: true,
+          },
+        },
+      },
+    });
+
+    const byKey = new Map<string, StaffMemberInfo>();
+
+    for (const t of teachers) {
+      const roleNames = t.user?.userRoles.map((ur) => ur.role.name.toUpperCase()) ?? [];
+      const matchedRaw = roleNames.find((rn) => this.normalizeStaffRole(rn) !== null) ?? 'TEACHER';
+      const normalized = this.normalizeStaffRole(matchedRaw) ?? 'TEACHER';
+      const staffKey = t.userId ?? t.id;
+      byKey.set(staffKey, {
+        staffKey,
+        userId: t.userId ?? null,
+        teacherId: t.id,
+        name: t.nameEn || t.user?.fullName || 'Teacher',
+        nameBn: t.nameBn || null,
+        email: t.email ?? t.user?.email ?? null,
+        role: normalized,
+        rawRole: matchedRaw,
+        designation: t.designation || 'Teacher',
+      });
+    }
+
+    for (const u of staffUsers) {
+      if (byKey.has(u.id)) continue;
+      const roleNames = u.userRoles.map((ur) => ur.role.name.toUpperCase());
+      const matchedRaw =
+        roleNames.find((rn) => rn === 'ACCOUNTANT') ??
+        roleNames.find((rn) => rn === 'LIBRARIAN') ??
+        roleNames.find((rn) => rn === 'TEACHER' || rn === 'CLASS_TEACHER');
+      const normalized = this.normalizeStaffRole(matchedRaw);
+      if (!normalized || !matchedRaw) continue;
+
+      const activeTeacherId =
+        u.teacherProfile && !u.teacherProfile.deletedAt ? u.teacherProfile.id : null;
+      const defaultDesignation =
+        normalized === 'ACCOUNTANT'
+          ? 'Accountant'
+          : normalized === 'LIBRARIAN'
+            ? 'Librarian'
+            : 'Teacher';
+
+      byKey.set(u.id, {
+        staffKey: u.id,
+        userId: u.id,
+        teacherId: activeTeacherId,
+        name: u.teacherProfile?.nameEn || u.fullName,
+        nameBn: u.teacherProfile?.nameBn || null,
+        email: u.email ?? null,
+        role: normalized,
+        rawRole: matchedRaw,
+        designation: u.teacherProfile?.designation || defaultDesignation,
+      });
+    }
+
+    const all = Array.from(byKey.values());
+    const filtered = roleFilter === 'ALL' ? all : all.filter((s) => s.role === roleFilter);
+    const roleOrder: Record<NormalizedStaffRole, number> = {
+      TEACHER: 0,
+      ACCOUNTANT: 1,
+      LIBRARIAN: 2,
+    };
+    return filtered.sort((a, b) => {
+      if (roleOrder[a.role] !== roleOrder[b.role]) {
+        return roleOrder[a.role] - roleOrder[b.role];
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  private async resolveTargetStaff(
+    tx: TenantTx,
+    tenantId: string,
+    input: { teacherId?: string | undefined; userId?: string | undefined },
+  ): Promise<{ teacherId: string | null; userId: string | null }> {
+    let teacherId: string | null = input.teacherId ?? null;
+    let userId: string | null = input.userId ?? null;
+
+    if (teacherId) {
+      const teacher = await tx.teacher.findFirst({
+        where: { tenantId, id: teacherId, deletedAt: null },
+        select: { id: true, userId: true },
+      });
+      if (!teacher) {
+        throw new NotFoundException('Teacher not found');
+      }
+      teacherId = teacher.id;
+      if (!userId && teacher.userId) {
+        userId = teacher.userId;
+      }
+    }
+
+    if (userId) {
+      const user = await tx.user.findFirst({
+        where: { tenantId, id: userId, deletedAt: null },
+        select: {
+          id: true,
+          userRoles: { select: { role: { select: { name: true } } } },
+          teacherProfile: { select: { id: true, deletedAt: true } },
+        },
+      });
+      if (!user) {
+        throw new NotFoundException('Staff user not found');
+      }
+      const roleNames = user.userRoles.map((ur) => ur.role.name.toUpperCase());
+      const isEligibleUser =
+        roleNames.some((rn) => this.normalizeStaffRole(rn) !== null) ||
+        Boolean(user.teacherProfile && !user.teacherProfile.deletedAt);
+      if (!isEligibleUser) {
+        throw new BadRequestException(
+          'Manual staff attendance can only be recorded for Teacher, Accountant, or Librarian accounts',
+        );
+      }
+      if (!teacherId && user.teacherProfile && !user.teacherProfile.deletedAt) {
+        teacherId = user.teacherProfile.id;
+      }
+    }
+
+    if (!teacherId && !userId) {
+      throw new BadRequestException('Either teacherId or userId is required');
+    }
+
+    return { teacherId, userId };
+  }
+
+  private async upsertSingleStaffRecord(
+    tx: TenantTx,
+    tenantId: string,
+    targetDate: Date,
+    item: {
+      teacherId?: string | undefined;
+      userId?: string | undefined;
+      status: 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY' | 'ON_LEAVE' | 'HOLIDAY';
+      checkInTime?: string | undefined;
+      checkOutTime?: string | undefined;
+      remarks?: string | undefined;
+    },
+    overrideReason: string | undefined,
+    principal: AuthenticatedPrincipal,
+  ) {
+    const resolved = await this.resolveTargetStaff(tx, tenantId, {
+      teacherId: item.teacherId,
+      userId: item.userId,
+    });
+
+    const orClauses: Array<{ teacherId?: string; userId?: string }> = [];
+    if (resolved.userId) orClauses.push({ userId: resolved.userId });
+    if (resolved.teacherId) orClauses.push({ teacherId: resolved.teacherId });
+
+    const existing = await tx.staffAttendanceRecord.findFirst({
+      where: {
+        tenantId,
+        date: targetDate,
+        OR: orClauses,
+      },
+    });
+
+    if (existing) {
+      await this.lockService.assertCanModifyRecord(
+        tenantId,
+        existing.date,
+        existing.isLocked,
+        overrideReason,
+        principal,
+      );
+
+      const isOverriding = existing.isLocked;
+      const updated = await tx.staffAttendanceRecord.update({
+        where: { tenantId_id: { tenantId, id: existing.id } },
+        data: {
+          teacherId: resolved.teacherId ?? existing.teacherId,
+          userId: resolved.userId ?? existing.userId,
+          status: item.status,
+          markMethod: 'MANUAL',
+          markedById: principal.userId,
+          checkInTime: item.checkInTime ? new Date(item.checkInTime) : existing.checkInTime,
+          checkOutTime: item.checkOutTime ? new Date(item.checkOutTime) : existing.checkOutTime,
+          remarks: item.remarks !== undefined ? item.remarks.trim() || null : existing.remarks,
+          ...(isOverriding
+            ? {
+                overrideReason: overrideReason ?? null,
+                overrideById: principal.userId,
+                overriddenAt: new Date(),
+              }
+            : {}),
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: isOverriding ? 'STAFF_ATTENDANCE_OVERRIDDEN' : 'STAFF_ATTENDANCE_UPDATED',
+        entityType: 'StaffAttendanceRecord',
+        entityId: updated.id,
+        oldValues: { status: existing.status, remarks: existing.remarks },
+        newValues: {
+          status: updated.status,
+          remarks: updated.remarks,
+          markMethod: 'MANUAL',
+          ...(isOverriding ? { overrideReason } : {}),
+        },
+      });
+
+      return updated;
+    }
+
+    await this.lockService.assertCanModifyRecord(
+      tenantId,
+      targetDate,
+      false,
+      overrideReason,
+      principal,
+    );
+
+    const created = await tx.staffAttendanceRecord.create({
+      data: {
+        tenantId,
+        teacherId: resolved.teacherId,
+        userId: resolved.userId,
+        date: targetDate,
+        status: item.status,
+        checkInTime: item.checkInTime ? new Date(item.checkInTime) : null,
+        checkOutTime: item.checkOutTime ? new Date(item.checkOutTime) : null,
+        markMethod: 'MANUAL',
+        markedById: principal.userId,
+        remarks: item.remarks?.trim() || null,
+      },
+    });
+
+    await this.auditService.record(tx, {
+      tenantId,
+      userId: principal.userId,
+      actorRole: principal.role,
+      action: 'STAFF_ATTENDANCE_MARKED',
+      entityType: 'StaffAttendanceRecord',
+      entityId: created.id,
+      newValues: {
+        teacherId: resolved.teacherId,
+        userId: resolved.userId,
+        date: targetDate.toISOString().slice(0, 10),
+        status: created.status,
+        markMethod: 'MANUAL',
+      },
+    });
+
+    return created;
+  }
+
   /**
-   * Marks daily attendance for a staff member / teacher.
+   * Marks daily manual attendance for a single staff member (Principal-only).
    */
   async markStaffAttendance(
     tenantId: string,
     dto: StaffAttendanceDto,
     principal?: AuthenticatedPrincipal,
   ) {
-    const targetDate = new Date(dto.date);
-    if (isNaN(targetDate.getTime())) {
-      throw new BadRequestException('Invalid date format');
-    }
+    this.assertPrincipal(principal);
+    const targetDate = this.parseUtcDateOnly(dto.date);
 
     return this.tenantDb.run(tenantId, async (tx) => {
-      const teacher = await tx.teacher.findFirst({
-        where: { tenantId, id: dto.teacherId },
-      });
-      if (!teacher) {
-        throw new NotFoundException('Teacher not found');
-      }
+      return this.upsertSingleStaffRecord(
+        tx,
+        tenantId,
+        targetDate,
+        dto,
+        dto.overrideReason,
+        principal!,
+      );
+    });
+  }
 
-      const existing = await tx.staffAttendanceRecord.findUnique({
-        where: {
-          tenantId_teacherId_date: {
-            tenantId,
-            teacherId: dto.teacherId,
-            date: targetDate,
-          },
-        },
-      });
+  /**
+   * Marks daily manual attendance in bulk for Teachers, Accountants, and Librarians (Principal-only).
+   */
+  async bulkMarkStaffAttendance(
+    tenantId: string,
+    dto: BulkStaffAttendanceDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    this.assertPrincipal(principal);
+    const targetDate = this.parseUtcDateOnly(dto.date);
 
-      if (existing) {
-        await this.lockService.assertCanModifyRecord(
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const saved = [];
+      for (const item of dto.records) {
+        const record = await this.upsertSingleStaffRecord(
+          tx,
           tenantId,
-          existing.date,
-          existing.isLocked,
+          targetDate,
+          item,
           dto.overrideReason,
           principal,
         );
-
-        const isOverriding = existing.isLocked;
-        const updated = await tx.staffAttendanceRecord.update({
-          where: { tenantId_id: { tenantId, id: existing.id } },
-          data: {
-            status: dto.status,
-            checkInTime: dto.checkInTime ? new Date(dto.checkInTime) : existing.checkInTime,
-            checkOutTime: dto.checkOutTime ? new Date(dto.checkOutTime) : existing.checkOutTime,
-            remarks: dto.remarks?.trim() ?? existing.remarks,
-            ...(isOverriding
-              ? {
-                  overrideReason: dto.overrideReason ?? null,
-                  overrideById: principal?.userId ?? null,
-                  overriddenAt: new Date(),
-                }
-              : {}),
-          },
-        });
-
-        if (isOverriding && principal) {
-          await this.auditService.record(tx, {
-            tenantId,
-            userId: principal.userId,
-            actorRole: principal.role,
-            action: 'STAFF_ATTENDANCE_OVERRIDDEN',
-            entityType: 'StaffAttendanceRecord',
-            entityId: updated.id,
-            oldValues: { status: existing.status, remarks: existing.remarks },
-            newValues: {
-              status: updated.status,
-              remarks: updated.remarks,
-              overrideReason: dto.overrideReason,
-            },
-          });
-        }
-
-        return updated;
+        saved.push(record);
       }
 
-      await this.lockService.assertCanModifyRecord(
-        tenantId,
-        targetDate,
-        false,
-        dto.overrideReason,
-        principal,
-      );
+      return {
+        date: dto.date,
+        savedCount: saved.length,
+        records: saved,
+      };
+    });
+  }
 
-      return tx.staffAttendanceRecord.create({
-        data: {
+  /**
+   * Principal-only daily roll-call sheet of all Teachers, Accountants, and Librarians,
+   * with their status for the selected date and current-month cumulative counts.
+   */
+  async getStaffRosterForDate(
+    tenantId: string,
+    query: StaffRosterQueryDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    this.assertPrincipal(principal);
+    const dateStr = query.date ?? new Date().toISOString().slice(0, 10);
+    const targetDate = this.parseUtcDateOnly(dateStr);
+    const roleFilter = query.role ?? 'ALL';
+    const monthStr = dateStr.slice(0, 7);
+    const { fromDate: monthStart, toDate: monthEnd } = this.resolveDateRange({ month: monthStr });
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const roster = await this.loadEligibleStaffRoster(tx, tenantId, roleFilter);
+      const dayRecords = await tx.staffAttendanceRecord.findMany({
+        where: { tenantId, date: targetDate },
+      });
+      const monthRecords = await tx.staffAttendanceRecord.findMany({
+        where: {
           tenantId,
-          teacherId: dto.teacherId,
-          date: targetDate,
-          status: dto.status,
-          checkInTime: dto.checkInTime ? new Date(dto.checkInTime) : null,
-          checkOutTime: dto.checkOutTime ? new Date(dto.checkOutTime) : null,
-          markMethod: 'MANUAL',
-          markedById: principal?.userId ?? null,
-          remarks: dto.remarks?.trim() ?? null,
+          date: { gte: monthStart, lte: monthEnd },
+        },
+        select: { teacherId: true, userId: true, status: true },
+      });
+
+      const dayByUser = new Map<string, (typeof dayRecords)[number]>();
+      const dayByTeacher = new Map<string, (typeof dayRecords)[number]>();
+      for (const rec of dayRecords) {
+        if (rec.userId) dayByUser.set(rec.userId, rec);
+        if (rec.teacherId) dayByTeacher.set(rec.teacherId, rec);
+      }
+
+      const totals = {
+        totalStaff: roster.length,
+        marked: 0,
+        unmarked: 0,
+        present: 0,
+        late: 0,
+        onLeave: 0,
+        absent: 0,
+        halfDay: 0,
+        holiday: 0,
+      };
+
+      const staff = roster.map((member) => {
+        const rec =
+          (member.userId ? dayByUser.get(member.userId) : undefined) ??
+          (member.teacherId ? dayByTeacher.get(member.teacherId) : undefined) ??
+          null;
+
+        if (rec) {
+          totals.marked += 1;
+          if (rec.status === 'PRESENT') totals.present += 1;
+          else if (rec.status === 'LATE') totals.late += 1;
+          else if (rec.status === 'ON_LEAVE') totals.onLeave += 1;
+          else if (rec.status === 'ABSENT') totals.absent += 1;
+          else if (rec.status === 'HALF_DAY') totals.halfDay += 1;
+          else if (rec.status === 'HOLIDAY') totals.holiday += 1;
+        } else {
+          totals.unmarked += 1;
+        }
+
+        const memberMonthRecords = monthRecords.filter(
+          (mr) =>
+            (member.userId && mr.userId === member.userId) ||
+            (member.teacherId && mr.teacherId === member.teacherId),
+        );
+
+        return {
+          ...member,
+          record: rec
+            ? {
+                id: rec.id,
+                status: rec.status,
+                checkInTime: rec.checkInTime?.toISOString() ?? null,
+                checkOutTime: rec.checkOutTime?.toISOString() ?? null,
+                remarks: rec.remarks ?? null,
+                markMethod: rec.markMethod,
+                markedById: rec.markedById ?? null,
+                updatedAt: rec.updatedAt.toISOString(),
+              }
+            : null,
+          monthSummary: this.computeCounts(memberMonthRecords),
+        };
+      });
+
+      return {
+        date: dateStr,
+        month: monthStr,
+        roleFilter,
+        totals,
+        staff,
+      };
+    });
+  }
+
+  /**
+   * Principal-only per-staff attendance summary across a month or date range
+   * (tracks how many days each Teacher, Accountant, and Librarian was Present, Late, On Leave, Absent, Half-Day).
+   */
+  async getStaffAttendanceSummary(
+    tenantId: string,
+    query: StaffSummaryQueryDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    this.assertPrincipal(principal);
+    const { fromStr, toStr, fromDate, toDate } = this.resolveDateRange(query);
+    const roleFilter = query.role ?? 'ALL';
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const roster = await this.loadEligibleStaffRoster(tx, tenantId, roleFilter);
+      const records = await tx.staffAttendanceRecord.findMany({
+        where: {
+          tenantId,
+          date: { gte: fromDate, lte: toDate },
+        },
+        select: {
+          teacherId: true,
+          userId: true,
+          status: true,
+          date: true,
         },
       });
+
+      const staffSummaries = roster.map((member) => {
+        const memberRecords = records.filter(
+          (r) =>
+            (member.userId && r.userId === member.userId) ||
+            (member.teacherId && r.teacherId === member.teacherId),
+        );
+        return {
+          ...member,
+          summary: this.computeCounts(memberRecords),
+        };
+      });
+
+      return {
+        from: fromStr,
+        to: toStr,
+        roleFilter,
+        totalStaff: staffSummaries.length,
+        overall: this.computeCounts(records),
+        staff: staffSummaries,
+      };
+    });
+  }
+
+  /**
+   * Self-service endpoint for Teacher, Accountant, and Librarian accounts to view
+   * ONLY their own attendance history (Present, Late, On Leave, Absent, Half-Day) and summary.
+   * Strictly scoped to principal.userId (IDOR-proof).
+   */
+  async getMyStaffAttendance(
+    tenantId: string,
+    principal: AuthenticatedPrincipal,
+    query: MyStaffAttendanceQueryDto,
+  ) {
+    const { fromStr, toStr, fromDate, toDate } = this.resolveDateRange(query);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findFirst({
+        where: { tenantId, id: principal.userId, deletedAt: null },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          userRoles: { select: { role: { select: { name: true } } } },
+          teacherProfile: {
+            select: {
+              id: true,
+              nameEn: true,
+              nameBn: true,
+              designation: true,
+              deletedAt: true,
+            },
+          },
+        },
+      });
+
+      if (!user) {
+        throw new NotFoundException('Staff account not found');
+      }
+
+      const teacherId =
+        user.teacherProfile && !user.teacherProfile.deletedAt ? user.teacherProfile.id : null;
+
+      const orClauses: Array<{ userId?: string; teacherId?: string }> = [{ userId: user.id }];
+      if (teacherId) {
+        orClauses.push({ teacherId });
+      }
+
+      const allRangeRecords = await tx.staffAttendanceRecord.findMany({
+        where: {
+          tenantId,
+          date: { gte: fromDate, lte: toDate },
+          OR: orClauses,
+        },
+        orderBy: { date: 'desc' },
+      });
+
+      const filteredRecords = query.status
+        ? allRangeRecords.filter((r) => r.status === query.status)
+        : allRangeRecords;
+
+      const roleName =
+        user.userRoles[0]?.role?.name?.toUpperCase() ?? (principal.role ?? 'STAFF').toUpperCase();
+
+      return {
+        staff: {
+          userId: user.id,
+          teacherId,
+          name: user.teacherProfile?.nameEn || user.fullName,
+          nameBn: user.teacherProfile?.nameBn || null,
+          email: user.email ?? null,
+          role: roleName,
+          designation: user.teacherProfile?.designation || roleName,
+        },
+        range: {
+          from: fromStr,
+          to: toStr,
+          statusFilter: query.status ?? null,
+        },
+        summary: this.computeCounts(allRangeRecords),
+        records: filteredRecords.map((r) => ({
+          id: r.id,
+          date: r.date.toISOString().slice(0, 10),
+          status: r.status,
+          checkInTime: r.checkInTime?.toISOString() ?? null,
+          checkOutTime: r.checkOutTime?.toISOString() ?? null,
+          remarks: r.remarks ?? null,
+          markMethod: r.markMethod,
+          updatedAt: r.updatedAt.toISOString(),
+        })),
+      };
     });
   }
 

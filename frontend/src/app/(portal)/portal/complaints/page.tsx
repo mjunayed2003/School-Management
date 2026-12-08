@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { compressFileForUpload } from '@/lib/image-compress';
 import { useAuth } from '@/lib/auth/auth-context';
 
 type BackendCategory =
@@ -81,19 +82,13 @@ function formatDhakaDate(isoDate?: string | null): string {
   });
 }
 
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result);
-      } else {
-        reject(new Error('ফাইল পড়া সম্ভব হয়নি।'));
-      }
-    };
-    reader.onerror = () => reject(new Error('ফাইল পড়া সম্ভব হয়নি।'));
-    reader.readAsDataURL(file);
+async function readFileAsBase64(file: File): Promise<string> {
+  const compressed = await compressFileForUpload(file, {
+    maxWidth: 1600,
+    maxHeight: 1600,
+    quality: 0.78,
   });
+  return compressed.dataUrl;
 }
 
 export default function PortalComplaintsPage() {

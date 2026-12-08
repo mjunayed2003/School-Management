@@ -22,16 +22,20 @@ import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.i
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
   bulkMarkStudentAttendanceSchema,
+  bulkStaffAttendanceSchema,
   createHolidaySchema,
   createLeaveRequestSchema,
   dailyReportQuerySchema,
   generateQrTokenSchema,
   idCardScanAttendanceSchema,
   monthlyReportQuerySchema,
+  myStaffAttendanceQuerySchema,
   reviewLeaveRequestSchema,
   scanQrAttendanceSchema,
   sectionSummaryQuerySchema,
   staffAttendanceSchema,
+  staffRosterQuerySchema,
+  staffSummaryQuerySchema,
   studentPercentageQuerySchema,
   updateAttendanceSettingSchema,
 } from './dto/attendance.dto.js';
@@ -134,17 +138,55 @@ export class AttendanceController {
   }
 
   // ============================================================================
-  // STAFF ATTENDANCE & LEAVE WORKFLOW
+  // STAFF ATTENDANCE & LEAVE WORKFLOW (PRINCIPAL-ONLY MANUAL MARKING)
   // ============================================================================
+
+  @Get('staff/roster')
+  @RequireAttendancePermission('staff.read')
+  async getStaffRoster(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = staffRosterQuerySchema.parse(query);
+    return this.staffAttendanceService.getStaffRosterForDate(principal.tenantId, dto, principal);
+  }
+
+  @Get('staff/summary')
+  @RequireAttendancePermission('staff.read')
+  async getStaffSummary(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = staffSummaryQuerySchema.parse(query);
+    return this.staffAttendanceService.getStaffAttendanceSummary(
+      principal.tenantId,
+      dto,
+      principal,
+    );
+  }
+
+  @Get('staff/me')
+  @RequireAttendancePermission('staff.self.read')
+  async getMyStaffAttendance(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = myStaffAttendanceQuerySchema.parse(query);
+    return this.staffAttendanceService.getMyStaffAttendance(principal.tenantId, principal, dto);
+  }
 
   @Post('staff')
   @HttpCode(HttpStatus.OK)
-  @RequireAttendancePermission('mark')
+  @RequireAttendancePermission('staff.mark')
   @RateLimit({ ttlMs: 60000, max: 60 })
   async markStaffAttendance(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = staffAttendanceSchema.parse(body);
     return this.staffAttendanceService.markStaffAttendance(principal.tenantId, dto, principal);
+  }
+
+  @Post('staff/bulk')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('staff.mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async bulkMarkStaffAttendance(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = bulkStaffAttendanceSchema.parse(body);
+    return this.staffAttendanceService.bulkMarkStaffAttendance(principal.tenantId, dto, principal);
   }
 
   @Get('staff/leave/balances')

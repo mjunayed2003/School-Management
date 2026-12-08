@@ -32,6 +32,23 @@ async function bootstrap(): Promise<void> {
   // 3. Cookie parser & body parser size limits
   app.use(cookieParser());
   const bodyLimit = config.get('bodyLimit');
+  // Allow larger JSON payloads specifically for validated Base64 file/image upload routes
+  // (individual file sizes, magic bytes, and compression are strictly enforced by StorageService / module services).
+  const uploadJsonParser25mb = express.json({ limit: '25mb' });
+  const uploadJsonParser15mb = express.json({ limit: '15mb' });
+  app.use('/api/v1/admissions/public/apply', uploadJsonParser25mb);
+  app.use('/api/v1/branding/upload', uploadJsonParser15mb);
+  app.use('/api/v1/kg/media/upload', uploadJsonParser15mb);
+  app.use('/api/v1/data-import/upload', uploadJsonParser15mb);
+  app.use('/api/v1/recruitment/public/apply', uploadJsonParser15mb);
+  app.use('/api/v1/hr', uploadJsonParser15mb);
+  app.use('/api/v1/lms', uploadJsonParser15mb);
+  app.use('/api/v1/notices', uploadJsonParser15mb);
+  app.use('/api/v1/complaints', uploadJsonParser15mb);
+  app.use('/api/v1/messaging', uploadJsonParser15mb);
+  app.use('/api/v1/accounting', uploadJsonParser15mb);
+  app.use('/api/v1/assets', uploadJsonParser15mb);
+  app.use('/api/v1/visitors', uploadJsonParser15mb);
   app.use(express.json({ limit: bodyLimit }));
   app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 

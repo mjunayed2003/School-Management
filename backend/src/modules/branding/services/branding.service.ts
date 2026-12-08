@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -11,6 +12,7 @@ import path from 'node:path';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { ConfigService } from '../../../core/config/config.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { StorageService } from '../../../core/storage/storage.service.js';
 import type { UpdateBrandingDto } from '../dto/branding.dto.js';
 import {
   generateSignedUrlToken,
@@ -26,6 +28,7 @@ export class BrandingService {
     @Inject(TenantDbService) private readonly tenantDb: TenantDbService,
     @Inject(AuditService) private readonly auditService: AuditService,
     @Inject(ConfigService) private readonly configService: ConfigService,
+    @Optional() @Inject(StorageService) private readonly storageService?: StorageService,
   ) {
     const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
     this.storageRoot = path.resolve(baseRoot, 'uploads');
@@ -231,11 +234,28 @@ export class BrandingService {
    */
   async uploadLogo(tenantId: string, buffer: Buffer, actorId: string) {
     const { sanitizedBuffer } = await sanitizeAndReencodeImage(buffer, 'logo');
-    const fileName = `${crypto.randomUUID()}.png`;
-    const storageDir = this.getTenantStorageDir(tenantId);
-    const fullPath = path.join(storageDir, fileName);
-
-    fs.writeFileSync(fullPath, sanitizedBuffer);
+    let fileName: string;
+    if (this.storageService) {
+      const stored = await this.storageService.upload({
+        tenantId,
+        category: 'branding',
+        buffer: sanitizedBuffer,
+        optimize: true,
+        optimizeOptions: {
+          allowedKinds: ['image'],
+          maxWidth: 512,
+          maxHeight: 512,
+          quality: 82,
+          outputFormat: 'webp',
+        },
+      });
+      fileName = path.basename(stored.key);
+    } else {
+      fileName = `${crypto.randomUUID()}.png`;
+      const storageDir = this.getTenantStorageDir(tenantId);
+      const fullPath = path.join(storageDir, fileName);
+      fs.writeFileSync(fullPath, sanitizedBuffer);
+    }
 
     return this.tenantDb.run(tenantId, async (tx) => {
       let branding = await tx.tenantBranding.findFirst({
@@ -280,11 +300,28 @@ export class BrandingService {
    */
   async uploadFavicon(tenantId: string, buffer: Buffer, actorId: string) {
     const { sanitizedBuffer } = await sanitizeAndReencodeImage(buffer, 'favicon');
-    const fileName = `${crypto.randomUUID()}.png`;
-    const storageDir = this.getTenantStorageDir(tenantId);
-    const fullPath = path.join(storageDir, fileName);
-
-    fs.writeFileSync(fullPath, sanitizedBuffer);
+    let fileName: string;
+    if (this.storageService) {
+      const stored = await this.storageService.upload({
+        tenantId,
+        category: 'branding',
+        buffer: sanitizedBuffer,
+        optimize: true,
+        optimizeOptions: {
+          allowedKinds: ['image'],
+          maxWidth: 64,
+          maxHeight: 64,
+          quality: 85,
+          outputFormat: 'webp',
+        },
+      });
+      fileName = path.basename(stored.key);
+    } else {
+      fileName = `${crypto.randomUUID()}.png`;
+      const storageDir = this.getTenantStorageDir(tenantId);
+      const fullPath = path.join(storageDir, fileName);
+      fs.writeFileSync(fullPath, sanitizedBuffer);
+    }
 
     return this.tenantDb.run(tenantId, async (tx) => {
       let branding = await tx.tenantBranding.findFirst({
@@ -377,6 +414,44 @@ export class BrandingService {
     }
 
     const buffer = fs.readFileSync(filePath);
-    return { buffer, mimeType: 'image/png' };
+    const mimeType = safeName.endsWith('.webp') ? 'image/webp' : 'image/png';
+    return { buffer, mimeType };
+  }
+
+  async serveSignedFileAsync(
+    tenantId: string,
+    fileName: string,
+    expiresAt: number,
+    signature: string,
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const safeFileNameRegex = /^[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/i;
+    if (!uuidRegex.test(tenantId) || !safeFileNameRegex.test(fileName)) {
+      throw new BadRequestException('Invalid asset parameters');
+    }
+    const safeName = path.basename(fileName);
+    const isValid = verifySignedUrlToken(
+      this.getAppSecret(),
+      tenantId,
+      safeName,
+      expiresAt,
+      signature,
+    );
+    if (!isValid) {
+      throw new ForbiddenException('Invalid, tampered, or expired asset signature');
+    }
+
+    if (this.storageService?.isR2Enabled()) {
+      const { buffer, mimeType } = await this.storageService.getBuffer(
+        tenantId,
+        `${tenantId}/branding/${safeName}`,
+      );
+      return {
+        buffer,
+        mimeType: mimeType ?? (safeName.endsWith('.webp') ? 'image/webp' : 'image/png'),
+      };
+    }
+
+    return this.serveSignedFile(tenantId, fileName, expiresAt, signature);
   }
 }

@@ -7,8 +7,10 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '../../../core/config/config.service.js';
+import { StorageService } from '../../../core/storage/storage.service.js';
 import type { AdmissionDocumentType } from '../admissions.types.js';
 
 export interface StoredDocument {
@@ -28,6 +30,9 @@ export class AdmissionFileService {
   constructor(
     @Inject(ConfigService)
     private readonly configService: ConfigService,
+    @Optional()
+    @Inject(StorageService)
+    private readonly storageService?: StorageService,
   ) {
     const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
     this.storageRoot = path.resolve(baseRoot, 'uploads');
@@ -124,6 +129,61 @@ export class AdmissionFileService {
   }
 
   /**
+   * Async version backed by StorageService (Cloudflare R2 + automatic WebP/PDF optimization
+   * with local-disk fallback).
+   */
+  async processAndStoreDocumentAsync(
+    tenantId: string,
+    documentType: AdmissionDocumentType,
+    clientFileName: string,
+    contentBase64: string,
+  ): Promise<StoredDocument> {
+    if (!this.storageService) {
+      return this.processAndStoreDocument(tenantId, documentType, clientFileName, contentBase64);
+    }
+
+    const safeBase = path.basename(clientFileName);
+    if (
+      safeBase !== clientFileName ||
+      clientFileName.includes('..') ||
+      clientFileName.includes('/') ||
+      clientFileName.includes('\\')
+    ) {
+      throw new BadRequestException('Invalid filename path traversal attempt');
+    }
+
+    const cleanedBase64 = contentBase64.replace(/^data:[^;]+;base64,/, '');
+    let buffer: Buffer;
+    try {
+      buffer = Buffer.from(cleanedBase64, 'base64');
+    } catch {
+      throw new BadRequestException('Malformed base64 file content');
+    }
+
+    const stored = await this.storageService.upload({
+      tenantId,
+      category: 'admissions',
+      buffer,
+      optimize: true,
+      optimizeOptions: {
+        allowedKinds: ['image', 'pdf'],
+        maxBytes: MAX_FILE_SIZE,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        quality: 78,
+      },
+    });
+
+    return {
+      documentType,
+      fileName: safeBase,
+      fileSize: stored.sizeBytes,
+      mimeType: stored.mimeType,
+      storagePath: stored.key,
+    };
+  }
+
+  /**
    * Generates a tamper-proof short-lived signed URL for staff inspection.
    */
   generateSignedDocumentUrl(
@@ -193,6 +253,47 @@ export class AdmissionFileService {
     const mimeType = meta ? meta.mimeType : 'application/octet-stream';
 
     return { buffer, mimeType };
+  }
+
+  /**
+   * Async signed-document reader supporting both Cloudflare R2 and local disk.
+   */
+  async verifyAndServeDocumentAsync(
+    tenantId: string,
+    relativeStoragePath: string,
+    expiresAt: number,
+    signature: string,
+  ): Promise<{ buffer: Buffer; mimeType: string }> {
+    const now = Math.floor(Date.now() / 1000);
+    if (now > expiresAt) {
+      throw new ForbiddenException('Signed document URL has expired');
+    }
+
+    const dataToSign = `${tenantId}:${relativeStoragePath}:${expiresAt}`;
+    const expectedSignature = crypto
+      .createHmac('sha256', this.getAppSecret())
+      .update(dataToSign)
+      .digest('hex');
+
+    const sigBuf = Buffer.from(signature, 'hex');
+    const expectedBuf = Buffer.from(expectedSignature, 'hex');
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+      throw new ForbiddenException('Invalid or tampered document signature');
+    }
+
+    if (this.storageService?.isR2Enabled()) {
+      const { buffer, mimeType } = await this.storageService.getBuffer(
+        tenantId,
+        relativeStoragePath,
+      );
+      const detected = this.detectMagicBytes(buffer);
+      return {
+        buffer,
+        mimeType: mimeType ?? detected?.mimeType ?? 'application/octet-stream',
+      };
+    }
+
+    return this.verifyAndServeDocument(tenantId, relativeStoragePath, expiresAt, signature);
   }
 
   /**

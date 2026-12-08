@@ -10,6 +10,7 @@ import { LoggingModule } from './logging/logging.module.js';
 import { PdfModule } from './pdf/pdf.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { SecurityModule } from './security/security.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 
 @Module({
@@ -26,6 +27,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     AccessModule,
     I18nModule,
     PdfModule,
+    StorageModule,
   ],
   exports: [
     ConfigModule,
@@ -40,6 +42,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     AccessModule,
     I18nModule,
     PdfModule,
+    StorageModule,
   ],
 })
 export class CoreModule {}

@@ -17,7 +17,8 @@ export interface DeviceAttendanceEventInput {
 
 export interface DeviceAttendanceResult {
   success: boolean;
-  action: 'RECORDED' | 'UPDATED' | 'IGNORED_HOLIDAY' | 'LOCKED' | 'NOT_FOUND';
+  action:
+    'RECORDED' | 'UPDATED' | 'IGNORED_HOLIDAY' | 'IGNORED_MANUAL_ONLY' | 'LOCKED' | 'NOT_FOUND';
   recordId?: string;
   message?: string;
 }
@@ -174,73 +175,13 @@ export class AttendancePublicServiceImpl implements AttendancePublicService {
         });
         return { success: true, action: 'RECORDED', recordId: created.id };
       } else {
-        // Teacher
-        const teacher = await tx.teacher.findFirst({
-          where: { tenantId, id: event.personId },
-        });
-        if (!teacher) {
-          return {
-            success: false,
-            action: 'NOT_FOUND',
-            message: 'Teacher not found for device event',
-          };
-        }
-
-        const existing = await tx.staffAttendanceRecord.findUnique({
-          where: {
-            tenantId_teacherId_date: {
-              tenantId,
-              teacherId: event.personId,
-              date: targetDate,
-            },
-          },
-        });
-
-        if (existing) {
-          const dataToUpdate: {
-            status: 'PRESENT';
-            markMethod: 'DEVICE';
-            checkInTime?: Date;
-            checkOutTime?: Date;
-          } = {
-            status: 'PRESENT',
-            markMethod: 'DEVICE',
-          };
-
-          if (event.direction === 'OUT') {
-            dataToUpdate.checkOutTime = event.eventTime;
-          } else if (event.direction === 'IN') {
-            if (!existing.checkInTime) {
-              dataToUpdate.checkInTime = event.eventTime;
-            }
-          } else {
-            if (!existing.checkInTime) {
-              dataToUpdate.checkInTime = event.eventTime;
-            } else {
-              dataToUpdate.checkOutTime = event.eventTime;
-            }
-          }
-
-          const updated = await tx.staffAttendanceRecord.update({
-            where: { tenantId_id: { tenantId, id: existing.id } },
-            data: dataToUpdate,
-          });
-          return { success: true, action: 'UPDATED', recordId: updated.id };
-        }
-
-        const created = await tx.staffAttendanceRecord.create({
-          data: {
-            tenantId,
-            teacherId: event.personId,
-            date: targetDate,
-            status: 'PRESENT',
-            checkInTime: event.direction !== 'OUT' ? event.eventTime : null,
-            checkOutTime: event.direction === 'OUT' ? event.eventTime : null,
-            markMethod: 'DEVICE',
-            remarks: `Device: ${event.deviceId} (${event.direction})`,
-          },
-        });
-        return { success: true, action: 'RECORDED', recordId: created.id };
+        // Policy: Teacher, Accountant, and Librarian attendance can ONLY be recorded manually by the Principal.
+        return {
+          success: false,
+          action: 'IGNORED_MANUAL_ONLY',
+          message:
+            'Staff attendance is restricted to manual recording by the Principal and cannot be modified by device events.',
+        };
       }
     });
   }

@@ -42,6 +42,13 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     permission: 'attendance.read',
   },
   {
+    id: 'my-attendance',
+    titleKey: 'আমার উপস্থিতি',
+    titleEn: 'My Attendance',
+    href: '/dashboard/my-attendance',
+    permission: 'staff.attendance.self.read',
+  },
+  {
     id: 'fin',
     titleKey: 'হিসাব ও ফি',
     titleEn: 'Finance & Fees',

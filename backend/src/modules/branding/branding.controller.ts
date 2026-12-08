@@ -86,7 +86,7 @@ export class BrandingController {
     }
 
     const expiresAt = parseInt(expiresAtStr, 10);
-    const { buffer, mimeType } = this.brandingService.serveSignedFile(
+    const { buffer, mimeType } = await this.brandingService.serveSignedFileAsync(
       tenantId,
       fileName,
       expiresAt,

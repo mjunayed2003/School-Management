@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Input, Select, Button, Checkbox } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { compressFileForUpload } from '@/lib/image-compress';
 import { useBranding } from '@/lib/branding/branding-context';
 import { resolveTenantBranding } from '@/lib/branding/branding.service';
 import type { TenantBranding } from '@/lib/branding/branding.types';
@@ -63,7 +64,7 @@ function PublicAdmissionFormContent() {
   // Cycle Info State
   const [cycles, setCycles] = useState<AdmissionCycleInfo[]>([DEFAULT_CYCLE]);
   const [selectedCycleId, setSelectedCycleId] = useState<string>(DEFAULT_CYCLE.id);
-  const [cyclesLoading, setCyclesLoading] = useState(false);
+  const [_cyclesLoading, setCyclesLoading] = useState(false);
 
   // Form Fields State (Stored strictly in memory during current form session)
   const [formData, setFormData] = useState({
@@ -173,14 +174,20 @@ function PublicAdmissionFormContent() {
         return;
       }
 
+      const compressed = await compressFileForUpload(file, {
+        maxWidth: 1600,
+        maxHeight: 1600,
+        quality: 0.78,
+      });
+
       setDocuments((prev) => ({
         ...prev,
         [docType]: {
           documentType: docType,
-          fileName: result.fileName!,
-          fileSize: result.fileSize!,
-          contentBase64: result.base64!,
-          mimeType: result.mimeType!,
+          fileName: compressed.fileName || result.fileName!,
+          fileSize: compressed.compressedSize || result.fileSize!,
+          contentBase64: compressed.base64 || result.base64!,
+          mimeType: compressed.mimeType || result.mimeType!,
         },
       }));
     } finally {
@@ -284,7 +291,7 @@ function PublicAdmissionFormContent() {
   const handleBack = () => {
     setErrorMessage(null);
     if (currentStep > 1) {
-      setCurrentStep((prev) => (prev - 1) as any);
+      setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4);
     }
   };
 
@@ -377,8 +384,9 @@ function PublicAdmissionFormContent() {
       if (typeof window !== 'undefined') {
         window.sessionStorage.clear();
       }
-    } catch (err: any) {
-      if (err?.status === 429) {
+    } catch (err: unknown) {
+      const errObj = err as { status?: number; message?: string } | null;
+      if (errObj?.status === 429) {
         setIsRateLimited(true);
         setErrorMessage(
           'অত্যধিক অনুরোধের কারণে সাময়িকভাবে স্থগিত করা হয়েছে। অনুগ্রহ করে ১ মিনিট পর পুনরায় চেষ্টা করুন।',
@@ -387,7 +395,7 @@ function PublicAdmissionFormContent() {
         setErrorMessage(err.userMessage);
       } else {
         setErrorMessage(
-          err?.message || 'আবেদন জমা দিতে সমস্যা হয়েছে। তথ্য পরীক্ষা করে পুনরায় চেষ্টা করুন।',
+          errObj?.message || 'আবেদন জমা দিতে সমস্যা হয়েছে। তথ্য পরীক্ষা করে পুনরায় চেষ্টা করুন।',
         );
       }
     } finally {

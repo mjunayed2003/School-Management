@@ -7,11 +7,13 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '../../../core/config/config.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { CipherService } from '../../../core/security/cipher.service.js';
+import { StorageService } from '../../../core/storage/storage.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { UploadStaffDocumentDto } from '../dto/document.dto.js';
 import type { DocumentDetail, DocumentSignedUrl } from '../hr.types.js';
@@ -31,6 +33,9 @@ export class HrDocumentService {
     private readonly auditService: AuditService,
     @Inject(CipherService)
     private readonly cipherService: CipherService,
+    @Optional()
+    @Inject(StorageService)
+    private readonly storageService?: StorageService,
   ) {
     const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
     this.storageRoot = path.resolve(baseRoot, 'uploads');
@@ -166,12 +171,34 @@ export class HrDocumentService {
         throw new BadRequestException('Disallowed file payload: potential script content detected');
       }
 
-      // 6. Compute SHA256 checksum and store file
-      const checksumSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
-      const randomKey = `${crypto.randomUUID()}.${magic.ext}`;
-      const tenantDir = this.getTenantStorageDir(tenantId);
-      const targetPath = path.join(tenantDir, randomKey);
-      fs.writeFileSync(targetPath, buffer);
+      // 6. Optimize & store file (Cloudflare R2 + WebP/PDF optimization when StorageService is available)
+      let finalBuffer = buffer;
+      let finalMime = magic.mimeType;
+      let randomKey: string;
+      if (this.storageService) {
+        const stored = await this.storageService.upload({
+          tenantId,
+          category: 'hr-documents',
+          buffer,
+          optimize: true,
+          optimizeOptions: {
+            allowedKinds: ['image', 'pdf'],
+            maxBytes: MAX_DOCUMENT_SIZE,
+            maxWidth: 1600,
+            maxHeight: 1600,
+            quality: 78,
+          },
+        });
+        randomKey = path.basename(stored.key);
+        finalMime = stored.mimeType;
+        finalBuffer = (await this.storageService.getBuffer(tenantId, stored.key)).buffer;
+      } else {
+        randomKey = `${crypto.randomUUID()}.${magic.ext}`;
+        const tenantDir = this.getTenantStorageDir(tenantId);
+        const targetPath = path.join(tenantDir, randomKey);
+        fs.writeFileSync(targetPath, buffer);
+      }
+      const checksumSha256 = crypto.createHash('sha256').update(finalBuffer).digest('hex');
 
       // 7. Encrypt sensitive payload metadata (title + filename) using CipherService
       const encryptedPayload = this.cipherService.encrypt(
@@ -190,8 +217,8 @@ export class HrDocumentService {
           title: dto.title,
           fileName: safeBase,
           storageKey: randomKey,
-          fileSizeBytes: buffer.length,
-          mimeType: magic.mimeType,
+          fileSizeBytes: finalBuffer.length,
+          mimeType: finalMime,
           checksumSha256,
           encryptedPayload,
           uploadedById: principal.userId,

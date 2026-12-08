@@ -58,7 +58,7 @@ tmp/
 temp/
 uploads/
 backend/uploads/
-storage/
+/storage/
 backend/storage/
 .turbo/
 .cache/

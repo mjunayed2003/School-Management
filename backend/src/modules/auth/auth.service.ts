@@ -2097,42 +2097,41 @@ export class AuthService implements AuthPublicService {
    */
   async listTenantUsersAndInvitations(tenantId: string) {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const [users, invitations] = await Promise.all([
-        tx.user.findMany({
-          where: { tenantId, deletedAt: null },
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-          select: {
-            id: true,
-            fullName: true,
-            email: true,
-            status: true,
-            twoFactorEnabled: true,
-            createdAt: true,
-            userRoles: {
-              select: {
-                role: { select: { name: true } },
-              },
+      const users = await tx.user.findMany({
+        where: { tenantId, deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          status: true,
+          twoFactorEnabled: true,
+          createdAt: true,
+          userRoles: {
+            select: {
+              role: { select: { name: true } },
             },
           },
-        }),
-        tx.invitation.findMany({
-          where: {
-            tenantId,
-            acceptedAt: null,
-            expiresAt: { gt: new Date() },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-          select: {
-            id: true,
-            email: true,
-            expiresAt: true,
-            createdAt: true,
-            role: { select: { name: true } },
-          },
-        }),
-      ]);
+        },
+      });
+
+      const invitations = await tx.invitation.findMany({
+        where: {
+          tenantId,
+          acceptedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        select: {
+          id: true,
+          email: true,
+          expiresAt: true,
+          createdAt: true,
+          role: { select: { name: true } },
+        },
+      });
 
       return {
         users: users.map((u) => ({

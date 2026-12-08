@@ -128,7 +128,10 @@ export class AdmissionsService {
         },
       });
 
-      return cycle;
+      return {
+        ...cycle,
+        applicationFee: Number(cycle.applicationFee),
+      };
     });
   }
 
@@ -142,7 +145,7 @@ export class AdmissionsService {
         where.status = status as Prisma.EnumAdmissionCycleStatusFilter;
       }
 
-      return tx.admissionCycle.findMany({
+      const cycles = await tx.admissionCycle.findMany({
         where,
         include: {
           academicYear: { select: { id: true, name: true } },
@@ -150,13 +153,18 @@ export class AdmissionsService {
         },
         orderBy: { openDate: 'desc' },
       });
+
+      return cycles.map((c) => ({
+        ...c,
+        applicationFee: Number(c.applicationFee),
+      }));
     });
   }
 
   async getPublicOpenCycles(tenantId: string) {
     const now = new Date();
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.admissionCycle.findMany({
+      const cycles = await tx.admissionCycle.findMany({
         where: {
           tenantId,
           status: 'OPEN',
@@ -179,6 +187,12 @@ export class AdmissionsService {
         },
         orderBy: { closeDate: 'asc' },
       });
+
+      return cycles.map((c) => ({
+        ...c,
+        applicationFee: Number(c.applicationFee),
+        applicationFeePoisha: Number(c.applicationFee),
+      }));
     });
   }
 
@@ -221,7 +235,10 @@ export class AdmissionsService {
         newValues: { status: updated.status, seatCount: updated.seatCount },
       });
 
-      return updated;
+      return {
+        ...updated,
+        applicationFee: Number(updated.applicationFee),
+      };
     });
   }
 
@@ -278,12 +295,12 @@ export class AdmissionsService {
         throw new BadRequestException('Application deadline has passed or cycle is not yet active');
       }
 
-      // 3. Process and validate uploaded documents
+      // 3. Process, optimize, and store uploaded documents (Cloudflare R2 or local fallback)
       const storedDocuments: Array<ReturnType<AdmissionFileService['processAndStoreDocument']>> =
         [];
       if (dto.documents && dto.documents.length > 0) {
         for (const doc of dto.documents) {
-          const stored = this.fileService.processAndStoreDocument(
+          const stored = await this.fileService.processAndStoreDocumentAsync(
             tenantId,
             doc.documentType,
             doc.fileName,

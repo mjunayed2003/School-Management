@@ -5,8 +5,9 @@ import Head from 'next/head';
 import { useAuth } from '@/lib/auth/auth-context';
 import { ApiClientError, apiClient } from '@/lib/api-client';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
+import { MyStaffAttendanceView } from '@/components/attendance/my-staff-attendance-view';
 
-type EmployeePortalTab = 'leave' | 'payslips' | 'reviews' | 'documents';
+type EmployeePortalTab = 'attendance' | 'leave' | 'payslips' | 'reviews' | 'documents';
 
 interface StaffProfileSummary {
   id: string;
@@ -372,6 +373,7 @@ export default function EmployeeSelfServicePortalPage() {
         {/* Tab Navigation */}
         <div className="flex overflow-x-auto gap-2 border-b border-slate-200 mt-6 pt-2">
           {[
+            { id: 'attendance', label: 'আমার উপস্থিতি (My Attendance)' },
             { id: 'leave', label: 'ছুটির ব্যালেন্স ও আবেদন' },
             { id: 'payslips', label: 'আমার পে-স্লিপ ও বেতন বিবরণী' },
             { id: 'reviews', label: 'আমার পারফরম্যান্স মূল্যায়ন' },
@@ -412,6 +414,9 @@ export default function EmployeeSelfServicePortalPage() {
         </div>
       ) : (
         <>
+          {/* TAB 0: My Attendance (Principal-recorded) */}
+          {activeTab === 'attendance' && <MyStaffAttendanceView />}
+
           {/* TAB 1: Leave Balances & Requests */}
           {activeTab === 'leave' && (
             <div className="space-y-6">

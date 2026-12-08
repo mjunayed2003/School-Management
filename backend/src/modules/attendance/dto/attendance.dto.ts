@@ -75,9 +75,12 @@ export const idCardScanAttendanceSchema = z
 
 export type IdCardScanAttendanceDto = z.infer<typeof idCardScanAttendanceSchema>;
 
+export const staffRoleFilterSchema = z.enum(['ALL', 'TEACHER', 'ACCOUNTANT', 'LIBRARIAN']);
+
 export const staffAttendanceSchema = z
   .object({
-    teacherId: z.string().uuid('teacherId must be a valid UUID'),
+    teacherId: z.string().uuid('teacherId must be a valid UUID').optional(),
+    userId: z.string().uuid('userId must be a valid UUID').optional(),
     date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format'),
     status: staffAttendanceStatusSchema,
     checkInTime: z.string().datetime().optional(),
@@ -85,9 +88,76 @@ export const staffAttendanceSchema = z
     remarks: z.string().max(255).optional(),
     overrideReason: z.string().min(3).max(500).optional(),
   })
-  .strict();
+  .strict()
+  .refine((d) => Boolean(d.teacherId || d.userId), {
+    message: 'Either teacherId or userId is required',
+  });
 
 export type StaffAttendanceDto = z.infer<typeof staffAttendanceSchema>;
+
+export const bulkStaffAttendanceItemSchema = z
+  .object({
+    teacherId: z.string().uuid('teacherId must be a valid UUID').optional(),
+    userId: z.string().uuid('userId must be a valid UUID').optional(),
+    status: staffAttendanceStatusSchema,
+    checkInTime: z.string().datetime().optional(),
+    checkOutTime: z.string().datetime().optional(),
+    remarks: z.string().max(255).optional(),
+  })
+  .strict()
+  .refine((d) => Boolean(d.teacherId || d.userId), {
+    message: 'Either teacherId or userId is required',
+  });
+
+export const bulkStaffAttendanceSchema = z
+  .object({
+    date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format'),
+    records: z
+      .array(bulkStaffAttendanceItemSchema)
+      .min(1, 'At least one staff record is required')
+      .max(200, 'Cannot mark more than 200 staff per batch'),
+    overrideReason: z.string().min(3).max(500).optional(),
+  })
+  .strict();
+
+export type BulkStaffAttendanceDto = z.infer<typeof bulkStaffAttendanceSchema>;
+
+export const staffRosterQuerySchema = z
+  .object({
+    date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format').optional(),
+    role: staffRoleFilterSchema.default('ALL').optional(),
+  })
+  .strict();
+
+export type StaffRosterQueryDto = z.infer<typeof staffRosterQuerySchema>;
+
+export const staffSummaryQuerySchema = z
+  .object({
+    month: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/, 'month must be in YYYY-MM format')
+      .optional(),
+    from: z.string().regex(DATE_REGEX, 'from must be in YYYY-MM-DD format').optional(),
+    to: z.string().regex(DATE_REGEX, 'to must be in YYYY-MM-DD format').optional(),
+    role: staffRoleFilterSchema.default('ALL').optional(),
+  })
+  .strict();
+
+export type StaffSummaryQueryDto = z.infer<typeof staffSummaryQuerySchema>;
+
+export const myStaffAttendanceQuerySchema = z
+  .object({
+    month: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/, 'month must be in YYYY-MM format')
+      .optional(),
+    from: z.string().regex(DATE_REGEX, 'from must be in YYYY-MM-DD format').optional(),
+    to: z.string().regex(DATE_REGEX, 'to must be in YYYY-MM-DD format').optional(),
+    status: staffAttendanceStatusSchema.optional(),
+  })
+  .strict();
+
+export type MyStaffAttendanceQueryDto = z.infer<typeof myStaffAttendanceQuerySchema>;
 
 export const createLeaveRequestSchema = z
   .object({

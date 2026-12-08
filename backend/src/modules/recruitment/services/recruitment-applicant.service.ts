@@ -7,10 +7,12 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { FieldEncryptionService } from '../../../core/security/field-encryption/field-encryption.service.js';
+import { StorageService } from '../../../core/storage/storage.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type {
   SubmitJobApplicationDto,
@@ -33,6 +35,9 @@ export class RecruitmentApplicantService {
     private readonly auditService: AuditService,
     @Inject(FieldEncryptionService)
     private readonly fieldEncryption: FieldEncryptionService,
+    @Optional()
+    @Inject(StorageService)
+    private readonly storageService?: StorageService,
   ) {
     const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
     this.storageRoot = path.resolve(baseRoot, 'uploads');
@@ -147,10 +152,27 @@ export class RecruitmentApplicantService {
         );
       }
 
-      // 5. Store file with random key
-      const storageKey = `${crypto.randomUUID()}.${magic.ext}`;
-      const cvDir = this.getTenantCvDir(tenantId);
-      fs.writeFileSync(path.join(cvDir, storageKey), cvBuffer);
+      // 5. Store CV file (Cloudflare R2 + PDF optimization when StorageService is available)
+      let storageKey: string;
+      if (this.storageService) {
+        const stored = await this.storageService.upload({
+          tenantId,
+          category: 'recruitment-cvs',
+          buffer: cvBuffer,
+          optimize: magic.mimeType === 'application/pdf',
+          optimizeOptions: {
+            allowedKinds: ['pdf'],
+            maxBytes: DEFAULT_MAX_CV_SIZE,
+          },
+          mimeType: magic.mimeType,
+          ext: magic.ext,
+        });
+        storageKey = path.basename(stored.key);
+      } else {
+        storageKey = `${crypto.randomUUID()}.${magic.ext}`;
+        const cvDir = this.getTenantCvDir(tenantId);
+        fs.writeFileSync(path.join(cvDir, storageKey), cvBuffer);
+      }
 
       // 6. Application-level encryption of phone number
       const phoneCipher = this.fieldEncryption.encryptField(dto.phone);

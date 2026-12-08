@@ -421,6 +421,7 @@ model User {
   invitationsCreated            Invitation[]            @relation("InvitationsCreated")
   recoveryCodes                 TwoFactorRecoveryCode[]
   teacherProfile                Teacher?
+  staffAttendanceRecords        StaffAttendanceRecord[]
   studentProfile                Student?
   guardianProfile               Guardian?
   promotionBatchesCommitted     PromotionBatch[]        @relation("PromotionCommittedBy")
@@ -2216,7 +2217,8 @@ model StudentAttendanceRecord {
 model StaffAttendanceRecord {
   id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId       String                @map("tenant_id") @db.Uuid
-  teacherId      String                @map("teacher_id") @db.Uuid
+  teacherId      String?               @map("teacher_id") @db.Uuid
+  userId         String?               @map("user_id") @db.Uuid
   date           DateTime              @db.Date
   status         StaffAttendanceStatus @default(PRESENT)
   checkInTime    DateTime?             @map("check_in_time") @db.Timestamptz(6)
@@ -2231,12 +2233,15 @@ model StaffAttendanceRecord {
   createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  teacher Teacher @relation(fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Cascade)
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  teacher Teacher? @relation(fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Cascade)
+  user    User?    @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
 
   @@unique([tenantId, id])
   @@unique([tenantId, teacherId, date])
+  @@unique([tenantId, userId, date])
   @@index([tenantId, date])
+  @@index([tenantId, userId, date])
   @@map("staff_attendance_records")
 }
 

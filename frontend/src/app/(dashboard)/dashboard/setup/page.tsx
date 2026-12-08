@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, ConfirmDialog } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { compressFileForUpload } from '@/lib/image-compress';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 type SetupTab = 'academic' | 'templates' | 'grading' | 'fees' | 'branding';
@@ -977,12 +978,12 @@ export default function SetupPage() {
     setIsUploadingLogo(true);
     setErrorMessage(null);
     try {
-      const reader = new FileReader();
-      const base64Data = await new Promise<string>((resolve, reject) => {
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
+      const compressed = await compressFileForUpload(file, {
+        maxWidth: 512,
+        maxHeight: 512,
+        quality: 0.85,
       });
+      const base64Data = compressed.dataUrl;
 
       const res = await apiClient.post<{ logoUrl?: string | null }>('/api/branding/upload/logo', {
         file: base64Data,

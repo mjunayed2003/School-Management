@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
@@ -11,6 +12,7 @@ import * as path from 'node:path';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { ConfigService } from '../../../core/config/config.service.js';
+import { StorageService } from '../../../core/storage/storage.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { MAX_ATTACHMENT_SIZE_BYTES, DOWNLOAD_TOKEN_EXPIRATION_MS } from '../lms.constants.js';
 import type { UploadLessonAttachmentDto } from '../dto/attachment.dto.js';
@@ -29,6 +31,9 @@ export class LmsMaterialService {
     private readonly configService: ConfigService,
     @Inject(LmsCourseService)
     private readonly courseService: LmsCourseService,
+    @Optional()
+    @Inject(StorageService)
+    private readonly storageService?: StorageService,
   ) {
     const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
     this.storageRoot = path.resolve(baseRoot, 'uploads', 'lms');
@@ -191,12 +196,39 @@ export class LmsMaterialService {
       // Malware scan hook: Inspects signatures and script polyglots
       await this.runMalwareScanHook(buffer, safeBase);
 
-      // Compute checksum
+      // Store file (Cloudflare R2 + auto-compression for images/PDFs when StorageService is available)
+      const isOptimizable =
+        magic.mimeType === 'application/pdf' || magic.mimeType.startsWith('image/');
+      let randomKey: string;
+      let finalSize = buffer.length;
+      let finalMime = magic.mimeType;
+
+      if (this.storageService) {
+        const stored = await this.storageService.upload({
+          tenantId,
+          category: 'lms-materials',
+          buffer,
+          optimize: isOptimizable,
+          optimizeOptions: {
+            allowedKinds: ['image', 'pdf'],
+            maxBytes: MAX_ATTACHMENT_SIZE_BYTES,
+            maxWidth: 1600,
+            maxHeight: 1600,
+            quality: 78,
+          },
+          mimeType: magic.mimeType,
+          ext: magic.ext,
+        });
+        randomKey = path.basename(stored.key);
+        finalSize = stored.sizeBytes;
+        finalMime = stored.mimeType;
+      } else {
+        randomKey = `${crypto.randomUUID()}.${magic.ext}`;
+        const tenantDir = this.getTenantStorageDir(tenantId);
+        const targetPath = path.join(tenantDir, randomKey);
+        fs.writeFileSync(targetPath, buffer);
+      }
       const checksumSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
-      const randomKey = `${crypto.randomUUID()}.${magic.ext}`;
-      const tenantDir = this.getTenantStorageDir(tenantId);
-      const targetPath = path.join(tenantDir, randomKey);
-      fs.writeFileSync(targetPath, buffer);
 
       const attachment = await tx.lmsLessonAttachment.create({
         data: {
@@ -205,8 +237,8 @@ export class LmsMaterialService {
           title: dto.title,
           fileName: safeBase,
           storageKey: randomKey,
-          fileSizeBytes: buffer.length,
-          mimeType: magic.mimeType,
+          fileSizeBytes: finalSize,
+          mimeType: finalMime,
           checksumSha256,
           uploadedById: principal.userId,
         },

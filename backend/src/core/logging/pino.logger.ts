@@ -143,8 +143,22 @@ export function createDevStream() {
           formattedMsg += ` - ${(data.err as { message: string }).message}`;
         }
 
+        let stackOutput = '';
+        if (data.error && typeof data.error === 'string') {
+          formattedMsg += ` | ${data.error}`;
+        } else if (data.error && typeof data.error === 'object') {
+          const errObj = data.error as { name?: string; message?: string; stack?: string };
+          const errLabel = [errObj.name, errObj.message].filter(Boolean).join(': ');
+          if (errLabel) {
+            formattedMsg += ` | ${errLabel}`;
+          }
+          if (level >= 50 && typeof errObj.stack === 'string' && errObj.stack.trim() !== '') {
+            stackOutput = `\n${errObj.stack}\n`;
+          }
+        }
+
         process.stdout.write(
-          `\x1b[32m[Nest]\x1b[39m \x1b[32m${pid}\x1b[39m  - ${time} ${levelTag} ${ctx}${formattedMsg}\n`,
+          `\x1b[32m[Nest]\x1b[39m \x1b[32m${pid}\x1b[39m  - ${time} ${levelTag} ${ctx}${formattedMsg}\n${stackOutput}`,
         );
       } catch {
         process.stdout.write(str);

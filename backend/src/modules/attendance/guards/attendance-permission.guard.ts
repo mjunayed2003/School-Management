@@ -12,7 +12,28 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 
 export type RequiredAttendancePermission =
-  'read' | 'mark' | 'override' | 'leave.request' | 'leave.approve';
+  | 'read'
+  | 'mark'
+  | 'override'
+  | 'leave.request'
+  | 'leave.approve'
+  | 'staff.mark'
+  | 'staff.read'
+  | 'staff.self.read';
+
+const PRINCIPAL_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'PRINCIPAL', 'HEADMASTER']);
+const STAFF_SELF_ATTENDANCE_ROLES = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'PRINCIPAL',
+  'HEADMASTER',
+  'TEACHER',
+  'CLASS_TEACHER',
+  'ACCOUNTANT',
+  'LIBRARIAN',
+  'STAFF',
+]);
 
 export const ATTENDANCE_PERMISSION_KEY = 'attendance_permission';
 export const RequireAttendancePermission = (permission: RequiredAttendancePermission) =>
@@ -49,11 +70,44 @@ export class AttendancePermissionGuard implements CanActivate {
     }
 
     const role = (principal.role ?? '').toUpperCase();
-    if (role === 'SUPER_ADMIN' || role === 'OWNER' || role === 'ADMIN' || role === 'PRINCIPAL') {
+
+    // Strictly Principal-only manual staff attendance management
+    if (required === 'staff.mark' || required === 'staff.read') {
+      if (PRINCIPAL_ROLES.has(role)) {
+        return true;
+      }
+      throw new ForbiddenException(
+        'Only the Principal can manually take or manage staff attendance',
+      );
+    }
+
+    // Staff self-service read of own attendance history (Teacher, Accountant, Librarian, etc.)
+    if (required === 'staff.self.read') {
+      if (STAFF_SELF_ATTENDANCE_ROLES.has(role)) {
+        return true;
+      }
+      throw new ForbiddenException('Only institutional staff accounts can view staff attendance');
+    }
+
+    if (PRINCIPAL_ROLES.has(role)) {
       return true;
     }
 
     const permissionCode = this.mapToPermissionCode(required);
+
+    // Built-in TEACHER / CLASS_TEACHER baseline for daily/subject attendance & own leave requests.
+    // Section-level and subject-level scoping is strictly enforced in StudentAttendanceService.
+    if (
+      (role === 'TEACHER' || role === 'CLASS_TEACHER') &&
+      (required === 'read' || required === 'mark' || required === 'leave.request')
+    ) {
+      return true;
+    }
+
+    // Verified signed JWT permissions (populated from DB rolePermissions or DEFAULT_ROLE_PERMISSIONS)
+    if (Array.isArray(principal.permissions) && principal.permissions.includes(permissionCode)) {
+      return true;
+    }
 
     const hasPermission = await this.tenantDb.run(principal.tenantId, async (tx) => {
       const count = await tx.userRole.count({
@@ -93,6 +147,12 @@ export class AttendancePermissionGuard implements CanActivate {
         return 'leave.request';
       case 'leave.approve':
         return 'leave.approve';
+      case 'staff.mark':
+        return 'staff.attendance.manage';
+      case 'staff.read':
+        return 'staff.attendance.read';
+      case 'staff.self.read':
+        return 'staff.attendance.self.read';
       default:
         return 'attendance.read';
     }

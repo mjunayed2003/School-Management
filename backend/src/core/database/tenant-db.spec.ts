@@ -86,4 +86,36 @@ describe('TenantDbService Unit Tests', () => {
     expect(result).toEqual({ platformCheck: 'ok' });
     expect(executedStatements).toEqual(['set_config:']);
   });
+
+  it('passes hosted-DB resilient maxWait and timeout options to $transaction', async () => {
+    const service = new TenantDbService(mockConfig);
+    const receivedOptions: Array<{ maxWait?: number; timeout?: number }> = [];
+
+    const mockTx = {
+      $executeRaw: vi.fn(async () => 1),
+    } as unknown as Prisma.TransactionClient;
+
+    vi.spyOn(
+      service as unknown as { prisma: { $transaction: unknown } },
+      'prisma',
+      'get',
+    ).mockReturnValue({
+      $transaction: async (
+        callback: (tx: Prisma.TransactionClient) => Promise<unknown>,
+        options?: { maxWait?: number; timeout?: number },
+      ) => {
+        receivedOptions.push(options ?? {});
+        return callback(mockTx);
+      },
+    } as unknown as { $transaction: unknown });
+
+    await service.runWithTenant('e82b7931-50e5-4d7a-a634-8c8a7719be42', async () => 'ok');
+    await service.runPlatform({ reason: 'Test', actorId: 'actor-1' }, async () => 'ok');
+
+    expect(receivedOptions).toHaveLength(2);
+    expect(receivedOptions[0]?.maxWait).toBeGreaterThanOrEqual(15000);
+    expect(receivedOptions[0]?.timeout).toBeGreaterThanOrEqual(20000);
+    expect(receivedOptions[1]?.maxWait).toBeGreaterThanOrEqual(15000);
+    expect(receivedOptions[1]?.timeout).toBeGreaterThanOrEqual(20000);
+  });
 });

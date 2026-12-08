@@ -124,6 +124,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'event.read',
     'exam.grade',
     'onlineexam.grade',
+    'staff.attendance.self.read',
   ],
   CLASS_TEACHER: [
     'attendance.read',
@@ -139,6 +140,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'event.read',
     'exam.grade',
     'onlineexam.grade',
+    'staff.attendance.self.read',
   ],
   ACCOUNTANT: [
     'invoice.read',
@@ -158,6 +160,15 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'event.read',
     'billing.view',
     'billing.pay',
+    'staff.attendance.self.read',
+  ],
+  LIBRARIAN: [
+    'library.read',
+    'library.manage',
+    'library.circulate',
+    'notice.read',
+    'event.read',
+    'staff.attendance.self.read',
   ],
   STUDENT: [
     'portal.view',

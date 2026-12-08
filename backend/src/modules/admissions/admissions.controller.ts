@@ -87,9 +87,10 @@ export class AdmissionsController {
     }
 
     if (hostHeader) {
-      const hostWithoutPort = hostHeader.split(':')[0] ?? '';
+      const hostWithoutPort = (hostHeader.split(':')[0] ?? '').toLowerCase();
       const parts = hostWithoutPort.split('.');
-      if (parts.length > 2 && parts[0]) {
+      const isLocalSubdomain = parts.length === 2 && parts[1] === 'localhost' && Boolean(parts[0]);
+      if ((parts.length > 2 || isLocalSubdomain) && parts[0]) {
         const subdomain = parts[0].toLowerCase();
         try {
           const tenant = await this.tenantsService.findBySubdomain(subdomain);
@@ -144,7 +145,7 @@ export class AdmissionsController {
 
   @Get('documents/view')
   @RateLimit({ max: 100, ttlMs: 60000 })
-  serveSignedDocument(
+  async serveSignedDocument(
     @Query('tenantId') tenantId: string,
     @Query('path') storagePath: string,
     @Query('expiresAt') expiresAtStr: string,
@@ -156,7 +157,7 @@ export class AdmissionsController {
       throw new BadRequestException('Missing signed URL parameters');
     }
 
-    const { buffer, mimeType } = this.fileService.verifyAndServeDocument(
+    const { buffer, mimeType } = await this.fileService.verifyAndServeDocumentAsync(
       tenantId,
       storagePath,
       expiresAt,
