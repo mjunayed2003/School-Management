@@ -48,7 +48,7 @@ export class AnthropicProvider implements LlmProvider {
     const startTime = Date.now();
 
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
+      const res = (await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'x-api-key': apiKey,
@@ -63,7 +63,12 @@ export class AnthropicProvider implements LlmProvider {
           messages: [{ role: 'user', content: options.userPrompt }],
         }),
         signal: controller.signal,
-      });
+      })) as unknown as {
+        ok: boolean;
+        status: number;
+        text(): Promise<string>;
+        json(): Promise<unknown>;
+      };
 
       const durationMs = Date.now() - startTime;
 
@@ -102,8 +107,8 @@ export class AnthropicProvider implements LlmProvider {
           costUsdCents: Math.round(costUsdCents * 10000) / 10000,
         },
       };
-    } catch (err: any) {
-      if (err.name === 'AbortError') {
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
         throw new Error(`Anthropic request timed out after ${timeoutMs}ms`);
       }
       throw err;

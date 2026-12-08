@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import helmet from 'helmet';
+import * as helmetModule from 'helmet';
 import type { ConfigService } from '../config/config.service.js';
 
 export function configureAppSecurity(app: INestApplication, config: ConfigService): void {
@@ -9,8 +9,11 @@ export function configureAppSecurity(app: INestApplication, config: ConfigServic
   expressApp.set('trust proxy', trustHops);
 
   // 2. Helmet with strict CSP & HSTS
+  const helmetFn =
+    (helmetModule as unknown as { default?: typeof helmetModule.default }).default ??
+    (helmetModule as unknown as typeof helmetModule.default);
   app.use(
-    helmet({
+    helmetFn({
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
