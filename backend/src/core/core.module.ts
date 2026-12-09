@@ -9,6 +9,7 @@ import { I18nModule } from './i18n/i18n.module.js';
 import { LoggingModule } from './logging/logging.module.js';
 import { PdfModule } from './pdf/pdf.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
+import { RealtimeModule } from './realtime/realtime.module.js';
 import { SecurityModule } from './security/security.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
@@ -28,6 +29,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     I18nModule,
     PdfModule,
     StorageModule,
+    RealtimeModule,
   ],
   exports: [
     ConfigModule,
@@ -43,6 +45,7 @@ import { TenancyModule } from './tenancy/tenancy.module.js';
     I18nModule,
     PdfModule,
     StorageModule,
+    RealtimeModule,
   ],
 })
 export class CoreModule {}

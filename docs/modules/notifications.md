@@ -227,3 +227,22 @@ this.eventEmitter.emit(
 ```
 
 No external module may import `SmsProvider`, `SmsWalletService`, or direct Prisma tables from the notifications module.
+
+---
+
+## Real-Time Socket.IO & Browser Web Push Notifications
+
+- **Core Gateway (`backend/src/core/realtime/`):**
+  - `RealtimeNotificationsService` attaches a `socket.io` server to NestJS's HTTP server at `/api/v1/socket.io` (skipped in unit tests and `VERCEL` serverless runtimes).
+  - Handshake verifies the JWT from the `access_token` httpOnly cookie, `auth.token`, or `Authorization: Bearer` header, rejects missing/invalid/partial-2FA tokens, and joins only server-derived rooms (`tenant:<tenantId>`, `tenant:<tenantId>:user:<userId>`, `tenant:<tenantId>:role:<role>`).
+  - `WebPushService` delivers standards-compliant VAPID Web Push payloads (`web-push`) when `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are configured in `.env`, enforces HTTPS-only subscription endpoints, caps subscriptions to 5 devices per user, and automatically removes stale `404`/`410` endpoints.
+- **Authenticated User Endpoints (`RealtimeNotificationsController`):**
+  - `GET /api/v1/notifications/realtime/feed` — Fetch tenant-isolated live feed, unread count, and optional `vapidPublicKey`.
+  - `POST /api/v1/notifications/realtime/read` — Mark one or all notifications read for the current user.
+  - `POST /api/v1/notifications/push/subscribe` — Register an HTTPS browser `PushSubscription`.
+  - `DELETE /api/v1/notifications/push/unsubscribe` — Remove a browser `PushSubscription`.
+  - `POST /api/v1/notifications/realtime/test` — Trigger a self-targeted live Socket.IO + Push test alert.
+- **Event Triggers:**
+  - Staff attendance (`markStaffAttendance`, `bulkMarkStaffAttendance`, `grantStaffLeaveRange`, `swapStaffDay`) emits live notifications to the affected staff user.
+  - Student attendance (`markStudentSingleDay`, `grantStudentLeaveRange`, `swapStudentDay`) emits live notifications to the student and linked guardians.
+  - Notices (`createNotice` / `approveNotice` when published immediately) broadcasts to targeted users or the tenant room.

@@ -130,6 +130,8 @@ export default function AttendancePage() {
     (user?.role ?? '').toUpperCase(),
   );
   const [activeTab, setActiveTab] = useState<AttendanceTab>('marking');
+  const [sheetSearch, setSheetSearch] = useState('');
+  const [reportClassSearch, setReportClassSearch] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -1208,20 +1210,32 @@ export default function AttendancePage() {
                   {bi('Leave', 'ছুটি')}: {formatDigits(sheetSummary.leave, locale)}
                 </span>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={
-                  attendanceSheet.length === 0 ||
-                  isBulkSaving ||
-                  isLockedByAnotherTeacher ||
-                  isMissingAssignedSubject
-                }
-                onClick={handleMarkAllPresent}
-              >
-                {bi('✓ Mark All Present', '✓ সবাইকে উপস্থিত চিহ্নিত করুন')}
-              </Button>
+              <div className="flex items-center flex-wrap gap-2">
+                <input
+                  type="search"
+                  value={sheetSearch}
+                  onChange={(e) => setSheetSearch(e.target.value)}
+                  placeholder={bi(
+                    'Search by Name, ID, Roll, or Class...',
+                    'নাম, আইডি, রোল বা শ্রেণি দিয়ে খুঁজুন...',
+                  )}
+                  className="px-3 py-1.5 text-xs border border-slate-300 bg-white text-slate-900 w-full sm:w-64 focus:outline-none focus:border-[#2E7D32]"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    attendanceSheet.length === 0 ||
+                    isBulkSaving ||
+                    isLockedByAnotherTeacher ||
+                    isMissingAssignedSubject
+                  }
+                  onClick={handleMarkAllPresent}
+                >
+                  {bi('✓ Mark All Present', '✓ সবাইকে উপস্থিত চিহ্নিত করুন')}
+                </Button>
+              </div>
             </div>
 
             {/* Student Attendance List with Large Touch Targets & Instant Auto-Save */}
@@ -1238,88 +1252,110 @@ export default function AttendancePage() {
               </div>
             ) : (
               <div className="space-y-3">
-                {attendanceSheet.map((student) => {
-                  const isRowSaving = Boolean(savingStudentIds[student.studentId]);
-                  return (
-                    <div
-                      key={student.studentId}
-                      className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center space-x-3 rtl:space-x-reverse">
-                        <span className="w-8 h-8 rounded-full bg-slate-200 text-slate-800 font-mono font-bold flex items-center justify-center text-xs flex-shrink-0">
-                          {formatDigits(student.roll, locale)}
-                        </span>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <p className="font-bold text-slate-900 text-sm sm:text-base">
-                              {locale === 'bn' ? student.nameBn : student.nameEn}
+                {attendanceSheet
+                  .filter((student) => {
+                    const q = sheetSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    const levelObj = levels.find((l) => l.id === selectedLevel);
+                    const secObj = sections.find((s) => s.id === selectedSection);
+                    const haystack = [
+                      student.nameEn,
+                      student.nameBn,
+                      student.studentCode,
+                      student.studentId,
+                      String(student.roll),
+                      levelObj?.name,
+                      levelObj?.nameBn,
+                      secObj?.name,
+                      secObj?.nameBn,
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                      .toLowerCase();
+                    return haystack.includes(q);
+                  })
+                  .map((student) => {
+                    const isRowSaving = Boolean(savingStudentIds[student.studentId]);
+                    return (
+                      <div
+                        key={student.studentId}
+                        className="p-3 sm:p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-center space-x-3 rtl:space-x-reverse">
+                          <span className="w-8 h-8 rounded-full bg-slate-200 text-slate-800 font-mono font-bold flex items-center justify-center text-xs flex-shrink-0">
+                            {formatDigits(student.roll, locale)}
+                          </span>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <p className="font-bold text-slate-900 text-sm sm:text-base">
+                                {locale === 'bn' ? student.nameBn : student.nameEn}
+                              </p>
+                              {isRowSaving && (
+                                <span className="text-[10px] text-amber-700 font-semibold">
+                                  {bi('Saving...', 'সেভ হচ্ছে...')}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500 font-mono">
+                              {student.studentCode || student.studentId}
                             </p>
-                            {isRowSaving && (
-                              <span className="text-[10px] text-amber-700 font-semibold">
-                                {bi('Saving...', 'সেভ হচ্ছে...')}
-                              </span>
-                            )}
                           </div>
-                          <p className="text-xs text-slate-500 font-mono">
-                            {student.studentCode || student.studentId}
-                          </p>
+                        </div>
+
+                        {/* Large Mobile-Friendly Status Segmented Controls (Min 44px tap targets) */}
+                        <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                          <button
+                            type="button"
+                            disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
+                            onClick={() => handleStatusChange(student.studentId, 'PRESENT')}
+                            className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                              student.status === 'PRESENT'
+                                ? 'bg-emerald-600 text-white shadow-xs'
+                                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {bi('Present', 'উপস্থিত')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
+                            onClick={() => handleStatusChange(student.studentId, 'ABSENT')}
+                            className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                              student.status === 'ABSENT'
+                                ? 'bg-rose-600 text-white shadow-xs'
+                                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {bi('Absent', 'অনুপস্থিত')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
+                            onClick={() => handleStatusChange(student.studentId, 'LATE')}
+                            className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                              student.status === 'LATE'
+                                ? 'bg-amber-500 text-white shadow-xs'
+                                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {bi('Late', 'বিলম্বিত')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
+                            onClick={() => handleStatusChange(student.studentId, 'LEAVE')}
+                            className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                              student.status === 'LEAVE'
+                                ? 'bg-blue-600 text-white shadow-xs'
+                                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {bi('Leave', 'ছুটি')}
+                          </button>
                         </div>
                       </div>
-
-                      {/* Large Mobile-Friendly Status Segmented Controls (Min 44px tap targets) */}
-                      <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-                        <button
-                          type="button"
-                          disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
-                          onClick={() => handleStatusChange(student.studentId, 'PRESENT')}
-                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
-                            student.status === 'PRESENT'
-                              ? 'bg-emerald-600 text-white shadow-xs'
-                              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {bi('Present', 'উপস্থিত')}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
-                          onClick={() => handleStatusChange(student.studentId, 'ABSENT')}
-                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
-                            student.status === 'ABSENT'
-                              ? 'bg-rose-600 text-white shadow-xs'
-                              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {bi('Absent', 'অনুপস্থিত')}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
-                          onClick={() => handleStatusChange(student.studentId, 'LATE')}
-                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
-                            student.status === 'LATE'
-                              ? 'bg-amber-500 text-white shadow-xs'
-                              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {bi('Late', 'বিলম্বিত')}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isLockedByAnotherTeacher || isMissingAssignedSubject}
-                          onClick={() => handleStatusChange(student.studentId, 'LEAVE')}
-                          className={`min-h-[44px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
-                            student.status === 'LEAVE'
-                              ? 'bg-blue-600 text-white shadow-xs'
-                              : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {bi('Leave', 'ছুটি')}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
               </div>
             )}
 
@@ -1724,14 +1760,23 @@ export default function AttendancePage() {
             {/* All Classes & Sections Percentage Breakdown Table */}
             {reportScope === 'ALL' && (
               <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-slate-900">
                     {bi(
                       'Class-by-Class Attendance Percentage',
                       'সকল শ্রেণি ও সেকশন ভিত্তিক উপস্থিতির হার (%)',
                     )}
                   </h3>
-                  <span className="text-xs text-slate-500 font-mono">{selectedDate}</span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="search"
+                      value={reportClassSearch}
+                      onChange={(e) => setReportClassSearch(e.target.value)}
+                      placeholder={bi('Search class or section...', 'শ্রেণি বা সেকশন খুঁজুন...')}
+                      className="px-3 py-1.5 text-xs border border-slate-300 bg-white text-slate-900 w-48 sm:w-56 focus:outline-none focus:border-[#2E7D32]"
+                    />
+                    <span className="text-xs text-slate-500 font-mono">{selectedDate}</span>
+                  </div>
                 </div>
                 {isLoadingReport ? (
                   <p className="py-6 text-center text-xs text-slate-400">
@@ -1769,48 +1814,58 @@ export default function AttendancePage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {allClassesReport.classes.map((row) => (
-                          <tr key={row.sectionId} className="hover:bg-slate-50/70">
-                            <td className="py-2.5 px-3 font-semibold text-slate-900">
-                              {locale === 'bn' ? row.levelNameBn : row.levelName}
-                            </td>
-                            <td className="py-2.5 px-3 text-slate-700">{row.sectionName}</td>
-                            <td className="py-2.5 px-3 text-center font-mono">
-                              {formatDigits(row.totalStudents, locale)}
-                            </td>
-                            <td className="py-2.5 px-3 text-center font-mono font-semibold text-emerald-700">
-                              {formatDigits(row.presentCount, locale)}
-                            </td>
-                            <td className="py-2.5 px-3 text-center font-mono font-semibold text-rose-600">
-                              {formatDigits(row.absentCount, locale)}
-                            </td>
-                            <td className="py-2.5 px-3 text-center font-mono text-amber-700">
-                              {formatDigits(row.lateCount, locale)} /{' '}
-                              {formatDigits(row.leaveCount, locale)}
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <div className="flex items-center gap-2 min-w-[140px]">
-                                <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
-                                  <div
-                                    className={`h-2 rounded-full ${
-                                      row.attendancePercentage >= 80
-                                        ? 'bg-emerald-500'
-                                        : row.attendancePercentage >= 50
-                                          ? 'bg-amber-500'
-                                          : 'bg-rose-500'
-                                    }`}
-                                    style={{
-                                      width: `${Math.max(0, Math.min(100, row.attendancePercentage))}%`,
-                                    }}
-                                  />
+                        {allClassesReport.classes
+                          .filter((row) => {
+                            const q = reportClassSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return [row.levelName, row.levelNameBn, row.sectionName]
+                              .filter(Boolean)
+                              .join(' ')
+                              .toLowerCase()
+                              .includes(q);
+                          })
+                          .map((row) => (
+                            <tr key={row.sectionId} className="hover:bg-slate-50/70">
+                              <td className="py-2.5 px-3 font-semibold text-slate-900">
+                                {locale === 'bn' ? row.levelNameBn : row.levelName}
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-700">{row.sectionName}</td>
+                              <td className="py-2.5 px-3 text-center font-mono">
+                                {formatDigits(row.totalStudents, locale)}
+                              </td>
+                              <td className="py-2.5 px-3 text-center font-mono font-semibold text-emerald-700">
+                                {formatDigits(row.presentCount, locale)}
+                              </td>
+                              <td className="py-2.5 px-3 text-center font-mono font-semibold text-rose-600">
+                                {formatDigits(row.absentCount, locale)}
+                              </td>
+                              <td className="py-2.5 px-3 text-center font-mono text-amber-700">
+                                {formatDigits(row.lateCount, locale)} /{' '}
+                                {formatDigits(row.leaveCount, locale)}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="flex items-center gap-2 min-w-[140px]">
+                                  <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
+                                    <div
+                                      className={`h-2 rounded-full ${
+                                        row.attendancePercentage >= 80
+                                          ? 'bg-emerald-500'
+                                          : row.attendancePercentage >= 50
+                                            ? 'bg-amber-500'
+                                            : 'bg-rose-500'
+                                      }`}
+                                      style={{
+                                        width: `${Math.max(0, Math.min(100, row.attendancePercentage))}%`,
+                                      }}
+                                    />
+                                  </div>
+                                  <span className="font-mono font-bold text-slate-800 w-12 text-right">
+                                    {formatDigits(row.attendancePercentage, locale)}%
+                                  </span>
                                 </div>
-                                <span className="font-mono font-bold text-slate-800 w-12 text-right">
-                                  {formatDigits(row.attendancePercentage, locale)}%
-                                </span>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                            </tr>
+                          ))}
                       </tbody>
                     </table>
                   </div>

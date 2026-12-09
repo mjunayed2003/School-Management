@@ -155,6 +155,7 @@ export function PrincipalStaffAttendancePanel() {
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthStr);
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
+  const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [roster, setRoster] = useState<RosterResponse | null>(null);
   const [summaryData, setSummaryData] = useState<SummaryResponse | null>(null);
@@ -321,6 +322,35 @@ export function PrincipalStaffAttendancePanel() {
     return bi('Librarian', 'গ্রন্থাগারিক');
   };
 
+  const matchesStaffSearch = (item: {
+    name: string;
+    nameBn?: string | null;
+    email?: string | null;
+    userId?: string | null;
+    teacherId?: string | null;
+    role: string;
+    designation: string;
+  }) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return [
+      item.name,
+      item.nameBn,
+      item.email,
+      item.userId,
+      item.teacherId,
+      item.role,
+      item.designation,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  };
+
+  const filteredRosterStaff = (roster?.staff ?? []).filter(matchesStaffSearch);
+  const filteredSummaryStaff = (summaryData?.staff ?? []).filter(matchesStaffSearch);
+
   return (
     <div className="space-y-4">
       {/* Header Banner */}
@@ -420,6 +450,22 @@ export function PrincipalStaffAttendancePanel() {
               <option value="ACCOUNTANT">{bi('Accountants', 'হিসাবরক্ষক')}</option>
               <option value="LIBRARIAN">{bi('Librarians', 'গ্রন্থাগারিক')}</option>
             </select>
+          </div>
+
+          <div className="min-w-[220px] flex-1">
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              {bi('Search by Name, ID or Role', 'নাম, আইডি বা পদবি দিয়ে খুঁজুন')}
+            </label>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={bi(
+                'Name, ID, email or designation...',
+                'নাম, আইডি, ইমেইল বা পদবি লিখুন...',
+              )}
+              className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-[#2E7D32]"
+            />
           </div>
         </div>
 
@@ -528,7 +574,7 @@ export function PrincipalStaffAttendancePanel() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {roster.staff.map((member) => {
+                    {filteredRosterStaff.map((member) => {
                       const currentStatus = draftStatuses[member.staffKey];
                       return (
                         <tr key={member.staffKey} className="hover:bg-slate-50/70">
@@ -631,7 +677,7 @@ export function PrincipalStaffAttendancePanel() {
                 onChange={(e) => setSelectedStaffKey(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900"
               >
-                {(roster?.staff ?? []).map((member) => (
+                {filteredRosterStaff.map((member) => (
                   <option key={member.staffKey} value={member.staffKey}>
                     {member.name} ({roleLabel(member.role)} — {member.designation})
                   </option>
@@ -817,7 +863,7 @@ export function PrincipalStaffAttendancePanel() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {summaryData.staff.map((row) => (
+                  {filteredSummaryStaff.map((row) => (
                     <tr key={row.staffKey} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
                         <div className="font-semibold text-slate-900">{row.name}</div>

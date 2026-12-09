@@ -5,9 +5,11 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
+import { RealtimeNotificationsService } from '../../../core/realtime/realtime-notifications.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type {
   BulkStaffAttendanceDto,
@@ -25,7 +27,6 @@ import { AttendanceCalendarService } from './attendance-calendar.service.js';
 import { AttendanceLockService } from './attendance-lock.service.js';
 
 const PRINCIPAL_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'PRINCIPAL', 'HEADMASTER']);
-const ELIGIBLE_STAFF_ROLES = ['TEACHER', 'CLASS_TEACHER', 'ACCOUNTANT', 'LIBRARIAN'] as const;
 
 export type NormalizedStaffRole = 'TEACHER' | 'ACCOUNTANT' | 'LIBRARIAN';
 
@@ -72,6 +73,9 @@ export class StaffAttendanceService {
     private readonly calendarService: AttendanceCalendarService,
     @Inject(AttendanceLockService)
     private readonly lockService: AttendanceLockService,
+    @Optional()
+    @Inject(RealtimeNotificationsService)
+    private readonly realtimeNotifications?: RealtimeNotificationsService,
   ) {}
 
   /**
@@ -117,10 +121,16 @@ export class StaffAttendanceService {
   }
 
   private normalizeStaffRole(rawRole?: string | null): NormalizedStaffRole | null {
-    const upper = (rawRole ?? '').toUpperCase();
-    if (upper === 'TEACHER' || upper === 'CLASS_TEACHER') return 'TEACHER';
-    if (upper === 'ACCOUNTANT') return 'ACCOUNTANT';
-    if (upper === 'LIBRARIAN') return 'LIBRARIAN';
+    const upper = (rawRole ?? '').trim().toUpperCase().replace(/\s+/g, '_');
+    if (upper === 'TEACHER' || upper === 'CLASS_TEACHER' || upper.includes('TEACHER')) {
+      return 'TEACHER';
+    }
+    if (upper === 'ACCOUNTANT' || upper.includes('ACCOUNT')) {
+      return 'ACCOUNTANT';
+    }
+    if (upper === 'LIBRARIAN' || upper.includes('LIBRAR')) {
+      return 'LIBRARIAN';
+    }
     return null;
   }
 
@@ -251,15 +261,9 @@ export class StaffAttendanceService {
         tenantId,
         deletedAt: null,
         status: 'ACTIVE',
-        userRoles: {
-          some: {
-            role: {
-              name: { in: [...ELIGIBLE_STAFF_ROLES] },
-            },
-          },
-        },
       },
       orderBy: { fullName: 'asc' },
+      take: 250,
       select: {
         id: true,
         fullName: true,
@@ -534,7 +538,7 @@ export class StaffAttendanceService {
     this.assertPrincipal(principal);
     const targetDate = this.parseUtcDateOnly(dto.date);
 
-    return this.tenantDb.run(tenantId, async (tx) => {
+    const saved = await this.tenantDb.run(tenantId, async (tx) => {
       return this.upsertSingleStaffRecord(
         tx,
         tenantId,
@@ -544,6 +548,21 @@ export class StaffAttendanceService {
         principal!,
       );
     });
+
+    if (saved.userId && this.realtimeNotifications) {
+      void this.realtimeNotifications
+        .emitToUser(tenantId, saved.userId, {
+          title: `Attendance Updated (${saved.status})`,
+          titleBn: `উপস্থিতি আপডেট (${saved.status})`,
+          message: `Principal marked your attendance for ${dto.date} as ${saved.status}.`,
+          messageBn: `অধ্যক্ষ ${dto.date} তারিখে আপনার উপস্থিতি ${saved.status} হিসেবে রেকর্ড করেছেন।`,
+          category: 'ATTENDANCE',
+          href: '/dashboard/my-attendance',
+        })
+        .catch(() => {});
+    }
+
+    return saved;
   }
 
   /**
@@ -557,7 +576,7 @@ export class StaffAttendanceService {
     this.assertPrincipal(principal);
     const targetDate = this.parseUtcDateOnly(dto.date);
 
-    return this.tenantDb.run(tenantId, async (tx) => {
+    const result = await this.tenantDb.run(tenantId, async (tx) => {
       const saved = [];
       for (const item of dto.records) {
         const record = await this.upsertSingleStaffRecord(
@@ -577,6 +596,25 @@ export class StaffAttendanceService {
         records: saved,
       };
     });
+
+    if (this.realtimeNotifications) {
+      for (const rec of result.records) {
+        if (rec.userId) {
+          void this.realtimeNotifications
+            .emitToUser(tenantId, rec.userId, {
+              title: `Attendance Recorded (${rec.status})`,
+              titleBn: `উপস্থিতি রেকর্ড (${rec.status})`,
+              message: `Principal recorded your attendance for ${dto.date} as ${rec.status}.`,
+              messageBn: `অধ্যক্ষ ${dto.date} তারিখে আপনার উপস্থিতি ${rec.status} হিসেবে রেকর্ড করেছেন।`,
+              category: 'ATTENDANCE',
+              href: '/dashboard/my-attendance',
+            })
+            .catch(() => {});
+        }
+      }
+    }
+
+    return result;
   }
 
   /**
@@ -973,52 +1011,74 @@ export class StaffAttendanceService {
         ? 'Special Holiday / Offday granted by Principal'
         : 'Leave granted by Principal');
 
-    return this.tenantDb.run(tenantId, async (tx) => {
-      const saved = [];
-      const cursor = new Date(start.getTime());
-      while (cursor <= end) {
-        const record = await this.upsertSingleStaffRecord(
-          tx,
-          tenantId,
-          new Date(cursor.getTime()),
-          {
-            teacherId: dto.teacherId,
-            userId: dto.userId,
-            status,
-            remarks,
-          },
-          undefined,
-          principal,
-        );
-        saved.push(record);
-        cursor.setUTCDate(cursor.getUTCDate() + 1);
-      }
+    return this.tenantDb
+      .run(tenantId, async (tx) => {
+        const saved = [];
+        const cursor = new Date(start.getTime());
+        while (cursor <= end) {
+          const record = await this.upsertSingleStaffRecord(
+            tx,
+            tenantId,
+            new Date(cursor.getTime()),
+            {
+              teacherId: dto.teacherId,
+              userId: dto.userId,
+              status,
+              remarks,
+            },
+            undefined,
+            principal,
+          );
+          saved.push(record);
+          cursor.setUTCDate(cursor.getUTCDate() + 1);
+        }
 
-      await this.auditService.record(tx, {
-        tenantId,
-        userId: principal.userId,
-        actorRole: principal.role,
-        action: 'STAFF_LEAVE_GRANTED',
-        entityType: 'StaffAttendanceRecord',
-        entityId: saved[0]?.id ?? tenantId,
-        newValues: {
-          teacherId: dto.teacherId ?? null,
-          userId: dto.userId ?? null,
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'STAFF_LEAVE_GRANTED',
+          entityType: 'StaffAttendanceRecord',
+          entityId: saved[0]?.id ?? tenantId,
+          newValues: {
+            teacherId: dto.teacherId ?? null,
+            userId: dto.userId ?? null,
+            startDate: dto.startDate,
+            endDate: dto.endDate,
+            status,
+            totalDays: saved.length,
+            reason: remarks,
+          },
+        });
+
+        return {
           startDate: dto.startDate,
           endDate: dto.endDate,
           status,
-          totalDays: saved.length,
-          reason: remarks,
-        },
+          daysGranted: saved.length,
+          notifiedUserId: saved[0]?.userId ?? null,
+        };
+      })
+      .then((res) => {
+        if (res.notifiedUserId && this.realtimeNotifications) {
+          void this.realtimeNotifications
+            .emitToUser(tenantId, res.notifiedUserId, {
+              title: status === 'HOLIDAY' ? 'Special Offday Granted' : 'Leave Granted',
+              titleBn: status === 'HOLIDAY' ? 'বিশেষ ছুটি/অফডে প্রদান' : 'ছুটি অনুমোদিত হয়েছে',
+              message: `Principal granted ${res.daysGranted} day(s) (${dto.startDate} to ${dto.endDate}).`,
+              messageBn: `অধ্যক্ষ ${dto.startDate} থেকে ${dto.endDate} পর্যন্ত ${res.daysGranted} দিনের ছুটি প্রদান করেছেন।`,
+              category: 'LEAVE',
+              href: '/dashboard/my-attendance',
+            })
+            .catch(() => {});
+        }
+        return {
+          startDate: res.startDate,
+          endDate: res.endDate,
+          status: res.status,
+          daysGranted: res.daysGranted,
+        };
       });
-
-      return {
-        startDate: dto.startDate,
-        endDate: dto.endDate,
-        status,
-        daysGranted: saved.length,
-      };
-    });
   }
 
   /**
@@ -1033,69 +1093,90 @@ export class StaffAttendanceService {
       ? `Swap (${dto.sourceDate} ↔ ${dto.targetDate}): ${dto.reason.trim()}`
       : `Day swap (${dto.sourceDate} ↔ ${dto.targetDate})`;
 
-    return this.tenantDb.run(tenantId, async (tx) => {
-      const sourceRecord = await this.upsertSingleStaffRecord(
-        tx,
-        tenantId,
-        sourceDate,
-        {
-          teacherId: dto.teacherId,
-          userId: dto.userId,
-          status: dto.sourceNewStatus,
-          remarks: swapNote,
-        },
-        undefined,
-        principal,
-      );
+    return this.tenantDb
+      .run(tenantId, async (tx) => {
+        const sourceRecord = await this.upsertSingleStaffRecord(
+          tx,
+          tenantId,
+          sourceDate,
+          {
+            teacherId: dto.teacherId,
+            userId: dto.userId,
+            status: dto.sourceNewStatus,
+            remarks: swapNote,
+          },
+          undefined,
+          principal,
+        );
 
-      const targetRecord = await this.upsertSingleStaffRecord(
-        tx,
-        tenantId,
-        targetDate,
-        {
-          teacherId: dto.teacherId,
-          userId: dto.userId,
-          status: dto.targetNewStatus,
-          remarks: swapNote,
-        },
-        undefined,
-        principal,
-      );
+        const targetRecord = await this.upsertSingleStaffRecord(
+          tx,
+          tenantId,
+          targetDate,
+          {
+            teacherId: dto.teacherId,
+            userId: dto.userId,
+            status: dto.targetNewStatus,
+            remarks: swapNote,
+          },
+          undefined,
+          principal,
+        );
 
-      await this.auditService.record(tx, {
-        tenantId,
-        userId: principal.userId,
-        actorRole: principal.role,
-        action: 'STAFF_ATTENDANCE_DAY_SWAPPED',
-        entityType: 'StaffAttendanceRecord',
-        entityId: sourceRecord.id,
-        newValues: {
-          teacherId: dto.teacherId ?? null,
-          userId: dto.userId ?? null,
-          sourceDate: dto.sourceDate,
-          sourceNewStatus: dto.sourceNewStatus,
-          targetDate: dto.targetDate,
-          targetNewStatus: dto.targetNewStatus,
-          reason: dto.reason ?? null,
-        },
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'STAFF_ATTENDANCE_DAY_SWAPPED',
+          entityType: 'StaffAttendanceRecord',
+          entityId: sourceRecord.id,
+          newValues: {
+            teacherId: dto.teacherId ?? null,
+            userId: dto.userId ?? null,
+            sourceDate: dto.sourceDate,
+            sourceNewStatus: dto.sourceNewStatus,
+            targetDate: dto.targetDate,
+            targetNewStatus: dto.targetNewStatus,
+            reason: dto.reason ?? null,
+          },
+        });
+
+        return {
+          swapped: true,
+          notifiedUserId: sourceRecord.userId ?? targetRecord.userId ?? null,
+          source: {
+            id: sourceRecord.id,
+            date: dto.sourceDate,
+            status: sourceRecord.status,
+            remarks: sourceRecord.remarks,
+          },
+          target: {
+            id: targetRecord.id,
+            date: dto.targetDate,
+            status: targetRecord.status,
+            remarks: targetRecord.remarks,
+          },
+        };
+      })
+      .then((res) => {
+        if (res.notifiedUserId && this.realtimeNotifications) {
+          void this.realtimeNotifications
+            .emitToUser(tenantId, res.notifiedUserId, {
+              title: 'Leave / Offday Swapped',
+              titleBn: 'ছুটি / অফডে সোয়াপ সম্পন্ন',
+              message: `Principal swapped ${dto.sourceDate} (${dto.sourceNewStatus}) ↔ ${dto.targetDate} (${dto.targetNewStatus}).`,
+              messageBn: `অধ্যক্ষ ${dto.sourceDate} (${dto.sourceNewStatus}) ↔ ${dto.targetDate} (${dto.targetNewStatus}) সোয়াপ করেছেন।`,
+              category: 'SWAP',
+              href: '/dashboard/my-attendance',
+            })
+            .catch(() => {});
+        }
+        return {
+          swapped: res.swapped,
+          source: res.source,
+          target: res.target,
+        };
       });
-
-      return {
-        swapped: true,
-        source: {
-          id: sourceRecord.id,
-          date: dto.sourceDate,
-          status: sourceRecord.status,
-          remarks: sourceRecord.remarks,
-        },
-        target: {
-          id: targetRecord.id,
-          date: dto.targetDate,
-          status: targetRecord.status,
-          remarks: targetRecord.remarks,
-        },
-      };
-    });
   }
 
   /**

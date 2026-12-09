@@ -96,6 +96,9 @@ const rawEnvSchema = z
     R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     R2_PUBLIC_URL: z.string().url().optional(),
     STORAGE_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(300),
+    VAPID_PUBLIC_KEY: z.string().min(16).optional(),
+    VAPID_PRIVATE_KEY: z.string().min(16).optional(),
+    VAPID_SUBJECT: z.string().default('mailto:admin@smartcampus.edu.bd'),
   })
   .superRefine((data, ctx) => {
     if (!data.DATABASE_URL && !data.DIRECT_URL) {
@@ -169,6 +172,9 @@ export interface AppConfig {
   r2SecretAccessKey?: Secret<string>;
   r2PublicUrl?: string;
   storageSignedUrlTtlSeconds: number;
+  vapidPublicKey?: string;
+  vapidPrivateKey?: Secret<string>;
+  vapidSubject: string;
 }
 
 export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -359,5 +365,8 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
       : {}),
     ...(raw.R2_PUBLIC_URL ? { r2PublicUrl: raw.R2_PUBLIC_URL.replace(/\/+$/, '') } : {}),
     storageSignedUrlTtlSeconds: raw.STORAGE_SIGNED_URL_TTL_SECONDS,
+    ...(raw.VAPID_PUBLIC_KEY ? { vapidPublicKey: raw.VAPID_PUBLIC_KEY } : {}),
+    ...(raw.VAPID_PRIVATE_KEY ? { vapidPrivateKey: wrapSecret(raw.VAPID_PRIVATE_KEY) } : {}),
+    vapidSubject: raw.VAPID_SUBJECT ?? 'mailto:admin@smartcampus.edu.bd',
   };
 }

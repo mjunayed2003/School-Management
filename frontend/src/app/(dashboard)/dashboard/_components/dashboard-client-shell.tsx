@@ -5,6 +5,7 @@ import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { MyStaffAttendanceView } from '@/components/attendance/my-staff-attendance-view';
 import { DashboardAnalyticsRow } from './dashboard-analytics-row';
+import { DashboardAttendanceHub } from './dashboard-attendance-hub';
 import { DashboardBanner } from './dashboard-banner';
 import { DashboardKpisGrid } from './dashboard-kpis-grid';
 import { DashboardModulesGrid } from './dashboard-modules-grid';
@@ -53,6 +54,12 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
   const { user } = useAuth();
   const role = (user?.role ?? '').toUpperCase();
   const isTeacher = role === 'TEACHER' || role === 'CLASS_TEACHER';
+  const isPrincipal =
+    role === 'PRINCIPAL' ||
+    role === 'HEADMASTER' ||
+    role === 'ADMIN' ||
+    role === 'SUPER_ADMIN' ||
+    role === 'OWNER';
   const cacheKey = `${user?.id ?? 'anon'}|${role}|${user?.activeBranchId ?? 'default'}`;
 
   const [kpis, setKpis] = useState<DashboardKpis>(() => {
@@ -230,7 +237,7 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
         onRefresh={() => void fetchMetrics(true)}
       />
       <DashboardKpisGrid kpis={kpis} />
-      <MyStaffAttendanceView compact />
+      {isPrincipal ? <DashboardAttendanceHub /> : <MyStaffAttendanceView compact />}
       {!isTeacher && <DashboardAnalyticsRow kpis={kpis} />}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-8">

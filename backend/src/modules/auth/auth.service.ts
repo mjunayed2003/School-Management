@@ -481,12 +481,21 @@ export class AuthService implements AuthPublicService {
       );
       const userRole = roleNames[0] || 'TEACHER';
       const isSuperOrAdmin =
-        userRole === 'ADMIN' || userRole === 'PRINCIPAL' || userRole === 'SUPER_ADMIN';
-      const permissions = isSuperOrAdmin
+        userRole === 'ADMIN' ||
+        userRole === 'PRINCIPAL' ||
+        userRole === 'HEADMASTER' ||
+        userRole === 'SUPER_ADMIN';
+      const basePermissions = isSuperOrAdmin
         ? ['*']
         : rawPermissions.length > 0
           ? rawPermissions
           : (DEFAULT_ROLE_PERMISSIONS[userRole] ?? []);
+      const isStaffRole =
+        userRole !== 'STUDENT' && userRole !== 'GUARDIAN' && userRole !== 'PARENT';
+      const permissions =
+        isSuperOrAdmin || !isStaffRole
+          ? basePermissions
+          : Array.from(new Set([...basePermissions, 'staff.attendance.self.read']));
 
       // Fail-closed in production: mandatory 2FA for ADMIN/PRINCIPAL/ACCOUNTANT/SUPER_ADMIN
       // unless explicitly disabled for controlled testing.
@@ -1345,12 +1354,21 @@ export class AuthService implements AuthPublicService {
       ];
 
       const isSuperOrAdmin =
-        userRole === 'ADMIN' || userRole === 'PRINCIPAL' || userRole === 'SUPER_ADMIN';
-      const permissions = isSuperOrAdmin
+        userRole === 'ADMIN' ||
+        userRole === 'PRINCIPAL' ||
+        userRole === 'HEADMASTER' ||
+        userRole === 'SUPER_ADMIN';
+      const basePermissions = isSuperOrAdmin
         ? ['*']
         : rawPermissions.length > 0
           ? rawPermissions
           : (DEFAULT_ROLE_PERMISSIONS[userRole] ?? []);
+      const isStaffRole =
+        userRole !== 'STUDENT' && userRole !== 'GUARDIAN' && userRole !== 'PARENT';
+      const permissions =
+        isSuperOrAdmin || !isStaffRole
+          ? basePermissions
+          : Array.from(new Set([...basePermissions, 'staff.attendance.self.read']));
 
       const branches = tx.branch
         ? await tx.branch.findMany({

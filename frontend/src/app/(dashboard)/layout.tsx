@@ -9,7 +9,9 @@ import { filterNavItems } from '@/lib/auth/navigation';
 import type { NavItem } from '@/lib/auth/types';
 import { apiClient } from '@/lib/api-client';
 import { BranchSwitcher } from '@/components/branches/branch-switcher';
+import { NotificationBellDropdown } from '@/components/notifications/notification-bell-dropdown';
 import { DashboardLanguageProvider, useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { RealtimeNotificationsProvider } from '@/lib/notifications/realtime-notifications-context';
 
 const STAFF_NAV_ITEMS: NavItem[] = [
   { id: 'dash', titleKey: 'ড্যাশবোর্ড', titleEn: 'Dashboard', href: '/dashboard' },
@@ -46,7 +48,6 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleKey: 'আমার উপস্থিতি',
     titleEn: 'My Attendance',
     href: '/dashboard/my-attendance',
-    permission: 'staff.attendance.self.read',
   },
   {
     id: 'fin',
@@ -434,7 +435,9 @@ const STAFF_NAV_ITEMS: NavItem[] = [
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <DashboardLanguageProvider defaultLocale="en">
-      <DashboardShell>{children}</DashboardShell>
+      <RealtimeNotificationsProvider>
+        <DashboardShell>{children}</DashboardShell>
+      </RealtimeNotificationsProvider>
     </DashboardLanguageProvider>
   );
 }
@@ -723,20 +726,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </svg>
               <span>{locale === 'en' ? 'বাংলা' : 'English'}</span>
             </button>
-            <Link
-              href="/dashboard/notices"
-              aria-label={bi('Notices', 'নোটিশ')}
-              className="w-9 h-9 rounded-none border border-slate-200 bg-white hover:bg-[#EDF7EE] flex items-center justify-center text-slate-500 hover:text-[#2E7D32] transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.8}
-                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-                />
-              </svg>
-            </Link>
+            <NotificationBellDropdown />
             <div className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full border border-slate-200 bg-white">
               <div className="w-7 h-7 rounded-full bg-[#2E7D32] text-white font-bold flex items-center justify-center text-xs">
                 {user?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}

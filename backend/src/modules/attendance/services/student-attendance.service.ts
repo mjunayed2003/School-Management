@@ -11,6 +11,7 @@ import QRCode from 'qrcode';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { ConfigService } from '../../../core/config/config.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { RealtimeNotificationsService } from '../../../core/realtime/realtime-notifications.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { GuardiansPublicService } from '../../guardians/guardians.public-api.js';
 import type { StudentsPublicService } from '../../students/students.public-api.js';
@@ -59,7 +60,34 @@ export class StudentAttendanceService {
     @Optional()
     @Inject('GuardiansPublicService')
     private readonly guardiansPublicService?: GuardiansPublicService,
+    @Optional()
+    @Inject(RealtimeNotificationsService)
+    private readonly realtimeNotifications?: RealtimeNotificationsService,
   ) {}
+
+  private notifyStudentAndGuardians(
+    tenantId: string,
+    recipientUserIds: string[],
+    payload: {
+      title: string;
+      titleBn: string;
+      message: string;
+      messageBn: string;
+      category: 'ATTENDANCE' | 'LEAVE' | 'SWAP';
+      href?: string;
+    },
+  ): void {
+    if (!this.realtimeNotifications || recipientUserIds.length === 0) return;
+    const uniqueIds = Array.from(new Set(recipientUserIds.filter(Boolean)));
+    for (const userId of uniqueIds) {
+      void this.realtimeNotifications
+        .emitToUser(tenantId, userId, {
+          ...payload,
+          href: payload.href ?? '/portal/attendance',
+        })
+        .catch(() => undefined);
+    }
+  }
 
   private isAdminRole(role?: string | null): boolean {
     const normalized = (role ?? '').toUpperCase();
@@ -1104,29 +1132,63 @@ export class StudentAttendanceService {
     principal: AuthenticatedPrincipal,
   ) {
     const targetDate = this.parseUtcDateOnly(dto.date);
-    return this.tenantDb.run(tenantId, async (tx) => {
-      const student = await tx.student.findFirst({
-        where: { tenantId, id: dto.studentId, deletedAt: null },
-        select: { id: true, currentSectionId: true },
-      });
-      if (!student || !student.currentSectionId) {
-        throw new NotFoundException('Active student with assigned section not found');
-      }
+    const { saved, recipientUserIds, studentName } = await this.tenantDb.run(
+      tenantId,
+      async (tx) => {
+        const student = await tx.student.findFirst({
+          where: { tenantId, id: dto.studentId, deletedAt: null },
+          select: {
+            id: true,
+            userId: true,
+            nameEn: true,
+            nameBn: true,
+            currentSectionId: true,
+            guardians: {
+              where: { deletedAt: null },
+              select: { guardian: { select: { userId: true } } },
+            },
+          },
+        });
+        if (!student || !student.currentSectionId) {
+          throw new NotFoundException('Active student with assigned section not found');
+        }
 
-      await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
+        await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
 
-      return this.upsertStudentDailyRecord(
-        tx,
-        tenantId,
-        student.id,
-        student.currentSectionId,
-        targetDate,
-        dto.status,
-        dto.remarks,
-        dto.overrideReason,
-        principal,
-      );
+        const rec = await this.upsertStudentDailyRecord(
+          tx,
+          tenantId,
+          student.id,
+          student.currentSectionId,
+          targetDate,
+          dto.status,
+          dto.remarks,
+          dto.overrideReason,
+          principal,
+        );
+
+        const ids: string[] = [];
+        if (student.userId) ids.push(student.userId);
+        for (const link of student.guardians ?? []) {
+          if (link.guardian?.userId) ids.push(link.guardian.userId);
+        }
+        return {
+          saved: rec,
+          recipientUserIds: ids,
+          studentName: student.nameEn || student.nameBn || 'Student',
+        };
+      },
+    );
+
+    this.notifyStudentAndGuardians(tenantId, recipientUserIds, {
+      title: `Attendance Updated: ${dto.status}`,
+      titleBn: `উপস্থিতি আপডেট: ${dto.status}`,
+      message: `${studentName}'s attendance for ${dto.date} was marked as ${dto.status}.`,
+      messageBn: `${dto.date} তারিখে ${studentName}-এর উপস্থিতি ${dto.status} হিসেবে রেকর্ড করা হয়েছে।`,
+      category: dto.status === 'LEAVE' || dto.status === 'HOLIDAY' ? 'LEAVE' : 'ATTENDANCE',
     });
+
+    return saved;
   }
 
   /**
@@ -1148,59 +1210,92 @@ export class StudentAttendanceService {
     const remarks =
       dto.reason?.trim() || (status === 'HOLIDAY' ? 'Special Holiday' : 'Approved Student Leave');
 
-    return this.tenantDb.run(tenantId, async (tx) => {
-      const student = await tx.student.findFirst({
-        where: { tenantId, id: dto.studentId, deletedAt: null },
-        select: { id: true, currentSectionId: true },
-      });
-      if (!student || !student.currentSectionId) {
-        throw new NotFoundException('Active student with assigned section not found');
-      }
+    const { result, recipientUserIds, studentName } = await this.tenantDb.run(
+      tenantId,
+      async (tx) => {
+        const student = await tx.student.findFirst({
+          where: { tenantId, id: dto.studentId, deletedAt: null },
+          select: {
+            id: true,
+            userId: true,
+            nameEn: true,
+            nameBn: true,
+            currentSectionId: true,
+            guardians: {
+              where: { deletedAt: null },
+              select: { guardian: { select: { userId: true } } },
+            },
+          },
+        });
+        if (!student || !student.currentSectionId) {
+          throw new NotFoundException('Active student with assigned section not found');
+        }
 
-      await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
+        await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
 
-      const saved = [];
-      const cursor = new Date(start.getTime());
-      while (cursor <= end) {
-        const rec = await this.upsertStudentDailyRecord(
-          tx,
+        const saved = [];
+        const cursor = new Date(start.getTime());
+        while (cursor <= end) {
+          const rec = await this.upsertStudentDailyRecord(
+            tx,
+            tenantId,
+            student.id,
+            student.currentSectionId,
+            new Date(cursor.getTime()),
+            status,
+            remarks,
+            undefined,
+            principal,
+          );
+          saved.push(rec);
+          cursor.setUTCDate(cursor.getUTCDate() + 1);
+        }
+
+        await this.auditService.record(tx, {
           tenantId,
-          student.id,
-          student.currentSectionId,
-          new Date(cursor.getTime()),
-          status,
-          remarks,
-          undefined,
-          principal,
-        );
-        saved.push(rec);
-        cursor.setUTCDate(cursor.getUTCDate() + 1);
-      }
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'STUDENT_LEAVE_GRANTED',
+          entityType: 'StudentAttendanceRecord',
+          entityId: saved[0]?.id ?? tenantId,
+          newValues: {
+            studentId: student.id,
+            startDate: dto.startDate,
+            endDate: dto.endDate,
+            status,
+            totalDays: saved.length,
+          },
+        });
 
-      await this.auditService.record(tx, {
-        tenantId,
-        userId: principal.userId,
-        actorRole: principal.role,
-        action: 'STUDENT_LEAVE_GRANTED',
-        entityType: 'StudentAttendanceRecord',
-        entityId: saved[0]?.id ?? tenantId,
-        newValues: {
-          studentId: student.id,
-          startDate: dto.startDate,
-          endDate: dto.endDate,
-          status,
-          totalDays: saved.length,
-        },
-      });
+        const ids: string[] = [];
+        if (student.userId) ids.push(student.userId);
+        for (const link of student.guardians ?? []) {
+          if (link.guardian?.userId) ids.push(link.guardian.userId);
+        }
 
-      return {
-        studentId: student.id,
-        startDate: dto.startDate,
-        endDate: dto.endDate,
-        status,
-        daysGranted: saved.length,
-      };
+        return {
+          result: {
+            studentId: student.id,
+            startDate: dto.startDate,
+            endDate: dto.endDate,
+            status,
+            daysGranted: saved.length,
+          },
+          recipientUserIds: ids,
+          studentName: student.nameEn || student.nameBn || 'Student',
+        };
+      },
+    );
+
+    this.notifyStudentAndGuardians(tenantId, recipientUserIds, {
+      title: `${status === 'HOLIDAY' ? 'Holiday' : 'Leave'} Granted (${result.daysGranted}d)`,
+      titleBn: `${status === 'HOLIDAY' ? 'ছুটি' : 'লিভ'} অনুমোদিত (${result.daysGranted} দিন)`,
+      message: `${studentName} was granted ${status} from ${dto.startDate} to ${dto.endDate}.`,
+      messageBn: `${studentName}-কে ${dto.startDate} থেকে ${dto.endDate} পর্যন্ত ${status} অনুমোদন করা হয়েছে।`,
+      category: 'LEAVE',
     });
+
+    return result;
   }
 
   /**
@@ -1217,62 +1312,95 @@ export class StudentAttendanceService {
       ? `Swap (${dto.sourceDate} ↔ ${dto.targetDate}): ${dto.reason.trim()}`
       : `Day swap (${dto.sourceDate} ↔ ${dto.targetDate})`;
 
-    return this.tenantDb.run(tenantId, async (tx) => {
-      const student = await tx.student.findFirst({
-        where: { tenantId, id: dto.studentId, deletedAt: null },
-        select: { id: true, currentSectionId: true },
-      });
-      if (!student || !student.currentSectionId) {
-        throw new NotFoundException('Active student with assigned section not found');
-      }
+    const { result, recipientUserIds, studentName } = await this.tenantDb.run(
+      tenantId,
+      async (tx) => {
+        const student = await tx.student.findFirst({
+          where: { tenantId, id: dto.studentId, deletedAt: null },
+          select: {
+            id: true,
+            userId: true,
+            nameEn: true,
+            nameBn: true,
+            currentSectionId: true,
+            guardians: {
+              where: { deletedAt: null },
+              select: { guardian: { select: { userId: true } } },
+            },
+          },
+        });
+        if (!student || !student.currentSectionId) {
+          throw new NotFoundException('Active student with assigned section not found');
+        }
 
-      await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
+        await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
 
-      const source = await this.upsertStudentDailyRecord(
-        tx,
-        tenantId,
-        student.id,
-        student.currentSectionId,
-        sourceDate,
-        dto.sourceNewStatus,
-        swapNote,
-        undefined,
-        principal,
-      );
+        const source = await this.upsertStudentDailyRecord(
+          tx,
+          tenantId,
+          student.id,
+          student.currentSectionId,
+          sourceDate,
+          dto.sourceNewStatus,
+          swapNote,
+          undefined,
+          principal,
+        );
 
-      const target = await this.upsertStudentDailyRecord(
-        tx,
-        tenantId,
-        student.id,
-        student.currentSectionId,
-        targetDate,
-        dto.targetNewStatus,
-        swapNote,
-        undefined,
-        principal,
-      );
+        const target = await this.upsertStudentDailyRecord(
+          tx,
+          tenantId,
+          student.id,
+          student.currentSectionId,
+          targetDate,
+          dto.targetNewStatus,
+          swapNote,
+          undefined,
+          principal,
+        );
 
-      await this.auditService.record(tx, {
-        tenantId,
-        userId: principal.userId,
-        actorRole: principal.role,
-        action: 'STUDENT_ATTENDANCE_DAY_SWAPPED',
-        entityType: 'StudentAttendanceRecord',
-        entityId: source.id,
-        newValues: {
-          studentId: student.id,
-          sourceDate: dto.sourceDate,
-          sourceNewStatus: dto.sourceNewStatus,
-          targetDate: dto.targetDate,
-          targetNewStatus: dto.targetNewStatus,
-        },
-      });
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'STUDENT_ATTENDANCE_DAY_SWAPPED',
+          entityType: 'StudentAttendanceRecord',
+          entityId: source.id,
+          newValues: {
+            studentId: student.id,
+            sourceDate: dto.sourceDate,
+            sourceNewStatus: dto.sourceNewStatus,
+            targetDate: dto.targetDate,
+            targetNewStatus: dto.targetNewStatus,
+          },
+        });
 
-      return {
-        swapped: true,
-        source: { id: source.id, date: dto.sourceDate, status: source.status },
-        target: { id: target.id, date: dto.targetDate, status: target.status },
-      };
+        const ids: string[] = [];
+        if (student.userId) ids.push(student.userId);
+        for (const link of student.guardians ?? []) {
+          if (link.guardian?.userId) ids.push(link.guardian.userId);
+        }
+
+        return {
+          result: {
+            swapped: true,
+            source: { id: source.id, date: dto.sourceDate, status: source.status },
+            target: { id: target.id, date: dto.targetDate, status: target.status },
+          },
+          recipientUserIds: ids,
+          studentName: student.nameEn || student.nameBn || 'Student',
+        };
+      },
+    );
+
+    this.notifyStudentAndGuardians(tenantId, recipientUserIds, {
+      title: 'Attendance Day Swapped',
+      titleBn: 'উপস্থিতি ও ছুটি সোয়াপ হয়েছে',
+      message: `${studentName}: ${dto.sourceDate} (${dto.sourceNewStatus}) ↔ ${dto.targetDate} (${dto.targetNewStatus}).`,
+      messageBn: `${studentName}: ${dto.sourceDate} (${dto.sourceNewStatus}) ↔ ${dto.targetDate} (${dto.targetNewStatus}) সোয়াপ করা হয়েছে।`,
+      category: 'SWAP',
     });
+
+    return result;
   }
 }

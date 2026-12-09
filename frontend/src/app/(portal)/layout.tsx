@@ -9,6 +9,8 @@ import { apiClient } from '@/lib/api-client';
 import { InactivityTracker } from '@/components/auth/inactivity-tracker';
 import { PortalChildProvider, usePortalChild } from '@/lib/portal/portal-child-context';
 import { PwaInstallBanner } from '@/components/portal/pwa-install-banner';
+import { NotificationBellDropdown } from '@/components/notifications/notification-bell-dropdown';
+import { RealtimeNotificationsProvider } from '@/lib/notifications/realtime-notifications-context';
 import { registerServiceWorker, clearClientCachesAndStorage } from '@/lib/pwa/pwa-utils';
 
 function PortalNavigationInner({ children }: { children: React.ReactNode }) {
@@ -239,27 +241,30 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {/* Desktop Right Nav Links */}
-          <div className="hidden sm:flex items-center space-x-4 rtl:space-x-reverse text-xs">
-            <Link
-              href="/portal/notices"
-              className="text-slate-600 hover:text-slate-900 font-medium"
-            >
-              নোটিশ
-            </Link>
-            <Link
-              href="/portal/sessions"
-              className="text-slate-600 hover:text-slate-900 font-medium"
-            >
-              ডিভাইস
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="text-rose-600 hover:text-rose-700 font-medium px-2 py-1 rounded hover:bg-rose-50"
-            >
-              লগআউট
-            </button>
+          {/* Right Controls: Live Bell (mobile + desktop) & Desktop Nav Links */}
+          <div className="flex items-center space-x-3 rtl:space-x-reverse text-xs">
+            <NotificationBellDropdown />
+            <div className="hidden sm:flex items-center space-x-4 rtl:space-x-reverse">
+              <Link
+                href="/portal/notices"
+                className="text-slate-600 hover:text-slate-900 font-medium"
+              >
+                নোটিশ
+              </Link>
+              <Link
+                href="/portal/sessions"
+                className="text-slate-600 hover:text-slate-900 font-medium"
+              >
+                ডিভাইস
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="text-rose-600 hover:text-rose-700 font-medium px-2 py-1 rounded-none hover:bg-rose-50"
+              >
+                লগআউট
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -292,7 +297,9 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   return (
     <PortalChildProvider>
-      <PortalNavigationInner>{children}</PortalNavigationInner>
+      <RealtimeNotificationsProvider>
+        <PortalNavigationInner>{children}</PortalNavigationInner>
+      </RealtimeNotificationsProvider>
     </PortalChildProvider>
   );
 }

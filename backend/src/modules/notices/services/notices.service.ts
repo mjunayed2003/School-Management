@@ -14,6 +14,7 @@ import type {
 } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
+import { RealtimeNotificationsService } from '../../../core/realtime/realtime-notifications.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { StudentsPublicService } from '../../students/students.public-api.js';
 import type { GuardiansPublicService } from '../../guardians/guardians.public-api.js';
@@ -63,7 +64,35 @@ export class NoticesService {
     @Optional()
     @Inject('NotificationsPublicService')
     private readonly notificationsService?: NotificationsPublicService,
+    @Optional()
+    @Inject(RealtimeNotificationsService)
+    private readonly realtimeNotifications?: RealtimeNotificationsService,
   ) {}
+
+  private broadcastPublishedNotice(tenantId: string, notice: NoticeSummary): void {
+    if (!this.realtimeNotifications || notice.status !== 'PUBLISHED') return;
+    if (notice.publishedAt && new Date(notice.publishedAt) > new Date()) return;
+
+    const payload = {
+      title: `New Notice: ${notice.title}`,
+      titleBn: `নতুন নোটিশ: ${notice.title}`,
+      message: 'A new institution notice has been published.',
+      messageBn: 'প্রতিষ্ঠান থেকে একটি নতুন নোটিশ প্রকাশ করা হয়েছে।',
+      category: 'NOTICE' as const,
+      href: '/dashboard/notices',
+    };
+
+    if (notice.targetType === 'INDIVIDUAL' && notice.targetUserIds.length > 0) {
+      for (const userId of notice.targetUserIds) {
+        void this.realtimeNotifications
+          .emitToUser(tenantId, userId, payload)
+          .catch(() => undefined);
+      }
+      return;
+    }
+
+    void this.realtimeNotifications.emitToTenant(tenantId, payload).catch(() => undefined);
+  }
 
   /**
    * Creates and optionally publishes a new notice.
@@ -100,7 +129,7 @@ export class NoticesService {
 
     const expiresAt = dto.expiresAt ? new Date(dto.expiresAt) : null;
 
-    return this.tenantDb.run(tenantId, async (tx) => {
+    const summary = await this.tenantDb.run(tenantId, async (tx) => {
       const notice = await tx.notice.create({
         data: {
           tenantId,
@@ -169,6 +198,9 @@ export class NoticesService {
 
       return this.mapNoticeSummary(notice);
     });
+
+    this.broadcastPublishedNotice(tenantId, summary);
+    return summary;
   }
 
   /**
@@ -286,7 +318,7 @@ export class NoticesService {
       throw new ForbiddenException('Access denied: You lack permission to approve notices');
     }
 
-    return this.tenantDb.run(tenantId, async (tx) => {
+    const summary = await this.tenantDb.run(tenantId, async (tx) => {
       const notice = await tx.notice.findUnique({
         where: { tenantId_id: { tenantId, id: noticeId } },
       });
@@ -327,6 +359,11 @@ export class NoticesService {
 
       return this.mapNoticeSummary(updated);
     });
+
+    if (dto.approved) {
+      this.broadcastPublishedNotice(tenantId, summary);
+    }
+    return summary;
   }
 
   /**

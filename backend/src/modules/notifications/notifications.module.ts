@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '../../core/config/config.service.js';
 import { NotificationCallbackController } from './controllers/notification-callback.controller.js';
 import { NotificationsController } from './controllers/notifications.controller.js';
+import { RealtimeNotificationsController } from './controllers/realtime-notifications.controller.js';
 import { NotificationEventListener } from './events/notification.events.js';
 import { NotificationPermissionGuard } from './guards/notification-permission.guard.js';
 import { NotificationsPublicServiceImpl } from './notifications.public-api.js';
@@ -17,7 +18,11 @@ import { NotificationsService } from './services/notifications.service.js';
 import { SmsWalletService } from './services/sms-wallet.service.js';
 
 @Module({
-  controllers: [NotificationsController, NotificationCallbackController],
+  controllers: [
+    NotificationsController,
+    RealtimeNotificationsController,
+    NotificationCallbackController,
+  ],
   providers: [
     FakeSmsProvider,
     BdMaskingSmsProvider,

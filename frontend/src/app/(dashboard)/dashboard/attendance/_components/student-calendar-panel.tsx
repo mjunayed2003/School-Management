@@ -13,9 +13,14 @@ import {
 
 interface StudentOption {
   id: string;
+  studentCode?: string | null;
   nameEn: string;
   nameBn?: string;
   currentRollNumber?: string | null;
+  currentLevel?: { name?: string; nameBn?: string } | null;
+  currentSection?: { name?: string; nameBn?: string } | null;
+  levelName?: string | null;
+  sectionName?: string | null;
 }
 
 interface StudentCalendarResponse {
@@ -37,6 +42,7 @@ export function StudentCalendarPanel() {
   const { bi, locale } = useDashboardI18n();
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [students, setStudents] = useState<StudentOption[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [calendarData, setCalendarData] = useState<StudentCalendarResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -87,25 +93,85 @@ export function StudentCalendarPanel() {
     void loadStudentCalendar();
   }, [loadStudentCalendar]);
 
+  const filteredStudents = students.filter((st) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return [
+      st.nameEn,
+      st.nameBn,
+      st.studentCode,
+      st.id,
+      st.currentRollNumber,
+      st.currentLevel?.name,
+      st.currentLevel?.nameBn,
+      st.currentSection?.name,
+      st.currentSection?.nameBn,
+      st.levelName,
+      st.sectionName,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
+
+  useEffect(() => {
+    if (filteredStudents.length > 0 && !filteredStudents.some((s) => s.id === selectedStudentId)) {
+      setSelectedStudentId(filteredStudents[0]!.id);
+    }
+  }, [filteredStudents, selectedStudentId]);
+
   return (
     <div className="space-y-4">
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex-1 min-w-[220px]">
+          <label className="block text-xs font-semibold text-slate-600 mb-1">
+            {bi('Search by Name, ID, Roll or Class', 'নাম, আইডি, রোল বা শ্রেণি দিয়ে খুঁজুন')}
+          </label>
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={bi(
+              'Type student name, ID, roll, or class...',
+              'শিক্ষার্থীর নাম, আইডি, রোল বা শ্রেণি লিখুন...',
+            )}
+            className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900 focus:outline-none focus:border-[#2E7D32]"
+          />
+        </div>
         <div className="flex-1 min-w-[240px]">
           <label className="block text-xs font-semibold text-slate-600 mb-1">
-            {bi('Select Student', 'শিক্ষার্থী নির্বাচন করুন')}
+            {bi(
+              `Select Student (${filteredStudents.length})`,
+              `শিক্ষার্থী নির্বাচন করুন (${formatDigits(filteredStudents.length, locale)})`,
+            )}
           </label>
           <select
             value={selectedStudentId}
             onChange={(e) => setSelectedStudentId(e.target.value)}
             className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900"
           >
-            {students.map((st) => (
-              <option key={st.id} value={st.id}>
-                {st.nameEn}
-                {st.nameBn ? ` (${st.nameBn})` : ''}
-                {st.currentRollNumber ? ` — Roll ${st.currentRollNumber}` : ''}
-              </option>
-            ))}
+            {filteredStudents.length === 0 ? (
+              <option value="">{bi('No matching students', 'কোনো শিক্ষার্থী পাওয়া যায়নি')}</option>
+            ) : (
+              filteredStudents.map((st) => {
+                const classInfo = [
+                  st.currentLevel?.name || st.levelName,
+                  st.currentSection?.name || st.sectionName,
+                ]
+                  .filter(Boolean)
+                  .join(' - ');
+                return (
+                  <option key={st.id} value={st.id}>
+                    {st.nameEn}
+                    {st.nameBn ? ` (${st.nameBn})` : ''}
+                    {st.studentCode ? ` · ${st.studentCode}` : ''}
+                    {classInfo ? ` · ${classInfo}` : ''}
+                    {st.currentRollNumber ? ` · Roll ${st.currentRollNumber}` : ''}
+                  </option>
+                );
+              })
+            )}
           </select>
         </div>
         <button
