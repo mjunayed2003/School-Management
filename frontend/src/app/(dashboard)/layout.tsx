@@ -37,11 +37,10 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     permission: 'admission.read',
   },
   {
-    id: 'att',
-    titleKey: 'দৈনিক উপস্থিতি',
-    titleEn: 'Daily Attendance',
-    href: '/dashboard/attendance',
-    permission: 'attendance.read',
+    id: 'attendance-calendar',
+    titleKey: 'উপস্থিতি সেন্টার',
+    titleEn: 'Attendance Center',
+    href: '/dashboard/attendance-calendar',
   },
   {
     id: 'my-attendance',
@@ -495,7 +494,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     notices: { en: 'OVERVIEW', bn: 'ওভারভিউ' },
     events: { en: 'OVERVIEW', bn: 'ওভারভিউ' },
     admissions: { en: 'ACADEMICS', bn: 'একাডেমিক' },
-    att: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    'attendance-calendar': { en: 'ACADEMICS', bn: 'একাডেমিক' },
     'my-attendance': { en: 'ACADEMICS', bn: 'একাডেমিক' },
     exams: { en: 'ACADEMICS', bn: 'একাডেমিক' },
     timetable: { en: 'ACADEMICS', bn: 'একাডেমিক' },
@@ -550,7 +549,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   const activeNavItem = allowedNav.find(
     (item) =>
-      pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href)),
+      pathname === item.href ||
+      (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`)),
   );
 
   const navContent = (
@@ -581,7 +581,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               {group.items.map((item) => {
                 const isActive =
                   pathname === item.href ||
-                  (item.href !== '/dashboard' && pathname.startsWith(item.href));
+                  (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`));
                 return (
                   <Link
                     key={item.id}

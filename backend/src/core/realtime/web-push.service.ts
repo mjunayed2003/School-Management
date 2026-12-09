@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { ConfigService } from '../config/config.service.js';
 import { appLogger } from '../logging/pino.logger.js';
 import { RedisService } from '../security/redis.service.js';

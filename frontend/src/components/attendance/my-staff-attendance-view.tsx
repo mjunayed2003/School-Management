@@ -25,6 +25,14 @@ interface MyAttendanceResponse {
     from: string;
     to: string;
   };
+  shift?: {
+    shiftName: string;
+    startTime: string;
+    endTime: string;
+    weeklyOffDays: string[];
+    useInstitutionOffDays: boolean;
+    isCustom: boolean;
+  };
   weeklyOffDays?: string[];
   holidays?: CalendarHolidayItem[];
   summary: CalendarSummaryCounts;
@@ -80,9 +88,23 @@ export function MyStaffAttendanceView({ compact = false }: { compact?: boolean }
     timeZone: 'Asia/Dhaka',
   });
 
-  const weeklyOffDisplay = (data?.weeklyOffDays ?? ['FRIDAY', 'SATURDAY'])
-    .map((d) => d.slice(0, 3))
-    .join(' – ');
+  const formatTime12h = (hhmm: string) => {
+    const [hRaw, mRaw] = hhmm.split(':').map(Number);
+    const h = hRaw ?? 9;
+    const m = mRaw ?? 0;
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(hour12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${suffix}`;
+  };
+
+  const effectiveOffDays = data?.weeklyOffDays ?? ['FRIDAY', 'SATURDAY'];
+  const weeklyOffDisplay =
+    effectiveOffDays.length > 0
+      ? effectiveOffDays.map((d) => d.slice(0, 3)).join(' – ')
+      : bi('None', 'নেই');
+  const shiftTimeDisplay = data?.shift
+    ? `${formatTime12h(data.shift.startTime)} – ${formatTime12h(data.shift.endTime)}`
+    : bi('09:00 AM – 04:00 PM', 'সকাল ৯:০০ – বিকাল ৪:০০');
 
   return (
     <div className="space-y-5">
@@ -122,11 +144,11 @@ export function MyStaffAttendanceView({ compact = false }: { compact?: boolean }
                 </div>
                 <div>
                   <p className="text-[11px] text-slate-500 font-medium">
-                    {bi('Institution Schedule', 'প্রতিষ্ঠানের সময়সূচি')}
+                    {data?.shift?.isCustom
+                      ? data.shift.shiftName
+                      : bi('Institution Schedule', 'প্রতিষ্ঠানের সময়সূচি')}
                   </p>
-                  <p className="text-sm font-bold text-slate-900">
-                    {bi('09:00 AM – 04:00 PM', 'সকাল ৯:০০ – বিকাল ৪:০০')}
-                  </p>
+                  <p className="text-sm font-bold text-slate-900">{shiftTimeDisplay}</p>
                 </div>
               </div>
               <div className="text-right border-l border-slate-200 pl-4">

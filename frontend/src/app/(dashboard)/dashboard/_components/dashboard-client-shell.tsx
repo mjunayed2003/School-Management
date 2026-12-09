@@ -5,7 +5,7 @@ import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { MyStaffAttendanceView } from '@/components/attendance/my-staff-attendance-view';
 import { DashboardAnalyticsRow } from './dashboard-analytics-row';
-import { DashboardAttendanceHub } from './dashboard-attendance-hub';
+import { DashboardAttendanceSummary } from './dashboard-attendance-summary';
 import { DashboardBanner } from './dashboard-banner';
 import { DashboardKpisGrid } from './dashboard-kpis-grid';
 import { DashboardModulesGrid } from './dashboard-modules-grid';
@@ -237,7 +237,11 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
         onRefresh={() => void fetchMetrics(true)}
       />
       <DashboardKpisGrid kpis={kpis} />
-      {isPrincipal ? <DashboardAttendanceHub /> : <MyStaffAttendanceView compact />}
+      {isPrincipal || isTeacher ? (
+        <DashboardAttendanceSummary />
+      ) : (
+        <MyStaffAttendanceView compact />
+      )}
       {!isTeacher && <DashboardAnalyticsRow kpis={kpis} />}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-8">

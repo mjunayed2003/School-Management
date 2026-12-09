@@ -195,7 +195,7 @@ export function DashboardAnalyticsRow({ kpis }: DashboardAnalyticsRowProps) {
               </p>
             </div>
             <Link
-              href="/dashboard/attendance"
+              href="/dashboard/attendance-calendar"
               className="text-[11px] font-semibold text-[#2E7D32] hover:underline shrink-0"
             >
               {bi('Attendance', 'উপস্থিতি')}
@@ -242,7 +242,7 @@ export function DashboardAnalyticsRow({ kpis }: DashboardAnalyticsRowProps) {
               </p>
             </div>
             <Link
-              href="/dashboard/attendance"
+              href="/dashboard/attendance-calendar"
               className="text-xs font-semibold text-[#2E7D32] hover:underline shrink-0"
             >
               {bi('All', 'সব')}
@@ -269,7 +269,7 @@ export function DashboardAnalyticsRow({ kpis }: DashboardAnalyticsRowProps) {
               {topSections.map((sec, idx) => (
                 <Link
                   key={sec.id}
-                  href="/dashboard/attendance"
+                  href="/dashboard/attendance-calendar"
                   className="py-2.5 flex items-center justify-between gap-3 group hover:bg-slate-50/70 -mx-2 px-2 rounded-xl transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -321,7 +321,7 @@ export function DashboardAnalyticsRow({ kpis }: DashboardAnalyticsRowProps) {
           </div>
           <div className="flex items-center gap-2">
             <Link
-              href="/dashboard/attendance"
+              href="/dashboard/attendance-calendar"
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-none bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors"
             >
               <span>{bi('Staff Attendance', 'স্টাফ উপস্থিতি')}</span>

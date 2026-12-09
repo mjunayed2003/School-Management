@@ -951,10 +951,7 @@ export class StudentAttendanceService {
       const setting = tx.attendanceSetting?.findUnique
         ? await tx.attendanceSetting.findUnique({ where: { tenantId } })
         : null;
-      const weeklyOffDays =
-        setting?.weeklyOffDays && setting.weeklyOffDays.length > 0
-          ? setting.weeklyOffDays
-          : ['FRIDAY', 'SATURDAY'];
+      const weeklyOffDays = setting ? setting.weeklyOffDays : ['FRIDAY', 'SATURDAY'];
 
       const holidayRows = tx.attendanceHoliday?.findMany
         ? await tx.attendanceHoliday.findMany({

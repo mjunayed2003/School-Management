@@ -99,7 +99,7 @@ export function DashboardBanner({ activeYearName, isRefreshing, onRefresh }: Das
           {isTeacher ? (
             <>
               <Link
-                href="/dashboard/attendance"
+                href="/dashboard/attendance-calendar"
                 className="px-4 py-2 rounded-none bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold shadow-xs transition-all flex items-center space-x-1.5"
               >
                 <span>{bi('Take Attendance', 'হাজিরা নিন')}</span>
@@ -184,7 +184,7 @@ export function DashboardBanner({ activeYearName, isRefreshing, onRefresh }: Das
             </div>
           </div>
           <Link
-            href={isTeacher ? '/dashboard/my-attendance' : '/dashboard/attendance'}
+            href={isTeacher ? '/dashboard/my-attendance' : '/dashboard/attendance-calendar'}
             className="text-xs font-semibold text-[#2E7D32] hover:underline shrink-0"
           >
             {isTeacher ? bi('My Calendar', 'আমার ক্যালেন্ডার') : bi('Attendance', 'উপস্থিতি')} &rarr;

@@ -53,7 +53,7 @@ export function DashboardKpisGrid({ kpis }: DashboardKpisGridProps) {
           </Link>
 
           <Link
-            href="/dashboard/attendance"
+            href="/dashboard/attendance-calendar"
             className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-blue-300 transition-all group"
           >
             <div className="flex items-center justify-between">
@@ -80,7 +80,7 @@ export function DashboardKpisGrid({ kpis }: DashboardKpisGridProps) {
           </Link>
 
           <Link
-            href="/dashboard/attendance"
+            href="/dashboard/attendance-calendar"
             className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-amber-300 transition-all group"
           >
             <div className="flex items-center justify-between">
@@ -142,7 +142,7 @@ export function DashboardKpisGrid({ kpis }: DashboardKpisGridProps) {
               <span>{bi('My Assigned Classes & Sections', 'আমার নির্ধারিত শ্রেণি ও শাখাসমূহ')}</span>
             </h2>
             <Link
-              href="/dashboard/attendance"
+              href="/dashboard/attendance-calendar"
               className="text-xs font-semibold text-amber-800 hover:underline"
             >
               {bi('Take Attendance', 'হাজিরা নিন')} &rarr;
@@ -174,7 +174,7 @@ export function DashboardKpisGrid({ kpis }: DashboardKpisGridProps) {
                     )}
                   </div>
                   <Link
-                    href="/dashboard/attendance"
+                    href="/dashboard/attendance-calendar"
                     className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-brand-primary text-xs font-semibold text-slate-700 hover:text-brand-primary shrink-0"
                   >
                     {bi('Attendance', 'হাজিরা')}

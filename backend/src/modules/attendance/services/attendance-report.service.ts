@@ -11,6 +11,7 @@ import type {
 } from '../attendance.types.js';
 import type {
   DailyReportQueryDto,
+  InstitutionAttendanceOverviewQueryDto,
   MonthlyReportQueryDto,
   SectionSummaryQueryDto,
   StudentPercentageQueryDto,
@@ -500,6 +501,118 @@ export class AttendanceReportService {
           attendancePercentage: overallPercentage,
         },
         classes,
+      };
+    });
+  }
+
+  /**
+   * Returns a compact, tenant-isolated attendance breakdown (Present, Absent, Late, Leave, Half Day
+   * + percentages) for both Teachers/Staff and Students for either Today or a selected Month.
+   */
+  async getInstitutionAttendanceOverview(
+    tenantId: string,
+    query: InstitutionAttendanceOverviewQueryDto = {},
+  ) {
+    const scope = query.scope ?? 'month';
+    const nowIso = new Date().toISOString();
+    const todayStr = query.date ?? nowIso.slice(0, 10);
+    const monthStr = query.month ?? todayStr.slice(0, 7);
+
+    let startDate: Date;
+    let endDate: Date;
+    let label: string;
+
+    if (scope === 'today') {
+      const parts = todayStr.split('-').map(Number);
+      startDate = new Date(Date.UTC(parts[0]!, parts[1]! - 1, parts[2]!));
+      endDate = startDate;
+      label = todayStr;
+    } else {
+      const parts = monthStr.split('-').map(Number);
+      const year = parts[0]!;
+      const month = parts[1]!;
+      const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      startDate = new Date(Date.UTC(year, month - 1, 1));
+      endDate = new Date(Date.UTC(year, month - 1, daysInMonth));
+      label = monthStr;
+    }
+
+    const computeGroupStats = (statuses: string[]) => {
+      let presentCount = 0;
+      let absentCount = 0;
+      let lateCount = 0;
+      let leaveCount = 0;
+      let halfDayCount = 0;
+      let holidayCount = 0;
+
+      for (const s of statuses) {
+        switch (s) {
+          case 'PRESENT':
+            presentCount++;
+            break;
+          case 'ABSENT':
+            absentCount++;
+            break;
+          case 'LATE':
+            lateCount++;
+            break;
+          case 'LEAVE':
+          case 'ON_LEAVE':
+            leaveCount++;
+            break;
+          case 'HALF_DAY':
+            halfDayCount++;
+            break;
+          case 'HOLIDAY':
+            holidayCount++;
+            break;
+        }
+      }
+
+      const totalMarked = statuses.length;
+      const eligible = totalMarked - holidayCount;
+      const pct = (n: number) => (eligible > 0 ? Math.round((n / eligible) * 1000) / 10 : 0);
+      const attendancePercentage = pct(presentCount + lateCount + halfDayCount * 0.5);
+
+      return {
+        totalMarked,
+        eligibleCount: eligible,
+        presentCount,
+        absentCount,
+        lateCount,
+        leaveCount,
+        halfDayCount,
+        holidayCount,
+        attendancePercentage,
+        presentPercentage: pct(presentCount),
+        absentPercentage: pct(absentCount),
+        latePercentage: pct(lateCount),
+        leavePercentage: pct(leaveCount),
+        halfDayPercentage: pct(halfDayCount),
+      };
+    };
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const dateFilter = scope === 'today' ? startDate : { gte: startDate, lte: endDate };
+
+      const [staffRecords, studentRecords] = await Promise.all([
+        tx.staffAttendanceRecord.findMany({
+          where: { tenantId, date: dateFilter },
+          select: { status: true },
+        }),
+        tx.studentAttendanceRecord.findMany({
+          where: { tenantId, period: 'DAILY', date: dateFilter },
+          select: { status: true },
+        }),
+      ]);
+
+      return {
+        scope,
+        label,
+        date: todayStr,
+        month: monthStr,
+        teachers: computeGroupStats(staffRecords.map((r) => String(r.status))),
+        students: computeGroupStats(studentRecords.map((r) => String(r.status))),
       };
     });
   }

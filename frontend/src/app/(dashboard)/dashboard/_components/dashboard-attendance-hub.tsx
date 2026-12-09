@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { formatDigits } from '@/lib/i18n/formatters';
 import {
@@ -12,9 +13,15 @@ import {
   type CalendarSummaryCounts,
 } from '@/components/attendance/peopledesk-attendance-calendar';
 import { MyStaffAttendanceView } from '@/components/attendance/my-staff-attendance-view';
+import {
+  AttendanceSetupPanel,
+  formatTime12h,
+} from '../attendance/_components/attendance-setup-panel';
+import { DailyOperationsPanel } from '../attendance/_components/daily-operations-panel';
 import { StudentCalendarPanel } from '../attendance/_components/student-calendar-panel';
 
-type HubTab = 'TEACHER' | 'ACCOUNTANT' | 'LIBRARIAN' | 'STUDENT' | 'SELF';
+export type HubTab =
+  'TEACHER' | 'ACCOUNTANT' | 'LIBRARIAN' | 'STUDENT' | 'OPERATIONS' | 'SELF' | 'SETUP';
 
 interface RosterMember {
   staffKey: string;
@@ -35,6 +42,14 @@ interface StaffCalendarApi {
     role: string;
     designation: string;
   };
+  shift?: {
+    shiftName: string;
+    startTime: string;
+    endTime: string;
+    weeklyOffDays: string[];
+    useInstitutionOffDays: boolean;
+    isCustom: boolean;
+  };
   weeklyOffDays: string[];
   holidays: CalendarHolidayItem[];
   summary: CalendarSummaryCounts;
@@ -52,10 +67,34 @@ const EMPTY_SUMMARY: CalendarSummaryCounts = {
   attendancePercentage: 0,
 };
 
-export function DashboardAttendanceHub() {
+export function DashboardAttendanceHub({ initialTab }: { initialTab?: HubTab } = {}) {
+  const { user } = useAuth();
   const { bi, locale } = useDashboardI18n();
-  const [activeTab, setActiveTab] = useState<HubTab>('TEACHER');
+  const role = (user?.role ?? '').toUpperCase();
+  const isPrincipal =
+    role === 'PRINCIPAL' ||
+    role === 'HEADMASTER' ||
+    role === 'ADMIN' ||
+    role === 'SUPER_ADMIN' ||
+    role === 'OWNER';
+  const isTeacher = role === 'TEACHER' || role === 'CLASS_TEACHER';
+
+  const defaultTab: HubTab =
+    initialTab ?? (isPrincipal ? 'TEACHER' : isTeacher ? 'STUDENT' : 'SELF');
+  const [activeTab, setActiveTab] = useState<HubTab>(defaultTab);
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+
+  useEffect(() => {
+    if (
+      !isPrincipal &&
+      (activeTab === 'TEACHER' ||
+        activeTab === 'ACCOUNTANT' ||
+        activeTab === 'LIBRARIAN' ||
+        activeTab === 'SETUP')
+    ) {
+      setActiveTab(isTeacher ? 'STUDENT' : 'SELF');
+    }
+  }, [isPrincipal, isTeacher, activeTab]);
 
   const [roster, setRoster] = useState<RosterMember[]>([]);
   const [staffSearch, setStaffSearch] = useState<string>('');
@@ -151,11 +190,23 @@ export function DashboardAttendanceHub() {
   }, [isStaffTab, filteredRoster, selectedStaffKey]);
 
   const tabs: Array<{ id: HubTab; en: string; bn: string }> = [
-    { id: 'TEACHER', en: 'Teachers', bn: 'শিক্ষক' },
-    { id: 'ACCOUNTANT', en: 'Accountants', bn: 'হিসাবরক্ষক' },
-    { id: 'LIBRARIAN', en: 'Librarians', bn: 'গ্রন্থাগারিক' },
-    { id: 'STUDENT', en: 'Students', bn: 'শিক্ষার্থী' },
-    { id: 'SELF', en: 'My Calendar', bn: 'আমার ক্যালেন্ডার' },
+    ...(isPrincipal
+      ? [
+          { id: 'TEACHER' as const, en: 'Teachers', bn: 'শিক্ষক' },
+          { id: 'ACCOUNTANT' as const, en: 'Accountants', bn: 'হিসাবরক্ষক' },
+          { id: 'LIBRARIAN' as const, en: 'Librarians', bn: 'গ্রন্থাগারিক' },
+        ]
+      : []),
+    ...(isPrincipal || isTeacher
+      ? [
+          { id: 'STUDENT' as const, en: 'Students', bn: 'শিক্ষার্থী' },
+          { id: 'OPERATIONS' as const, en: 'Roll Call, ID & QR', bn: 'রোল কল, আইডি ও QR' },
+        ]
+      : []),
+    { id: 'SELF' as const, en: 'My Calendar', bn: 'আমার ক্যালেন্ডার' },
+    ...(isPrincipal
+      ? [{ id: 'SETUP' as const, en: 'Shifts, Offdays & Holidays', bn: 'শিফট, ছুটি ও হলিডে' }]
+      : []),
   ];
 
   return (
@@ -271,7 +322,15 @@ export function DashboardAttendanceHub() {
               mode="staff"
               titleEn={`${calendarData.staff.name} — Attendance Calendar`}
               titleBn={`${calendarData.staff.nameBn || calendarData.staff.name} — উপস্থিতি ক্যালেন্ডার`}
-              subtitle={`${calendarData.staff.designation} (${calendarData.staff.role})`}
+              subtitle={`${calendarData.staff.designation} (${calendarData.staff.role})${
+                calendarData.shift
+                  ? ` · ${formatTime12h(calendarData.shift.startTime)}–${formatTime12h(calendarData.shift.endTime)} · ${bi('Off:', 'ছুটি:')} ${
+                      calendarData.weeklyOffDays.length > 0
+                        ? calendarData.weeklyOffDays.map((d) => d.slice(0, 3)).join(', ')
+                        : bi('None', 'নেই')
+                    }`
+                  : ''
+              }`}
               month={month}
               onMonthChange={setMonth}
               weeklyOffDays={calendarData.weeklyOffDays}
@@ -392,10 +451,14 @@ export function DashboardAttendanceHub() {
               mode="staff"
               titleEn="Attendance Calendar"
               titleBn="উপস্থিতি ক্যালেন্ডার"
-              subtitle={bi(
-                'Add an account with this role in Users & Audit Logs or People to start marking attendance.',
-                'এই পদবির একজন সদস্য যোগ করলে এখানে তার ক্যালেন্ডার দেখা যাবে।',
-              )}
+              subtitle={
+                isLoadingRoster || isLoadingCalendar
+                  ? bi('Loading attendance calendar...', 'উপস্থিতি ক্যালেন্ডার লোড হচ্ছে...')
+                  : bi(
+                      'Add an account with this role in Users & Audit Logs or People to start marking attendance.',
+                      'এই পদবির একজন সদস্য যোগ করলে এখানে তার ক্যালেন্ডার দেখা যাবে।',
+                    )
+              }
               month={month}
               onMonthChange={setMonth}
               summary={EMPTY_SUMMARY}
@@ -410,8 +473,16 @@ export function DashboardAttendanceHub() {
       {/* Student Tab */}
       {activeTab === 'STUDENT' && <StudentCalendarPanel />}
 
+      {/* Roll Call, ID Card Scan, Rotating QR, Leave Approvals & Daily Reports */}
+      {activeTab === 'OPERATIONS' && <DailyOperationsPanel />}
+
       {/* Principal's Own Calendar Tab */}
       {activeTab === 'SELF' && <MyStaffAttendanceView compact />}
+
+      {/* Principal's Shifts, Weekly Offdays & Holiday Setup Tab */}
+      {activeTab === 'SETUP' && isPrincipal && (
+        <AttendanceSetupPanel onSettingsUpdated={() => void loadCalendar()} />
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -30,6 +31,7 @@ import {
   grantStaffLeaveSchema,
   grantStudentLeaveSchema,
   idCardScanAttendanceSchema,
+  institutionAttendanceOverviewQuerySchema,
   markStudentDaySchema,
   monthlyReportQuerySchema,
   myStaffAttendanceQuerySchema,
@@ -45,6 +47,7 @@ import {
   swapStaffDaySchema,
   swapStudentDaySchema,
   updateAttendanceSettingSchema,
+  upsertStaffScheduleSchema,
 } from './dto/attendance.dto.js';
 import {
   AttendancePermissionGuard,
@@ -270,6 +273,23 @@ export class AttendanceController {
     return this.staffAttendanceService.swapStaffDay(principal.tenantId, dto, principal);
   }
 
+  @Get('staff/schedules')
+  @RequireAttendancePermission('staff.read')
+  async listStaffSchedules(@Req() req: RequestWithPrincipal) {
+    const principal = req.user!;
+    return this.staffAttendanceService.listStaffSchedules(principal.tenantId, principal);
+  }
+
+  @Put('staff/schedules')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('staff.mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async upsertStaffSchedule(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = upsertStaffScheduleSchema.parse(body);
+    return this.staffAttendanceService.upsertStaffSchedule(principal.tenantId, dto, principal);
+  }
+
   @Get('staff/leave/balances')
   @RequireAttendancePermission('leave.request')
   async getStaffLeaveBalances(
@@ -393,6 +413,14 @@ export class AttendanceController {
   // ============================================================================
   // REPORTS
   // ============================================================================
+
+  @Get('reports/overview')
+  @RequireAttendancePermission('read')
+  async getInstitutionOverview(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = institutionAttendanceOverviewQuerySchema.parse(query);
+    return this.reportService.getInstitutionAttendanceOverview(principal.tenantId, dto);
+  }
 
   @Get('reports/daily')
   @RequireAttendancePermission('read')

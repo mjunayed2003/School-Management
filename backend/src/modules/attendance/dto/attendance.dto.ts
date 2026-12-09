@@ -298,12 +298,26 @@ export const reviewLeaveRequestSchema = z
 
 export type ReviewLeaveRequestDto = z.infer<typeof reviewLeaveRequestSchema>;
 
+const WEEKDAY_ENUM = z.enum([
+  'MONDAY',
+  'TUESDAY',
+  'WEDNESDAY',
+  'THURSDAY',
+  'FRIDAY',
+  'SATURDAY',
+  'SUNDAY',
+]);
+
+const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export const updateAttendanceSettingSchema = z
   .object({
-    weeklyOffDays: z
-      .array(z.enum(['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY']))
-      .min(1)
+    weeklyOffDays: z.array(WEEKDAY_ENUM).min(0).optional(),
+    defaultShiftStart: z
+      .string()
+      .regex(TIME_HHMM_REGEX, 'defaultShiftStart must be HH:MM')
       .optional(),
+    defaultShiftEnd: z.string().regex(TIME_HHMM_REGEX, 'defaultShiftEnd must be HH:MM').optional(),
     editLockWindowMinutes: z.coerce.number().int().min(15).max(43200).optional(),
     qrValiditySeconds: z.coerce.number().int().min(15).max(300).optional(),
     enablePeriodAttendance: z.boolean().optional(),
@@ -313,6 +327,23 @@ export const updateAttendanceSettingSchema = z
   .strict();
 
 export type UpdateAttendanceSettingDto = z.infer<typeof updateAttendanceSettingSchema>;
+
+export const upsertStaffScheduleSchema = z
+  .object({
+    teacherId: z.string().uuid('teacherId must be a valid UUID').optional(),
+    userId: z.string().uuid('userId must be a valid UUID').optional(),
+    shiftName: z.string().trim().min(1).max(100).default('General Shift'),
+    startTime: z.string().regex(TIME_HHMM_REGEX, 'startTime must be HH:MM (24h format)'),
+    endTime: z.string().regex(TIME_HHMM_REGEX, 'endTime must be HH:MM (24h format)'),
+    weeklyOffDays: z.array(WEEKDAY_ENUM).default(['FRIDAY']),
+    useInstitutionOffDays: z.boolean().default(false),
+  })
+  .strict()
+  .refine((d) => Boolean(d.teacherId || d.userId), {
+    message: 'Either teacherId or userId is required',
+  });
+
+export type UpsertStaffScheduleDto = z.infer<typeof upsertStaffScheduleSchema>;
 
 export const createHolidaySchema = z
   .object({
@@ -375,3 +406,18 @@ export const sectionSummaryQuerySchema = z
   });
 
 export type SectionSummaryQueryDto = z.infer<typeof sectionSummaryQuerySchema>;
+
+export const institutionAttendanceOverviewQuerySchema = z
+  .object({
+    scope: z.enum(['today', 'month']).default('month').optional(),
+    date: z.string().regex(DATE_REGEX, 'date must be YYYY-MM-DD').optional(),
+    month: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/, 'month must be YYYY-MM')
+      .optional(),
+  })
+  .strict();
+
+export type InstitutionAttendanceOverviewQueryDto = z.infer<
+  typeof institutionAttendanceOverviewQuerySchema
+>;

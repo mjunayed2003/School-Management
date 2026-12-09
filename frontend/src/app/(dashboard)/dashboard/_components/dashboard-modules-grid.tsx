@@ -23,7 +23,7 @@ const ADMIN_MODULES = [
     descBn: 'অনলাইন ভর্তি আবেদন অনুমোদন, রোল নম্বর বণ্টন ও আইডি কার্ড প্রস্তুত।',
   },
   {
-    href: '/dashboard/attendance',
+    href: '/dashboard/attendance-calendar',
     icon: '⏱️',
     titleEn: 'Daily Attendance',
     titleBn: 'দৈনিক উপস্থিতি',
@@ -106,7 +106,7 @@ const ADMIN_MODULES = [
 
 const TEACHER_MODULES = [
   {
-    href: '/dashboard/attendance',
+    href: '/dashboard/attendance-calendar',
     icon: '⏱️',
     titleEn: 'Daily Attendance',
     titleBn: 'দৈনিক উপস্থিতি',

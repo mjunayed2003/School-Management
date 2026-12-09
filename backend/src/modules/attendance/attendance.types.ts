@@ -12,6 +12,8 @@ export interface AttendanceSettingModel {
   id: string;
   tenantId: string;
   weeklyOffDays: string[];
+  defaultShiftStart: string;
+  defaultShiftEnd: string;
   editLockWindowMinutes: number;
   qrValiditySeconds: number;
   enablePeriodAttendance: boolean;

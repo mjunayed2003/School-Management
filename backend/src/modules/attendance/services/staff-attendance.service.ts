@@ -22,6 +22,7 @@ import type {
   StaffRosterQueryDto,
   StaffSummaryQueryDto,
   SwapStaffDayDto,
+  UpsertStaffScheduleDto,
 } from '../dto/attendance.dto.js';
 import { AttendanceCalendarService } from './attendance-calendar.service.js';
 import { AttendanceLockService } from './attendance-lock.service.js';
@@ -826,6 +827,12 @@ export class StaffAttendanceService {
         : allRangeRecords;
 
       const calendarCtx = await this.loadCalendarContext(tx, tenantId, fromDate, toDate);
+      const shift = await this.resolveStaffShift(
+        tx,
+        tenantId,
+        { userId: user.id, teacherId },
+        calendarCtx,
+      );
 
       const roleName =
         user.userRoles[0]?.role?.name?.toUpperCase() ?? (principal.role ?? 'STAFF').toUpperCase();
@@ -845,7 +852,8 @@ export class StaffAttendanceService {
           to: toStr,
           statusFilter: query.status ?? null,
         },
-        weeklyOffDays: calendarCtx.weeklyOffDays,
+        shift,
+        weeklyOffDays: shift.weeklyOffDays,
         holidays: calendarCtx.holidays,
         summary: this.computeCounts(allRangeRecords),
         records: filteredRecords.map((r) => ({
@@ -869,6 +877,8 @@ export class StaffAttendanceService {
     toDate: Date,
   ): Promise<{
     weeklyOffDays: string[];
+    defaultShiftStart: string;
+    defaultShiftEnd: string;
     holidays: Array<{
       id: string;
       name: string;
@@ -880,10 +890,9 @@ export class StaffAttendanceService {
     const setting = tx.attendanceSetting?.findUnique
       ? await tx.attendanceSetting.findUnique({ where: { tenantId } })
       : null;
-    const weeklyOffDays =
-      setting?.weeklyOffDays && setting.weeklyOffDays.length > 0
-        ? setting.weeklyOffDays
-        : ['FRIDAY', 'SATURDAY'];
+    const weeklyOffDays = setting ? setting.weeklyOffDays : ['FRIDAY', 'SATURDAY'];
+    const defaultShiftStart = setting?.defaultShiftStart ?? '09:00';
+    const defaultShiftEnd = setting?.defaultShiftEnd ?? '16:00';
 
     const holidayRows = tx.attendanceHoliday?.findMany
       ? await tx.attendanceHoliday.findMany({
@@ -898,6 +907,8 @@ export class StaffAttendanceService {
 
     return {
       weeklyOffDays,
+      defaultShiftStart,
+      defaultShiftEnd,
       holidays: holidayRows.map((h) => ({
         id: h.id,
         name: h.name,
@@ -905,6 +916,57 @@ export class StaffAttendanceService {
         endDate: h.endDate.toISOString().slice(0, 10),
         description: h.description ?? null,
       })),
+    };
+  }
+
+  private async resolveStaffShift(
+    tx: TenantTx,
+    tenantId: string,
+    target: { userId: string | null; teacherId: string | null },
+    calendarCtx: {
+      weeklyOffDays: string[];
+      defaultShiftStart: string;
+      defaultShiftEnd: string;
+    },
+  ): Promise<{
+    shiftName: string;
+    startTime: string;
+    endTime: string;
+    weeklyOffDays: string[];
+    useInstitutionOffDays: boolean;
+    isCustom: boolean;
+  }> {
+    const orClauses: Array<{ userId?: string; teacherId?: string }> = [];
+    if (target.userId) orClauses.push({ userId: target.userId });
+    if (target.teacherId) orClauses.push({ teacherId: target.teacherId });
+
+    const schedule =
+      orClauses.length > 0 && tx.staffAttendanceSchedule?.findFirst
+        ? await tx.staffAttendanceSchedule.findFirst({
+            where: { tenantId, OR: orClauses },
+          })
+        : null;
+
+    if (!schedule) {
+      return {
+        shiftName: 'Institution Default',
+        startTime: calendarCtx.defaultShiftStart,
+        endTime: calendarCtx.defaultShiftEnd,
+        weeklyOffDays: calendarCtx.weeklyOffDays,
+        useInstitutionOffDays: true,
+        isCustom: false,
+      };
+    }
+
+    return {
+      shiftName: schedule.shiftName,
+      startTime: schedule.startTime,
+      endTime: schedule.endTime,
+      weeklyOffDays: schedule.useInstitutionOffDays
+        ? calendarCtx.weeklyOffDays
+        : schedule.weeklyOffDays,
+      useInstitutionOffDays: schedule.useInstitutionOffDays,
+      isCustom: true,
     };
   }
 
@@ -958,6 +1020,12 @@ export class StaffAttendanceService {
       });
 
       const calendarCtx = await this.loadCalendarContext(tx, tenantId, fromDate, toDate);
+      const shift = await this.resolveStaffShift(
+        tx,
+        tenantId,
+        { userId: resolved.userId, teacherId: resolved.teacherId },
+        calendarCtx,
+      );
       const roleName = user?.userRoles[0]?.role?.name?.toUpperCase() ?? 'TEACHER';
 
       return {
@@ -971,7 +1039,8 @@ export class StaffAttendanceService {
           designation: teacher?.designation || roleName,
         },
         range: { from: fromStr, to: toStr },
-        weeklyOffDays: calendarCtx.weeklyOffDays,
+        shift,
+        weeklyOffDays: shift.weeklyOffDays,
         holidays: calendarCtx.holidays,
         summary: this.computeCounts(records),
         records: records.map((r) => ({
@@ -1485,6 +1554,142 @@ export class StaffAttendanceService {
         orderBy: { createdAt: 'desc' },
         take: 100,
       });
+    });
+  }
+
+  /**
+   * Lists all staff members (Teachers, Accountants, Librarians) with their effective shift
+   * duty hours and weekly off days (Principal-only).
+   */
+  async listStaffSchedules(tenantId: string, principal: AuthenticatedPrincipal) {
+    this.assertPrincipal(principal);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const roster = await this.loadEligibleStaffRoster(tx, tenantId);
+      const setting = tx.attendanceSetting?.findUnique
+        ? await tx.attendanceSetting.findUnique({ where: { tenantId } })
+        : null;
+      const defaultWeeklyOffDays = setting ? setting.weeklyOffDays : ['FRIDAY', 'SATURDAY'];
+      const defaultShiftStart = setting?.defaultShiftStart ?? '09:00';
+      const defaultShiftEnd = setting?.defaultShiftEnd ?? '16:00';
+
+      const schedules = tx.staffAttendanceSchedule?.findMany
+        ? await tx.staffAttendanceSchedule.findMany({ where: { tenantId } })
+        : [];
+
+      const byUserId = new Map(schedules.filter((s) => s.userId).map((s) => [s.userId!, s]));
+      const byTeacherId = new Map(
+        schedules.filter((s) => s.teacherId).map((s) => [s.teacherId!, s]),
+      );
+
+      return {
+        institutionDefault: {
+          weeklyOffDays: defaultWeeklyOffDays,
+          defaultShiftStart,
+          defaultShiftEnd,
+        },
+        schedules: roster.map((member) => {
+          const found =
+            (member.userId ? byUserId.get(member.userId) : undefined) ??
+            (member.teacherId ? byTeacherId.get(member.teacherId) : undefined) ??
+            null;
+          return {
+            ...member,
+            shiftName: found?.shiftName ?? 'Institution Default',
+            startTime: found?.startTime ?? defaultShiftStart,
+            endTime: found?.endTime ?? defaultShiftEnd,
+            weeklyOffDays: found
+              ? found.useInstitutionOffDays
+                ? defaultWeeklyOffDays
+                : found.weeklyOffDays
+              : defaultWeeklyOffDays,
+            useInstitutionOffDays: found ? found.useInstitutionOffDays : true,
+            isCustom: Boolean(found),
+          };
+        }),
+      };
+    });
+  }
+
+  /**
+   * Principal-only upsert for an individual staff member's duty shift and custom weekly off days
+   * (e.g., 10:00-13:00 with only FRIDAY off vs 09:00-16:00 with FRIDAY+SATURDAY off).
+   */
+  async upsertStaffSchedule(
+    tenantId: string,
+    dto: UpsertStaffScheduleDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    this.assertPrincipal(principal);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const resolved = await this.resolveTargetStaff(tx, tenantId, {
+        teacherId: dto.teacherId,
+        userId: dto.userId,
+      });
+
+      const orClauses: Array<{ userId?: string; teacherId?: string }> = [];
+      if (resolved.userId) orClauses.push({ userId: resolved.userId });
+      if (resolved.teacherId) orClauses.push({ teacherId: resolved.teacherId });
+
+      const existing = await tx.staffAttendanceSchedule.findFirst({
+        where: { tenantId, OR: orClauses },
+      });
+
+      const saved = existing
+        ? await tx.staffAttendanceSchedule.update({
+            where: { tenantId_id: { tenantId, id: existing.id } },
+            data: {
+              teacherId: resolved.teacherId,
+              userId: resolved.userId,
+              shiftName: dto.shiftName.trim(),
+              startTime: dto.startTime,
+              endTime: dto.endTime,
+              weeklyOffDays: dto.weeklyOffDays,
+              useInstitutionOffDays: dto.useInstitutionOffDays,
+            },
+          })
+        : await tx.staffAttendanceSchedule.create({
+            data: {
+              tenantId,
+              teacherId: resolved.teacherId,
+              userId: resolved.userId,
+              shiftName: dto.shiftName.trim(),
+              startTime: dto.startTime,
+              endTime: dto.endTime,
+              weeklyOffDays: dto.weeklyOffDays,
+              useInstitutionOffDays: dto.useInstitutionOffDays,
+            },
+          });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'STAFF_SHIFT_SCHEDULE_UPDATED',
+        entityType: 'StaffAttendanceSchedule',
+        entityId: saved.id,
+        oldValues: existing
+          ? {
+              shiftName: existing.shiftName,
+              startTime: existing.startTime,
+              endTime: existing.endTime,
+              weeklyOffDays: existing.weeklyOffDays,
+              useInstitutionOffDays: existing.useInstitutionOffDays,
+            }
+          : undefined,
+        newValues: {
+          teacherId: saved.teacherId,
+          userId: saved.userId,
+          shiftName: saved.shiftName,
+          startTime: saved.startTime,
+          endTime: saved.endTime,
+          weeklyOffDays: saved.weeklyOffDays,
+          useInstitutionOffDays: saved.useInstitutionOffDays,
+        },
+      });
+
+      return saved;
     });
   }
 }

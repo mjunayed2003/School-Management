@@ -39,6 +39,8 @@ export class AttendanceCalendarService {
           data: {
             tenantId,
             weeklyOffDays: ['FRIDAY', 'SATURDAY'],
+            defaultShiftStart: '09:00',
+            defaultShiftEnd: '16:00',
             editLockWindowMinutes: 1440,
             qrValiditySeconds: 60,
             enablePeriodAttendance: false,
@@ -52,6 +54,8 @@ export class AttendanceCalendarService {
         id: setting.id,
         tenantId: setting.tenantId,
         weeklyOffDays: setting.weeklyOffDays,
+        defaultShiftStart: setting.defaultShiftStart ?? '09:00',
+        defaultShiftEnd: setting.defaultShiftEnd ?? '16:00',
         editLockWindowMinutes: setting.editLockWindowMinutes,
         qrValiditySeconds: setting.qrValiditySeconds,
         enablePeriodAttendance: setting.enablePeriodAttendance,
@@ -72,12 +76,31 @@ export class AttendanceCalendarService {
     principal?: AuthenticatedPrincipal,
   ): Promise<AttendanceSettingModel> {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const existing = await this.getOrCreateSettings(tenantId);
+      let existing = await tx.attendanceSetting.findUnique({ where: { tenantId } });
+      if (!existing) {
+        existing = await tx.attendanceSetting.create({
+          data: {
+            tenantId,
+            weeklyOffDays: ['FRIDAY', 'SATURDAY'],
+            defaultShiftStart: '09:00',
+            defaultShiftEnd: '16:00',
+            editLockWindowMinutes: 1440,
+            qrValiditySeconds: 60,
+            enablePeriodAttendance: false,
+            enableAbsentSms: true,
+            absentSmsTemplateCode: 'STUDENT_ABSENT',
+          },
+        });
+      }
 
       const updated = await tx.attendanceSetting.update({
         where: { tenantId },
         data: {
-          ...(dto.weeklyOffDays ? { weeklyOffDays: dto.weeklyOffDays } : {}),
+          ...(dto.weeklyOffDays !== undefined ? { weeklyOffDays: dto.weeklyOffDays } : {}),
+          ...(dto.defaultShiftStart !== undefined
+            ? { defaultShiftStart: dto.defaultShiftStart }
+            : {}),
+          ...(dto.defaultShiftEnd !== undefined ? { defaultShiftEnd: dto.defaultShiftEnd } : {}),
           ...(dto.editLockWindowMinutes !== undefined
             ? { editLockWindowMinutes: dto.editLockWindowMinutes }
             : {}),

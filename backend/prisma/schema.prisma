@@ -111,6 +111,7 @@ model Tenant {
   attendanceHolidays            AttendanceHoliday[]
   studentAttendanceRecords      StudentAttendanceRecord[]
   staffAttendanceRecords        StaffAttendanceRecord[]
+  staffAttendanceSchedules      StaffAttendanceSchedule[]
   staffLeaveTypes               StaffLeaveType[]
   staffLeaveBalances            StaffLeaveBalance[]
   staffLeaveRequests            StaffLeaveRequest[]
@@ -422,6 +423,7 @@ model User {
   recoveryCodes                 TwoFactorRecoveryCode[]
   teacherProfile                Teacher?
   staffAttendanceRecords        StaffAttendanceRecord[]
+  staffAttendanceSchedule       StaffAttendanceSchedule?
   studentProfile                Student?
   guardianProfile               Guardian?
   promotionBatchesCommitted     PromotionBatch[]        @relation("PromotionCommittedBy")
@@ -1516,8 +1518,9 @@ model Teacher {
   branchAssignments      TeacherBranchAssignment[]
   sectionsAsClassTeacher Section[]                  @relation("ClassTeacher")
   subjectAssignments     SectionSubjectTeacher[]
-  staffAttendanceRecords StaffAttendanceRecord[]
-  staffLeaveBalances     StaffLeaveBalance[]
+  staffAttendanceRecords   StaffAttendanceRecord[]
+  staffAttendanceSchedule  StaffAttendanceSchedule?
+  staffLeaveBalances       StaffLeaveBalance[]
   staffLeaveRequests     StaffLeaveRequest[]
   examMarksSubmissions   ExamMarksSubmission[]
   devicePersonMappings   DevicePersonMapping[]
@@ -2150,6 +2153,8 @@ model AttendanceSetting {
   id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId               String   @unique @map("tenant_id") @db.Uuid
   weeklyOffDays          String[] @default(["FRIDAY", "SATURDAY"]) @map("weekly_off_days") @db.VarChar(20)
+  defaultShiftStart      String   @default("09:00") @map("default_shift_start") @db.VarChar(5)
+  defaultShiftEnd        String   @default("16:00") @map("default_shift_end") @db.VarChar(5)
   editLockWindowMinutes  Int      @default(1440) @map("edit_lock_window_minutes")
   qrValiditySeconds      Int      @default(60) @map("qr_validity_seconds")
   enablePeriodAttendance Boolean  @default(false) @map("enable_period_attendance")
@@ -2243,6 +2248,31 @@ model StaffAttendanceRecord {
   @@index([tenantId, date])
   @@index([tenantId, userId, date])
   @@map("staff_attendance_records")
+}
+
+// 57b. Tenant-Owned Table: Per-Staff Shift & Weekly Offday Schedules
+model StaffAttendanceSchedule {
+  id                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId              String   @map("tenant_id") @db.Uuid
+  teacherId             String?  @map("teacher_id") @db.Uuid
+  userId                String?  @map("user_id") @db.Uuid
+  shiftName             String   @default("General Shift") @map("shift_name") @db.VarChar(100)
+  startTime             String   @default("09:00") @map("start_time") @db.VarChar(5)
+  endTime               String   @default("16:00") @map("end_time") @db.VarChar(5)
+  weeklyOffDays         String[] @default(["FRIDAY"]) @map("weekly_off_days") @db.VarChar(20)
+  useInstitutionOffDays Boolean  @default(false) @map("use_institution_off_days")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  teacher Teacher? @relation(fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Cascade)
+  user    User?    @relation(fields: [tenantId, userId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, teacherId])
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@map("staff_attendance_schedules")
 }
 
 // 58. Tenant-Owned Table: Staff Leave Types
