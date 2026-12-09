@@ -27,16 +27,23 @@ import {
   createLeaveRequestSchema,
   dailyReportQuerySchema,
   generateQrTokenSchema,
+  grantStaffLeaveSchema,
+  grantStudentLeaveSchema,
   idCardScanAttendanceSchema,
+  markStudentDaySchema,
   monthlyReportQuerySchema,
   myStaffAttendanceQuerySchema,
   reviewLeaveRequestSchema,
   scanQrAttendanceSchema,
   sectionSummaryQuerySchema,
   staffAttendanceSchema,
+  staffCalendarQuerySchema,
   staffRosterQuerySchema,
   staffSummaryQuerySchema,
+  studentCalendarQuerySchema,
   studentPercentageQuerySchema,
+  swapStaffDaySchema,
+  swapStudentDaySchema,
   updateAttendanceSettingSchema,
 } from './dto/attendance.dto.js';
 import {
@@ -137,6 +144,48 @@ export class AttendanceController {
     );
   }
 
+  @Get('students/calendar')
+  @RequireAttendancePermission('student.calendar.read')
+  async getStudentCalendar(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = studentCalendarQuerySchema.parse(query);
+    return this.studentAttendanceService.getStudentMonthlyCalendar(
+      principal.tenantId,
+      dto,
+      principal,
+    );
+  }
+
+  @Post('students/day')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 120 })
+  async markStudentDay(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = markStudentDaySchema.parse(body);
+    return this.studentAttendanceService.markStudentSingleDay(principal.tenantId, dto, principal);
+  }
+
+  @Post('students/leave-grant')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async grantStudentLeave(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = grantStudentLeaveSchema.parse(body);
+    return this.studentAttendanceService.grantStudentLeaveRange(principal.tenantId, dto, principal);
+  }
+
+  @Post('students/swap-day')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async swapStudentDay(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = swapStudentDaySchema.parse(body);
+    return this.studentAttendanceService.swapStudentDay(principal.tenantId, dto, principal);
+  }
+
   // ============================================================================
   // STAFF ATTENDANCE & LEAVE WORKFLOW (PRINCIPAL-ONLY MANUAL MARKING)
   // ============================================================================
@@ -155,6 +204,18 @@ export class AttendanceController {
     const principal = req.user!;
     const dto = staffSummaryQuerySchema.parse(query);
     return this.staffAttendanceService.getStaffAttendanceSummary(
+      principal.tenantId,
+      dto,
+      principal,
+    );
+  }
+
+  @Get('staff/calendar')
+  @RequireAttendancePermission('staff.read')
+  async getStaffCalendar(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const dto = staffCalendarQuerySchema.parse(query);
+    return this.staffAttendanceService.getStaffCalendarForPrincipal(
       principal.tenantId,
       dto,
       principal,
@@ -187,6 +248,26 @@ export class AttendanceController {
     const principal = req.user!;
     const dto = bulkStaffAttendanceSchema.parse(body);
     return this.staffAttendanceService.bulkMarkStaffAttendance(principal.tenantId, dto, principal);
+  }
+
+  @Post('staff/leave-grant')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('staff.mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async grantStaffLeave(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = grantStaffLeaveSchema.parse(body);
+    return this.staffAttendanceService.grantStaffLeaveRange(principal.tenantId, dto, principal);
+  }
+
+  @Post('staff/swap-day')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('staff.mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async swapStaffDay(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = swapStaffDaySchema.parse(body);
+    return this.staffAttendanceService.swapStaffDay(principal.tenantId, dto, principal);
   }
 
   @Get('staff/leave/balances')

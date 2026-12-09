@@ -164,30 +164,45 @@ export function DashboardModulesGrid() {
   const modules = isTeacher ? TEACHER_MODULES : ADMIN_MODULES;
 
   return (
-    <div className="bg-white p-6 rounded-3xl border border-slate-200/90 shadow-xs">
-      <h2 className="text-base font-bold text-slate-900 mb-4 flex items-center space-x-2">
-        <span>🏛️</span>
-        <span>
-          {isTeacher
-            ? bi('Teacher Workspace', 'শিক্ষক ওয়ার্কস্পেস')
-            : bi('Core Management Modules', 'প্রধান ম্যানেজমেন্ট মডিউলসমূহ')}
-        </span>
-      </h2>
+    <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            {isTeacher
+              ? bi('Teacher Workspace', 'শিক্ষক ওয়ার্কস্পেস')
+              : bi('Core Management Modules', 'প্রধান ম্যানেজমেন্ট মডিউলসমূহ')}
+          </h2>
+          <p className="text-xs text-slate-400 mt-0.5">
+            {bi(
+              'Quick access to key academic, finance, and campus modules',
+              'একাডেমিক, হিসাব ও ক্যাম্পাসের প্রধান মডিউলগুলোতে দ্রুত প্রবেশ করুন',
+            )}
+          </p>
+        </div>
+        <Link
+          href="/dashboard/setup"
+          className="px-3 py-1.5 rounded-none border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+        >
+          {bi('All modules', 'সব মডিউল')}
+        </Link>
+      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
         {modules.map((mod) => (
           <Link
             key={mod.href}
             href={mod.href}
-            className="p-4 rounded-2xl border border-slate-100 bg-[#fbf9f4]/60 hover:bg-amber-50/50 hover:border-amber-200 transition-all group"
+            className="p-4 rounded-xl border border-slate-200/75 bg-slate-50/40 hover:bg-[#EDF7EE]/70 hover:border-emerald-200 transition-all group"
           >
-            <div className="flex items-center space-x-3 mb-2">
-              <span className="text-xl">{mod.icon}</span>
-              <h3 className="font-semibold text-slate-900 text-sm group-hover:text-amber-900 transition-colors">
+            <div className="flex items-center justify-between mb-1.5">
+              <h3 className="font-semibold text-slate-900 text-xs sm:text-sm group-hover:text-[#2E7D32] transition-colors">
                 {bi(mod.titleEn, mod.titleBn)}
               </h3>
+              <span className="text-base opacity-90">{mod.icon}</span>
             </div>
-            <p className="text-xs text-slate-500 leading-relaxed">{bi(mod.descEn, mod.descBn)}</p>
+            <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-2">
+              {bi(mod.descEn, mod.descBn)}
+            </p>
           </Link>
         ))}
       </div>

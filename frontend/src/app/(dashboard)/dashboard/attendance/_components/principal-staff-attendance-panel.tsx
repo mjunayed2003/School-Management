@@ -4,10 +4,33 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { formatDigits } from '@/lib/i18n/formatters';
+import {
+  PeopleDeskAttendanceCalendar,
+  type CalendarAttendanceRecord,
+  type CalendarHolidayItem,
+  type CalendarRecordStatus,
+} from '@/components/attendance/peopledesk-attendance-calendar';
 
 type StaffStatus = 'PRESENT' | 'LATE' | 'ON_LEAVE' | 'ABSENT' | 'HALF_DAY' | 'HOLIDAY';
 type RoleFilter = 'ALL' | 'TEACHER' | 'ACCOUNTANT' | 'LIBRARIAN';
-type PanelMode = 'daily' | 'summary';
+type PanelMode = 'daily' | 'calendar' | 'summary';
+
+interface StaffCalendarResponse {
+  staff: {
+    userId: string | null;
+    teacherId: string | null;
+    name: string;
+    nameBn: string | null;
+    email: string | null;
+    role: string;
+    designation: string;
+  };
+  range: { from: string; to: string };
+  weeklyOffDays: string[];
+  holidays: CalendarHolidayItem[];
+  summary: StaffAttendanceCounts;
+  records: CalendarAttendanceRecord[];
+}
 
 interface StaffAttendanceCounts {
   presentDays: number;
@@ -135,6 +158,8 @@ export function PrincipalStaffAttendancePanel() {
 
   const [roster, setRoster] = useState<RosterResponse | null>(null);
   const [summaryData, setSummaryData] = useState<SummaryResponse | null>(null);
+  const [selectedStaffKey, setSelectedStaffKey] = useState<string>('');
+  const [calendarData, setCalendarData] = useState<StaffCalendarResponse | null>(null);
   const [draftStatuses, setDraftStatuses] = useState<Record<string, StaffStatus>>({});
   const [draftRemarks, setDraftRemarks] = useState<Record<string, string>>({});
 
@@ -151,6 +176,9 @@ export function PrincipalStaffAttendancePanel() {
         `/api/v1/attendance/staff/roster?date=${encodeURIComponent(selectedDate)}&role=${roleFilter}`,
       );
       setRoster(data);
+      if (!selectedStaffKey && data.staff.length > 0) {
+        setSelectedStaffKey(data.staff[0]!.staffKey);
+      }
       const nextStatuses: Record<string, StaffStatus> = {};
       const nextRemarks: Record<string, string> = {};
       for (const s of data.staff) {
@@ -170,7 +198,31 @@ export function PrincipalStaffAttendancePanel() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedDate, roleFilter, bi]);
+  }, [selectedDate, roleFilter, selectedStaffKey, bi]);
+
+  const loadStaffCalendar = useCallback(async () => {
+    const member = roster?.staff.find((s) => s.staffKey === selectedStaffKey);
+    if (!member) return;
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      const qs = new URLSearchParams({ month: selectedMonth });
+      if (member.userId) qs.set('userId', member.userId);
+      else if (member.teacherId) qs.set('teacherId', member.teacherId);
+      const data = await apiClient.get<StaffCalendarResponse>(
+        `/api/v1/attendance/staff/calendar?${qs.toString()}`,
+      );
+      setCalendarData(data);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : bi('Failed to load staff calendar.', 'স্টাফ ক্যালেন্ডার লোড করা যায়নি।'),
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [roster?.staff, selectedStaffKey, selectedMonth, bi]);
 
   const loadSummary = useCallback(async () => {
     setIsLoading(true);
@@ -194,10 +246,16 @@ export function PrincipalStaffAttendancePanel() {
   useEffect(() => {
     if (mode === 'daily') {
       void loadRoster();
-    } else {
+    } else if (mode === 'summary') {
       void loadSummary();
+    } else if (mode === 'calendar') {
+      if (!roster) {
+        void loadRoster();
+      } else {
+        void loadStaffCalendar();
+      }
     }
-  }, [mode, loadRoster, loadSummary]);
+  }, [mode, loadRoster, loadSummary, loadStaffCalendar, roster]);
 
   const handleMarkAllPresent = () => {
     if (!roster) return;
@@ -282,13 +340,13 @@ export function PrincipalStaffAttendancePanel() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setMode('daily')}
-            className={`px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors ${
+            className={`px-3 py-2 text-xs sm:text-sm font-semibold border transition-colors ${
               mode === 'daily'
-                ? 'bg-brand-primary text-white border-brand-primary'
+                ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
@@ -296,10 +354,21 @@ export function PrincipalStaffAttendancePanel() {
           </button>
           <button
             type="button"
+            onClick={() => setMode('calendar')}
+            className={`px-3 py-2 text-xs sm:text-sm font-semibold border transition-colors ${
+              mode === 'calendar'
+                ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {bi('Calendar, Leave & Swap', 'ক্যালেন্ডার, ছুটি ও সোয়াপ')}
+          </button>
+          <button
+            type="button"
             onClick={() => setMode('summary')}
-            className={`px-3 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors ${
+            className={`px-3 py-2 text-xs sm:text-sm font-semibold border transition-colors ${
               mode === 'summary'
-                ? 'bg-brand-primary text-white border-brand-primary'
+                ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
@@ -543,6 +612,163 @@ export function PrincipalStaffAttendancePanel() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* CALENDAR, MANUAL PRESENT, GRANT LEAVE & OFFDAY SWAP MODE */}
+      {mode === 'calendar' && (
+        <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-end justify-between gap-3">
+            <div className="flex-1 min-w-[240px]">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                {bi(
+                  'Select Teacher / Accountant / Librarian',
+                  'শিক্ষক / হিসাবরক্ষক / গ্রন্থাগারিক নির্বাচন করুন',
+                )}
+              </label>
+              <select
+                value={selectedStaffKey}
+                onChange={(e) => setSelectedStaffKey(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900"
+              >
+                {(roster?.staff ?? []).map((member) => (
+                  <option key={member.staffKey} value={member.staffKey}>
+                    {member.name} ({roleLabel(member.role)} — {member.designation})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadStaffCalendar()}
+              className="px-3.5 py-2 text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700"
+            >
+              {bi('Refresh Calendar', 'রিফ্রেশ')}
+            </button>
+          </div>
+
+          {calendarData && (
+            <PeopleDeskAttendanceCalendar
+              mode="staff"
+              titleEn={`${calendarData.staff.name} — Attendance Calendar`}
+              titleBn={`${calendarData.staff.nameBn || calendarData.staff.name} — উপস্থিতি ক্যালেন্ডার`}
+              subtitle={`${calendarData.staff.designation} (${calendarData.staff.role})`}
+              month={selectedMonth}
+              onMonthChange={setSelectedMonth}
+              weeklyOffDays={calendarData.weeklyOffDays}
+              holidays={calendarData.holidays}
+              summary={calendarData.summary}
+              records={calendarData.records}
+              isLoading={isLoading}
+              editable
+              isSaving={isSaving}
+              onSaveDay={async (payload) => {
+                setIsSaving(true);
+                setErrorMsg(null);
+                setSuccessMsg(null);
+                try {
+                  await apiClient.post('/api/v1/attendance/staff', {
+                    ...(calendarData.staff.userId ? { userId: calendarData.staff.userId } : {}),
+                    ...(calendarData.staff.teacherId
+                      ? { teacherId: calendarData.staff.teacherId }
+                      : {}),
+                    date: payload.date,
+                    status: payload.status as StaffStatus,
+                    ...(payload.checkInTime ? { checkInTime: payload.checkInTime } : {}),
+                    ...(payload.checkOutTime ? { checkOutTime: payload.checkOutTime } : {}),
+                    ...(payload.remarks ? { remarks: payload.remarks } : {}),
+                  });
+                  setSuccessMsg(
+                    bi(
+                      `Saved manual attendance for ${payload.date}.`,
+                      `${payload.date} তারিখের ম্যানুয়াল উপস্থিতি সংরক্ষিত হয়েছে।`,
+                    ),
+                  );
+                  await loadStaffCalendar();
+                } catch (err) {
+                  setErrorMsg(
+                    err instanceof ApiClientError
+                      ? err.message
+                      : bi('Failed to update attendance.', 'উপস্থিতি আপডেট করা যায়নি।'),
+                  );
+                } finally {
+                  setIsSaving(false);
+                }
+              }}
+              onGrantLeave={async (payload) => {
+                setIsSaving(true);
+                setErrorMsg(null);
+                setSuccessMsg(null);
+                try {
+                  const res = await apiClient.post<{ daysGranted: number }>(
+                    '/api/v1/attendance/staff/leave-grant',
+                    {
+                      ...(calendarData.staff.userId ? { userId: calendarData.staff.userId } : {}),
+                      ...(calendarData.staff.teacherId
+                        ? { teacherId: calendarData.staff.teacherId }
+                        : {}),
+                      startDate: payload.startDate,
+                      endDate: payload.endDate,
+                      status: payload.status === 'HOLIDAY' ? 'HOLIDAY' : 'ON_LEAVE',
+                      ...(payload.reason ? { reason: payload.reason } : {}),
+                    },
+                  );
+                  setSuccessMsg(
+                    bi(
+                      `Granted ${res.daysGranted} day(s) of leave/offday.`,
+                      `${formatDigits(res.daysGranted, locale)} দিনের ছুটি/অফডে সফলভাবে যুক্ত হয়েছে।`,
+                    ),
+                  );
+                  await loadStaffCalendar();
+                } catch (err) {
+                  setErrorMsg(
+                    err instanceof ApiClientError
+                      ? err.message
+                      : bi('Failed to grant leave.', 'ছুটি প্রদান করা যায়নি।'),
+                  );
+                } finally {
+                  setIsSaving(false);
+                }
+              }}
+              onSwapDay={async (payload) => {
+                setIsSaving(true);
+                setErrorMsg(null);
+                setSuccessMsg(null);
+                try {
+                  await apiClient.post('/api/v1/attendance/staff/swap-day', {
+                    ...(calendarData.staff.userId ? { userId: calendarData.staff.userId } : {}),
+                    ...(calendarData.staff.teacherId
+                      ? { teacherId: calendarData.staff.teacherId }
+                      : {}),
+                    sourceDate: payload.sourceDate,
+                    targetDate: payload.targetDate,
+                    sourceNewStatus: (payload.sourceNewStatus === 'LEAVE'
+                      ? 'ON_LEAVE'
+                      : payload.sourceNewStatus) as CalendarRecordStatus,
+                    targetNewStatus: (payload.targetNewStatus === 'LEAVE'
+                      ? 'ON_LEAVE'
+                      : payload.targetNewStatus) as CalendarRecordStatus,
+                    ...(payload.reason ? { reason: payload.reason } : {}),
+                  });
+                  setSuccessMsg(
+                    bi(
+                      `Swapped ${payload.sourceDate} ↔ ${payload.targetDate} successfully.`,
+                      `${payload.sourceDate} ↔ ${payload.targetDate} সফলভাবে সোয়াপ করা হয়েছে।`,
+                    ),
+                  );
+                  await loadStaffCalendar();
+                } catch (err) {
+                  setErrorMsg(
+                    err instanceof ApiClientError
+                      ? err.message
+                      : bi('Failed to swap days.', 'তারিখ সোয়াপ করা যায়নি।'),
+                  );
+                } finally {
+                  setIsSaving(false);
+                }
+              }}
+            />
+          )}
         </div>
       )}
 

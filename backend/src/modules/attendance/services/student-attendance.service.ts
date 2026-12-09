@@ -23,8 +23,12 @@ import type {
 } from '../attendance.types.js';
 import type {
   BulkMarkStudentAttendanceDto,
+  GrantStudentLeaveDto,
   IdCardScanAttendanceDto,
+  MarkStudentDayDto,
   ScanQrAttendanceDto,
+  StudentCalendarQueryDto,
+  SwapStudentDayDto,
 } from '../dto/attendance.dto.js';
 import { AttendanceEventListener, StudentAbsentEvent } from '../events/attendance.events.js';
 import { generateAttendanceQrToken, verifyAttendanceQrToken } from '../utils/qr-token.util.js';
@@ -806,6 +810,469 @@ export class StudentAttendanceService {
         ...r,
         markedByName: r.markedById ? (markerNameMap.get(r.markedById) ?? null) : null,
       }));
+    });
+  }
+
+  private parseUtcDateOnly(dateStr: string): Date {
+    const d = new Date(`${dateStr}T00:00:00.000Z`);
+    if (Number.isNaN(d.getTime())) {
+      throw new BadRequestException('Invalid date format');
+    }
+    return d;
+  }
+
+  private resolveMonthRange(month?: string) {
+    const now = new Date();
+    const targetMonth =
+      month ?? `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const [yearStr, monthStr] = targetMonth.split('-');
+    const year = Number(yearStr);
+    const monthIndex = Number(monthStr) - 1;
+    const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+    const fromStr = `${yearStr}-${monthStr}-01`;
+    const toStr = `${yearStr}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
+    return {
+      month: targetMonth,
+      fromStr,
+      toStr,
+      fromDate: this.parseUtcDateOnly(fromStr),
+      toDate: this.parseUtcDateOnly(toStr),
+    };
+  }
+
+  /**
+   * Monthly PeopleDesk-style Student Attendance Calendar with strict object-level authorization
+   * (Student sees only self; Guardian sees only linked children; Teacher/Principal see authorized students).
+   */
+  async getStudentMonthlyCalendar(
+    tenantId: string,
+    query: StudentCalendarQueryDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    const role = (principal.role ?? '').toUpperCase();
+    const { month, fromStr, toStr, fromDate, toDate } = this.resolveMonthRange(query.month);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      let targetStudentId = query.studentId ?? null;
+
+      if (role === 'STUDENT') {
+        const ownStudent = await tx.student.findFirst({
+          where: { tenantId, userId: principal.userId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!ownStudent) {
+          throw new NotFoundException('Student profile not found for this account');
+        }
+        if (targetStudentId && targetStudentId !== ownStudent.id) {
+          throw new ForbiddenException('You can only view your own attendance calendar');
+        }
+        targetStudentId = ownStudent.id;
+      } else if (role === 'GUARDIAN') {
+        const guardianLinks = await tx.studentGuardian.findMany({
+          where: {
+            tenantId,
+            guardian: { userId: principal.userId, deletedAt: null },
+          },
+          select: { studentId: true },
+        });
+        const allowedIds = new Set(guardianLinks.map((l) => l.studentId));
+        if (allowedIds.size === 0) {
+          throw new ForbiddenException('No linked student profiles found for this guardian');
+        }
+        if (targetStudentId) {
+          if (!allowedIds.has(targetStudentId)) {
+            throw new ForbiddenException('You can only view attendance for your linked children');
+          }
+        } else {
+          targetStudentId = guardianLinks[0]!.studentId;
+        }
+      }
+
+      if (!targetStudentId) {
+        throw new BadRequestException('studentId is required');
+      }
+
+      const student = await tx.student.findFirst({
+        where: { tenantId, id: targetStudentId, deletedAt: null },
+        select: {
+          id: true,
+          nameEn: true,
+          nameBn: true,
+          currentSectionId: true,
+          currentRollNumber: true,
+        },
+      });
+      if (!student) {
+        throw new NotFoundException('Student not found');
+      }
+
+      if ((role === 'TEACHER' || role === 'CLASS_TEACHER') && student.currentSectionId) {
+        await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
+      }
+
+      const allRangeRecords = await tx.studentAttendanceRecord.findMany({
+        where: {
+          tenantId,
+          studentId: student.id,
+          period: 'DAILY',
+          date: { gte: fromDate, lte: toDate },
+        },
+        orderBy: { date: 'desc' },
+      });
+
+      const setting = tx.attendanceSetting?.findUnique
+        ? await tx.attendanceSetting.findUnique({ where: { tenantId } })
+        : null;
+      const weeklyOffDays =
+        setting?.weeklyOffDays && setting.weeklyOffDays.length > 0
+          ? setting.weeklyOffDays
+          : ['FRIDAY', 'SATURDAY'];
+
+      const holidayRows = tx.attendanceHoliday?.findMany
+        ? await tx.attendanceHoliday.findMany({
+            where: {
+              tenantId,
+              startDate: { lte: toDate },
+              endDate: { gte: fromDate },
+            },
+            orderBy: { startDate: 'asc' },
+          })
+        : [];
+
+      let presentDays = 0;
+      let lateDays = 0;
+      let onLeaveDays = 0;
+      let absentDays = 0;
+      let halfDayDays = 0;
+      let holidayDays = 0;
+
+      for (const r of allRangeRecords) {
+        if (r.status === 'PRESENT') presentDays += 1;
+        else if (r.status === 'LATE') lateDays += 1;
+        else if (r.status === 'LEAVE') onLeaveDays += 1;
+        else if (r.status === 'ABSENT') absentDays += 1;
+        else if (r.status === 'HALF_DAY') halfDayDays += 1;
+        else if (r.status === 'HOLIDAY') holidayDays += 1;
+      }
+
+      const workingMarked = presentDays + lateDays + onLeaveDays + absentDays + halfDayDays;
+      const totalMarkedDays = workingMarked + holidayDays;
+      const attendancePercentage =
+        workingMarked > 0
+          ? Math.round(((presentDays + lateDays + halfDayDays * 0.5) / workingMarked) * 1000) / 10
+          : 0;
+
+      const filtered = query.status
+        ? allRangeRecords.filter((r) => r.status === query.status)
+        : allRangeRecords;
+
+      return {
+        student: {
+          id: student.id,
+          name: student.nameEn,
+          nameBn: student.nameBn,
+          sectionId: student.currentSectionId,
+          rollNumber: student.currentRollNumber,
+        },
+        range: { month, from: fromStr, to: toStr },
+        weeklyOffDays,
+        holidays: holidayRows.map((h) => ({
+          id: h.id,
+          name: h.name,
+          startDate: h.startDate.toISOString().slice(0, 10),
+          endDate: h.endDate.toISOString().slice(0, 10),
+          description: h.description ?? null,
+        })),
+        summary: {
+          presentDays,
+          lateDays,
+          onLeaveDays,
+          absentDays,
+          halfDayDays,
+          holidayDays,
+          totalMarkedDays,
+          attendancePercentage,
+        },
+        records: filtered.map((r) => ({
+          id: r.id,
+          date: r.date.toISOString().slice(0, 10),
+          status: r.status,
+          remarks: r.remarks ?? null,
+          markMethod: r.markMethod,
+          updatedAt: r.updatedAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  private async upsertStudentDailyRecord(
+    tx: Parameters<Parameters<TenantDbService['run']>[1]>[0],
+    tenantId: string,
+    studentId: string,
+    sectionId: string,
+    targetDate: Date,
+    status: StudentAttendanceStatus,
+    remarks: string | undefined,
+    overrideReason: string | undefined,
+    principal: AuthenticatedPrincipal,
+  ) {
+    const existing = await tx.studentAttendanceRecord.findUnique({
+      where: {
+        tenantId_studentId_date_period: {
+          tenantId,
+          studentId,
+          date: targetDate,
+          period: 'DAILY',
+        },
+      },
+    });
+
+    if (existing) {
+      await this.lockService.assertCanModifyRecord(
+        tenantId,
+        existing.date,
+        existing.isLocked,
+        overrideReason,
+        principal,
+      );
+      const isOverriding = existing.isLocked;
+      const updated = await tx.studentAttendanceRecord.update({
+        where: { tenantId_id: { tenantId, id: existing.id } },
+        data: {
+          status,
+          markMethod: 'MANUAL',
+          markedById: principal.userId,
+          remarks: remarks !== undefined ? remarks.trim() || null : existing.remarks,
+          ...(isOverriding
+            ? {
+                overrideReason: overrideReason ?? null,
+                overrideById: principal.userId,
+                overriddenAt: new Date(),
+              }
+            : {}),
+        },
+      });
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: isOverriding ? 'STUDENT_ATTENDANCE_OVERRIDDEN' : 'STUDENT_ATTENDANCE_UPDATED',
+        entityType: 'StudentAttendanceRecord',
+        entityId: updated.id,
+        oldValues: { status: existing.status, remarks: existing.remarks },
+        newValues: { status: updated.status, remarks: updated.remarks },
+      });
+      return updated;
+    }
+
+    const created = await tx.studentAttendanceRecord.create({
+      data: {
+        tenantId,
+        studentId,
+        sectionId,
+        date: targetDate,
+        period: 'DAILY',
+        status,
+        markMethod: 'MANUAL',
+        markedById: principal.userId,
+        remarks: remarks?.trim() || null,
+      },
+    });
+
+    await this.auditService.record(tx, {
+      tenantId,
+      userId: principal.userId,
+      actorRole: principal.role,
+      action: 'STUDENT_ATTENDANCE_MARKED',
+      entityType: 'StudentAttendanceRecord',
+      entityId: created.id,
+      newValues: {
+        studentId,
+        date: targetDate.toISOString().slice(0, 10),
+        status: created.status,
+      },
+    });
+    return created;
+  }
+
+  /**
+   * Manually marks a single student's attendance on a specific date from the calendar.
+   */
+  async markStudentSingleDay(
+    tenantId: string,
+    dto: MarkStudentDayDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    const targetDate = this.parseUtcDateOnly(dto.date);
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const student = await tx.student.findFirst({
+        where: { tenantId, id: dto.studentId, deletedAt: null },
+        select: { id: true, currentSectionId: true },
+      });
+      if (!student || !student.currentSectionId) {
+        throw new NotFoundException('Active student with assigned section not found');
+      }
+
+      await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
+
+      return this.upsertStudentDailyRecord(
+        tx,
+        tenantId,
+        student.id,
+        student.currentSectionId,
+        targetDate,
+        dto.status,
+        dto.remarks,
+        dto.overrideReason,
+        principal,
+      );
+    });
+  }
+
+  /**
+   * Grants multi-day Leave or Holiday for a student from the calendar.
+   */
+  async grantStudentLeaveRange(
+    tenantId: string,
+    dto: GrantStudentLeaveDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    const start = this.parseUtcDateOnly(dto.startDate);
+    const end = this.parseUtcDateOnly(dto.endDate);
+    const totalDays = Math.floor((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    if (totalDays <= 0 || totalDays > 31) {
+      throw new BadRequestException('Leave grant range must be between 1 and 31 days');
+    }
+
+    const status: StudentAttendanceStatus = dto.status ?? 'LEAVE';
+    const remarks =
+      dto.reason?.trim() || (status === 'HOLIDAY' ? 'Special Holiday' : 'Approved Student Leave');
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const student = await tx.student.findFirst({
+        where: { tenantId, id: dto.studentId, deletedAt: null },
+        select: { id: true, currentSectionId: true },
+      });
+      if (!student || !student.currentSectionId) {
+        throw new NotFoundException('Active student with assigned section not found');
+      }
+
+      await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
+
+      const saved = [];
+      const cursor = new Date(start.getTime());
+      while (cursor <= end) {
+        const rec = await this.upsertStudentDailyRecord(
+          tx,
+          tenantId,
+          student.id,
+          student.currentSectionId,
+          new Date(cursor.getTime()),
+          status,
+          remarks,
+          undefined,
+          principal,
+        );
+        saved.push(rec);
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'STUDENT_LEAVE_GRANTED',
+        entityType: 'StudentAttendanceRecord',
+        entityId: saved[0]?.id ?? tenantId,
+        newValues: {
+          studentId: student.id,
+          startDate: dto.startDate,
+          endDate: dto.endDate,
+          status,
+          totalDays: saved.length,
+        },
+      });
+
+      return {
+        studentId: student.id,
+        startDate: dto.startDate,
+        endDate: dto.endDate,
+        status,
+        daysGranted: saved.length,
+      };
+    });
+  }
+
+  /**
+   * Atomically swaps Leave / Offday / Present between two dates for a student.
+   */
+  async swapStudentDay(
+    tenantId: string,
+    dto: SwapStudentDayDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    const sourceDate = this.parseUtcDateOnly(dto.sourceDate);
+    const targetDate = this.parseUtcDateOnly(dto.targetDate);
+    const swapNote = dto.reason?.trim()
+      ? `Swap (${dto.sourceDate} ↔ ${dto.targetDate}): ${dto.reason.trim()}`
+      : `Day swap (${dto.sourceDate} ↔ ${dto.targetDate})`;
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const student = await tx.student.findFirst({
+        where: { tenantId, id: dto.studentId, deletedAt: null },
+        select: { id: true, currentSectionId: true },
+      });
+      if (!student || !student.currentSectionId) {
+        throw new NotFoundException('Active student with assigned section not found');
+      }
+
+      await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
+
+      const source = await this.upsertStudentDailyRecord(
+        tx,
+        tenantId,
+        student.id,
+        student.currentSectionId,
+        sourceDate,
+        dto.sourceNewStatus,
+        swapNote,
+        undefined,
+        principal,
+      );
+
+      const target = await this.upsertStudentDailyRecord(
+        tx,
+        tenantId,
+        student.id,
+        student.currentSectionId,
+        targetDate,
+        dto.targetNewStatus,
+        swapNote,
+        undefined,
+        principal,
+      );
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'STUDENT_ATTENDANCE_DAY_SWAPPED',
+        entityType: 'StudentAttendanceRecord',
+        entityId: source.id,
+        newValues: {
+          studentId: student.id,
+          sourceDate: dto.sourceDate,
+          sourceNewStatus: dto.sourceNewStatus,
+          targetDate: dto.targetDate,
+          targetNewStatus: dto.targetNewStatus,
+        },
+      });
+
+      return {
+        swapped: true,
+        source: { id: source.id, date: dto.sourceDate, status: source.status },
+        target: { id: target.id, date: dto.targetDate, status: target.status },
+      };
     });
   }
 }

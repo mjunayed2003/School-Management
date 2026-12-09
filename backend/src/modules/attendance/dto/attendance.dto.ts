@@ -159,6 +159,121 @@ export const myStaffAttendanceQuerySchema = z
 
 export type MyStaffAttendanceQueryDto = z.infer<typeof myStaffAttendanceQuerySchema>;
 
+export const staffCalendarQuerySchema = z
+  .object({
+    teacherId: z.string().uuid('teacherId must be a valid UUID').optional(),
+    userId: z.string().uuid('userId must be a valid UUID').optional(),
+    month: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/, 'month must be in YYYY-MM format')
+      .optional(),
+  })
+  .strict()
+  .refine((d) => Boolean(d.teacherId || d.userId), {
+    message: 'Either teacherId or userId is required',
+  });
+
+export type StaffCalendarQueryDto = z.infer<typeof staffCalendarQuerySchema>;
+
+export const grantStaffLeaveSchema = z
+  .object({
+    teacherId: z.string().uuid('teacherId must be a valid UUID').optional(),
+    userId: z.string().uuid('userId must be a valid UUID').optional(),
+    startDate: z.string().regex(DATE_REGEX, 'startDate must be in YYYY-MM-DD format'),
+    endDate: z.string().regex(DATE_REGEX, 'endDate must be in YYYY-MM-DD format'),
+    status: z.enum(['ON_LEAVE', 'HOLIDAY']).default('ON_LEAVE').optional(),
+    reason: z.string().trim().max(255).optional(),
+  })
+  .strict()
+  .refine((d) => Boolean(d.teacherId || d.userId), {
+    message: 'Either teacherId or userId is required',
+  })
+  .refine((d) => d.startDate <= d.endDate, {
+    message: 'startDate must be before or equal to endDate',
+    path: ['endDate'],
+  });
+
+export type GrantStaffLeaveDto = z.infer<typeof grantStaffLeaveSchema>;
+
+export const swapStaffDaySchema = z
+  .object({
+    teacherId: z.string().uuid('teacherId must be a valid UUID').optional(),
+    userId: z.string().uuid('userId must be a valid UUID').optional(),
+    sourceDate: z.string().regex(DATE_REGEX, 'sourceDate must be in YYYY-MM-DD format'),
+    targetDate: z.string().regex(DATE_REGEX, 'targetDate must be in YYYY-MM-DD format'),
+    sourceNewStatus: staffAttendanceStatusSchema,
+    targetNewStatus: staffAttendanceStatusSchema,
+    reason: z.string().trim().max(255).optional(),
+  })
+  .strict()
+  .refine((d) => Boolean(d.teacherId || d.userId), {
+    message: 'Either teacherId or userId is required',
+  })
+  .refine((d) => d.sourceDate !== d.targetDate, {
+    message: 'sourceDate and targetDate must be different dates',
+    path: ['targetDate'],
+  });
+
+export type SwapStaffDayDto = z.infer<typeof swapStaffDaySchema>;
+
+export const studentCalendarQuerySchema = z
+  .object({
+    studentId: z.string().uuid('studentId must be a valid UUID').optional(),
+    month: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/, 'month must be in YYYY-MM format')
+      .optional(),
+    status: studentAttendanceStatusSchema.optional(),
+  })
+  .strict();
+
+export type StudentCalendarQueryDto = z.infer<typeof studentCalendarQuerySchema>;
+
+export const markStudentDaySchema = z
+  .object({
+    studentId: z.string().uuid('studentId must be a valid UUID'),
+    date: z.string().regex(DATE_REGEX, 'date must be in YYYY-MM-DD format'),
+    status: studentAttendanceStatusSchema,
+    remarks: z.string().trim().max(255).optional(),
+    overrideReason: z.string().min(3).max(500).optional(),
+  })
+  .strict();
+
+export type MarkStudentDayDto = z.infer<typeof markStudentDaySchema>;
+
+export const grantStudentLeaveSchema = z
+  .object({
+    studentId: z.string().uuid('studentId must be a valid UUID'),
+    startDate: z.string().regex(DATE_REGEX, 'startDate must be in YYYY-MM-DD format'),
+    endDate: z.string().regex(DATE_REGEX, 'endDate must be in YYYY-MM-DD format'),
+    status: z.enum(['LEAVE', 'HOLIDAY']).default('LEAVE').optional(),
+    reason: z.string().trim().max(255).optional(),
+  })
+  .strict()
+  .refine((d) => d.startDate <= d.endDate, {
+    message: 'startDate must be before or equal to endDate',
+    path: ['endDate'],
+  });
+
+export type GrantStudentLeaveDto = z.infer<typeof grantStudentLeaveSchema>;
+
+export const swapStudentDaySchema = z
+  .object({
+    studentId: z.string().uuid('studentId must be a valid UUID'),
+    sourceDate: z.string().regex(DATE_REGEX, 'sourceDate must be in YYYY-MM-DD format'),
+    targetDate: z.string().regex(DATE_REGEX, 'targetDate must be in YYYY-MM-DD format'),
+    sourceNewStatus: studentAttendanceStatusSchema,
+    targetNewStatus: studentAttendanceStatusSchema,
+    reason: z.string().trim().max(255).optional(),
+  })
+  .strict()
+  .refine((d) => d.sourceDate !== d.targetDate, {
+    message: 'sourceDate and targetDate must be different dates',
+    path: ['targetDate'],
+  });
+
+export type SwapStudentDayDto = z.infer<typeof swapStudentDaySchema>;
+
 export const createLeaveRequestSchema = z
   .object({
     leaveTypeCode: z.string().min(2).max(50).toUpperCase(),

@@ -12,11 +12,14 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 import type {
   BulkStaffAttendanceDto,
   CreateLeaveRequestDto,
+  GrantStaffLeaveDto,
   MyStaffAttendanceQueryDto,
   ReviewLeaveRequestDto,
   StaffAttendanceDto,
+  StaffCalendarQueryDto,
   StaffRosterQueryDto,
   StaffSummaryQueryDto,
+  SwapStaffDayDto,
 } from '../dto/attendance.dto.js';
 import { AttendanceCalendarService } from './attendance-calendar.service.js';
 import { AttendanceLockService } from './attendance-lock.service.js';
@@ -784,6 +787,8 @@ export class StaffAttendanceService {
         ? allRangeRecords.filter((r) => r.status === query.status)
         : allRangeRecords;
 
+      const calendarCtx = await this.loadCalendarContext(tx, tenantId, fromDate, toDate);
+
       const roleName =
         user.userRoles[0]?.role?.name?.toUpperCase() ?? (principal.role ?? 'STAFF').toUpperCase();
 
@@ -802,6 +807,8 @@ export class StaffAttendanceService {
           to: toStr,
           statusFilter: query.status ?? null,
         },
+        weeklyOffDays: calendarCtx.weeklyOffDays,
+        holidays: calendarCtx.holidays,
         summary: this.computeCounts(allRangeRecords),
         records: filteredRecords.map((r) => ({
           id: r.id,
@@ -813,6 +820,280 @@ export class StaffAttendanceService {
           markMethod: r.markMethod,
           updatedAt: r.updatedAt.toISOString(),
         })),
+      };
+    });
+  }
+
+  private async loadCalendarContext(
+    tx: TenantTx,
+    tenantId: string,
+    fromDate: Date,
+    toDate: Date,
+  ): Promise<{
+    weeklyOffDays: string[];
+    holidays: Array<{
+      id: string;
+      name: string;
+      startDate: string;
+      endDate: string;
+      description: string | null;
+    }>;
+  }> {
+    const setting = tx.attendanceSetting?.findUnique
+      ? await tx.attendanceSetting.findUnique({ where: { tenantId } })
+      : null;
+    const weeklyOffDays =
+      setting?.weeklyOffDays && setting.weeklyOffDays.length > 0
+        ? setting.weeklyOffDays
+        : ['FRIDAY', 'SATURDAY'];
+
+    const holidayRows = tx.attendanceHoliday?.findMany
+      ? await tx.attendanceHoliday.findMany({
+          where: {
+            tenantId,
+            startDate: { lte: toDate },
+            endDate: { gte: fromDate },
+          },
+          orderBy: { startDate: 'asc' },
+        })
+      : [];
+
+    return {
+      weeklyOffDays,
+      holidays: holidayRows.map((h) => ({
+        id: h.id,
+        name: h.name,
+        startDate: h.startDate.toISOString().slice(0, 10),
+        endDate: h.endDate.toISOString().slice(0, 10),
+        description: h.description ?? null,
+      })),
+    };
+  }
+
+  /**
+   * Principal-only monthly PeopleDesk calendar for any Teacher, Accountant, or Librarian.
+   */
+  async getStaffCalendarForPrincipal(
+    tenantId: string,
+    query: StaffCalendarQueryDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    this.assertPrincipal(principal);
+    const { fromStr, toStr, fromDate, toDate } = this.resolveDateRange({ month: query.month });
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const resolved = await this.resolveTargetStaff(tx, tenantId, {
+        teacherId: query.teacherId,
+        userId: query.userId,
+      });
+
+      const teacher = resolved.teacherId
+        ? await tx.teacher.findFirst({
+            where: { tenantId, id: resolved.teacherId, deletedAt: null },
+            select: { id: true, nameEn: true, nameBn: true, designation: true, email: true },
+          })
+        : null;
+
+      const user = resolved.userId
+        ? await tx.user.findFirst({
+            where: { tenantId, id: resolved.userId, deletedAt: null },
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              userRoles: { select: { role: { select: { name: true } } } },
+            },
+          })
+        : null;
+
+      const orClauses: Array<{ userId?: string; teacherId?: string }> = [];
+      if (resolved.userId) orClauses.push({ userId: resolved.userId });
+      if (resolved.teacherId) orClauses.push({ teacherId: resolved.teacherId });
+
+      const records = await tx.staffAttendanceRecord.findMany({
+        where: {
+          tenantId,
+          date: { gte: fromDate, lte: toDate },
+          OR: orClauses,
+        },
+        orderBy: { date: 'desc' },
+      });
+
+      const calendarCtx = await this.loadCalendarContext(tx, tenantId, fromDate, toDate);
+      const roleName = user?.userRoles[0]?.role?.name?.toUpperCase() ?? 'TEACHER';
+
+      return {
+        staff: {
+          userId: resolved.userId,
+          teacherId: resolved.teacherId,
+          name: teacher?.nameEn || user?.fullName || 'Staff',
+          nameBn: teacher?.nameBn || null,
+          email: teacher?.email ?? user?.email ?? null,
+          role: roleName,
+          designation: teacher?.designation || roleName,
+        },
+        range: { from: fromStr, to: toStr },
+        weeklyOffDays: calendarCtx.weeklyOffDays,
+        holidays: calendarCtx.holidays,
+        summary: this.computeCounts(records),
+        records: records.map((r) => ({
+          id: r.id,
+          date: r.date.toISOString().slice(0, 10),
+          status: r.status,
+          checkInTime: r.checkInTime?.toISOString() ?? null,
+          checkOutTime: r.checkOutTime?.toISOString() ?? null,
+          remarks: r.remarks ?? null,
+          markMethod: r.markMethod,
+          updatedAt: r.updatedAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  /**
+   * Principal-only multi-day manual Leave / Holiday grant for a Teacher, Accountant, or Librarian.
+   */
+  async grantStaffLeaveRange(
+    tenantId: string,
+    dto: GrantStaffLeaveDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    this.assertPrincipal(principal);
+    const start = this.parseUtcDateOnly(dto.startDate);
+    const end = this.parseUtcDateOnly(dto.endDate);
+    const totalDays = Math.floor((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+    if (totalDays <= 0 || totalDays > 31) {
+      throw new BadRequestException('Leave grant range must be between 1 and 31 days');
+    }
+
+    const status = dto.status ?? 'ON_LEAVE';
+    const remarks =
+      dto.reason?.trim() ||
+      (status === 'HOLIDAY'
+        ? 'Special Holiday / Offday granted by Principal'
+        : 'Leave granted by Principal');
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const saved = [];
+      const cursor = new Date(start.getTime());
+      while (cursor <= end) {
+        const record = await this.upsertSingleStaffRecord(
+          tx,
+          tenantId,
+          new Date(cursor.getTime()),
+          {
+            teacherId: dto.teacherId,
+            userId: dto.userId,
+            status,
+            remarks,
+          },
+          undefined,
+          principal,
+        );
+        saved.push(record);
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'STAFF_LEAVE_GRANTED',
+        entityType: 'StaffAttendanceRecord',
+        entityId: saved[0]?.id ?? tenantId,
+        newValues: {
+          teacherId: dto.teacherId ?? null,
+          userId: dto.userId ?? null,
+          startDate: dto.startDate,
+          endDate: dto.endDate,
+          status,
+          totalDays: saved.length,
+          reason: remarks,
+        },
+      });
+
+      return {
+        startDate: dto.startDate,
+        endDate: dto.endDate,
+        status,
+        daysGranted: saved.length,
+      };
+    });
+  }
+
+  /**
+   * Principal-only atomic Leave / Offday Swap between two dates for a staff member
+   * (e.g., swapping a Friday Offday to PRESENT and turning Sunday into a swapped HOLIDAY/ON_LEAVE).
+   */
+  async swapStaffDay(tenantId: string, dto: SwapStaffDayDto, principal: AuthenticatedPrincipal) {
+    this.assertPrincipal(principal);
+    const sourceDate = this.parseUtcDateOnly(dto.sourceDate);
+    const targetDate = this.parseUtcDateOnly(dto.targetDate);
+    const swapNote = dto.reason?.trim()
+      ? `Swap (${dto.sourceDate} ↔ ${dto.targetDate}): ${dto.reason.trim()}`
+      : `Day swap (${dto.sourceDate} ↔ ${dto.targetDate})`;
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const sourceRecord = await this.upsertSingleStaffRecord(
+        tx,
+        tenantId,
+        sourceDate,
+        {
+          teacherId: dto.teacherId,
+          userId: dto.userId,
+          status: dto.sourceNewStatus,
+          remarks: swapNote,
+        },
+        undefined,
+        principal,
+      );
+
+      const targetRecord = await this.upsertSingleStaffRecord(
+        tx,
+        tenantId,
+        targetDate,
+        {
+          teacherId: dto.teacherId,
+          userId: dto.userId,
+          status: dto.targetNewStatus,
+          remarks: swapNote,
+        },
+        undefined,
+        principal,
+      );
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'STAFF_ATTENDANCE_DAY_SWAPPED',
+        entityType: 'StaffAttendanceRecord',
+        entityId: sourceRecord.id,
+        newValues: {
+          teacherId: dto.teacherId ?? null,
+          userId: dto.userId ?? null,
+          sourceDate: dto.sourceDate,
+          sourceNewStatus: dto.sourceNewStatus,
+          targetDate: dto.targetDate,
+          targetNewStatus: dto.targetNewStatus,
+          reason: dto.reason ?? null,
+        },
+      });
+
+      return {
+        swapped: true,
+        source: {
+          id: sourceRecord.id,
+          date: dto.sourceDate,
+          status: sourceRecord.status,
+          remarks: sourceRecord.remarks,
+        },
+        target: {
+          id: targetRecord.id,
+          date: dto.targetDate,
+          status: targetRecord.status,
+          remarks: targetRecord.remarks,
+        },
       };
     });
   }

@@ -9,8 +9,10 @@ import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { formatDigits } from '@/lib/i18n/formatters';
 import { IdCardCameraScanner } from '@/components/attendance/id-card-scanner';
 import { PrincipalStaffAttendancePanel } from './_components/principal-staff-attendance-panel';
+import { StudentCalendarPanel } from './_components/student-calendar-panel';
 
-type AttendanceTab = 'marking' | 'id-scan' | 'qr' | 'staff' | 'leave' | 'reports';
+type AttendanceTab =
+  'marking' | 'student-calendar' | 'id-scan' | 'qr' | 'staff' | 'leave' | 'reports';
 type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'LEAVE';
 
 interface AcademicLevelOption {
@@ -1004,6 +1006,17 @@ export default function AttendancePage() {
         </button>
         <button
           type="button"
+          onClick={() => setActiveTab('student-calendar')}
+          className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+            activeTab === 'student-calendar'
+              ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          {bi('Student Calendar & Swap', 'শিক্ষার্থী ক্যালেন্ডার ও সোয়াপ')}
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveTab('id-scan')}
           className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
             activeTab === 'id-scan'
@@ -1807,6 +1820,9 @@ export default function AttendancePage() {
           </div>
         </Can>
       )}
+
+      {/* Tab: Student Monthly Calendar, Manual Mark, Leave Grant & Swap */}
+      {activeTab === 'student-calendar' && <StudentCalendarPanel />}
 
       {/* Tab: Principal-Only Staff Attendance (Teachers, Accountants, Librarians) */}
       {activeTab === 'staff' && isAdmin && <PrincipalStaffAttendancePanel />}

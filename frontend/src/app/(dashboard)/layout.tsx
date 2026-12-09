@@ -485,63 +485,146 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const navSectionMap: Record<string, { en: string; bn: string }> = {
+    dash: { en: 'OVERVIEW', bn: 'ওভারভিউ' },
+    overview: { en: 'OVERVIEW', bn: 'ওভারভিউ' },
+    reports: { en: 'OVERVIEW', bn: 'ওভারভিউ' },
+    notices: { en: 'OVERVIEW', bn: 'ওভারভিউ' },
+    events: { en: 'OVERVIEW', bn: 'ওভারভিউ' },
+    admissions: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    att: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    'my-attendance': { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    exams: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    timetable: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    syllabus: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    homework: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    courses: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    onlineexams: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    semester: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    promotion: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    kg: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    madrasa: { en: 'ACADEMICS', bn: 'একাডেমিক' },
+    people: { en: 'PEOPLE & HR', bn: 'শিক্ষার্থী ও HR' },
+    hr: { en: 'PEOPLE & HR', bn: 'শিক্ষার্থী ও HR' },
+    payroll: { en: 'PEOPLE & HR', bn: 'শিক্ষার্থী ও HR' },
+    evaluations: { en: 'PEOPLE & HR', bn: 'শিক্ষার্থী ও HR' },
+    fin: { en: 'FINANCE', bn: 'আর্থিক ব্যবস্থাপনা' },
+    accounting: { en: 'FINANCE', bn: 'আর্থিক ব্যবস্থাপনা' },
+    billing: { en: 'FINANCE', bn: 'আর্থিক ব্যবস্থাপনা' },
+    library: { en: 'CAMPUS OPS', bn: 'ক্যাম্পাস অপারেশন' },
+    inventory: { en: 'CAMPUS OPS', bn: 'ক্যাম্পাস অপারেশন' },
+    assets: { en: 'CAMPUS OPS', bn: 'ক্যাম্পাস অপারেশন' },
+    transport: { en: 'CAMPUS OPS', bn: 'ক্যাম্পাস অপারেশন' },
+    canteen: { en: 'CAMPUS OPS', bn: 'ক্যাম্পাস অপারেশন' },
+    devices: { en: 'CAMPUS OPS', bn: 'ক্যাম্পাস অপারেশন' },
+    visitors: { en: 'CAMPUS OPS', bn: 'ক্যাম্পাস অপারেশন' },
+    cms: { en: 'CONTENT', bn: 'কনটেন্ট' },
+    complaints: { en: 'CONTENT', bn: 'কনটেন্ট' },
+    moderation: { en: 'CONTENT', bn: 'কনটেন্ট' },
+  };
+
+  const sectionOrder = [
+    'OVERVIEW',
+    'ACADEMICS',
+    'PEOPLE & HR',
+    'FINANCE',
+    'CAMPUS OPS',
+    'CONTENT',
+    'SETTINGS',
+  ];
+
+  const groupedNav = sectionOrder
+    .map((secKey) => {
+      const items = allowedNav.filter((item) => {
+        const mapped = navSectionMap[item.id]?.en ?? 'SETTINGS';
+        return mapped === secKey;
+      });
+      const labelBn =
+        Object.values(navSectionMap).find((v) => v.en === secKey)?.bn ?? 'সেটিংস ও সিস্টেম';
+      return { key: secKey, labelEn: secKey, labelBn, items };
+    })
+    .filter((group) => group.items.length > 0);
+
+  const activeNavItem = allowedNav.find(
+    (item) =>
+      pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href)),
+  );
+
   const navContent = (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full bg-white text-slate-700">
       {/* Brand Header */}
-      <div className="h-16 flex items-center px-6 border-b border-slate-800 space-x-3 rtl:space-x-reverse">
-        <div className="w-8 h-8 rounded-lg bg-brand-primary flex items-center justify-center font-bold text-white shadow-sm flex-shrink-0">
+      <div className="h-16 flex items-center px-5 border-b border-slate-200/80 space-x-3 rtl:space-x-reverse">
+        <div className="w-9 h-9 rounded-xl bg-[#2E7D32] flex items-center justify-center font-bold text-white shadow-xs flex-shrink-0 text-sm">
           {branding.shortName.charAt(0) || 'S'}
         </div>
         <div className="overflow-hidden">
-          <span className="font-bold text-sm block leading-tight text-white truncate">
+          <span className="font-bold text-sm block leading-tight text-slate-900 truncate">
             {locale === 'bn' ? branding.nameBn || branding.name : branding.name}
           </span>
-          <span className="text-[10px] text-slate-400 block">
+          <span className="text-[11px] text-[#2E7D32] font-semibold block truncate">
             {bi('Staff Management', 'স্টাফ ম্যানেজমেন্ট')}
           </span>
         </div>
       </div>
 
-      {/* Navigation Links */}
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {allowedNav.map((item) => {
-          const isActive =
-            pathname === item.href ||
-            (item.href !== '/dashboard' && pathname.startsWith(item.href));
-          return (
-            <Link
-              key={item.id}
-              href={item.href}
-              onClick={(e) => {
-                setMobileMenuOpen(false);
-                if (pathname === item.href) {
-                  e.preventDefault();
-                }
-              }}
-              className={`flex items-center px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[44px] ${
-                isActive
-                  ? 'bg-brand-primary text-white font-semibold shadow-xs'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              {bi(item.titleEn || item.titleKey, item.titleKey)}
-            </Link>
-          );
-        })}
+      {/* Grouped Navigation Links */}
+      <nav className="flex-1 px-3 py-3 space-y-4 overflow-y-auto">
+        {groupedNav.map((group) => (
+          <div key={group.key}>
+            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              {bi(group.labelEn, group.labelBn)}
+            </div>
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const isActive =
+                  pathname === item.href ||
+                  (item.href !== '/dashboard' && pathname.startsWith(item.href));
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.href}
+                    onClick={(e) => {
+                      setMobileMenuOpen(false);
+                      if (pathname === item.href) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className={`flex items-center px-3.5 py-2 rounded-none text-[13px] transition-all min-h-[40px] ${
+                      isActive
+                        ? 'bg-[#2E7D32] text-white font-semibold shadow-2xs'
+                        : 'text-slate-700 font-medium hover:bg-[#EDF7EE] hover:text-[#2E7D32]'
+                    }`}
+                  >
+                    <span className="truncate">
+                      {bi(item.titleEn || item.titleKey, item.titleKey)}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
       {/* User Info & Logout Footer */}
-      <div className="p-4 border-t border-slate-800 flex items-center justify-between text-xs bg-slate-950/40">
-        <div className="overflow-hidden mr-2">
-          <p className="font-semibold text-white truncate max-w-[120px]">
-            {user?.name || bi('Staff', 'স্টাফ')}
-          </p>
-          <p className="text-[10px] text-slate-400 font-mono">{user?.role || 'TEACHER'}</p>
+      <div className="p-3.5 border-t border-slate-200/80 flex items-center justify-between text-xs bg-slate-50/60">
+        <div className="flex items-center gap-2.5 overflow-hidden mr-2">
+          <div className="w-8 h-8 rounded-full bg-[#2E7D32] text-white font-bold flex items-center justify-center text-xs shrink-0">
+            {user?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}
+          </div>
+          <div className="overflow-hidden">
+            <p className="font-semibold text-slate-900 truncate max-w-[115px]">
+              {user?.name || bi('Staff', 'স্টাফ')}
+            </p>
+            <p className="text-[10px] text-slate-500 font-mono truncate">
+              {user?.role || 'TEACHER'}
+            </p>
+          </div>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="text-rose-400 hover:text-rose-300 font-medium px-2.5 py-1.5 rounded hover:bg-slate-800 transition-colors flex-shrink-0"
+          className="text-rose-600 hover:text-rose-700 font-semibold px-2.5 py-1.5 rounded-none hover:bg-rose-50 transition-colors flex-shrink-0"
         >
           {bi('Logout', 'লগআউট')}
         </button>
@@ -550,9 +633,9 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex bg-[#F8F9FB]">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-64 bg-slate-900 text-white flex-col flex-shrink-0 sticky top-0 h-screen">
+      <aside className="hidden md:flex w-64 bg-white border-r border-slate-200/80 flex-col flex-shrink-0 sticky top-0 h-screen">
         {navContent}
       </aside>
 
@@ -560,15 +643,15 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       {mobileMenuOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 md:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative flex-1 flex flex-col max-w-xs w-full bg-slate-900 text-white shadow-xl z-10">
-            <div className="absolute top-2 right-2 rtl:right-auto rtl:left-2">
+          <div className="relative flex-1 flex flex-col max-w-xs w-full bg-white text-slate-900 shadow-xl z-10">
+            <div className="absolute top-2 right-2 rtl:right-auto rtl:left-2 z-20">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 focus:outline-none min-h-[44px] min-w-[44px] flex items-center justify-center"
+                className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 focus:outline-none min-h-[44px] min-w-[44px] flex items-center justify-center"
                 aria-label={bi('Close menu', 'মেনু বন্ধ করুন')}
               >
                 ✕
@@ -581,7 +664,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between shadow-xs sticky top-0 z-30">
+        <header className="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center space-x-3 rtl:space-x-reverse">
             {/* Mobile Hamburger Button */}
             <button
@@ -590,7 +673,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               className="md:hidden p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
               aria-label={bi('Open menu', 'মেনু খুলুন')}
             >
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -599,17 +682,21 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 />
               </svg>
             </button>
-            <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
-              {bi('Smart Campus Portal', 'স্মার্ট ক্যাম্পাস পোর্টাল')}
-            </h1>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                {activeNavItem && activeNavItem.href !== '/dashboard'
+                  ? bi(activeNavItem.titleEn || activeNavItem.titleKey, activeNavItem.titleKey)
+                  : bi('Smart Campus Portal', 'স্মার্ট ক্যাম্পাস পোর্টাল')}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center space-x-3 sm:space-x-4 rtl:space-x-reverse text-xs text-slate-500">
+          <div className="flex items-center space-x-2.5 sm:space-x-3.5 rtl:space-x-reverse text-xs text-slate-500">
             <BranchSwitcher />
-            <span className="hidden sm:inline" suppressHydrationWarning>
+            <span className="hidden lg:inline text-slate-400" suppressHydrationWarning>
               {locale === 'bn'
-                ? `ঢাকা সময়: ${new Date().toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })}`
-                : `Dhaka Time: ${new Date().toLocaleDateString('en-US', { timeZone: 'Asia/Dhaka' })}`}
+                ? `ঢাকা: ${new Date().toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka' })}`
+                : `Dhaka: ${new Date().toLocaleDateString('en-US', { timeZone: 'Asia/Dhaka' })}`}
             </span>
             <button
               type="button"
@@ -619,10 +706,10 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 locale === 'en' ? 'Switch language to Bangla' : 'Switch language to English'
               }
               title={locale === 'en' ? 'বাংলায় দেখুন' : 'Switch to English'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-none border border-slate-200 bg-white hover:bg-[#EDF7EE] hover:border-emerald-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
             >
               <svg
-                className="w-3.5 h-3.5 text-brand-primary"
+                className="w-3.5 h-3.5 text-[#2E7D32]"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -636,8 +723,27 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </svg>
               <span>{locale === 'en' ? 'বাংলা' : 'English'}</span>
             </button>
-            <div className="w-7 h-7 rounded-full bg-brand-primary/10 text-brand-primary font-bold flex items-center justify-center text-xs">
-              {user?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}
+            <Link
+              href="/dashboard/notices"
+              aria-label={bi('Notices', 'নোটিশ')}
+              className="w-9 h-9 rounded-none border border-slate-200 bg-white hover:bg-[#EDF7EE] flex items-center justify-center text-slate-500 hover:text-[#2E7D32] transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.8}
+                  d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+                />
+              </svg>
+            </Link>
+            <div className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full border border-slate-200 bg-white">
+              <div className="w-7 h-7 rounded-full bg-[#2E7D32] text-white font-bold flex items-center justify-center text-xs">
+                {user?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}
+              </div>
+              <span className="hidden sm:inline text-xs font-semibold text-slate-800 max-w-[110px] truncate">
+                {user?.name || bi('Admin', 'অ্যাডমিন')}
+              </span>
             </div>
           </div>
         </header>

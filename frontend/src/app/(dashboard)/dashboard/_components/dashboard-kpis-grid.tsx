@@ -189,21 +189,19 @@ export function DashboardKpisGrid({ kpis }: DashboardKpisGridProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <Link
         href="/dashboard/people"
-        className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all group"
+        className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-emerald-200 hover:shadow-sm transition-all group flex items-center justify-between gap-3"
       >
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">
+        <div className="min-w-0">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
             {bi('Total Students', 'মোট শিক্ষার্থী')}
           </span>
-          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
-            👥
-          </div>
-        </div>
-        <div className="mt-3">
-          <span className="text-2xl font-bold text-slate-900" data-testid="kpi-students">
+          <span
+            className="text-2xl font-bold text-slate-900 tracking-tight block mt-1.5"
+            data-testid="kpi-students"
+          >
             {kpis.loaded
               ? bi(
                   formatNumber(kpis.totalStudents, 'en'),
@@ -211,79 +209,113 @@ export function DashboardKpisGrid({ kpis }: DashboardKpisGridProps) {
                 )
               : '...'}
           </span>
-          <span className="text-[11px] text-slate-400 block mt-0.5">
-            {bi('View admissions & students', 'ভর্তি ও শিক্ষার্থী তালিকা দেখুন')} &rarr;
+          <span className="text-[11px] text-slate-400 block mt-1 truncate">
+            {bi('Active enrolled', 'সক্রিয় শিক্ষার্থী')}
           </span>
+        </div>
+        <div className="w-10 h-10 rounded-xl bg-[#EDF7EE] text-[#2E7D32] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.8}
+              d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"
+            />
+          </svg>
         </div>
       </Link>
 
       <Link
         href="/dashboard/hr"
-        className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-blue-300 transition-all group"
+        className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-emerald-200 hover:shadow-sm transition-all group flex items-center justify-between gap-3"
       >
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">
+        <div className="min-w-0">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
             {bi('Teachers & Staff', 'শিক্ষক ও স্টাফ')}
           </span>
-          <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
-            👨‍🏫
-          </div>
-        </div>
-        <div className="mt-3">
-          <span className="text-2xl font-bold text-slate-900" data-testid="kpi-staff">
+          <span
+            className="text-2xl font-bold text-slate-900 tracking-tight block mt-1.5"
+            data-testid="kpi-staff"
+          >
             {kpis.loaded
               ? bi(formatNumber(kpis.totalStaff, 'en'), `${formatNumber(kpis.totalStaff, 'bn')} জন`)
               : '...'}
           </span>
-          <span className="text-[11px] text-slate-400 block mt-0.5">
-            {bi('HR & teacher management', 'HR ও শিক্ষক ব্যবস্থাপনা')} &rarr;
+          <span className="text-[11px] text-slate-400 block mt-1 truncate">
+            {bi('HR & faculty', 'শিক্ষক ও কর্মচারী')}
           </span>
+        </div>
+        <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.8}
+              d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"
+            />
+          </svg>
         </div>
       </Link>
 
       <Link
         href="/dashboard/admissions"
-        className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-amber-300 transition-all group"
+        className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-amber-200 hover:shadow-sm transition-all group flex items-center justify-between gap-3"
       >
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">
+        <div className="min-w-0">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
             {bi('Admission Cycles', 'ভর্তি চক্র')}
           </span>
-          <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
-            📋
-          </div>
-        </div>
-        <div className="mt-3">
-          <span className="text-2xl font-bold text-slate-900" data-testid="kpi-admissions">
+          <span
+            className="text-2xl font-bold text-slate-900 tracking-tight block mt-1.5"
+            data-testid="kpi-admissions"
+          >
             {kpis.loaded ? formatNumber(kpis.activeAdmissions, locale) : '...'}
           </span>
-          <span className="text-[11px] text-slate-400 block mt-0.5">
-            {bi('Manage online admissions', 'অনলাইন ভর্তি পরিচালনা করুন')} &rarr;
+          <span className="text-[11px] text-slate-400 block mt-1 truncate">
+            {bi('Open applications', 'চলমান ভর্তি কার্যক্রম')}
           </span>
+        </div>
+        <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.8}
+              d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+            />
+          </svg>
         </div>
       </Link>
 
       <Link
         href="/dashboard/exams"
-        className="p-5 bg-white rounded-2xl border border-slate-200/90 shadow-2xs hover:shadow-md hover:border-purple-300 transition-all group"
+        className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-sky-200 hover:shadow-sm transition-all group flex items-center justify-between gap-3"
       >
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-500">
-            {bi('Active Exams & Branches', 'পরীক্ষা ও শাখা')}
+        <div className="min-w-0">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block">
+            {bi('Exams & Branches', 'পরীক্ষা ও শাখা')}
           </span>
-          <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
-            📊
-          </div>
-        </div>
-        <div className="mt-3">
-          <span className="text-2xl font-bold text-slate-900" data-testid="kpi-exams">
+          <span
+            className="text-2xl font-bold text-slate-900 tracking-tight block mt-1.5"
+            data-testid="kpi-exams"
+          >
             {kpis.loaded
               ? `${formatNumber(kpis.totalExams, locale)} / ${formatNumber(kpis.branchesCount, locale)}`
               : '...'}
           </span>
-          <span className="text-[11px] text-slate-400 block mt-0.5">
-            {bi('Exams & multi-branch overview', 'পরীক্ষা ও শাখা বিবরণী')} &rarr;
+          <span className="text-[11px] text-slate-400 block mt-1 truncate">
+            {bi('Exams / campuses', 'পরীক্ষা / ক্যাম্পাস')}
           </span>
+        </div>
+        <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.8}
+              d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"
+            />
+          </svg>
         </div>
       </Link>
     </div>

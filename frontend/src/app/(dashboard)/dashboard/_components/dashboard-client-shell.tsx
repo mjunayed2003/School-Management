@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
+import { MyStaffAttendanceView } from '@/components/attendance/my-staff-attendance-view';
+import { DashboardAnalyticsRow } from './dashboard-analytics-row';
 import { DashboardBanner } from './dashboard-banner';
 import { DashboardKpisGrid } from './dashboard-kpis-grid';
 import { DashboardModulesGrid } from './dashboard-modules-grid';
@@ -221,15 +223,23 @@ export function DashboardClientShell({ initialData }: DashboardClientShellProps)
   }, [fetchMetrics]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <DashboardBanner
         activeYearName={kpis.activeYearName}
         isRefreshing={isRefreshing}
         onRefresh={() => void fetchMetrics(true)}
       />
       <DashboardKpisGrid kpis={kpis} />
-      <DashboardModulesGrid />
-      <DashboardNoticesCard notices={kpis.recentNotices} />
+      <MyStaffAttendanceView compact />
+      {!isTeacher && <DashboardAnalyticsRow kpis={kpis} />}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-8">
+          <DashboardModulesGrid />
+        </div>
+        <div className="lg:col-span-4">
+          <DashboardNoticesCard notices={kpis.recentNotices} />
+        </div>
+      </div>
       <DashboardSecurityFooter />
     </div>
   );

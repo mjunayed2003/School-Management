@@ -8,8 +8,10 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 import { AttendancePublicServiceImpl } from '../attendance.public-api.js';
 import {
   bulkStaffAttendanceSchema,
+  grantStaffLeaveSchema,
   myStaffAttendanceQuerySchema,
   staffAttendanceSchema,
+  swapStaffDaySchema,
 } from '../dto/attendance.dto.js';
 import {
   ATTENDANCE_PERMISSION_KEY,
@@ -466,6 +468,121 @@ describe('Principal-Only Manual Staff Attendance Security & Functional Tests', (
 
       expect(res.success).toBe(false);
       expect(res.action).toBe('IGNORED_MANUAL_ONLY');
+    });
+  });
+
+  describe('5. Grant Leave Range, Leave/Offday Swap & Student Calendar Guard', () => {
+    it('allows Principal to grant multi-day leave and swap offdays atomically with audit logs', async () => {
+      const savedRecords: Array<Record<string, unknown>> = [];
+      const auditLogs: Array<Record<string, unknown>> = [];
+
+      const mockTx = {
+        teacher: { findFirst: vi.fn(async () => null) },
+        user: {
+          findFirst: vi.fn(async () => ({
+            id: ACCOUNTANT_USER_ID,
+            userRoles: [{ role: { name: 'ACCOUNTANT' } }],
+            teacherProfile: null,
+          })),
+        },
+        staffAttendanceRecord: {
+          findFirst: vi.fn(async () => null),
+          create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+            const rec = { id: `rec-${savedRecords.length + 1}`, ...data, updatedAt: new Date() };
+            savedRecords.push(rec);
+            return rec;
+          }),
+        },
+      };
+
+      const tenantDb = {
+        run: vi.fn(async (_tenantId: string, fn: (tx: unknown) => Promise<unknown>) => fn(mockTx)),
+      } as unknown as TenantDbService;
+      const auditService = {
+        record: vi.fn(async (_tx: unknown, payload: Record<string, unknown>) => {
+          auditLogs.push(payload);
+        }),
+      } as unknown as AuditService;
+      const lockService = {
+        assertCanModifyRecord: vi.fn(async () => undefined),
+      } as unknown as AttendanceLockService;
+
+      const service = new StaffAttendanceService(
+        tenantDb,
+        auditService,
+        {} as AttendanceCalendarService,
+        lockService,
+      );
+
+      const principal: AuthenticatedPrincipal = {
+        userId: PRINCIPAL_USER_ID,
+        tenantId: TENANT_A,
+        role: 'PRINCIPAL',
+      };
+
+      // 1. Grant 3-day leave
+      const grantDto = grantStaffLeaveSchema.parse({
+        userId: ACCOUNTANT_USER_ID,
+        startDate: '2026-12-10',
+        endDate: '2026-12-12',
+        status: 'ON_LEAVE',
+        reason: 'Family event',
+      });
+      const grantRes = await service.grantStaffLeaveRange(TENANT_A, grantDto, principal);
+      expect(grantRes.daysGranted).toBe(3);
+      expect(auditLogs.some((a) => a['action'] === 'STAFF_LEAVE_GRANTED')).toBe(true);
+
+      // 2. Swap Friday Offday -> PRESENT and Sunday -> HOLIDAY
+      const swapDto = swapStaffDaySchema.parse({
+        userId: ACCOUNTANT_USER_ID,
+        sourceDate: '2026-12-18',
+        targetDate: '2026-12-20',
+        sourceNewStatus: 'PRESENT',
+        targetNewStatus: 'HOLIDAY',
+        reason: 'Compensatory offday swap',
+      });
+      const swapRes = await service.swapStaffDay(TENANT_A, swapDto, principal);
+      expect(swapRes.swapped).toBe(true);
+      expect(swapRes.source.status).toBe('PRESENT');
+      expect(swapRes.target.status).toBe('HOLIDAY');
+      expect(auditLogs.some((a) => a['action'] === 'STAFF_ATTENDANCE_DAY_SWAPPED')).toBe(true);
+
+      // 3. Reject non-Principal attempting swap
+      await expect(
+        service.swapStaffDay(TENANT_A, swapDto, {
+          userId: ACCOUNTANT_USER_ID,
+          tenantId: TENANT_A,
+          role: 'ACCOUNTANT',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects same-date swap and enforces student.calendar.read role boundaries', async () => {
+      expect(() =>
+        swapStaffDaySchema.parse({
+          userId: LIBRARIAN_USER_ID,
+          sourceDate: '2026-12-18',
+          targetDate: '2026-12-18',
+          sourceNewStatus: 'PRESENT',
+          targetNewStatus: 'HOLIDAY',
+        }),
+      ).toThrow();
+
+      for (const allowed of ['STUDENT', 'GUARDIAN', 'TEACHER', 'PRINCIPAL']) {
+        const ctx = createGuardContext(
+          { userId: TEACHER_USER_ID, tenantId: TENANT_A, role: allowed },
+          'student.calendar.read',
+        );
+        await expect(ctx.guard.canActivate(ctx.context)).resolves.toBe(true);
+      }
+
+      for (const denied of ['ACCOUNTANT', 'LIBRARIAN']) {
+        const ctx = createGuardContext(
+          { userId: ACCOUNTANT_USER_ID, tenantId: TENANT_A, role: denied },
+          'student.calendar.read',
+        );
+        await expect(ctx.guard.canActivate(ctx.context)).rejects.toThrow(ForbiddenException);
+      }
     });
   });
 });

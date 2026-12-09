@@ -52,18 +52,18 @@
 
 :root {
   --foreground-rgb: 15, 23, 42;
-  --background-rgb: 248, 250, 252;
+  --background-rgb: 248, 249, 251;
 
-  /* Default brand variables, overridable by tenant theme */
-  --brand-primary: #059669;
-  --brand-primary-hover: #047857;
+  /* Default brand variables (PeopleDesk green), overridable by tenant theme */
+  --brand-primary: #2e7d32;
+  --brand-primary-hover: #256628;
   --brand-secondary: #0284c7;
-  --brand-accent: #f59e0b;
+  --brand-accent: #43a047;
   --brand-surface: #ffffff;
-  --brand-background: #f8fafc;
+  --brand-background: #f8f9fb;
   --brand-text: #0f172a;
   --brand-text-muted: #64748b;
-  --brand-border: #e2e8f0;
+  --brand-border: #eaecf0;
 }
 
 body {
@@ -95,6 +95,15 @@ body {
 
 [dir='rtl'] {
   text-align: right;
+}
+
+/* Sharp 4-corner rectangular buttons across the entire application */
+button,
+[role='button'],
+input[type='submit'],
+input[type='button'],
+input[type='reset'] {
+  border-radius: 0px !important;
 }
 
 

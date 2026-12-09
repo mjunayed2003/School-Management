@@ -19,7 +19,8 @@ export type RequiredAttendancePermission =
   | 'leave.approve'
   | 'staff.mark'
   | 'staff.read'
-  | 'staff.self.read';
+  | 'staff.self.read'
+  | 'student.calendar.read';
 
 const PRINCIPAL_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'ADMIN', 'PRINCIPAL', 'HEADMASTER']);
 const STAFF_SELF_ATTENDANCE_ROLES = new Set([
@@ -33,6 +34,17 @@ const STAFF_SELF_ATTENDANCE_ROLES = new Set([
   'ACCOUNTANT',
   'LIBRARIAN',
   'STAFF',
+]);
+const STUDENT_CALENDAR_ROLES = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'ADMIN',
+  'PRINCIPAL',
+  'HEADMASTER',
+  'TEACHER',
+  'CLASS_TEACHER',
+  'STUDENT',
+  'GUARDIAN',
 ]);
 
 export const ATTENDANCE_PERMISSION_KEY = 'attendance_permission';
@@ -87,6 +99,14 @@ export class AttendancePermissionGuard implements CanActivate {
         return true;
       }
       throw new ForbiddenException('Only institutional staff accounts can view staff attendance');
+    }
+
+    // Student calendar read (object-level scoping enforced inside StudentAttendanceService)
+    if (required === 'student.calendar.read') {
+      if (STUDENT_CALENDAR_ROLES.has(role)) {
+        return true;
+      }
+      throw new ForbiddenException('Insufficient permissions to view student attendance calendar');
     }
 
     if (PRINCIPAL_ROLES.has(role)) {
@@ -153,6 +173,8 @@ export class AttendancePermissionGuard implements CanActivate {
         return 'staff.attendance.read';
       case 'staff.self.read':
         return 'staff.attendance.self.read';
+      case 'student.calendar.read':
+        return 'attendance.view';
       default:
         return 'attendance.read';
     }
