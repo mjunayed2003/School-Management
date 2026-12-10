@@ -1,12 +1,6 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { OnlineExamStatus, ShowResultsPolicy } from '@prisma/client';
-import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { OnlineExamStatus, type Prisma, type QuestionType } from '@prisma/client';
+import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type {
@@ -16,10 +10,7 @@ import type {
   AddQuestionRuleDto,
   OnlineExamQueryDto,
 } from '../dto/exam.dto.js';
-import type {
-  StudentExamQuestionView,
-  QuestionOptionItem,
-} from '../online-exams.types.js';
+import type { StudentExamQuestionView, QuestionOptionItem } from '../online-exams.types.js';
 import { seededShuffle } from '../utils/prng-shuffle.util.js';
 
 @Injectable()
@@ -34,11 +25,7 @@ export class ExamSetupService {
   /**
    * Creates a new online exam definition.
    */
-  async createExam(
-    tenantId: string,
-    dto: CreateOnlineExamDto,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async createExam(tenantId: string, dto: CreateOnlineExamDto, principal: AuthenticatedPrincipal) {
     const startTime = new Date(dto.startTime);
     const endTime = new Date(dto.endTime);
 
@@ -162,11 +149,13 @@ export class ExamSetupService {
       if (dto.description !== undefined) updateData.description = dto.description?.trim() ?? null;
       if (dto.totalMarks !== undefined) updateData.totalMarks = dto.totalMarks;
       if (dto.passMarks !== undefined) updateData.passMarks = dto.passMarks;
-      if (dto.negativeMarkingRate !== undefined) updateData.negativeMarkingRate = dto.negativeMarkingRate;
+      if (dto.negativeMarkingRate !== undefined)
+        updateData.negativeMarkingRate = dto.negativeMarkingRate;
       if (dto.durationMinutes !== undefined) updateData.durationMinutes = dto.durationMinutes;
       if (dto.attemptsAllowed !== undefined) updateData.attemptsAllowed = dto.attemptsAllowed;
       if (dto.showResultsPolicy !== undefined) updateData.showResultsPolicy = dto.showResultsPolicy;
-      if (dto.concurrencySetting !== undefined) updateData.concurrencySetting = dto.concurrencySetting;
+      if (dto.concurrencySetting !== undefined)
+        updateData.concurrencySetting = dto.concurrencySetting;
       if (dto.status !== undefined) updateData.status = dto.status;
 
       if (dto.startTime || dto.endTime) {
@@ -313,6 +302,50 @@ export class ExamSetupService {
   }
 
   /**
+   * Deletes a dynamic question picking rule from a DRAFT online exam.
+   */
+  async deleteQuestionRule(
+    tenantId: string,
+    examId: string,
+    ruleId: string,
+    principal: AuthenticatedPrincipal,
+  ) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const exam = await tx.onlineExam.findFirst({
+        where: { tenantId, id: examId, deletedAt: null },
+      });
+      if (!exam) {
+        throw new NotFoundException('Online exam not found');
+      }
+      if (exam.status !== OnlineExamStatus.DRAFT) {
+        throw new BadRequestException('Rules can only be removed from DRAFT exams');
+      }
+
+      const rule = await tx.onlineExamQuestionRule.findFirst({
+        where: { tenantId, id: ruleId, examId },
+      });
+      if (!rule) {
+        throw new NotFoundException('Question rule not found');
+      }
+
+      await tx.onlineExamQuestionRule.delete({
+        where: { tenantId_id: { tenantId, id: ruleId } },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'ONLINE_EXAM_RULE_DELETED',
+        entityType: 'OnlineExamQuestionRule',
+        entityId: ruleId,
+      });
+
+      return { success: true, id: ruleId };
+    });
+  }
+
+  /**
    * Publishes an online exam so students can begin taking it during the scheduled window.
    */
   async publishExam(tenantId: string, examId: string, principal: AuthenticatedPrincipal) {
@@ -386,7 +419,7 @@ export class ExamSetupService {
    * STRICT SECURITY GUARANTEE: Never includes answer key data in output.
    */
   async resolveQuestionsForAttempt(
-    tx: any,
+    tx: TenantTx,
     tenantId: string,
     examId: string,
     randomSeed: bigint,
@@ -403,7 +436,7 @@ export class ExamSetupService {
     const candidateQuestions: Array<{
       id: string;
       questionText: string;
-      type: any;
+      type: QuestionType;
       imageStorageKey: string | null;
       options: QuestionOptionItem[];
       points: number;
@@ -457,7 +490,7 @@ export class ExamSetupService {
       );
       const picked = shuffledMatched.slice(0, rule.questionCount);
 
-      for (const q of (picked as any[])) {
+      for (const q of picked) {
         includedQuestionIds.add(q.id);
         const rawOptions = (q.optionsJson as unknown as QuestionOptionItem[]) || [];
         candidateQuestions.push({
@@ -544,7 +577,7 @@ export class ExamSetupService {
    */
   async listExams(tenantId: string, query: OnlineExamQueryDto) {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const where: Record<string, unknown> = {
+      const where: Prisma.OnlineExamWhereInput = {
         tenantId,
         deletedAt: null,
       };
@@ -563,6 +596,18 @@ export class ExamSetupService {
           take: query.limit,
           orderBy: { createdAt: 'desc' },
           include: {
+            subject: {
+              select: { id: true, code: true, name: true, nameEn: true, nameBn: true },
+            },
+            level: {
+              select: { id: true, name: true, nameBn: true },
+            },
+            section: {
+              select: { id: true, name: true },
+            },
+            rules: {
+              orderBy: { createdAt: 'asc' },
+            },
             _count: {
               select: {
                 examQuestions: true,
@@ -605,10 +650,7 @@ export class ExamSetupService {
           deletedAt: null,
           status: OnlineExamStatus.PUBLISHED,
           endTime: { gte: now },
-          OR: [
-            { sectionId: null },
-            ...(studentSectionId ? [{ sectionId: studentSectionId }] : []),
-          ],
+          OR: [{ sectionId: null }, ...(studentSectionId ? [{ sectionId: studentSectionId }] : [])],
         },
         select: {
           id: true,

@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -63,7 +64,9 @@ export class QuestionBankService {
           throw new BadRequestException('Objective questions must contain at least 2 options');
         }
         if (dto.answerKey.correctOptionIds.length === 0) {
-          throw new BadRequestException('Objective questions must have at least one correct option');
+          throw new BadRequestException(
+            'Objective questions must have at least one correct option',
+          );
         }
         if (dto.type === 'TRUE_FALSE' && cleanOptions.length !== 2) {
           throw new BadRequestException('True/False questions must contain exactly 2 options');
@@ -82,7 +85,9 @@ export class QuestionBankService {
           tags: dto.tags,
           questionText: cleanQuestionText,
           imageStorageKey: dto.imageStorageKey ?? null,
-          optionsJson: cleanOptions ? (cleanOptions as any) : undefined,
+          optionsJson: cleanOptions
+            ? (cleanOptions as unknown as Prisma.InputJsonValue)
+            : undefined,
           defaultPoints: dto.defaultPoints,
           version: 1,
           isActive: true,
@@ -102,7 +107,9 @@ export class QuestionBankService {
           explanation: dto.answerKey.explanation
             ? sanitizeOnlineExamHtml(dto.answerKey.explanation)
             : null,
-          rubric: dto.answerKey.rubric ? (dto.answerKey.rubric as any) : undefined,
+          rubric: dto.answerKey.rubric
+            ? (dto.answerKey.rubric as unknown as Prisma.InputJsonValue)
+            : undefined,
         },
       });
 
@@ -157,7 +164,9 @@ export class QuestionBankService {
           tags: dto.tags ?? undefined,
           questionText: cleanQuestionText,
           imageStorageKey: dto.imageStorageKey ?? undefined,
-          optionsJson: cleanOptions ? (cleanOptions as any) : undefined,
+          optionsJson: cleanOptions
+            ? (cleanOptions as unknown as Prisma.InputJsonValue)
+            : undefined,
           defaultPoints: dto.defaultPoints ?? undefined,
           isActive: dto.isActive ?? undefined,
           version: existing.version + 1,
@@ -175,7 +184,9 @@ export class QuestionBankService {
             explanation: dto.answerKey.explanation
               ? sanitizeOnlineExamHtml(dto.answerKey.explanation)
               : undefined,
-            rubric: dto.answerKey.rubric ? (dto.answerKey.rubric as any) : undefined,
+            rubric: dto.answerKey.rubric
+              ? (dto.answerKey.rubric as unknown as Prisma.InputJsonValue)
+              : undefined,
           },
           create: {
             tenantId,
@@ -187,7 +198,9 @@ export class QuestionBankService {
             explanation: dto.answerKey.explanation
               ? sanitizeOnlineExamHtml(dto.answerKey.explanation)
               : null,
-            rubric: dto.answerKey.rubric ? (dto.answerKey.rubric as any) : undefined,
+            rubric: dto.answerKey.rubric
+              ? (dto.answerKey.rubric as unknown as Prisma.InputJsonValue)
+              : undefined,
           },
         });
       }
@@ -259,7 +272,7 @@ export class QuestionBankService {
   ) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const skip = (query.page - 1) * query.limit;
-      const where: any = {
+      const where: Record<string, unknown> = {
         tenantId,
         deletedAt: null,
       };
@@ -270,11 +283,14 @@ export class QuestionBankService {
       if (query.difficulty) where.difficulty = query.difficulty;
       if (query.tag) where.tags = { has: query.tag };
 
-      const isTeacherOrAdmin =
-        principal.role === 'ADMIN' ||
-        principal.role === 'SUPER_ADMIN' ||
-        principal.role === 'TEACHER' ||
-        principal.role === 'PRINCIPAL';
+      const isTeacherOrAdmin = [
+        'ADMIN',
+        'SUPER_ADMIN',
+        'OWNER',
+        'PRINCIPAL',
+        'HEADMASTER',
+        'TEACHER',
+      ].includes(principal.role);
 
       if (!isTeacherOrAdmin) {
         // Students should never list the raw question bank directly

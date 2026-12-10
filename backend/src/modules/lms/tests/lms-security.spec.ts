@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
-import { LmsPublishStatus, LmsVideoProvider, LmsProgressStatus } from '@prisma/client';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { LmsPublishStatus, LmsVideoProvider } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -25,7 +21,6 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
   });
 
   const tenantA = '11111111-1111-1111-1111-111111111111';
-  const tenantB = '22222222-2222-2222-2222-222222222222';
 
   const teacher1UserId = '33333333-3333-3333-3333-333333333333';
   const teacher2UserId = '44444444-4444-4444-4444-444444444444';
@@ -40,7 +35,6 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
   const guardian1Id = 'g-001';
 
   const sectionA = 'sec-alpha';
-  const sectionB = 'sec-beta';
 
   const mockAuditService: Partial<AuditService> = {
     record: vi.fn().mockResolvedValue(undefined as any),
@@ -135,9 +129,9 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
         mockAcademicApi as any,
       );
 
-      await expect(
-        courseService.getCourse(tenantA, 'course-1', student2Principal),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(courseService.getCourse(tenantA, 'course-1', student2Principal)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('enrolled student can access published course', async () => {
@@ -482,13 +476,11 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
     });
 
     it('rejects disallowed video hosts (e.g. evil-streaming.com)', () => {
-      expect(() =>
-        validateLmsVideoUrl('https://evil-streaming.com/exploit.mp4'),
-      ).toThrow(BadRequestException);
+      expect(() => validateLmsVideoUrl('https://evil-streaming.com/exploit.mp4')).toThrow(
+        BadRequestException,
+      );
 
-      expect(() =>
-        validateLmsVideoUrl('javascript:alert(1)'),
-      ).toThrow(BadRequestException);
+      expect(() => validateLmsVideoUrl('javascript:alert(1)')).toThrow(BadRequestException);
     });
   });
 
@@ -497,9 +489,9 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
   // ==========================================================================
   describe('Virtual Live Class Privacy Window', () => {
     it('rejects disallowed meeting hostnames', () => {
-      expect(() =>
-        validateLmsMeetingUrl('https://unapproved-meet.xyz/room123'),
-      ).toThrow(BadRequestException);
+      expect(() => validateLmsMeetingUrl('https://unapproved-meet.xyz/room123')).toThrow(
+        BadRequestException,
+      );
     });
 
     it('redacts meeting URL when student queries session outside the 30-min window', async () => {
@@ -641,9 +633,9 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
       );
       const token = `${tenantA}:${student1UserId}:${expiredAt}:${signature}`;
 
-      await expect(
-        materialService.verifyAndRetrieveAttachment('att-1', token),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(materialService.verifyAndRetrieveAttachment('att-1', token)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('rejects tampered signature in download token', async () => {
@@ -663,9 +655,9 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
       const fakeSignature = '0000000000000000000000000000000000000000000000000000000000000000';
       const token = `${tenantA}:${student1UserId}:${futureExpiry}:${fakeSignature}`;
 
-      await expect(
-        materialService.verifyAndRetrieveAttachment('att-1', token),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(materialService.verifyAndRetrieveAttachment('att-1', token)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 
@@ -726,7 +718,11 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
         courseService,
       );
 
-      const res = (await assignmentService.getAssignment(tenantA, 'asg-1', student1Principal)) as any;
+      const res = (await assignmentService.getAssignment(
+        tenantA,
+        'asg-1',
+        student1Principal,
+      )) as any;
       expect(res.submissions[0].gradePoints).toBeNull();
       expect(res.submissions[0].rubricScores).toBeNull();
       expect(res.submissions[0].feedback).toBeNull();
@@ -785,7 +781,11 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
         courseService,
       );
 
-      const res = (await assignmentService.getAssignment(tenantA, 'asg-1', student1Principal)) as any;
+      const res = (await assignmentService.getAssignment(
+        tenantA,
+        'asg-1',
+        student1Principal,
+      )) as any;
       expect(res.submissions[0].gradePoints).toBe(95);
       expect(res.submissions[0].feedback).toBe('Excellent work!');
     });
@@ -1011,8 +1011,8 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
       );
 
       const result = await courseService.getCourse(tenantA, 'course-1', student1Principal);
-      expect(result.liveSessions[0].meetingUrl).toBeNull();
-      expect(result.liveSessions[0].meetingPassword).toBeNull();
+      expect(result.liveSessions[0]?.meetingUrl).toBeNull();
+      expect(result.liveSessions[0]?.meetingPassword).toBeNull();
     });
 
     it('download token signature length mismatch returns 403 Forbidden without throwing RangeError', async () => {
@@ -1021,17 +1021,12 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
           unwrap: () => 'test-hmac-secret-32-bytes-long-for-testing-only',
         })),
       };
-      const materialService = new LmsMaterialService(
-        {} as any,
-        {} as any,
-        mockConfig,
-        {} as any,
-      );
+      const materialService = new LmsMaterialService({} as any, {} as any, mockConfig, {} as any);
       const badToken = `${tenantA}:${student1UserId}:${Date.now() + 60000}:short`;
 
-      await expect(
-        materialService.verifyAndRetrieveAttachment('att-1', badToken),
-      ).rejects.toThrow('Invalid download token signature');
+      await expect(materialService.verifyAndRetrieveAttachment('att-1', badToken)).rejects.toThrow(
+        'Invalid download token signature',
+      );
     });
 
     it('sanitizes obfuscated HTML entities and active vectors in rich text', () => {
@@ -1049,6 +1044,161 @@ describe('LMS Module Security & Adversarial Test Suite', () => {
       expect(sanitized).not.toContain('<math');
       expect(sanitized).not.toContain('<form');
       expect(sanitized).toContain('<p>Study Guide</p>');
+    });
+
+    it('allows PRINCIPAL to publish courses without explicit lms.manage permission claim', async () => {
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            lmsCourse: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'course-1',
+                tenantId: tenantA,
+                teacherId: teacher1Id,
+                status: LmsPublishStatus.DRAFT,
+              }),
+              update: vi.fn().mockResolvedValue({
+                id: 'course-1',
+                status: LmsPublishStatus.PUBLISHED,
+                isPublished: true,
+              }),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const courseService = new LmsCourseService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+        mockAcademicApi as any,
+      );
+
+      const principalUser: AuthenticatedPrincipal = {
+        userId: '88888888-8888-8888-8888-888888888888',
+        tenantId: tenantA,
+        role: 'PRINCIPAL',
+        permissions: [],
+      };
+
+      const res = await courseService.setPublishStatus(
+        tenantA,
+        'course-1',
+        LmsPublishStatus.PUBLISHED,
+        principalUser,
+      );
+      expect(res.status).toBe(LmsPublishStatus.PUBLISHED);
+    });
+
+    it('retrieves attachment from StorageService (R2) and enforces SHA256 integrity', async () => {
+      const cryptoMod = await import('node:crypto');
+      const fileBuf = Buffer.from('%PDF-1.4 sample content');
+      const validHash = cryptoMod.createHash('sha256').update(fileBuf).digest('hex');
+
+      const mockConfig: any = {
+        get: vi.fn(() => ({
+          unwrap: () => 'test-hmac-secret-32-bytes-long-for-testing-only',
+        })),
+      };
+      const mockStorage: any = {
+        getBuffer: vi.fn().mockResolvedValue({ buffer: fileBuf, mimeType: 'application/pdf' }),
+      };
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            lmsLessonAttachment: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'att-r2',
+                tenantId: tenantA,
+                fileName: 'lecture.pdf',
+                mimeType: 'application/pdf',
+                storageKey: `${tenantA}/lms-materials/file.pdf`,
+                checksumSha256: validHash,
+              }),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const materialService = new LmsMaterialService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+        mockConfig,
+        {} as any,
+        mockStorage,
+      );
+
+      const expiresAt = Date.now() + 60000;
+      const sig = (materialService as any).computeHmac(
+        tenantA,
+        'att-r2',
+        student1UserId,
+        expiresAt,
+      );
+      const token = `${tenantA}:${student1UserId}:${expiresAt}:${sig}`;
+
+      const result = await materialService.verifyAndRetrieveAttachment('att-r2', token);
+      expect(result.fileName).toBe('lecture.pdf');
+      expect(result.buffer.equals(fileBuf)).toBe(true);
+      expect(mockStorage.getBuffer).toHaveBeenCalledWith(
+        tenantA,
+        `${tenantA}/lms-materials/file.pdf`,
+      );
+
+      // Tampered payload from storage must fail integrity check
+      mockStorage.getBuffer.mockResolvedValueOnce({
+        buffer: Buffer.from('%PDF-1.4 tampered'),
+        mimeType: 'application/pdf',
+      });
+      await expect(materialService.verifyAndRetrieveAttachment('att-r2', token)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('blocks unlinked guardian from generating attachment download token', async () => {
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            lmsLessonAttachment: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'att-g1',
+                tenantId: tenantA,
+                lesson: {
+                  status: 'PUBLISHED',
+                  course: { status: 'PUBLISHED', sectionId: sectionA },
+                  module: { isPublished: true },
+                },
+              }),
+            },
+            guardian: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: guardian1Id,
+                tenantId: tenantA,
+                userId: guardian1UserId,
+              }),
+            },
+            studentGuardian: {
+              findMany: vi.fn().mockResolvedValue([{ studentId: student2Id }]),
+            },
+            studentEnrollment: {
+              findFirst: vi.fn().mockResolvedValue(null),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const materialService = new LmsMaterialService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+        mockConfigService as any,
+        {} as any,
+      );
+
+      await expect(
+        materialService.generateDownloadToken(tenantA, 'att-g1', guardian1Principal),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 });

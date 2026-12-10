@@ -5,13 +5,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { LmsLiveSessionStatus } from '@prisma/client';
 import type {
   CreateLiveSessionDto,
-  UpdateLiveSessionDto,
   RecordLiveSessionAttendanceDto,
 } from '../dto/live-session.dto.js';
 import { validateLmsMeetingUrl } from '../utils/meeting-validator.js';
@@ -88,11 +87,7 @@ export class LmsLiveService {
    * Retrieves a live session by ID.
    * Redacts meetingUrl and meetingPassword if called by a student or guardian outside the allowed time window.
    */
-  async getLiveSession(
-    tenantId: string,
-    sessionId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async getLiveSession(tenantId: string, sessionId: string, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const session = await tx.lmsLiveSession.findFirst({
         where: { tenantId, id: sessionId },
@@ -101,8 +96,7 @@ export class LmsLiveService {
       if (!session) throw new NotFoundException('Live session not found');
 
       let isInstructorOrAdmin =
-        principal.role === 'ADMIN' ||
-        principal.role === 'SUPER_ADMIN' ||
+        ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER'].includes(principal.role) ||
         Boolean(principal.permissions?.includes('lms.manage'));
 
       if (principal.role === 'TEACHER' && !isInstructorOrAdmin) {
@@ -194,7 +188,7 @@ export class LmsLiveService {
   }
 
   private async assertEnrolledLearner(
-    tx: any,
+    tx: TenantTx,
     tenantId: string,
     sectionId: string,
     principal: AuthenticatedPrincipal,
@@ -221,7 +215,7 @@ export class LmsLiveService {
         where: { tenantId, guardianId: guardian.id },
         select: { studentId: true },
       });
-      const studentIds = linkedGuardians.map((sg: any) => sg.studentId);
+      const studentIds = linkedGuardians.map((sg) => sg.studentId);
 
       const enrollment = await tx.studentEnrollment.findFirst({
         where: {

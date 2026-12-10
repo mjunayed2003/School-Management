@@ -1,19 +1,9 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import { LmsPublishStatus } from '@prisma/client';
-import type {
-  CreateCourseDto,
-  UpdateCourseDto,
-  CourseQueryDto,
-} from '../dto/course.dto.js';
+import { LmsPublishStatus, type Prisma } from '@prisma/client';
+import type { CreateCourseDto, UpdateCourseDto, CourseQueryDto } from '../dto/course.dto.js';
 import { AcademicStructurePublicApi } from '../../academic-structure/academic-structure.public-api.js';
 
 @Injectable()
@@ -31,11 +21,7 @@ export class LmsCourseService {
    * Creates a new LMS course.
    * Can be created by an administrator with lms.manage or a teacher assigned to the section-subject.
    */
-  async createCourse(
-    tenantId: string,
-    dto: CreateCourseDto,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async createCourse(tenantId: string, dto: CreateCourseDto, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       // 1. Verify that teacher is assigned to section & subject if caller is a teacher
       if (principal.role === 'TEACHER' && !principal.permissions?.includes('lms.manage')) {
@@ -178,18 +164,14 @@ export class LmsCourseService {
    * - Guardians must have a child enrolled in the section and also only see published content.
    * - Teachers must be assigned to the course or hold lms.manage.
    */
-  async getCourse(
-    tenantId: string,
-    courseId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async getCourse(tenantId: string, courseId: string, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const course = await tx.lmsCourse.findFirst({
         where: { tenantId, id: courseId },
         include: {
-          subject: { select: { id: true, code: true, nameEn: true, nameBn: true } },
+          subject: { select: { id: true, code: true, name: true, nameEn: true, nameBn: true } },
           section: { select: { id: true, name: true } },
-          level: { select: { id: true, name: true } },
+          level: { select: { id: true, name: true, nameBn: true } },
           teacher: { select: { id: true, nameEn: true, nameBn: true, designation: true } },
           modules: {
             where: { deletedAt: null },
@@ -228,8 +210,7 @@ export class LmsCourseService {
       }
 
       const isManagerOrAdmin =
-        principal.role === 'ADMIN' ||
-        principal.role === 'SUPER_ADMIN' ||
+        ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER'].includes(principal.role) ||
         Boolean(principal.permissions?.includes('lms.manage'));
 
       // Check Student Enrollment
@@ -276,7 +257,7 @@ export class LmsCourseService {
           where: { tenantId, guardianId: guardian.id },
           select: { studentId: true },
         });
-        const studentIds = linkedGuardians.map((sg: any) => sg.studentId);
+        const studentIds = linkedGuardians.map((sg) => sg.studentId);
 
         const enrollment = await tx.studentEnrollment.findFirst({
           where: {
@@ -317,18 +298,13 @@ export class LmsCourseService {
   /**
    * Lists courses accessible to the authenticated principal.
    */
-  async listCourses(
-    tenantId: string,
-    query: CourseQueryDto,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async listCourses(tenantId: string, query: CourseQueryDto, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const isManagerOrAdmin =
-        principal.role === 'ADMIN' ||
-        principal.role === 'SUPER_ADMIN' ||
+        ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER'].includes(principal.role) ||
         Boolean(principal.permissions?.includes('lms.manage'));
 
-      const where: any = {
+      const where: Prisma.LmsCourseWhereInput = {
         tenantId,
         deletedAt: null,
       };
@@ -361,7 +337,7 @@ export class LmsCourseService {
           where: { tenantId, guardianId: guardian.id },
           select: { studentId: true },
         });
-        const studentIds = linkedGuardians.map((sg: any) => sg.studentId);
+        const studentIds = linkedGuardians.map((sg) => sg.studentId);
 
         const enrollments = await tx.studentEnrollment.findMany({
           where: {
@@ -372,7 +348,7 @@ export class LmsCourseService {
           select: { sectionId: true },
         });
 
-        const sectionIds = Array.from(new Set(enrollments.map((e: any) => e.sectionId)));
+        const sectionIds = Array.from(new Set(enrollments.map((e) => e.sectionId)));
 
         where.sectionId = { in: sectionIds };
         where.status = LmsPublishStatus.PUBLISHED;
@@ -392,8 +368,9 @@ export class LmsCourseService {
         where,
         orderBy: { createdAt: 'desc' },
         include: {
-          subject: { select: { id: true, code: true, nameEn: true, nameBn: true } },
+          subject: { select: { id: true, code: true, name: true, nameEn: true, nameBn: true } },
           section: { select: { id: true, name: true } },
+          level: { select: { id: true, name: true, nameBn: true } },
           teacher: { select: { id: true, nameEn: true, nameBn: true, designation: true } },
         },
       });
@@ -404,21 +381,22 @@ export class LmsCourseService {
    * Validates that the teacher is authorized to edit the course.
    */
   async assertTeacherCanEditCourse(
-    tx: any,
+    tx: TenantTx,
     tenantId: string,
-    course: any,
+    course: { teacherId: string },
     principal: AuthenticatedPrincipal,
   ) {
     if (
-      principal.role === 'ADMIN' ||
-      principal.role === 'SUPER_ADMIN' ||
+      ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER'].includes(principal.role) ||
       Boolean(principal.permissions?.includes('lms.manage'))
     ) {
       return;
     }
 
     if (principal.role !== 'TEACHER') {
-      throw new ForbiddenException('Only teachers or LMS administrators can modify course contents');
+      throw new ForbiddenException(
+        'Only teachers or LMS administrators can modify course contents',
+      );
     }
 
     const teacher = await tx.teacher.findFirst({
@@ -435,13 +413,27 @@ export class LmsCourseService {
    * Filters course content for students and guardians.
    * Strips unpublished modules, unpublished lessons, and scheduled lessons before releaseDate.
    */
-  private filterCourseForLearner(course: any) {
+  private filterCourseForLearner<
+    T extends {
+      modules?: Array<{
+        isPublished: boolean;
+        lessons?: Array<{ status: LmsPublishStatus; releaseDate?: Date | string | null }>;
+      }>;
+      assignments?: Array<{ status: LmsPublishStatus }>;
+      liveSessions?: Array<{
+        scheduledStartTime: Date | string;
+        scheduledEndTime: Date | string;
+        meetingUrl: string | null;
+        meetingPassword: string | null;
+      }>;
+    },
+  >(course: T) {
     const now = new Date();
 
     const filteredModules = (course.modules || [])
-      .filter((m: any) => m.isPublished)
-      .map((m: any) => {
-        const filteredLessons = (m.lessons || []).filter((l: any) => {
+      .filter((m) => m.isPublished)
+      .map((m) => {
+        const filteredLessons = (m.lessons || []).filter((l) => {
           if (l.status !== LmsPublishStatus.PUBLISHED) return false;
           if (l.releaseDate && new Date(l.releaseDate) > now) return false;
           return true;
@@ -453,13 +445,13 @@ export class LmsCourseService {
       });
 
     const filteredAssignments = (course.assignments || []).filter(
-      (a: any) => a.status === LmsPublishStatus.PUBLISHED,
+      (a) => a.status === LmsPublishStatus.PUBLISHED,
     );
 
     const nowMs = now.getTime();
     const WINDOW_MS = 30 * 60 * 1000; // 30 minutes before scheduled start time
 
-    const filteredLiveSessions = (course.liveSessions || []).map((session: any) => {
+    const filteredLiveSessions = (course.liveSessions || []).map((session) => {
       const startMs = new Date(session.scheduledStartTime).getTime();
       const endMs = new Date(session.scheduledEndTime).getTime();
       const isWithinWindow = nowMs >= startMs - WINDOW_MS && nowMs <= endMs;

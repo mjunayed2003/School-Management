@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { LmsModerationStatus } from '@prisma/client';
@@ -150,9 +150,7 @@ export class LmsDiscussionService {
 
       const abuseCheck = scanForAbuse(dto.content);
       if (abuseCheck.isAbusive) {
-        throw new BadRequestException(
-          'Reply content contains inappropriate language or profanity',
-        );
+        throw new BadRequestException('Reply content contains inappropriate language or profanity');
       }
 
       const sanitizedContent = sanitizeLmsRichText(dto.content);
@@ -188,11 +186,7 @@ export class LmsDiscussionService {
   /**
    * Lists discussion questions for a course.
    */
-  async listQuestions(
-    tenantId: string,
-    courseId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async listQuestions(tenantId: string, courseId: string, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const course = await tx.lmsCourse.findFirst({
         where: { tenantId, id: courseId },
@@ -297,15 +291,15 @@ export class LmsDiscussionService {
   }
 
   private async assertCourseAccess(
-    tx: any,
+    tx: TenantTx,
     tenantId: string,
     sectionId: string,
     principal: AuthenticatedPrincipal,
   ) {
     if (
-      principal.role === 'ADMIN' ||
-      principal.role === 'SUPER_ADMIN' ||
-      principal.role === 'TEACHER' ||
+      ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER', 'TEACHER'].includes(
+        principal.role,
+      ) ||
       Boolean(principal.permissions?.includes('lms.manage'))
     ) {
       return;
@@ -336,7 +330,7 @@ export class LmsDiscussionService {
         where: { tenantId, guardianId: guardian.id },
         select: { studentId: true },
       });
-      const studentIds = linkedGuardians.map((sg: any) => sg.studentId);
+      const studentIds = linkedGuardians.map((sg) => sg.studentId);
 
       const enrollment = await tx.studentEnrollment.findFirst({
         where: {
@@ -357,7 +351,7 @@ export class LmsDiscussionService {
   }
 
   private async resolveAuthorName(
-    tx: any,
+    tx: TenantTx,
     tenantId: string,
     principal: AuthenticatedPrincipal,
   ): Promise<string> {

@@ -1,12 +1,6 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { AttemptStatus, QuestionType } from '@prisma/client';
-import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { AttemptStatus, type Prisma, QuestionType } from '@prisma/client';
+import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { ExamScoringSummary } from '../online-exams.types.js';
@@ -26,7 +20,7 @@ export class ScoringService {
    * Leaves Short Answer questions in manual grading queue.
    */
   async scoreAttempt(
-    tx: any,
+    tx: TenantTx,
     tenantId: string,
     attemptId: string,
   ): Promise<ExamScoringSummary> {
@@ -60,17 +54,16 @@ export class ScoringService {
     }
 
     // If an answer was autosaved for a question not in fixed questions (e.g. from dynamic rules), fetch its points
-    const submittedQuestionIds = attempt.answers.map((a: any) => a.questionId);
-    const missingQuestionIds = submittedQuestionIds.filter((qid: string) => !questionPointsMap.has(qid));
+    const submittedQuestionIds = attempt.answers.map((a) => a.questionId);
+    const missingQuestionIds = submittedQuestionIds.filter((qid) => !questionPointsMap.has(qid));
 
     if (missingQuestionIds.length > 0) {
       const extraQuestions = await tx.questionBankItem.findMany({
         where: { tenantId, id: { in: missingQuestionIds } },
       });
       // Find matching rule points or fallback to defaultPoints
-      const defaultRulePoints = attempt.exam.rules.length > 0
-        ? Number(attempt.exam.rules[0]!.pointsPerQuestion)
-        : 1.0;
+      const defaultRulePoints =
+        attempt.exam.rules.length > 0 ? Number(attempt.exam.rules[0]!.pointsPerQuestion) : 1.0;
       for (const eq of extraQuestions) {
         questionPointsMap.set(eq.id, defaultRulePoints);
         questionTypeMap.set(eq.id, eq.type);
@@ -95,7 +88,7 @@ export class ScoringService {
     }
 
     // 3. Score each question
-    const answerMap = new Map<string, any>();
+    const answerMap = new Map<string, (typeof attempt.answers)[number]>();
     for (const ans of attempt.answers) {
       answerMap.set(ans.questionId, ans);
     }
@@ -292,7 +285,9 @@ export class ScoringService {
       const maxPoints = examQuestion ? Number(examQuestion.points) : Number(question.defaultPoints);
 
       if (score < 0 || score > maxPoints) {
-        throw new BadRequestException(`Score must be between 0 and maximum possible points (${maxPoints})`);
+        throw new BadRequestException(
+          `Score must be between 0 and maximum possible points (${maxPoints})`,
+        );
       }
 
       // Update answer score
@@ -349,7 +344,7 @@ export class ScoringService {
    */
   async getManualGradingQueue(tenantId: string, examId?: string) {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const where: Record<string, unknown> = {
+      const where: Prisma.OnlineExamAnswerWhereInput = {
         tenantId,
         isAutoGraded: false,
         score: null,
@@ -359,14 +354,22 @@ export class ScoringService {
         where.attempt = { examId };
       }
 
-      return tx.onlineExamAnswer.findMany({
+      const rows = await tx.onlineExamAnswer.findMany({
         where,
+        take: 100,
         include: {
           attempt: {
             select: {
               id: true,
               examId: true,
               studentId: true,
+              submittedAt: true,
+              exam: {
+                select: {
+                  id: true,
+                  title: true,
+                },
+              },
               student: {
                 select: {
                   id: true,
@@ -387,6 +390,8 @@ export class ScoringService {
         },
         orderBy: { autosavedAt: 'asc' },
       });
+
+      return rows;
     });
   }
 }

@@ -37,6 +37,7 @@ export interface StoredObjectResult {
   mimeType: string;
   sizeBytes: number;
   originalBytes: number;
+  sha256?: string;
   provider: 'r2' | 'local';
   publicUrl?: string;
 }
@@ -165,6 +166,7 @@ export class StorageService {
     }
 
     const key = this.buildObjectKey(params.tenantId, params.category, finalExt, params.fileName);
+    const sha256 = crypto.createHash('sha256').update(finalBuffer).digest('hex');
 
     if (this.isR2Enabled()) {
       await this.s3Client!.send(
@@ -183,6 +185,7 @@ export class StorageService {
         mimeType: finalMime,
         sizeBytes: finalBuffer.length,
         originalBytes,
+        sha256,
         provider: 'r2',
         ...(this.publicUrlBase ? { publicUrl: `${this.publicUrlBase}/${key}` } : {}),
       };
@@ -201,6 +204,7 @@ export class StorageService {
       mimeType: finalMime,
       sizeBytes: finalBuffer.length,
       originalBytes,
+      sha256,
       provider: 'local',
     };
   }

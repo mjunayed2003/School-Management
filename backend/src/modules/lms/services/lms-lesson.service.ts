@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -247,11 +241,7 @@ export class LmsLessonService {
    * Retrieves a lesson by ID.
    * Enforces enrollment checks for students/guardians, release dates, and auto-records VIEWED progress.
    */
-  async getLesson(
-    tenantId: string,
-    lessonId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async getLesson(tenantId: string, lessonId: string, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const lesson = await tx.lmsLesson.findFirst({
         where: { tenantId, id: lessonId },
@@ -276,8 +266,7 @@ export class LmsLessonService {
       }
 
       const isManagerOrAdmin =
-        principal.role === 'ADMIN' ||
-        principal.role === 'SUPER_ADMIN' ||
+        ['ADMIN', 'SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER'].includes(principal.role) ||
         Boolean(principal.permissions?.includes('lms.manage'));
 
       // Check student access
@@ -354,7 +343,7 @@ export class LmsLessonService {
           where: { tenantId, guardianId: guardian.id },
           select: { studentId: true },
         });
-        const studentIds = linkedGuardians.map((sg: any) => sg.studentId);
+        const studentIds = linkedGuardians.map((sg) => sg.studentId);
 
         const enrollment = await tx.studentEnrollment.findFirst({
           where: {
@@ -366,7 +355,9 @@ export class LmsLessonService {
         });
 
         if (!enrollment) {
-          throw new ForbiddenException('Access denied: None of your children are enrolled in this course');
+          throw new ForbiddenException(
+            'Access denied: None of your children are enrolled in this course',
+          );
         }
 
         if (

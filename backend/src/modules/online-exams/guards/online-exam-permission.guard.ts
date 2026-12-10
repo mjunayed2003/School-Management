@@ -12,10 +12,7 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 export const ONLINE_EXAM_PERMISSION_KEY = 'online_exam_permission';
 
 export type OnlineExamPermission =
-  | 'question.manage'
-  | 'onlineexam.manage'
-  | 'onlineexam.take'
-  | 'onlineexam.grade';
+  'question.manage' | 'onlineexam.manage' | 'onlineexam.take' | 'onlineexam.grade';
 
 export const RequireOnlineExamPermission = (permission: OnlineExamPermission) =>
   SetMetadata(ONLINE_EXAM_PERMISSION_KEY, permission);
@@ -45,8 +42,8 @@ export class OnlineExamPermissionGuard implements CanActivate {
       throw new ForbiddenException('Authentication required');
     }
 
-    // Platform Super Admin / Tenant Admin has all permissions
-    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
+    // Platform Super Admin / Tenant Admin / Owner has all permissions
+    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN' || user.role === 'OWNER') {
       return true;
     }
 

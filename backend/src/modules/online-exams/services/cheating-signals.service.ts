@@ -1,10 +1,5 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { AttemptStatus, CheatingSignalType } from '@prisma/client';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { AttemptStatus, CheatingSignalType, Prisma } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { CheatingSignalDto } from '../dto/attempt.dto.js';
 
@@ -19,11 +14,7 @@ export class CheatingSignalsService {
    * Records an anti-cheating telemetry signal during an exam attempt.
    * ADVISORY ONLY: Signals are recorded for teacher inspection and NEVER auto-punish or disqualify students.
    */
-  async recordSignal(
-    tenantId: string,
-    attemptId: string,
-    dto: CheatingSignalDto,
-  ) {
+  async recordSignal(tenantId: string, attemptId: string, dto: CheatingSignalDto) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const attempt = await tx.onlineExamAttempt.findFirst({
         where: { tenantId, id: attemptId },
@@ -47,7 +38,9 @@ export class CheatingSignalsService {
           tenantId,
           attemptId,
           signalType: dto.signalType,
-          details: (dto.details as any) ?? null,
+          details: dto.details
+            ? (dto.details as unknown as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
           contextSummary: dto.contextSummary ?? `Detected ${dto.signalType} event`,
         },
       });
@@ -73,14 +66,70 @@ export class CheatingSignalsService {
 
       const summary = {
         totalSignals: signals.length,
-        tabSwitchCount: signals.filter((s) => s.signalType === CheatingSignalType.TAB_SWITCH).length,
-        copyPasteCount: signals.filter((s) => s.signalType === CheatingSignalType.COPY_PASTE).length,
-        deviceChangeCount: signals.filter((s) => s.signalType === CheatingSignalType.DEVICE_CHANGE).length,
-        abnormalSpeedCount: signals.filter((s) => s.signalType === CheatingSignalType.ABNORMAL_SPEED).length,
+        tabSwitchCount: signals.filter((s) => s.signalType === CheatingSignalType.TAB_SWITCH)
+          .length,
+        copyPasteCount: signals.filter((s) => s.signalType === CheatingSignalType.COPY_PASTE)
+          .length,
+        deviceChangeCount: signals.filter((s) => s.signalType === CheatingSignalType.DEVICE_CHANGE)
+          .length,
+        abnormalSpeedCount: signals.filter(
+          (s) => s.signalType === CheatingSignalType.ABNORMAL_SPEED,
+        ).length,
         signals,
       };
 
       return summary;
+    });
+  }
+
+  /**
+   * Lists student attempts for an exam with advisory telemetry signal counts so teachers/proctors
+   * can inspect attempts without typing raw UUIDs.
+   */
+  async listAttemptsForProctoring(tenantId: string, examId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const exam = await tx.onlineExam.findFirst({
+        where: { tenantId, id: examId, deletedAt: null },
+        select: { id: true, title: true },
+      });
+      if (!exam) {
+        throw new NotFoundException('Online exam not found');
+      }
+
+      const attempts = await tx.onlineExamAttempt.findMany({
+        where: { tenantId, examId },
+        take: 100,
+        orderBy: { startedAt: 'desc' },
+        select: {
+          id: true,
+          examId: true,
+          attemptNumber: true,
+          status: true,
+          totalScore: true,
+          isPassed: true,
+          startedAt: true,
+          submittedAt: true,
+          isAutoSubmitted: true,
+          student: {
+            select: {
+              id: true,
+              studentCode: true,
+              nameEn: true,
+              nameBn: true,
+            },
+          },
+          _count: {
+            select: {
+              cheatingSignals: true,
+            },
+          },
+        },
+      });
+
+      return {
+        exam,
+        attempts,
+      };
     });
   }
 }

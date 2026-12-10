@@ -8,7 +8,6 @@ import {
 import {
   AttemptStatus,
   ExamConcurrencySetting,
-  OnlineExamStatus,
   QuestionDifficulty,
   QuestionLanguage,
   QuestionType,
@@ -93,8 +92,8 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
   let attemptFlowService: AttemptFlowService;
   let scoringService: ScoringService;
   let cheatingSignalsService: CheatingSignalsService;
-  let examStatsService: ExamStatsService;
-  let resultsBridgeService: ExamResultsBridgeService;
+  let _examStatsService: ExamStatsService;
+  let _resultsBridgeService: ExamResultsBridgeService;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -117,9 +116,7 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
         { id: 'lvl-class-10', tenantId: tenantA, name: 'Class 10' },
         { id: 'lvl-class-10-b', tenantId: tenantB, name: 'Class 10 B' },
       ],
-      sections: [
-        { id: 'sec-alpha', tenantId: tenantA, name: 'Alpha' },
-      ],
+      sections: [{ id: 'sec-alpha', tenantId: tenantA, name: 'Alpha' }],
     };
 
     mockAuditService = {
@@ -175,17 +172,24 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
     const mockTx = {
       subject: {
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.subjects.find((s) => s.tenantId === where.tenantId && s.id === where.id) || null;
+          return (
+            store.subjects.find((s) => s.tenantId === where.tenantId && s.id === where.id) || null
+          );
         }),
       },
       level: {
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.levels.find((l) => l.tenantId === where.tenantId && l.id === where.id) || null;
+          return (
+            store.levels.find((l) => l.tenantId === where.tenantId && l.id === where.id) || null
+          );
         }),
       },
       section: {
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.sections.find((sec) => sec.tenantId === where.tenantId && sec.id === where.id) || null;
+          return (
+            store.sections.find((sec) => sec.tenantId === where.tenantId && sec.id === where.id) ||
+            null
+          );
         }),
       },
       questionBankItem: {
@@ -196,7 +200,10 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
         }),
         findFirst: vi.fn().mockImplementation(async ({ where, include }) => {
           const item = store.questionBankItems.find(
-            (q) => q.tenantId === where.tenantId && q.id === where.id && (where.deletedAt === undefined || q.deletedAt === where.deletedAt),
+            (q) =>
+              q.tenantId === where.tenantId &&
+              q.id === where.id &&
+              (where.deletedAt === undefined || q.deletedAt === where.deletedAt),
           );
           if (item && include?.answerKey) {
             const key = store.questionAnswerKeys.find((k) => k.questionId === item.id);
@@ -233,9 +240,11 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
           return key;
         }),
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.questionAnswerKeys.find(
-            (k) => k.tenantId === where.tenantId && k.questionId === where.questionId,
-          ) || null;
+          return (
+            store.questionAnswerKeys.find(
+              (k) => k.tenantId === where.tenantId && k.questionId === where.questionId,
+            ) || null
+          );
         }),
         findMany: vi.fn().mockImplementation(async ({ where }) => {
           return store.questionAnswerKeys.filter((k) => {
@@ -246,7 +255,9 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
         }),
         upsert: vi.fn().mockImplementation(async ({ where, update, create }) => {
           const index = store.questionAnswerKeys.findIndex(
-            (k) => k.tenantId === where.tenantId_questionId.tenantId && k.questionId === where.tenantId_questionId.questionId,
+            (k) =>
+              k.tenantId === where.tenantId_questionId.tenantId &&
+              k.questionId === where.tenantId_questionId.questionId,
           );
           if (index >= 0) {
             store.questionAnswerKeys[index] = { ...store.questionAnswerKeys[index], ...update };
@@ -265,7 +276,10 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
         }),
         findFirst: vi.fn().mockImplementation(async ({ where, include }) => {
           const exam = store.onlineExams.find(
-            (e) => e.tenantId === where.tenantId && e.id === where.id && (where.deletedAt === undefined || e.deletedAt === where.deletedAt),
+            (e) =>
+              e.tenantId === where.tenantId &&
+              e.id === where.id &&
+              (where.deletedAt === undefined || e.deletedAt === where.deletedAt),
           );
           if (!exam) return null;
           let result: any = { ...exam };
@@ -312,14 +326,17 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
       },
       onlineExamQuestion: {
         createMany: vi.fn().mockImplementation(async ({ data }) => {
-          data.forEach((d: any) => store.onlineExamQuestions.push({ id: `eq-${Date.now()}-${Math.random()}`, ...d }));
+          data.forEach((d: any) =>
+            store.onlineExamQuestions.push({ id: `eq-${Date.now()}-${Math.random()}`, ...d }),
+          );
           return { count: data.length };
         }),
         upsert: vi.fn().mockImplementation(async ({ where, update, create }) => {
           const index = store.onlineExamQuestions.findIndex(
-            (eq) => eq.tenantId === where.tenantId_examId_questionId.tenantId &&
-                    eq.examId === where.tenantId_examId_questionId.examId &&
-                    eq.questionId === where.tenantId_examId_questionId.questionId,
+            (eq) =>
+              eq.tenantId === where.tenantId_examId_questionId.tenantId &&
+              eq.examId === where.tenantId_examId_questionId.examId &&
+              eq.questionId === where.tenantId_examId_questionId.questionId,
           );
           if (index >= 0) {
             store.onlineExamQuestions[index] = { ...store.onlineExamQuestions[index], ...update };
@@ -341,9 +358,14 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
             });
         }),
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.onlineExamQuestions.find(
-            (eq) => eq.tenantId === where.tenantId && eq.examId === where.examId && eq.questionId === where.questionId,
-          ) || null;
+          return (
+            store.onlineExamQuestions.find(
+              (eq) =>
+                eq.tenantId === where.tenantId &&
+                eq.examId === where.examId &&
+                eq.questionId === where.questionId,
+            ) || null
+          );
         }),
       },
       onlineExamQuestionRule: {
@@ -356,6 +378,27 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
           return store.onlineExamQuestionRules.filter(
             (r) => r.tenantId === where.tenantId && r.examId === where.examId,
           );
+        }),
+        findFirst: vi.fn().mockImplementation(async ({ where }) => {
+          return (
+            store.onlineExamQuestionRules.find(
+              (r) =>
+                r.tenantId === where.tenantId &&
+                r.id === where.id &&
+                (!where.examId || r.examId === where.examId),
+            ) ?? null
+          );
+        }),
+        delete: vi.fn().mockImplementation(async ({ where }) => {
+          const { tenantId: tId, id } = where.tenantId_id;
+          const idx = store.onlineExamQuestionRules.findIndex(
+            (r) => r.tenantId === tId && r.id === id,
+          );
+          if (idx >= 0) {
+            const [removed] = store.onlineExamQuestionRules.splice(idx, 1);
+            return removed;
+          }
+          return null;
         }),
       },
       onlineExamAttempt: {
@@ -380,7 +423,10 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
               ...exam,
               examQuestions: store.onlineExamQuestions
                 .filter((eq) => eq.examId === exam?.id)
-                .map((eq) => ({ ...eq, question: store.questionBankItems.find((q) => q.id === eq.questionId) })),
+                .map((eq) => ({
+                  ...eq,
+                  question: store.questionBankItems.find((q) => q.id === eq.questionId),
+                })),
               rules: store.onlineExamQuestionRules.filter((r) => r.examId === exam?.id),
             };
           }
@@ -389,7 +435,10 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
               .filter((ans) => ans.attemptId === att.id)
               .map((ans) => {
                 if (include.answers?.include?.question) {
-                  return { ...ans, question: store.questionBankItems.find((q) => q.id === ans.questionId) };
+                  return {
+                    ...ans,
+                    question: store.questionBankItems.find((q) => q.id === ans.questionId),
+                  };
                 }
                 return ans;
               });
@@ -422,9 +471,10 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
         }),
         upsert: vi.fn().mockImplementation(async ({ where, update, create }) => {
           const index = store.onlineExamAnswers.findIndex(
-            (ans) => ans.tenantId === where.tenantId_attemptId_questionId.tenantId &&
-                     ans.attemptId === where.tenantId_attemptId_questionId.attemptId &&
-                     ans.questionId === where.tenantId_attemptId_questionId.questionId,
+            (ans) =>
+              ans.tenantId === where.tenantId_attemptId_questionId.tenantId &&
+              ans.attemptId === where.tenantId_attemptId_questionId.attemptId &&
+              ans.questionId === where.tenantId_attemptId_questionId.questionId,
           );
           if (index >= 0) {
             store.onlineExamAnswers[index] = { ...store.onlineExamAnswers[index], ...update };
@@ -435,9 +485,14 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
           return created;
         }),
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.onlineExamAnswers.find(
-            (a) => a.tenantId === where.tenantId && a.attemptId === where.attemptId && a.questionId === where.questionId,
-          ) || null;
+          return (
+            store.onlineExamAnswers.find(
+              (a) =>
+                a.tenantId === where.tenantId &&
+                a.attemptId === where.attemptId &&
+                a.questionId === where.questionId,
+            ) || null
+          );
         }),
         findMany: vi.fn().mockImplementation(async ({ where }) => {
           return store.onlineExamAnswers.filter((a) => {
@@ -458,7 +513,11 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
       },
       onlineExamCheatingSignal: {
         create: vi.fn().mockImplementation(async ({ data }) => {
-          const signal = { id: `sig-${Date.now()}-${Math.random()}`, occurredAt: new Date(), ...data };
+          const signal = {
+            id: `sig-${Date.now()}-${Math.random()}`,
+            occurredAt: new Date(),
+            ...data,
+          };
           store.onlineExamCheatingSignals.push(signal);
           return signal;
         }),
@@ -471,12 +530,16 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
       onlineExamQuestionStat: {
         upsert: vi.fn().mockImplementation(async ({ where, update, create }) => {
           const index = store.onlineExamQuestionStats.findIndex(
-            (qs) => qs.tenantId === where.tenantId_examId_questionId.tenantId &&
-                    qs.examId === where.tenantId_examId_questionId.examId &&
-                    qs.questionId === where.tenantId_examId_questionId.questionId,
+            (qs) =>
+              qs.tenantId === where.tenantId_examId_questionId.tenantId &&
+              qs.examId === where.tenantId_examId_questionId.examId &&
+              qs.questionId === where.tenantId_examId_questionId.questionId,
           );
           if (index >= 0) {
-            store.onlineExamQuestionStats[index] = { ...store.onlineExamQuestionStats[index], ...update };
+            store.onlineExamQuestionStats[index] = {
+              ...store.onlineExamQuestionStats[index],
+              ...update,
+            };
             return store.onlineExamQuestionStats[index];
           }
           const created = { id: `stat-${Date.now()}`, ...create };
@@ -519,8 +582,8 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
       scoringService,
     );
     cheatingSignalsService = new CheatingSignalsService(mockTenantDb);
-    examStatsService = new ExamStatsService(mockTenantDb);
-    resultsBridgeService = new ExamResultsBridgeService(
+    _examStatsService = new ExamStatsService(mockTenantDb);
+    _resultsBridgeService = new ExamResultsBridgeService(
       mockTenantDb,
       mockAuditService,
       mockExamsApi,
@@ -724,11 +787,7 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
 
     it('rejects student attempting to access question bank directly', async () => {
       await expect(
-        questionBankService.listQuestions(
-          tenantA,
-          { page: 1, limit: 10 },
-          student1Principal,
-        ),
+        questionBankService.listQuestions(tenantA, { page: 1, limit: 10 }, student1Principal),
       ).rejects.toThrow(ForbiddenException);
     });
   });
@@ -954,7 +1013,7 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
   describe('Scoring Table & Negative Marking Matrix', () => {
     it('evaluates positive marks, negative penalty deductions, and floors negative score at 0', async () => {
       // Setup exam with 50% negative marking rate
-      const { exam, q1, q2 } = await setupStandardExam({ negativeMarkingRate: 0.5 });
+      const { exam, q1 } = await setupStandardExam({ negativeMarkingRate: 0.5 });
 
       const session = await attemptFlowService.startAttempt(
         tenantA,
@@ -1009,9 +1068,7 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
         session.attemptId,
         {
           sessionToken: session.activeSessionToken,
-          answers: [
-            { questionId: q3.id, selectedOptionIds: ['opt-3-a', 'opt-3-b', 'opt-3-d'] },
-          ],
+          answers: [{ questionId: q3.id, selectedOptionIds: ['opt-3-a', 'opt-3-b', 'opt-3-d'] }],
         },
         student1Principal,
       );
@@ -1092,7 +1149,9 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
   // ==========================================================================
   describe('IDOR & Access Isolation', () => {
     it('prevents a student from viewing another student’s exam attempt', async () => {
-      const { exam } = await setupStandardExam({ showResultsPolicy: ShowResultsPolicy.IMMEDIATELY });
+      const { exam } = await setupStandardExam({
+        showResultsPolicy: ShowResultsPolicy.IMMEDIATELY,
+      });
 
       const session1 = await attemptFlowService.startAttempt(
         tenantA,
@@ -1161,7 +1220,11 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
 
       // Create 500 in-memory student attempts
       const concurrentCount = 500;
-      const attemptConfigs: Array<{ attemptId: string; token: string; studentPrincipal: AuthenticatedPrincipal }> = [];
+      const attemptConfigs: Array<{
+        attemptId: string;
+        token: string;
+        studentPrincipal: AuthenticatedPrincipal;
+      }> = [];
 
       for (let i = 0; i < concurrentCount; i++) {
         const studentUid = `mock-student-uid-${i}`;
@@ -1195,17 +1258,19 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
       }
 
       // Mock student resolver for load test
-      mockStudentsService.getStudentByUserId.mockImplementation(async (_t: string, userId: string) => {
-        const index = userId.replace('mock-student-uid-', '');
-        return {
-          id: `mock-student-${index}`,
-          tenantId: tenantA,
-          studentCode: `STD-${index}`,
-          nameEn: `Student ${index}`,
-          currentLevelId: 'lvl-class-10',
-          currentSectionId: 'sec-alpha',
-        };
-      });
+      mockStudentsService.getStudentByUserId.mockImplementation(
+        async (_t: string, userId: string) => {
+          const index = userId.replace('mock-student-uid-', '');
+          return {
+            id: `mock-student-${index}`,
+            tenantId: tenantA,
+            studentCode: `STD-${index}`,
+            nameEn: `Student ${index}`,
+            currentLevelId: 'lvl-class-10',
+            currentSectionId: 'sec-alpha',
+          };
+        },
+      );
 
       // Fire 500 concurrent autosaves
       const startTime = Date.now();
@@ -1347,7 +1412,9 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
       };
       await expect(
         attemptFlowService.getAttemptResult(tenantA, session.attemptId, unauthorizedStaff),
-      ).rejects.toThrow('Access denied: You do not have permission to view full exam attempt details');
+      ).rejects.toThrow(
+        'Access denied: You do not have permission to view full exam attempt details',
+      );
     });
 
     it('sanitizes obfuscated HTML entities and active vectors in question text', () => {
@@ -1364,6 +1431,91 @@ describe('Online Exams Module Security & Adversarial Test Suite', () => {
       expect(sanitized).not.toContain('<math');
       expect(sanitized).not.toContain('<form');
       expect(sanitized).toContain('<p>Sample question</p>');
+    });
+
+    it('deletes dynamic question rules only on DRAFT exams and enforces tenant isolation', async () => {
+      const startTime = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const endTime = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
+
+      const exam = await examSetupService.createExam(
+        tenantA,
+        {
+          subjectId: store.subjects[0].id,
+          levelId: store.levels[0].id,
+          title: 'Rule Deletion Test Exam',
+          totalMarks: 50,
+          passMarks: 20,
+          negativeMarkingRate: 0,
+          durationMinutes: 30,
+          startTime,
+          endTime,
+          attemptsAllowed: 1,
+          showResultsPolicy: ShowResultsPolicy.AFTER_EXAM_END,
+          concurrencySetting: ExamConcurrencySetting.BLOCK_NEW,
+        },
+        teacherPrincipal,
+      );
+
+      const rule = await examSetupService.addQuestionRule(
+        tenantA,
+        exam.id,
+        {
+          tag: 'algebra',
+          difficulty: QuestionDifficulty.MEDIUM,
+          questionCount: 5,
+          pointsPerQuestion: 2,
+        },
+        teacherPrincipal,
+      );
+
+      // Cross-tenant delete must fail with NotFoundException
+      await expect(
+        examSetupService.deleteQuestionRule(tenantB, exam.id, rule.id, teacherPrincipal),
+      ).rejects.toThrow(NotFoundException);
+
+      // Same-tenant delete on DRAFT succeeds
+      const deleted = await examSetupService.deleteQuestionRule(
+        tenantA,
+        exam.id,
+        rule.id,
+        teacherPrincipal,
+      );
+      expect(deleted.success).toBe(true);
+
+      // Add another rule, publish exam, and verify deletion is blocked on PUBLISHED exams
+      const rule2 = await examSetupService.addQuestionRule(
+        tenantA,
+        exam.id,
+        {
+          difficulty: QuestionDifficulty.EASY,
+          questionCount: 5,
+          pointsPerQuestion: 1,
+        },
+        teacherPrincipal,
+      );
+      await examSetupService.publishExam(tenantA, exam.id, teacherPrincipal);
+
+      await expect(
+        examSetupService.deleteQuestionRule(tenantA, exam.id, rule2.id, teacherPrincipal),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('lists proctoring attempts scoped strictly to the owning tenant', async () => {
+      const { exam } = await setupStandardExam({ durationMinutes: 30 });
+      const session = await attemptFlowService.startAttempt(
+        tenantA,
+        exam.id,
+        {},
+        student1Principal,
+      );
+
+      const res = await cheatingSignalsService.listAttemptsForProctoring(tenantA, exam.id);
+      expect(res.exam.id).toBe(exam.id);
+      expect(res.attempts.some((a) => a.id === session.attemptId)).toBe(true);
+
+      await expect(
+        cheatingSignalsService.listAttemptsForProctoring(tenantB, exam.id),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 });

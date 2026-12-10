@@ -202,6 +202,7 @@ export class LmsMaterialService {
       let randomKey: string;
       let finalSize = buffer.length;
       let finalMime = magic.mimeType;
+      let checksumSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
 
       if (this.storageService) {
         const stored = await this.storageService.upload({
@@ -219,16 +220,18 @@ export class LmsMaterialService {
           mimeType: magic.mimeType,
           ext: magic.ext,
         });
-        randomKey = path.basename(stored.key);
+        randomKey = stored.key;
         finalSize = stored.sizeBytes;
         finalMime = stored.mimeType;
+        if (stored.sha256) {
+          checksumSha256 = stored.sha256;
+        }
       } else {
         randomKey = `${crypto.randomUUID()}.${magic.ext}`;
         const tenantDir = this.getTenantStorageDir(tenantId);
         const targetPath = path.join(tenantDir, randomKey);
         fs.writeFileSync(targetPath, buffer);
       }
-      const checksumSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
 
       const attachment = await tx.lmsLessonAttachment.create({
         data: {
@@ -305,6 +308,38 @@ export class LmsMaterialService {
         ) {
           throw new NotFoundException('Attachment is not available');
         }
+      } else if (principal.role === 'GUARDIAN') {
+        const guardian = await tx.guardian.findFirst({
+          where: { tenantId, userId: principal.userId },
+        });
+        if (!guardian) throw new ForbiddenException('Guardian profile not found');
+
+        const linked = await tx.studentGuardian.findMany({
+          where: { tenantId, guardianId: guardian.id },
+          select: { studentId: true },
+        });
+        const studentIds = linked.map((sg) => sg.studentId);
+        const isEnrolled = await tx.studentEnrollment.findFirst({
+          where: {
+            tenantId,
+            studentId: { in: studentIds },
+            sectionId: attachment.lesson.course.sectionId,
+            status: 'ACTIVE',
+          },
+        });
+        if (!isEnrolled) {
+          throw new ForbiddenException(
+            'Access denied: None of your children are enrolled in this course',
+          );
+        }
+
+        if (
+          attachment.lesson.status !== 'PUBLISHED' ||
+          attachment.lesson.course.status !== 'PUBLISHED' ||
+          !attachment.lesson.module.isPublished
+        ) {
+          throw new NotFoundException('Attachment is not available');
+        }
       }
 
       const expiresAt = Date.now() + DOWNLOAD_TOKEN_EXPIRATION_MS;
@@ -359,16 +394,39 @@ export class LmsMaterialService {
         throw new NotFoundException('Attachment not found');
       }
 
-      const tenantDir = this.getTenantStorageDir(tenantId);
-      const filePath = path.join(tenantDir, attachment.storageKey);
-      if (!fs.existsSync(filePath)) {
-        throw new NotFoundException('Attachment file not found on disk');
+      let buffer: Buffer | null = null;
+      let skipLegacyChecksum = false;
+
+      if (this.storageService) {
+        const objectKey = attachment.storageKey.includes('/')
+          ? attachment.storageKey
+          : `${tenantId}/lms-materials/${attachment.storageKey}`;
+        try {
+          const obj = await this.storageService.getBuffer(tenantId, objectKey);
+          buffer = obj.buffer;
+          // Legacy uploads prior to storing post-optimization sha256 saved only basename
+          if (!attachment.storageKey.includes('/')) {
+            skipLegacyChecksum = true;
+          }
+        } catch {
+          buffer = null;
+        }
       }
 
-      const buffer = fs.readFileSync(filePath);
-      const currentChecksum = crypto.createHash('sha256').update(buffer).digest('hex');
-      if (currentChecksum !== attachment.checksumSha256) {
-        throw new ForbiddenException('File integrity failure: SHA256 checksum mismatch');
+      if (!buffer) {
+        const tenantDir = this.getTenantStorageDir(tenantId);
+        const filePath = path.join(tenantDir, path.basename(attachment.storageKey));
+        if (!fs.existsSync(filePath)) {
+          throw new NotFoundException('Attachment file not found in storage');
+        }
+        buffer = fs.readFileSync(filePath);
+      }
+
+      if (!skipLegacyChecksum) {
+        const currentChecksum = crypto.createHash('sha256').update(buffer).digest('hex');
+        if (currentChecksum !== attachment.checksumSha256) {
+          throw new ForbiddenException('File integrity failure: SHA256 checksum mismatch');
+        }
       }
 
       return {

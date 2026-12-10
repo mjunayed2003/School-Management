@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Param,
   Post,
   Put,
@@ -57,12 +58,19 @@ interface RequestWithPrincipal extends Request {
 @RequiresFeature(APP_FEATURES.ONLINE_EXAMS)
 export class OnlineExamsController {
   constructor(
+    @Inject(QuestionBankService)
     private readonly questionBankService: QuestionBankService,
+    @Inject(ExamSetupService)
     private readonly examSetupService: ExamSetupService,
+    @Inject(AttemptFlowService)
     private readonly attemptFlowService: AttemptFlowService,
+    @Inject(ScoringService)
     private readonly scoringService: ScoringService,
+    @Inject(CheatingSignalsService)
     private readonly cheatingSignalsService: CheatingSignalsService,
+    @Inject(ExamStatsService)
     private readonly examStatsService: ExamStatsService,
+    @Inject(ExamResultsBridgeService)
     private readonly resultsBridgeService: ExamResultsBridgeService,
   ) {}
 
@@ -173,6 +181,17 @@ export class OnlineExamsController {
     const principal = req.user!;
     const dto = addQuestionRuleSchema.parse(body);
     return this.examSetupService.addQuestionRule(principal.tenantId, id, dto, principal);
+  }
+
+  @Delete('exams/:id/rules/:ruleId')
+  @RequireOnlineExamPermission(ONLINE_EXAM_PERMISSIONS.EXAM_MANAGE)
+  async deleteQuestionRule(
+    @Req() req: RequestWithPrincipal,
+    @Param('id') id: string,
+    @Param('ruleId') ruleId: string,
+  ) {
+    const principal = req.user!;
+    return this.examSetupService.deleteQuestionRule(principal.tenantId, id, ruleId, principal);
   }
 
   @Post('exams/:id/publish')
@@ -325,6 +344,13 @@ export class OnlineExamsController {
       dto.feedback ?? undefined,
       principal,
     );
+  }
+
+  @Get('exams/:id/proctoring-attempts')
+  @RequireOnlineExamPermission(ONLINE_EXAM_PERMISSIONS.EXAM_MANAGE)
+  async listProctoringAttempts(@Req() req: RequestWithPrincipal, @Param('id') examId: string) {
+    const principal = req.user!;
+    return this.cheatingSignalsService.listAttemptsForProctoring(principal.tenantId, examId);
   }
 
   @Get('proctoring/:attemptId/signals')
