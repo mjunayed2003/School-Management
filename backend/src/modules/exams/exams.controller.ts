@@ -241,6 +241,7 @@ export class ExamsController {
     @Res() res: Response,
     @Param('id') examId: string,
     @Param('studentId') studentId: string,
+    @Query('inline') inline?: string,
   ) {
     const pdfBuffer = await this.reportCardPdfService.generateReportCardPdf(
       req.user.tenantId,
@@ -249,10 +250,11 @@ export class ExamsController {
       req.user,
     );
 
+    const disposition = inline === '1' || inline === 'true' ? 'inline' : 'attachment';
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="report_card_${examId}_${studentId}.pdf"`,
+      `${disposition}; filename="report_card_${examId}_${studentId}.pdf"`,
     );
     res.send(pdfBuffer);
   }

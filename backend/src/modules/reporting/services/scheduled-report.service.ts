@@ -11,15 +11,9 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { appLogger } from '../../../core/logging/pino.logger.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { NotificationsPublicService } from '../../notifications/notifications.public-api.js';
-import type {
-  CreateScheduledReportDto,
-  UpdateScheduledReportDto,
-} from '../dto/schedule-report.dto.js';
-import {
-  AUDIT_ACTIONS,
-  REPORT_LIMITS,
-  REPORTING_PERMISSIONS,
-} from '../reporting.constants.js';
+import type { CreateScheduledReportDto } from '../dto/schedule-report.dto.js';
+import type { ReportFilterCriterion, ReportSortCriterion } from '../reporting.types.js';
+import { AUDIT_ACTIONS, REPORT_LIMITS, REPORTING_PERMISSIONS } from '../reporting.constants.js';
 import { DatasetRegistryService } from './dataset-registry.service.js';
 import { ReportExportService } from './report-export.service.js';
 import { SavedReportService } from './saved-report.service.js';
@@ -105,6 +99,85 @@ export class ScheduledReportService {
         });
 
         return schedule;
+      },
+    );
+  }
+
+  async listSchedules(tenantId: string, principal: AuthenticatedPrincipal) {
+    const isAdmin =
+      principal.role === 'SUPER_ADMIN' ||
+      principal.role === 'ADMIN' ||
+      principal.role === 'PRINCIPAL';
+
+    return this.tenantDb.run(
+      {
+        tenantId,
+        branchIds: principal.allowedBranchIds,
+        activeBranchId: principal.activeBranchId,
+        isOrgWide: principal.isOrgWide,
+      },
+      async (tx) => {
+        const where: Prisma.ScheduledReportWhereInput = {
+          tenantId,
+          ...(isAdmin ? {} : { createdById: principal.userId }),
+        };
+
+        if (!principal.isOrgWide && principal.activeBranchId) {
+          where.branchId = principal.activeBranchId;
+        }
+
+        return tx.scheduledReport.findMany({
+          where,
+          take: 50,
+          orderBy: { createdAt: 'desc' },
+          include: {
+            reportDefinition: {
+              select: { id: true, name: true, datasetId: true },
+            },
+          },
+        });
+      },
+    );
+  }
+
+  async deleteSchedule(tenantId: string, scheduleId: string, principal: AuthenticatedPrincipal) {
+    const isAdmin =
+      principal.role === 'SUPER_ADMIN' ||
+      principal.role === 'ADMIN' ||
+      principal.role === 'PRINCIPAL';
+
+    return this.tenantDb.run(
+      {
+        tenantId,
+        branchIds: principal.allowedBranchIds,
+        activeBranchId: principal.activeBranchId,
+        isOrgWide: principal.isOrgWide,
+      },
+      async (tx) => {
+        const existing = await tx.scheduledReport.findFirst({
+          where: { tenantId, id: scheduleId },
+        });
+        if (!existing) {
+          throw new NotFoundException(`Scheduled report '${scheduleId}' not found`);
+        }
+        if (!isAdmin && existing.createdById !== principal.userId) {
+          throw new ForbiddenException('Access denied: Cannot delete another user schedule');
+        }
+
+        await tx.scheduledReport.delete({
+          where: { tenantId_id: { tenantId, id: scheduleId } },
+        });
+
+        await this.auditService.record(tx, {
+          tenantId,
+          userId: principal.userId,
+          action: AUDIT_ACTIONS.SCHEDULED_REPORT_DELETED,
+          entityType: 'SCHEDULED_REPORT',
+          entityId: scheduleId,
+          newValues: { deleted: true },
+        });
+
+        return { deleted: true, id: scheduleId };
       },
     );
   }
@@ -270,7 +343,10 @@ export class ScheduledReportService {
               action: AUDIT_ACTIONS.SCHEDULED_REPORT_RECIPIENT_REJECTED,
               entityType: 'SCHEDULED_REPORT',
               entityId: scheduleId,
-              newValues: { rejectedEmail: email, reason: 'UNAUTHORIZED_EXTERNAL_EMAIL_OR_INACTIVE' },
+              newValues: {
+                rejectedEmail: email,
+                reason: 'UNAUTHORIZED_EXTERNAL_EMAIL_OR_INACTIVE',
+              },
             });
             return;
           }
@@ -320,8 +396,8 @@ export class ScheduledReportService {
           activeBranchId: schedule.branchId || undefined,
           isOrgWide: callerPrincipal.isOrgWide,
           selectedFields,
-          filters: def.filters as any,
-          sorts: def.sorts as any,
+          filters: (def.filters as unknown as ReportFilterCriterion[]) ?? [],
+          sorts: (def.sorts as unknown as ReportSortCriterion[]) ?? [],
           limit: REPORT_LIMITS.MAX_EXPORT_ROWS,
           offset: 0,
           principal: callerPrincipal,

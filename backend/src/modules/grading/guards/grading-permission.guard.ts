@@ -36,6 +36,7 @@ interface RequestWithPrincipal extends Request {
 @Injectable()
 export class GradingPermissionGuard implements CanActivate {
   constructor(
+    @Inject(Reflector)
     private readonly reflector: Reflector,
     @Optional()
     @Inject(TenantDbService)

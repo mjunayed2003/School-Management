@@ -72,9 +72,9 @@ export class LmsAssignmentService {
             select: {
               id: true,
               title: true,
-              level: { select: { id: true, name: true } },
+              level: { select: { id: true, name: true, nameBn: true } },
               section: { select: { id: true, name: true } },
-              subject: { select: { id: true, nameEn: true, nameBn: true } },
+              subject: { select: { id: true, name: true, nameEn: true, nameBn: true } },
               teacher: { select: { id: true, nameEn: true, nameBn: true, designation: true } },
             },
           },
@@ -100,10 +100,12 @@ export class LmsAssignmentService {
         createdAt: a.createdAt.toISOString(),
         courseTitle: a.course.title,
         className: a.course.level?.name ?? '',
+        classNameBn: a.course.level?.nameBn ?? a.course.level?.name ?? '',
         sectionName: a.course.section?.name ?? '',
-        subjectName: a.course.subject?.nameBn || a.course.subject?.nameEn || '',
+        subjectName:
+          a.course.subject?.nameBn || a.course.subject?.nameEn || a.course.subject?.name || '',
         teacherId: a.course.teacher?.id ?? '',
-        teacherName: a.course.teacher?.nameBn || a.course.teacher?.nameEn || 'Unknown Teacher',
+        teacherName: a.course.teacher?.nameBn || a.course.teacher?.nameEn || '',
         teacherDesignation: a.course.teacher?.designation ?? '',
       }));
     });

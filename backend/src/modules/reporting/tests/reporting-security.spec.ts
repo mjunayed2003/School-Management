@@ -1,20 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  TEST_TENANT_A,
-  TEST_TENANT_B,
-} from '../../../core/tenancy/test-utils/tenant-fixture.js';
+import { TEST_TENANT_A, TEST_TENANT_B } from '../../../core/tenancy/test-utils/tenant-fixture.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import {
-  AUDIT_ACTIONS,
-  REPORTING_PERMISSIONS,
-} from '../reporting.constants.js';
+import { AUDIT_ACTIONS, REPORTING_PERMISSIONS } from '../reporting.constants.js';
 import { DatasetRegistryService } from '../services/dataset-registry.service.js';
 import { ReportBuilderService } from '../services/report-builder.service.js';
 import {
@@ -303,7 +294,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
     const mockTenantDb = {
       run: vi.fn(async (context: any, callback: any) => {
         const tenantId = typeof context === 'string' ? context : context.tenantId;
-        const branchIds = context.branchIds || [];
+        const _branchIds = context.branchIds || [];
         const isOrgWide = context.isOrgWide ?? false;
         const activeBranchId = context.activeBranchId;
 
@@ -314,6 +305,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
               const items = mockDbData.students.filter((s) => {
                 if (s.tenantId !== tenantId) return false;
                 if (!isOrgWide && activeBranchId && s.branchId !== activeBranchId) return false;
+                if (args?.where?.branchId && s.branchId !== args.where.branchId) return false;
                 if (args?.where?.gender && s.gender !== args.where.gender) return false;
                 return true;
               });
@@ -335,31 +327,61 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
             ]),
           },
           invoice: {
-            count: vi.fn(async () => mockDbData.invoices.filter((i) => i.tenantId === tenantId).length),
-            findMany: vi.fn(async () =>
-              mockDbData.invoices.filter((i) => i.tenantId === tenantId),
+            count: vi.fn(
+              async () => mockDbData.invoices.filter((i) => i.tenantId === tenantId).length,
             ),
+            findMany: vi.fn(async () => mockDbData.invoices.filter((i) => i.tenantId === tenantId)),
           },
           examResult: {
-            count: vi.fn(async () => mockDbData.examResults.filter((r) => r.tenantId === tenantId).length),
+            count: vi.fn(
+              async () => mockDbData.examResults.filter((r) => r.tenantId === tenantId).length,
+            ),
             findMany: vi.fn(async () =>
               mockDbData.examResults.filter((r) => r.tenantId === tenantId),
             ),
           },
           teacher: {
-            count: vi.fn(async () => mockDbData.teachers.filter((t) => t.tenantId === tenantId).length),
-            findMany: vi.fn(async () =>
-              mockDbData.teachers.filter((t) => t.tenantId === tenantId),
+            count: vi.fn(
+              async () => mockDbData.teachers.filter((t) => t.tenantId === tenantId).length,
             ),
+            findFirst: vi.fn(
+              async (args: any) =>
+                mockDbData.teachers.find(
+                  (t) =>
+                    t.tenantId === tenantId &&
+                    (!args?.where?.userId || t.userId === args.where.userId),
+                ) || null,
+            ),
+            findMany: vi.fn(async () => mockDbData.teachers.filter((t) => t.tenantId === tenantId)),
+          },
+          staffAttendanceRecord: {
+            findMany: vi.fn(async () => []),
+          },
+          section: {
+            count: vi.fn(async () => 0),
+            findMany: vi.fn(async () => []),
+          },
+          sectionSubjectTeacher: {
+            findMany: vi.fn(async () => []),
+          },
+          exam: {
+            count: vi.fn(async () => 0),
+          },
+          lmsSubmission: {
+            count: vi.fn(async () => 0),
           },
           libraryIssue: {
-            count: vi.fn(async () => mockDbData.libraryIssues.filter((l) => l.tenantId === tenantId).length),
+            count: vi.fn(
+              async () => mockDbData.libraryIssues.filter((l) => l.tenantId === tenantId).length,
+            ),
             findMany: vi.fn(async () =>
               mockDbData.libraryIssues.filter((l) => l.tenantId === tenantId),
             ),
           },
           transportRoute: {
-            count: vi.fn(async () => mockDbData.transportRoutes.filter((r) => r.tenantId === tenantId).length),
+            count: vi.fn(
+              async () => mockDbData.transportRoutes.filter((r) => r.tenantId === tenantId).length,
+            ),
             findMany: vi.fn(async () =>
               mockDbData.transportRoutes.filter((r) => r.tenantId === tenantId),
             ),
@@ -381,7 +403,9 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
             ]),
           },
           branch: {
-            count: vi.fn(async () => mockDbData.branches.filter((b) => b.tenantId === tenantId).length),
+            count: vi.fn(
+              async () => mockDbData.branches.filter((b) => b.tenantId === tenantId).length,
+            ),
           },
           user: {
             findMany: vi.fn(async (args: any) => {
@@ -423,7 +447,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
                 ) || null
               );
             }),
-            findMany: vi.fn(async (args: any) => {
+            findMany: vi.fn(async (_args: any) => {
               return mockDbData.reportDefinitions.filter((r) => r.tenantId === tenantId);
             }),
             update: vi.fn(async ({ where, data }: any) => {
@@ -457,12 +481,21 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
               }
               return s || null;
             }),
+            findMany: vi.fn(async () =>
+              mockDbData.scheduledReports.filter((x) => x.tenantId === tenantId),
+            ),
             update: vi.fn(async ({ where, data }: any) => {
               const item = mockDbData.scheduledReports.find(
                 (x) => x.tenantId === tenantId && x.id === where.tenantId_id.id,
               );
               if (item) Object.assign(item, data);
               return item;
+            }),
+            delete: vi.fn(async ({ where }: any) => {
+              mockDbData.scheduledReports = mockDbData.scheduledReports.filter(
+                (x) => !(x.tenantId === tenantId && x.id === where.tenantId_id.id),
+              );
+              return { deleted: true };
             }),
           },
           reportExport: {
@@ -476,8 +509,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
                   (x) =>
                     x.tenantId === tenantId &&
                     x.id === args?.where?.id &&
-                    (!args?.where?.downloadToken ||
-                      x.downloadToken === args.where.downloadToken),
+                    (!args?.where?.downloadToken || x.downloadToken === args.where.downloadToken),
                 ) || null
               );
             }),
@@ -525,9 +557,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
     const mockConfigService = {
       get: vi.fn((key: string) => ({
         unwrap: () =>
-          key === 'redisUrl'
-            ? 'redis://localhost:6379'
-            : 'test-secret-reporting-key-321',
+          key === 'redisUrl' ? 'redis://localhost:6379' : 'test-secret-reporting-key-321',
       })),
     } as any;
 
@@ -563,11 +593,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
     } as any;
 
     datasetRegistry = new DatasetRegistryService();
-    reportBuilder = new ReportBuilderService(
-      mockTenantDb,
-      datasetRegistry,
-      mockAuditService,
-    );
+    reportBuilder = new ReportBuilderService(mockTenantDb, datasetRegistry, mockAuditService);
     exportService = new ReportExportService(
       mockTenantDb,
       datasetRegistry,
@@ -582,11 +608,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
       datasetRegistry,
       exportService,
     );
-    savedReportService = new SavedReportService(
-      mockTenantDb,
-      datasetRegistry,
-      mockAuditService,
-    );
+    savedReportService = new SavedReportService(mockTenantDb, datasetRegistry, mockAuditService);
     scheduledReportService = new ScheduledReportService(
       mockTenantDb,
       savedReportService,
@@ -595,10 +617,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
       mockAuditService,
       mockNotificationsService,
     );
-    dashboardService = new DashboardAggregateService(
-      mockTenantDb,
-      mockRedisService,
-    );
+    dashboardService = new DashboardAggregateService(mockTenantDb, mockRedisService);
     standardReportsService = new StandardReportsService(reportBuilder);
     govReportsService = new GovReportsService(mockTenantDb, mockAuditService);
   });
@@ -650,7 +669,9 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
 
       expect(res.rows.length).toBeGreaterThan(0);
       expect(res.rows[0]).toHaveProperty('healthAllergies');
-      expect(mockAuditLogs.some((l) => l.action === AUDIT_ACTIONS.REPORT_QUERY_EXECUTED)).toBe(true);
+      expect(mockAuditLogs.some((l) => l.action === AUDIT_ACTIONS.REPORT_QUERY_EXECUTED)).toBe(
+        true,
+      );
     });
   });
 
@@ -775,11 +796,11 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
 
   describe('4. Spreadsheet Formula Injection Neutralization', () => {
     it('neutralizes cells starting with =, +, -, @, \\t, %, | by prepending single quote', () => {
-      expect(sanitizeSpreadsheetCell('=cmd|\' /C calc\'!A0')).toBe('\'=cmd|\' /C calc\'!A0');
-      expect(sanitizeSpreadsheetCell('+1+2')).toBe('\'+1+2');
-      expect(sanitizeSpreadsheetCell('-500')).toBe('\'-500');
-      expect(sanitizeSpreadsheetCell('@SUM(A1:A10)')).toBe('\'@SUM(A1:A10)');
-      expect(sanitizeSpreadsheetCell('\tmaliciousTab')).toBe('\'\tmaliciousTab');
+      expect(sanitizeSpreadsheetCell("=cmd|' /C calc'!A0")).toBe("'=cmd|' /C calc'!A0");
+      expect(sanitizeSpreadsheetCell('+1+2')).toBe("'+1+2");
+      expect(sanitizeSpreadsheetCell('-500')).toBe("'-500");
+      expect(sanitizeSpreadsheetCell('@SUM(A1:A10)')).toBe("'@SUM(A1:A10)");
+      expect(sanitizeSpreadsheetCell('\tmaliciousTab')).toBe("'\tmaliciousTab");
       expect(sanitizeSpreadsheetCell('Regular Student Name')).toBe('Regular Student Name');
       expect(sanitizeSpreadsheetCell(null)).toBe('');
     });
@@ -838,7 +859,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
       const exportId = 'exp-123';
       const expEpoch = Math.floor(Date.now() / 1000) + 900;
       const payload = `${TENANT_A}:${exportId}:${token}:${expEpoch}`;
-      const sig = require('crypto')
+      const sig = crypto
         .createHmac('sha256', 'test-secret-reporting-key-321')
         .update(payload)
         .digest('hex');
@@ -875,13 +896,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
       const pastEpoch = Math.floor(Date.now() / 1000) - 100; // 100 seconds ago
 
       await expect(
-        exportService.verifyAndGetExportFile(
-          TENANT_A,
-          exportId,
-          token,
-          pastEpoch,
-          'fakesig',
-        ),
+        exportService.verifyAndGetExportFile(TENANT_A, exportId, token, pastEpoch, 'fakesig'),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -906,7 +921,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
       const exportId = 'exp-tenant-a';
       const futureEpoch = Math.floor(Date.now() / 1000) + 900;
       const payload = `${TENANT_A}:${exportId}:${token}:${futureEpoch}`;
-      const sig = require('crypto')
+      const sig = crypto
         .createHmac('sha256', 'test-secret-reporting-key-321')
         .update(payload)
         .digest('hex');
@@ -962,9 +977,7 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
 
       // Verify audit warning for rejected recipient
       expect(
-        mockAuditLogs.some(
-          (l) => l.action === AUDIT_ACTIONS.SCHEDULED_REPORT_RECIPIENT_REJECTED,
-        ),
+        mockAuditLogs.some((l) => l.action === AUDIT_ACTIONS.SCHEDULED_REPORT_RECIPIENT_REJECTED),
       ).toBe(true);
     });
   });
@@ -1017,8 +1030,12 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
       // Invalidate Tenant A
       await dashboardService.invalidateDashboardCache(TENANT_A, BRANCH_A1);
 
-      expect(mockRedisStore.has(`rpt:dash:${TENANT_A}:scope:branch_${BRANCH_A1}:ACCOUNTANT`)).toBe(false);
-      expect(mockRedisStore.has(`rpt:dash:${TENANT_B}:scope:branch_${BRANCH_B1}:ACCOUNTANT`)).toBe(true);
+      expect(mockRedisStore.has(`rpt:dash:${TENANT_A}:scope:branch_${BRANCH_A1}:ACCOUNTANT`)).toBe(
+        false,
+      );
+      expect(mockRedisStore.has(`rpt:dash:${TENANT_B}:scope:branch_${BRANCH_B1}:ACCOUNTANT`)).toBe(
+        true,
+      );
     });
   });
 
@@ -1258,6 +1275,48 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
       const orgWideKey = `rpt:dash:${TENANT_A}:scope:org_wide:PRINCIPAL`;
 
       expect(branchOrgKey).not.toBe(orgWideKey);
+    });
+
+    it('10.8: Dashboard aggregates compute real database values with zero hardcoded mock numbers', async () => {
+      const principalDash = await dashboardService.getDashboardMetrics(
+        TENANT_A,
+        'PRINCIPAL',
+        PRINCIPAL_ADMIN_A,
+        BRANCH_A1,
+        true,
+      );
+      expect(principalDash.metrics.totalStudents).toBe(1);
+      expect(principalDash.metrics.totalTeachers).toBe(1);
+      // Mock studentAttendanceRecord has 1 PRESENT row -> 100%, never hardcoded 92.5%
+      expect(principalDash.metrics.dailyAttendancePercentage).toBe(100);
+      // Mock staffAttendanceRecord is empty -> 0%, never hardcoded 96%
+      expect(principalDash.metrics.teacherAttendancePercentage).toBe(0);
+      // Mock examResults has 1 passing row -> 100%, never hardcoded 88.4%
+      expect(principalDash.metrics.publishedExamPassRate).toBe(100);
+
+      const teacherDash = await dashboardService.getDashboardMetrics(
+        TENANT_A,
+        'TEACHER',
+        PRINCIPAL_ADMIN_A,
+        BRANCH_A1,
+        true,
+      );
+      // Empty sections/exams/submissions -> real 0s, never hardcoded 4 / 2 / 15
+      expect(teacherDash.metrics.assignedSectionsCount).toBe(0);
+      expect(teacherDash.metrics.upcomingExamsCount).toBe(0);
+      expect(teacherDash.metrics.pendingGradingSubmissionsCount).toBe(0);
+
+      const ownerDash = await dashboardService.getDashboardMetrics(
+        TENANT_A,
+        'OWNER',
+        PRINCIPAL_ADMIN_A,
+        undefined,
+        true,
+      );
+      expect(ownerDash.metrics.totalBranchesCount).toBe(2);
+      expect(ownerDash.metrics.totalStudentsCount).toBe(2);
+      // Never hardcoded 450000000
+      expect(ownerDash.metrics.totalAnnualRevenuePoisha).not.toBe(450000000);
     });
   });
 });

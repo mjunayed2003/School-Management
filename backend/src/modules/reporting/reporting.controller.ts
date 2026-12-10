@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -88,6 +89,24 @@ export class ReportingController {
     return this.queueService.enqueueExport(tenantId, validated, user);
   }
 
+  @Get('exports')
+  @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_VIEW)
+  async listExports(@Req() req: RequestWithPrincipal) {
+    const user = req.user!;
+    const exportsList = await this.exportService.listRecentExports(user.tenantId, user);
+    return { exports: exportsList };
+  }
+
+  @Delete('exports/:exportId')
+  @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_EXPORT)
+  async deleteExport(
+    @Param('exportId', ParseUUIDPipe) exportId: string,
+    @Req() req: RequestWithPrincipal,
+  ) {
+    const user = req.user!;
+    return this.exportService.deleteExport(user.tenantId, exportId, user);
+  }
+
   @Get('exports/:exportId/download')
   async downloadExport(
     @Param('exportId') exportId: string,
@@ -95,6 +114,7 @@ export class ReportingController {
     @Query('token') token: string,
     @Query('exp') exp: string,
     @Query('sig') sig: string,
+    @Query('inline') inline: string | undefined,
     @Res() res: Response,
     @Req() req: RequestWithPrincipal,
   ) {
@@ -106,16 +126,20 @@ export class ReportingController {
     }
 
     const expEpoch = parseInt(exp, 10);
-    const { filePath, fileName, mimeType } = await this.exportService.verifyAndGetExportFile(
-      tenantId,
-      exportId,
-      token,
-      expEpoch,
-      sig,
+    const { filePath, buffer, fileName, mimeType } =
+      await this.exportService.verifyAndGetExportFile(tenantId, exportId, token, expEpoch, sig);
+
+    const disposition = inline === '1' || inline === 'true' ? 'inline' : 'attachment';
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader(
+      'Content-Disposition',
+      `${disposition}; filename="${encodeURIComponent(fileName)}"`,
     );
 
-    res.setHeader('Content-Type', mimeType);
-    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(fileName)}"`);
+    if (buffer) {
+      res.send(buffer);
+      return;
+    }
 
     const stream = fs.createReadStream(filePath);
     stream.pipe(res);
@@ -168,6 +192,14 @@ export class ReportingController {
     return this.savedReportService.deleteSavedReport(tenantId, id, user);
   }
 
+  @Get('schedules')
+  @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_VIEW)
+  async listSchedules(@Req() req: RequestWithPrincipal) {
+    const user = req.user!;
+    const schedules = await this.scheduledReportService.listSchedules(user.tenantId, user);
+    return { schedules };
+  }
+
   @Post('schedules')
   @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_SCHEDULE)
   async createSchedule(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
@@ -175,6 +207,13 @@ export class ReportingController {
     const tenantId = user.tenantId;
     const validated = CreateScheduledReportSchema.parse(body);
     return this.scheduledReportService.createSchedule(tenantId, validated, user);
+  }
+
+  @Delete('schedules/:id')
+  @RequireReportingPermission(REPORTING_PERMISSIONS.REPORT_SCHEDULE)
+  async deleteSchedule(@Param('id', ParseUUIDPipe) id: string, @Req() req: RequestWithPrincipal) {
+    const user = req.user!;
+    return this.scheduledReportService.deleteSchedule(user.tenantId, id, user);
   }
 
   @Post('schedules/:id/run')
@@ -190,6 +229,7 @@ export class ReportingController {
   async getDashboard(
     @Param('role') role: string,
     @Query('branchId') branchId: string | undefined,
+    @Query('refresh') refresh: string | undefined,
     @Req() req: RequestWithPrincipal,
   ) {
     const user = req.user!;
@@ -199,6 +239,7 @@ export class ReportingController {
       role.toUpperCase() as DashboardRoleType,
       user,
       branchId,
+      refresh === '1' || refresh === 'true',
     );
   }
 

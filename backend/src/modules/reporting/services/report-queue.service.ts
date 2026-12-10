@@ -111,7 +111,14 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
     tenantId: string,
     dto: RequestReportExportDto,
     principal: AuthenticatedPrincipal,
-  ): Promise<{ status: 'ENQUEUED' | 'PROCESSED_DIRECT'; jobId: string }> {
+  ): Promise<{
+    status: 'ENQUEUED' | 'PROCESSED_DIRECT';
+    jobId: string;
+    exportId?: string | undefined;
+    downloadUrl?: string | undefined;
+    rowCount?: number | undefined;
+    expiresAt?: string | undefined;
+  }> {
     // Validate branch authorization
     const activeBranchId = dto.branchId || principal.activeBranchId;
     if (activeBranchId && !principal.isOrgWide) {
@@ -154,17 +161,24 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
     }
 
     // Direct in-process fallback
-    await this.processExportJob({ tenantId, dto, principal });
-    return { status: 'PROCESSED_DIRECT', jobId: 'in-process' };
+    const generated = await this.processExportJob({ tenantId, dto, principal });
+    return {
+      status: 'PROCESSED_DIRECT',
+      jobId: generated?.exportId ?? 'in-process',
+      exportId: generated?.exportId,
+      downloadUrl: generated?.downloadUrl,
+      rowCount: generated?.rowCount,
+      expiresAt: generated?.expiresAt?.toISOString(),
+    };
   }
 
   /**
    * Processes the export job inside the tenant's RLS boundary.
    */
-  private async processExportJob(data: ReportExportJobData): Promise<void> {
+  private async processExportJob(data: ReportExportJobData) {
     const { tenantId, dto, principal } = data;
     const dataset = this.datasetRegistry.getDataset(dto.datasetId);
-    if (!dataset) return;
+    if (!dataset) return null;
 
     const hasSensitivePermission =
       principal.role === 'SUPER_ADMIN' ||
@@ -178,7 +192,7 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
       dto.includeSensitive,
     );
 
-    await this.tenantDb.run(
+    return this.tenantDb.run(
       {
         tenantId,
         branchIds: principal.allowedBranchIds,
@@ -199,7 +213,7 @@ export class ReportQueueService implements OnModuleInit, OnModuleDestroy {
           principal,
         });
 
-        await this.exportService.generateExport(
+        return this.exportService.generateExport(
           tenantId,
           dto,
           queryRes.rows,

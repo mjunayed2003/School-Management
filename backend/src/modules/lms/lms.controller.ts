@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   Post,
   Put,
@@ -56,12 +57,19 @@ interface RequestWithPrincipal {
 @RequiresFeature(APP_FEATURES.LMS)
 export class LmsController {
   constructor(
+    @Inject(LmsCourseService)
     private readonly courseService: LmsCourseService,
+    @Inject(LmsLessonService)
     private readonly lessonService: LmsLessonService,
+    @Inject(LmsMaterialService)
     private readonly materialService: LmsMaterialService,
+    @Inject(LmsAssignmentService)
     private readonly assignmentService: LmsAssignmentService,
+    @Inject(LmsLiveService)
     private readonly liveService: LmsLiveService,
+    @Inject(LmsProgressService)
     private readonly progressService: LmsProgressService,
+    @Inject(LmsDiscussionService)
     private readonly discussionService: LmsDiscussionService,
   ) {}
 

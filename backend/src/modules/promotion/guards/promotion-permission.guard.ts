@@ -2,6 +2,7 @@ import {
   type CanActivate,
   type ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
   SetMetadata,
 } from '@nestjs/common';
@@ -15,7 +16,7 @@ export const PROMOTION_PERMISSION_KEY = 'promotion_permission_action';
 export const RequirePromotionPermission = (action: PromotionPermissionAction) =>
   SetMetadata(PROMOTION_PERMISSION_KEY, action);
 
-const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN']);
+const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN', 'HEADMASTER']);
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -23,7 +24,10 @@ interface RequestWithPrincipal extends Request {
 
 @Injectable()
 export class PromotionPermissionGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    @Inject(Reflector)
+    private readonly reflector: Reflector,
+  ) {}
 
   canActivate(context: ExecutionContext): boolean {
     const requiredAction = this.reflector.getAllAndOverride<PromotionPermissionAction>(

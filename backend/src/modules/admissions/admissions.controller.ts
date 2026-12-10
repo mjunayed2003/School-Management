@@ -282,6 +282,14 @@ export class AdmissionsController {
     );
   }
 
+  @Get('merit-lists')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, AdmissionPermissionGuard)
+  @RequireAdmissionPermission('read')
+  async getMeritLists(@Req() req: RequestWithPrincipal, @Query('cycleId') cycleId?: string) {
+    const principal = req.user!;
+    return this.admissionsService.getMeritLists(principal.tenantId, cycleId);
+  }
+
   @Post('merit-lists/generate')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, AdmissionPermissionGuard)
   @RequireAdmissionPermission('manage')

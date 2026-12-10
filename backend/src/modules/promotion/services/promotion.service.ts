@@ -1,11 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -276,7 +269,22 @@ export class PromotionService {
         },
       });
 
+      let fallbackSectionId = dto.fromSectionId ?? '';
+      if (!fallbackSectionId) {
+        const levelSec = await tx.section.findFirst({
+          where: { tenantId, levelId: dto.fromLevelId, deletedAt: null },
+          select: { id: true },
+        });
+        fallbackSectionId = levelSec?.id ?? '';
+      }
+
       for (const item of evaluatedList) {
+        const resolvedFromSectionId = item.fromSectionId || fallbackSectionId;
+        if (!resolvedFromSectionId) {
+          throw new BadRequestException(
+            'A valid section is required for the selected class before running promotion preview.',
+          );
+        }
         await tx.promotionStudentAction.create({
           data: {
             tenantId,
@@ -284,8 +292,7 @@ export class PromotionService {
             studentId: item.studentId,
             action: item.proposedAction,
             fromLevelId: item.fromLevelId,
-            fromSectionId:
-              item.fromSectionId || dto.fromSectionId || '00000000-0000-0000-0000-000000000000',
+            fromSectionId: resolvedFromSectionId,
             fromRollNumber: item.fromRollNumber,
             targetLevelId: item.targetLevelId ?? null,
             targetSectionId: item.targetSectionId ?? null,
@@ -650,6 +657,24 @@ export class PromotionService {
         rolledBackAt: updated.rolledBackAt,
         rollbackReason: updated.rollbackReason,
       };
+    });
+  }
+
+  /**
+   * Lists recent promotion batches for the tenant (RLS-enforced).
+   */
+  async listBatches(tenantId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.promotionBatch.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        include: {
+          fromAcademicYear: { select: { id: true, name: true } },
+          toAcademicYear: { select: { id: true, name: true } },
+          fromLevel: { select: { id: true, name: true, nameBn: true } },
+        },
+      });
     });
   }
 

@@ -4,7 +4,9 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Req,
@@ -31,10 +33,19 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
+function serializeBigInts<T>(value: T): T {
+  return JSON.parse(
+    JSON.stringify(value, (_k, v: unknown) => (typeof v === 'bigint' ? Number(v) : v)),
+  ) as T;
+}
+
 @Controller(['promotion', 'api/v1/promotion'])
 @UseGuards(JwtAuthGuard, TenantAuthGuard, PromotionPermissionGuard)
 export class PromotionController {
-  constructor(private readonly promotionService: PromotionService) {}
+  constructor(
+    @Inject(PromotionService)
+    private readonly promotionService: PromotionService,
+  ) {}
 
   @Post('rules')
   @HttpCode(HttpStatus.OK)
@@ -48,7 +59,10 @@ export class PromotionController {
   @Get('rules/:fromLevelId')
   @HttpCode(HttpStatus.OK)
   @RequirePromotionPermission('promotion.run')
-  async getRule(@Req() req: RequestWithPrincipal, @Param('fromLevelId') fromLevelId: string) {
+  async getRule(
+    @Req() req: RequestWithPrincipal,
+    @Param('fromLevelId', ParseUUIDPipe) fromLevelId: string,
+  ) {
     const principal = req.user!;
     return this.promotionService.getRule(principal.tenantId, fromLevelId);
   }
@@ -59,15 +73,26 @@ export class PromotionController {
   async previewPromotion(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = PromotionPreviewQuerySchema.parse(body);
-    return this.promotionService.previewPromotion(principal.tenantId, dto, principal);
+    const result = await this.promotionService.previewPromotion(principal.tenantId, dto, principal);
+    return serializeBigInts(result);
+  }
+
+  @Get('batches')
+  @HttpCode(HttpStatus.OK)
+  @RequirePromotionPermission('promotion.run')
+  async listBatches(@Req() req: RequestWithPrincipal) {
+    const principal = req.user!;
+    const batches = await this.promotionService.listBatches(principal.tenantId);
+    return { batches: serializeBigInts(batches) };
   }
 
   @Get('batches/:id')
   @HttpCode(HttpStatus.OK)
   @RequirePromotionPermission('promotion.run')
-  async getBatch(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async getBatch(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
-    return this.promotionService.getBatch(principal.tenantId, id);
+    const batch = await this.promotionService.getBatch(principal.tenantId, id);
+    return serializeBigInts(batch);
   }
 
   @Patch('batches/:id/override')
@@ -75,12 +100,18 @@ export class PromotionController {
   @RequirePromotionPermission('promotion.run')
   async overrideAction(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
     const dto = PromotionOverrideActionSchema.parse(body);
-    return this.promotionService.overrideStudentAction(principal.tenantId, id, dto, principal);
+    const updated = await this.promotionService.overrideStudentAction(
+      principal.tenantId,
+      id,
+      dto,
+      principal,
+    );
+    return serializeBigInts(updated);
   }
 
   @Post('batches/commit')

@@ -40,10 +40,11 @@ export class ReportingPermissionGuard implements CanActivate {
       throw new ForbiddenException('Authentication required');
     }
 
-    // Platform Super Admin / Tenant Admin has all reporting permissions
+    // Platform Super Admin / Tenant Leadership has all reporting permissions
     if (
       user.role === 'SUPER_ADMIN' ||
       user.role === 'ADMIN' ||
+      user.role === 'OWNER' ||
       user.role === 'PRINCIPAL' ||
       user.role === 'HEADMASTER'
     ) {

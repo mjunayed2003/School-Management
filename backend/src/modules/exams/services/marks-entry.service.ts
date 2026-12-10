@@ -108,11 +108,19 @@ export class MarksEntryService {
           }
         }
       } else {
-        // Fallback or admin actor
-        const teacher = await tx.teacher.findFirst({
-          where: { tenantId, userId: principal.userId },
+        // Admin / Principal actor: resolve their Teacher profile or any active tenant teacher for FK safety
+        const ownTeacher = await tx.teacher.findFirst({
+          where: { tenantId, userId: principal.userId, deletedAt: null },
         });
-        teacherId = teacher?.id ?? '00000000-0000-0000-0000-000000000000';
+        if (ownTeacher) {
+          teacherId = ownTeacher.id;
+        } else {
+          const fallbackTeacher = await tx.teacher.findFirst({
+            where: { tenantId, deletedAt: null },
+            select: { id: true },
+          });
+          teacherId = fallbackTeacher?.id ?? '';
+        }
       }
 
       // 3. Check existing submission status (if LOCKED, reject edits)
@@ -211,7 +219,16 @@ export class MarksEntryService {
       // 6. Save marks and update submission status
       const submissionStatus = dto.saveAsDraft ? 'DRAFT' : 'SUBMITTED';
 
-      let submissionRecord;
+      let resolvedSectionId = schedule.sectionId ?? '';
+      if (!resolvedSectionId && tx.section?.findFirst) {
+        const levelSection = await tx.section.findFirst({
+          where: { tenantId, levelId: schedule.levelId, deletedAt: null },
+          select: { id: true },
+        });
+        resolvedSectionId = levelSection?.id ?? '';
+      }
+
+      let submissionRecord: { id: string; status: string } | null = null;
       if (existingSubmission) {
         submissionRecord = await tx.examMarksSubmission.update({
           where: { tenantId_id: { tenantId, id: existingSubmission.id } },
@@ -221,15 +238,15 @@ export class MarksEntryService {
             submittedById: dto.saveAsDraft ? null : principal.userId,
           },
         });
-      } else {
+      } else if (resolvedSectionId && teacherId) {
         submissionRecord = await tx.examMarksSubmission.create({
           data: {
             tenantId,
             examId: schedule.examId,
             examScheduleId: schedule.id,
-            sectionId: schedule.sectionId ?? '00000000-0000-0000-0000-000000000000',
+            sectionId: resolvedSectionId,
             subjectId: schedule.subjectId,
-            teacherId: teacherId || '00000000-0000-0000-0000-000000000000',
+            teacherId,
             status: submissionStatus,
             submittedAt: dto.saveAsDraft ? null : new Date(),
             submittedById: dto.saveAsDraft ? null : principal.userId,
@@ -286,6 +303,7 @@ export class MarksEntryService {
       }
 
       // Append-only audit record
+      const auditEntityId = submissionRecord?.id ?? schedule.id;
       const lastAudit = await tx.auditLog.findFirst({
         where: { tenantId },
         orderBy: { sequenceNumber: 'desc' },
@@ -296,7 +314,7 @@ export class MarksEntryService {
           userId: principal.userId,
           action: 'EXAM_MARKS_ENTERED',
           entityType: 'ExamMarksSubmission',
-          entityId: submissionRecord.id,
+          entityId: auditEntityId,
           newValues: {
             scheduleId: schedule.id,
             status: submissionStatus,
@@ -304,7 +322,7 @@ export class MarksEntryService {
           },
           ipAddress: '127.0.0.1',
           sequenceNumber: (lastAudit?.sequenceNumber ?? 0n) + 1n,
-          hash: `audit-marks-${submissionRecord.id}-${Date.now()}`,
+          hash: `audit-marks-${auditEntityId}-${Date.now()}`,
         },
       });
 

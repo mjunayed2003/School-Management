@@ -716,6 +716,29 @@ export class AdmissionsService {
   // 4. MERIT LIST GENERATION & FREEZING
   // ============================================================================
 
+  async getMeritLists(tenantId: string, cycleId?: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      return tx.admissionMeritList.findMany({
+        where: {
+          tenantId,
+          deletedAt: null,
+          ...(cycleId ? { cycleId } : {}),
+        },
+        include: {
+          cycle: {
+            select: {
+              id: true,
+              name: true,
+              level: { select: { id: true, name: true, nameBn: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      });
+    });
+  }
+
   async generateMeritList(
     tenantId: string,
     dto: GenerateMeritListDto,

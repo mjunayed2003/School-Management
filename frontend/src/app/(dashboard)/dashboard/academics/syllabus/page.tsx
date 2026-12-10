@@ -3,8 +3,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Modal, Select, Textarea } from '@/components/ui';
+import { AlertTriangleIcon, CheckCircleIcon, XIcon } from '@/components/ui/icons';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { apiClient } from '@/lib/api-client';
+import { formatDigits } from '@/lib/i18n/formatters';
+import { apiClient, ApiClientError } from '@/lib/api-client';
 
 interface LmsLesson {
   id: string;
@@ -33,7 +35,7 @@ interface LmsCourse {
   levelId?: string;
   sectionId?: string;
   subjectId?: string;
-  level?: { name?: string };
+  level?: { name?: string; nameBn?: string };
   section?: { name?: string };
   subject?: { name?: string; nameEn?: string; nameBn?: string };
   modules?: LmsModule[];
@@ -47,7 +49,13 @@ interface AcademicYearOption {
 interface LevelOption {
   id: string;
   name: string;
-  sections?: { id: string; name: string }[];
+  nameBn?: string;
+}
+
+interface SectionOption {
+  id: string;
+  name: string;
+  levelId?: string;
 }
 
 interface SubjectOption {
@@ -59,8 +67,11 @@ interface SubjectOption {
 
 interface TeacherOption {
   id: string;
+  nameEn?: string;
+  nameBn?: string;
   fullName?: string;
   name?: string;
+  designation?: string;
   user?: { id?: string; fullName?: string };
 }
 
@@ -75,7 +86,7 @@ function unwrapArray<T>(res: unknown): T[] {
 }
 
 export default function SyllabusCoveragePage() {
-  const { bi } = useDashboardI18n();
+  const { locale, bi } = useDashboardI18n();
 
   const [courses, setCourses] = useState<LmsCourse[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
@@ -83,11 +94,13 @@ export default function SyllabusCoveragePage() {
 
   const [years, setYears] = useState<AcademicYearOption[]>([]);
   const [levels, setLevels] = useState<LevelOption[]>([]);
+  const [sections, setSections] = useState<SectionOption[]>([]);
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
   const [teachers, setTeachers] = useState<TeacherOption[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [togglingLessonId, setTogglingLessonId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -118,23 +131,27 @@ export default function SyllabusCoveragePage() {
     setLoading(true);
     setError(null);
     try {
-      const [coursesRes, yearsRes, levelsRes, subjectsRes, teachersRes] = await Promise.all([
-        apiClient.get<unknown>('/api/v1/lms/courses'),
-        apiClient.get<unknown>('/api/v1/academic-structure/years').catch(() => []),
-        apiClient.get<unknown>('/api/v1/academic-structure/levels').catch(() => []),
-        apiClient.get<unknown>('/api/v1/academic-structure/subjects').catch(() => []),
-        apiClient.get<unknown>('/api/v1/teachers?limit=100').catch(() => []),
-      ]);
+      const [coursesRes, yearsRes, levelsRes, sectionsRes, subjectsRes, teachersRes] =
+        await Promise.all([
+          apiClient.get<unknown>('/api/v1/lms/courses'),
+          apiClient.get<unknown>('/api/v1/academic-structure/years').catch(() => []),
+          apiClient.get<unknown>('/api/v1/academic-structure/levels').catch(() => []),
+          apiClient.get<unknown>('/api/v1/academic-structure/sections').catch(() => []),
+          apiClient.get<unknown>('/api/v1/academic-structure/subjects').catch(() => []),
+          apiClient.get<unknown>('/api/v1/teachers?limit=100').catch(() => []),
+        ]);
 
       const courseList = unwrapArray<LmsCourse>(coursesRes);
       const yearList = unwrapArray<AcademicYearOption>(yearsRes);
       const levelList = unwrapArray<LevelOption>(levelsRes);
+      const sectionList = unwrapArray<SectionOption>(sectionsRes);
       const subjectList = unwrapArray<SubjectOption>(subjectsRes);
       const teacherList = unwrapArray<TeacherOption>(teachersRes);
 
       setCourses(courseList);
       setYears(yearList);
       setLevels(levelList);
+      setSections(sectionList);
       setSubjects(subjectList);
       setTeachers(teacherList);
 
@@ -143,19 +160,26 @@ export default function SyllabusCoveragePage() {
       }
       if (yearList.length > 0 && !courseYearId) setCourseYearId(yearList[0]!.id);
       if (levelList.length > 0 && !courseLevelId) {
-        setCourseLevelId(levelList[0]!.id);
-        if (levelList[0]!.sections?.[0]) setCourseSectionId(levelList[0]!.sections[0].id);
+        const firstLevelId = levelList[0]!.id;
+        setCourseLevelId(firstLevelId);
+        const matchingSec = sectionList.find((s) => s.levelId === firstLevelId) ?? sectionList[0];
+        if (matchingSec) setCourseSectionId(matchingSec.id);
       }
       if (subjectList.length > 0 && !courseSubjectId) setCourseSubjectId(subjectList[0]!.id);
+      // LmsCourse.teacherId references Teacher.id (NOT User.id)
       if (teacherList.length > 0 && !courseTeacherId) {
-        setCourseTeacherId(teacherList[0]!.user?.id || teacherList[0]!.id);
+        setCourseTeacherId(teacherList[0]!.id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load syllabus courses');
+      setError(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to load syllabus courses.', 'সিলেবাস কোর্স লোড করা যায়নি।'),
+      );
     } finally {
       setLoading(false);
     }
-  }, [selectedCourseId, courseYearId, courseLevelId, courseSubjectId, courseTeacherId]);
+  }, [selectedCourseId, courseYearId, courseLevelId, courseSubjectId, courseTeacherId, bi]);
 
   const loadCourseDetail = useCallback(
     async (courseId: string) => {
@@ -173,11 +197,13 @@ export default function SyllabusCoveragePage() {
         }
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : 'Failed to load syllabus chapters and lessons',
+          err instanceof ApiClientError
+            ? err.userMessage
+            : bi('Failed to load syllabus chapters and lessons.', 'অধ্যায় ও পাঠ লোড করা যায়নি।'),
         );
       }
     },
-    [lessonModuleId],
+    [lessonModuleId, bi],
   );
 
   useEffect(() => {
@@ -207,9 +233,17 @@ export default function SyllabusCoveragePage() {
     totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
 
   const availableSections = useMemo(() => {
-    const lvl = levels.find((l) => l.id === courseLevelId);
-    return lvl?.sections ?? [];
-  }, [levels, courseLevelId]);
+    const matched = sections.filter((s) => !courseLevelId || s.levelId === courseLevelId);
+    return matched.length > 0 ? matched : sections;
+  }, [sections, courseLevelId]);
+
+  const getTeacherLabel = (t: TeacherOption) => {
+    const primary =
+      locale === 'bn'
+        ? t.nameBn || t.nameEn || t.fullName || t.user?.fullName || t.name
+        : t.nameEn || t.nameBn || t.fullName || t.user?.fullName || t.name;
+    return primary || bi('Teacher', 'শিক্ষক');
+  };
 
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,11 +272,15 @@ export default function SyllabusCoveragePage() {
       });
       setCourseModalOpen(false);
       setCourseTitle('');
-      setFeedback(bi('Syllabus course created successfully!', 'সিলেবাস কোর্স সফলভাবে তৈরি হয়েছে!'));
+      setFeedback(bi('Syllabus course created successfully.', 'সিলেবাস কোর্স সফলভাবে তৈরি হয়েছে।'));
       await loadBase();
       if (created?.id) setSelectedCourseId(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create syllabus course');
+      setError(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to create syllabus course.', 'সিলেবাস কোর্স তৈরি করা যায়নি।'),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -263,10 +301,14 @@ export default function SyllabusCoveragePage() {
       setModuleModalOpen(false);
       setModuleTitle('');
       setModuleDesc('');
-      setFeedback(bi('Chapter / Unit added to syllabus!', 'নতুন অধ্যায় সিলেবাসে যুক্ত হয়েছে!'));
+      setFeedback(bi('Chapter added to syllabus.', 'নতুন অধ্যায় সিলেবাসে যুক্ত হয়েছে।'));
       await loadCourseDetail(selectedCourseId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add chapter');
+      setError(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to add chapter.', 'অধ্যায় যুক্ত করা যায়নি।'),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -292,6 +334,26 @@ export default function SyllabusCoveragePage() {
     setLessonModalOpen(true);
   };
 
+  const handleQuickToggleStatus = async (lesson: LmsLesson) => {
+    const nextStatus = lesson.status === 'PUBLISHED' ? 'DRAFT' : 'PUBLISHED';
+    setTogglingLessonId(lesson.id);
+    setError(null);
+    try {
+      await apiClient.put(`/api/v1/lms/lessons/${encodeURIComponent(lesson.id)}`, {
+        status: nextStatus,
+      });
+      if (selectedCourseId) await loadCourseDetail(selectedCourseId);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to update lesson status.', 'পাঠের অবস্থা পরিবর্তন করা যায়নি।'),
+      );
+    } finally {
+      setTogglingLessonId(null);
+    }
+  };
+
   const handleSaveLesson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lessonTitle.trim()) return;
@@ -306,11 +368,11 @@ export default function SyllabusCoveragePage() {
           content: lessonContent.trim(),
           status: lessonStatus,
         });
-        setFeedback(bi('Lesson plan updated!', 'পাঠপরিকল্পনা আপডেট হয়েছে!'));
+        setFeedback(bi('Lesson plan updated.', 'পাঠপরিকল্পনা আপডেট হয়েছে।'));
       } else {
         if (!lessonModuleId) {
           setError(
-            bi('Please create/select a chapter first.', 'প্রথমে একটি অধ্যায় তৈরি/নির্বাচন করুন।'),
+            bi('Please create or select a chapter first.', 'প্রথমে একটি অধ্যায় তৈরি বা নির্বাচন করুন।'),
           );
           setSubmitting(false);
           return;
@@ -320,69 +382,105 @@ export default function SyllabusCoveragePage() {
           ...(lessonSummary.trim() ? { summary: lessonSummary.trim() } : {}),
           ...(lessonContent.trim() ? { content: lessonContent.trim() } : {}),
         });
-        setFeedback(bi('Lesson plan created!', 'নতুন পাঠপরিকল্পনা তৈরি হয়েছে!'));
+        setFeedback(bi('Lesson plan created.', 'নতুন পাঠপরিকল্পনা তৈরি হয়েছে।'));
       }
       setLessonModalOpen(false);
       if (selectedCourseId) await loadCourseDetail(selectedCourseId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save lesson plan');
+      setError(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to save lesson plan.', 'পাঠপরিকল্পনা সংরক্ষণ করা যায়নি।'),
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-5 max-w-7xl mx-auto">
+      {/* Clean Header Card (PeopleDesk Green) */}
+      <div className="bg-white border border-slate-200/90 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            {bi('Syllabus & Lesson Plan Tracker', 'সিলেবাস ও পাঠপরিকল্পনা ট্র্যাকার')}
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+            {bi('Syllabus & Lesson Plans', 'সিলেবাস ও পাঠপরিকল্পনা')}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             {bi(
-              'Track live class-wise syllabus chapters, lesson plans, and completion progress from PostgreSQL.',
-              'শ্রেণি ও বিষয়ভিত্তিক সিলেবাস অধ্যায়, পাঠপরিকল্পনা এবং সম্পন্নতার অগ্রগতি পর্যবেক্ষণ করুন।',
+              'Organize class-wise chapters, lesson plans, and track syllabus completion progress.',
+              'শ্রেণি ও বিষয়ভিত্তিক সিলেবাস অধ্যায়, পাঠপরিকল্পনা এবং সম্পন্নতার অগ্রগতি পরিচালনা করুন।',
             )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Can permission="academic.manage">
-            <Button variant="outline" onClick={() => setCourseModalOpen(true)}>
-              {bi('+ New Syllabus Course', '+ নতুন সিলেবাস কোর্স')}
-            </Button>
-            <Button
-              variant="outline"
+            <button
+              type="button"
+              onClick={() => setCourseModalOpen(true)}
+              className="px-3.5 py-2 text-xs font-semibold border border-[#2E7D32] bg-white hover:bg-[#EDF7EE] text-[#2E7D32] cursor-pointer"
+            >
+              {bi('+ New Syllabus', '+ নতুন সিলেবাস')}
+            </button>
+            <button
+              type="button"
               disabled={!selectedCourseId}
               onClick={() => setModuleModalOpen(true)}
+              className="px-3.5 py-2 text-xs font-semibold border border-slate-300 bg-white hover:bg-[#EDF7EE] hover:border-[#2E7D32] hover:text-[#2E7D32] text-slate-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
-              {bi('+ Add Chapter / Unit', '+ অধ্যায় যোগ করুন')}
-            </Button>
-            <Button
-              variant="primary"
+              {bi('+ Add Chapter', '+ অধ্যায় যোগ')}
+            </button>
+            <button
+              type="button"
               disabled={!selectedCourseId || (courseDetail?.modules?.length ?? 0) === 0}
               onClick={openNewLessonModal}
+              className="px-3.5 py-2 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
-              {bi('+ Add New Lesson Plan', '+ নতুন পাঠপরিকল্পনা')}
-            </Button>
+              {bi('+ Add Lesson Plan', '+ নতুন পাঠপরিকল্পনা')}
+            </button>
           </Can>
         </div>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
-          ⚠️ {error}
+        <div
+          role="alert"
+          className="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangleIcon className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{error}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label={bi('Dismiss', 'বন্ধ করুন')}
+            className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
+          >
+            <XIcon className="w-4 h-4" />
+          </button>
         </div>
       )}
+
       {feedback && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
-          ✅ {feedback}
+        <div className="p-3.5 bg-[#EDF7EE] border border-emerald-200 text-[#2E7D32] text-xs font-medium flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircleIcon className="w-4 h-4 shrink-0" />
+            <span>{feedback}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label={bi('Dismiss', 'বন্ধ করুন')}
+            className="text-[#2E7D32] hover:text-[#1B5E20] p-1 cursor-pointer"
+          >
+            <XIcon className="w-4 h-4" />
+          </button>
         </div>
       )}
 
       {/* Selector & Progress Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="bg-white p-5 border border-slate-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-3">
           <Select
             label={bi('Select Syllabus Course', 'সিলেবাস কোর্স নির্বাচন করুন')}
             value={selectedCourseId}
@@ -394,43 +492,44 @@ export default function SyllabusCoveragePage() {
               },
               ...courses.map((c) => ({
                 value: c.id,
-                label: `${c.title}${c.level?.name ? ` (${c.level.name})` : ''}`,
+                label: `${c.title}${c.level?.name ? ` (${locale === 'bn' ? c.level.nameBn || c.level.name : c.level.name})` : ''}`,
               })),
             ]}
           />
           <p className="text-xs text-slate-500">
             {bi(
-              `Chapters: ${courseDetail?.modules?.length ?? 0} · Lessons: ${totalLessons}`,
-              `অধ্যায়: ${courseDetail?.modules?.length ?? 0} · পাঠ: ${totalLessons}`,
+              `Chapters: ${formatDigits(courseDetail?.modules?.length ?? 0, locale)} · Lessons: ${formatDigits(totalLessons, locale)}`,
+              `অধ্যায়: ${formatDigits(courseDetail?.modules?.length ?? 0, locale)} · পাঠ: ${formatDigits(totalLessons, locale)}`,
             )}
           </p>
         </div>
 
-        <div className="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-3">
+        <div className="lg:col-span-2 bg-white p-5 border border-slate-200/90 border-l-[3px] border-l-[#2E7D32] shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex flex-col justify-between space-y-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                {bi('Overall Syllabus Coverage', 'মোট সিলেবাস সম্পন্নতা')}
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                {bi('Syllabus Coverage Progress', 'সিলেবাস সম্পন্নতার অগ্রগতি')}
               </p>
-              <p className="text-3xl font-bold text-slate-900 mt-1">
-                {coveragePercent}%{' '}
-                <span className="text-sm font-normal text-slate-500">
-                  ({completedLessons} / {totalLessons} {bi('lessons published', 'পাঠ সম্পন্ন')})
+              <p className="text-3xl font-extrabold text-[#2E7D32] mt-1">
+                {formatDigits(coveragePercent, locale)}%{' '}
+                <span className="text-xs font-medium text-slate-500">
+                  ({formatDigits(completedLessons, locale)} / {formatDigits(totalLessons, locale)}{' '}
+                  {bi('completed', 'সম্পন্ন')})
                 </span>
               </p>
             </div>
-            <div className="flex gap-4 text-xs">
-              <span className="text-emerald-700 font-semibold">
-                ● {bi('Completed / Published', 'সম্পন্ন')}: {completedLessons}
+            <div className="flex gap-2 text-xs">
+              <span className="px-2.5 py-1 bg-[#EDF7EE] border border-emerald-200 text-[#2E7D32] font-semibold">
+                {bi('Completed', 'সম্পন্ন')}: {formatDigits(completedLessons, locale)}
               </span>
-              <span className="text-amber-700 font-semibold">
-                ● {bi('Planned / Draft', 'পরিকল্পিত')}: {draftLessons}
+              <span className="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
+                {bi('Planned', 'পরিকল্পিত')}: {formatDigits(draftLessons, locale)}
               </span>
             </div>
           </div>
-          <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+          <div className="w-full h-2.5 bg-slate-100 overflow-hidden">
             <div
-              className="h-full bg-emerald-500 transition-all duration-300"
+              className="h-full bg-[#2E7D32] transition-all duration-300"
               style={{ width: `${coveragePercent}%` }}
             />
           </div>
@@ -438,31 +537,45 @@ export default function SyllabusCoveragePage() {
       </div>
 
       {/* Lesson Plan Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-          <h2 className="text-base font-semibold text-slate-900">
+      <div className="bg-white border border-slate-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] overflow-hidden">
+        <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+          <h2 className="text-sm font-bold text-slate-900">
             {courseDetail
-              ? `${courseDetail.title}: ${bi('Detailed Lesson Plan List', 'বিস্তারিত পাঠপরিকল্পনা তালিকা')}`
-              : bi('Detailed Lesson Plan List', 'বিস্তারিত পাঠপরিকল্পনা তালিকা')}
+              ? `${courseDetail.title} — ${bi('Lesson Plans', 'পাঠপরিকল্পনা তালিকা')}`
+              : bi('Lesson Plans', 'পাঠপরিকল্পনা তালিকা')}
           </h2>
-          <span className="text-xs text-slate-500">
-            {bi(`Total Lessons: ${totalLessons}`, `মোট পাঠ: ${totalLessons}`)}
+          <span className="text-xs text-slate-500 font-semibold">
+            {bi(
+              `Total: ${formatDigits(totalLessons, locale)}`,
+              `মোট পাঠ: ${formatDigits(totalLessons, locale)}`,
+            )}
           </span>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-500">
+          <div className="p-8 text-center text-xs text-slate-400">
             {bi('Loading syllabus...', 'সিলেবাস লোড হচ্ছে...')}
           </div>
         ) : courses.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
-            {bi(
-              'No syllabus courses created yet. Click "+ New Syllabus Course" to get started.',
-              'এখনো কোনো সিলেবাস কোর্স তৈরি করা হয়নি। শুরু করতে "+ নতুন সিলেবাস কোর্স" বাটনে ক্লিক করুন।',
-            )}
+          <div className="p-10 text-center text-xs text-slate-500 space-y-3">
+            <p>
+              {bi(
+                'No syllabus courses created yet. Click "+ New Syllabus" to get started.',
+                'এখনো কোনো সিলেবাস কোর্স তৈরি করা হয়নি। শুরু করতে "+ নতুন সিলেবাস" ক্লিক করুন।',
+              )}
+            </p>
+            <Can permission="academic.manage">
+              <button
+                type="button"
+                onClick={() => setCourseModalOpen(true)}
+                className="px-4 py-2 bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold cursor-pointer"
+              >
+                {bi('+ Create First Syllabus', '+ প্রথম সিলেবাস তৈরি করুন')}
+              </button>
+            </Can>
           </div>
         ) : flatLessons.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
+          <div className="p-10 text-center text-xs text-slate-500">
             {bi(
               'No lesson plans in this syllabus yet. Add a Chapter first, then add Lesson Plans.',
               'এই সিলেবাসে এখনো কোনো পাঠপরিকল্পনা নেই। প্রথমে একটি অধ্যায় যোগ করুন, তারপর পাঠপরিকল্পনা যুক্ত করুন।',
@@ -470,49 +583,59 @@ export default function SyllabusCoveragePage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
                 <tr>
-                  <th className="py-3 px-4">{bi('Unit / Chapter & Topic', 'অধ্যায় ও টপিক')}</th>
-                  <th className="py-3 px-4">
-                    {bi('Learning Objective / Summary', 'শিখনফল / সারসংক্ষেপ')}
-                  </th>
+                  <th className="py-3 px-4">{bi('Chapter & Lesson Topic', 'অধ্যায় ও টপিক')}</th>
+                  <th className="py-3 px-4">{bi('Learning Objective', 'শিখনফল / সারসংক্ষেপ')}</th>
                   <th className="py-3 px-4">{bi('Status', 'অবস্থা')}</th>
-                  <th className="py-3 px-4 text-right">{bi('Action', 'অ্যাকশন')}</th>
+                  <th className="py-3 px-4 text-right">{bi('Actions', 'কার্যক্রম')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-800">
                 {flatLessons.map((lesson) => (
-                  <tr key={lesson.id} className="hover:bg-slate-50/70">
+                  <tr key={lesson.id} className="hover:bg-[#EDF7EE]/40">
                     <td className="py-3 px-4">
-                      <p className="font-semibold text-slate-900">{lesson.title}</p>
-                      <p className="text-xs text-slate-500">{lesson.unitTitle}</p>
+                      <p className="font-bold text-slate-900">{lesson.title}</p>
+                      <p className="text-[11px] text-slate-500">{lesson.unitTitle}</p>
                     </td>
-                    <td className="py-3 px-4 text-xs text-slate-600 max-w-md">
+                    <td className="py-3 px-4 text-slate-600 max-w-md">
                       {lesson.summary || lesson.content || '—'}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        className={`inline-block px-2 py-0.5 text-[11px] font-semibold border ${
                           lesson.status === 'PUBLISHED'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'bg-[#EDF7EE] text-[#2E7D32] border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
                         }`}
                       >
                         {lesson.status === 'PUBLISHED'
                           ? bi('Completed', 'সম্পন্ন')
-                          : bi('Planned (Draft)', 'পরিকল্পিত')}
+                          : bi('Planned', 'পরিকল্পিত')}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       <Can permission="academic.manage">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => openEditLessonModal(lesson)}
-                        >
-                          {bi('Edit', 'সম্পাদনা')}
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={togglingLessonId === lesson.id}
+                            onClick={() => void handleQuickToggleStatus(lesson)}
+                            className="px-2.5 py-1 border border-[#2E7D32] bg-white hover:bg-[#EDF7EE] text-[#2E7D32] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {lesson.status === 'PUBLISHED'
+                              ? bi('Mark Planned', 'পরিকল্পিত করুন')
+                              : bi('Mark Completed', 'সম্পন্ন করুন')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditLessonModal(lesson)}
+                            className="px-2.5 py-1 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                          >
+                            {bi('Edit', 'সম্পাদনা')}
+                          </button>
+                        </div>
                       </Can>
                     </td>
                   </tr>
@@ -528,12 +651,12 @@ export default function SyllabusCoveragePage() {
         <Modal
           isOpen={courseModalOpen}
           onClose={() => setCourseModalOpen(false)}
-          title={bi('Create New Syllabus Course', 'নতুন সিলেবাস কোর্স তৈরি করুন')}
+          title={bi('Create Syllabus Course', 'নতুন সিলেবাস কোর্স তৈরি করুন')}
         >
           <form onSubmit={(e) => void handleCreateCourse(e)} className="space-y-4">
             <Input
-              label={bi('Course / Syllabus Title *', 'কোর্স / সিলেবাসের শিরোনাম *')}
-              placeholder={bi('e.g., Class 9 Physics 2026', 'যেমন: নবম শ্রেণি পদার্থবিজ্ঞান ২০২৬')}
+              label={bi('Syllabus Title *', 'সিলেবাসের শিরোনাম *')}
+              placeholder={bi('e.g. Class 9 Physics 2026', 'যেমন: নবম শ্রেণি পদার্থবিজ্ঞান ২০২৬')}
               value={courseTitle}
               onChange={(e) => setCourseTitle(e.target.value)}
               required
@@ -545,7 +668,7 @@ export default function SyllabusCoveragePage() {
                 onChange={(e) => setCourseYearId(e.target.value)}
                 required
                 options={[
-                  { label: bi('-- Select Year --', '-- শিক্ষাবর্ষ --'), value: '' },
+                  { label: bi('Select Year', 'শিক্ষাবর্ষ নির্বাচন'), value: '' },
                   ...years.map((y) => ({ value: y.id, label: y.name })),
                 ]}
               />
@@ -553,14 +676,18 @@ export default function SyllabusCoveragePage() {
                 label={bi('Class / Level *', 'শ্রেণি *')}
                 value={courseLevelId}
                 onChange={(e) => {
-                  setCourseLevelId(e.target.value);
-                  const found = levels.find((l) => l.id === e.target.value);
-                  setCourseSectionId(found?.sections?.[0]?.id ?? '');
+                  const lvlId = e.target.value;
+                  setCourseLevelId(lvlId);
+                  const matchingSec = sections.find((s) => s.levelId === lvlId);
+                  setCourseSectionId(matchingSec?.id ?? sections[0]?.id ?? '');
                 }}
                 required
                 options={[
-                  { label: bi('-- Select Class --', '-- শ্রেণি --'), value: '' },
-                  ...levels.map((l) => ({ value: l.id, label: l.name })),
+                  { label: bi('Select Class', 'শ্রেণি নির্বাচন'), value: '' },
+                  ...levels.map((l) => ({
+                    value: l.id,
+                    label: locale === 'bn' ? l.nameBn || l.name : l.name,
+                  })),
                 ]}
               />
               <Select
@@ -569,7 +696,7 @@ export default function SyllabusCoveragePage() {
                 onChange={(e) => setCourseSectionId(e.target.value)}
                 required
                 options={[
-                  { label: bi('-- Select Section --', '-- সেকশন --'), value: '' },
+                  { label: bi('Select Section', 'সেকশন নির্বাচন'), value: '' },
                   ...availableSections.map((s) => ({ value: s.id, label: s.name })),
                 ]}
               />
@@ -579,10 +706,13 @@ export default function SyllabusCoveragePage() {
                 onChange={(e) => setCourseSubjectId(e.target.value)}
                 required
                 options={[
-                  { label: bi('-- Select Subject --', '-- বিষয় --'), value: '' },
+                  { label: bi('Select Subject', 'বিষয় নির্বাচন'), value: '' },
                   ...subjects.map((s) => ({
                     value: s.id,
-                    label: s.nameBn || s.nameEn || s.name || 'Subject',
+                    label:
+                      (locale === 'bn'
+                        ? s.nameBn || s.nameEn || s.name
+                        : s.nameEn || s.name || s.nameBn) || bi('Subject', 'বিষয়'),
                   })),
                 ]}
               />
@@ -593,15 +723,15 @@ export default function SyllabusCoveragePage() {
               onChange={(e) => setCourseTeacherId(e.target.value)}
               required
               options={[
-                { label: bi('-- Select Teacher --', '-- শিক্ষক নির্বাচন করুন --'), value: '' },
+                { label: bi('Select Teacher', 'শিক্ষক নির্বাচন করুন'), value: '' },
                 ...teachers.map((t) => ({
-                  value: t.user?.id || t.id,
-                  label: t.user?.fullName || t.fullName || t.name || 'Teacher',
+                  value: t.id,
+                  label: getTeacherLabel(t),
                 })),
               ]}
             />
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setCourseModalOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setCourseModalOpen(false)}>
                 {bi('Cancel', 'বাতিল')}
               </Button>
               <Button type="submit" variant="primary" disabled={submitting}>
@@ -623,8 +753,8 @@ export default function SyllabusCoveragePage() {
         >
           <form onSubmit={(e) => void handleCreateModule(e)} className="space-y-4">
             <Input
-              label={bi('Chapter / Unit Title *', 'অধ্যায়ের শিরোনাম *')}
-              placeholder={bi('e.g., Chapter 1: Measurement', 'যেমন: অধ্যায় ১: পরিমাপ')}
+              label={bi('Chapter Title *', 'অধ্যায়ের শিরোনাম *')}
+              placeholder={bi('e.g. Chapter 1: Measurement', 'যেমন: অধ্যায় ১: পরিমাপ')}
               value={moduleTitle}
               onChange={(e) => setModuleTitle(e.target.value)}
               required
@@ -636,13 +766,13 @@ export default function SyllabusCoveragePage() {
               rows={2}
             />
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setModuleModalOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setModuleModalOpen(false)}>
                 {bi('Cancel', 'বাতিল')}
               </Button>
               <Button type="submit" variant="primary" disabled={submitting}>
                 {submitting
                   ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
-                  : bi('Save Chapter', 'অধ্যায় সংরক্ষণ করুন')}
+                  : bi('Save Chapter', 'অধ্যায় সংরক্ষণ')}
               </Button>
             </div>
           </form>
@@ -656,8 +786,8 @@ export default function SyllabusCoveragePage() {
           onClose={() => setLessonModalOpen(false)}
           title={
             editingLessonId
-              ? bi('Edit Lesson Plan', 'পাঠপরিকল্পনা সম্পাদনা করুন')
-              : bi('Add New Lesson Plan', 'নতুন পাঠপরিকল্পনা যোগ করুন')
+              ? bi('Edit Lesson Plan', 'পাঠপরিকল্পনা সম্পাদনা')
+              : bi('Add Lesson Plan', 'নতুন পাঠপরিকল্পনা যোগ করুন')
           }
         >
           <form onSubmit={(e) => void handleSaveLesson(e)} className="space-y-4">
@@ -668,14 +798,14 @@ export default function SyllabusCoveragePage() {
                 onChange={(e) => setLessonModuleId(e.target.value)}
                 required
                 options={[
-                  { label: bi('-- Select Chapter --', '-- অধ্যায় নির্বাচন করুন --'), value: '' },
+                  { label: bi('Select Chapter', 'অধ্যায় নির্বাচন করুন'), value: '' },
                   ...(courseDetail?.modules ?? []).map((m) => ({ value: m.id, label: m.title })),
                 ]}
               />
             )}
             <Input
-              label={bi('Lesson Topic / Title *', 'পাঠের শিরোনাম *')}
-              placeholder={bi('e.g., Vernier Scale Practice', 'যেমন: ভার্নিয়ার স্কেলের ব্যবহার')}
+              label={bi('Lesson Topic *', 'পাঠের শিরোনাম *')}
+              placeholder={bi('e.g. Vernier Scale Practice', 'যেমন: ভার্নিয়ার স্কেলের ব্যবহার')}
               value={lessonTitle}
               onChange={(e) => setLessonTitle(e.target.value)}
               required
@@ -700,20 +830,20 @@ export default function SyllabusCoveragePage() {
                   setLessonStatus(e.target.value as 'DRAFT' | 'PUBLISHED' | 'ARCHIVED')
                 }
                 options={[
-                  { label: bi('Planned (Draft)', 'পরিকল্পিত (DRAFT)'), value: 'DRAFT' },
-                  { label: bi('Completed (Published)', 'সম্পন্ন (PUBLISHED)'), value: 'PUBLISHED' },
-                  { label: bi('Archived', 'আর্কাইভড (ARCHIVED)'), value: 'ARCHIVED' },
+                  { label: bi('Planned', 'পরিকল্পিত'), value: 'DRAFT' },
+                  { label: bi('Completed', 'সম্পন্ন'), value: 'PUBLISHED' },
+                  { label: bi('Archived', 'সংরক্ষিত'), value: 'ARCHIVED' },
                 ]}
               />
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setLessonModalOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setLessonModalOpen(false)}>
                 {bi('Cancel', 'বাতিল')}
               </Button>
               <Button type="submit" variant="primary" disabled={submitting}>
                 {submitting
                   ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
-                  : bi('Save Lesson Plan', 'পাঠপরিকল্পনা সংরক্ষণ করুন')}
+                  : bi('Save Lesson Plan', 'সংরক্ষণ করুন')}
               </Button>
             </div>
           </form>
