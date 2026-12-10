@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { CheckIcon } from '@/components/ui/icons';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 const ALL_WEEKDAYS = [
@@ -341,13 +342,14 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
                 key={day.key}
                 type="button"
                 onClick={() => toggleDay(defaultOffDays, day.key, setDefaultOffDays)}
-                className={`px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+                className={`px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                   active
                     ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
                     : 'bg-white text-slate-700 border-slate-300 hover:bg-[#EDF7EE]'
                 }`}
               >
-                {locale === 'bn' ? day.bn : day.shortEn} {active ? '✓' : ''}
+                <span>{locale === 'bn' ? day.bn : day.shortEn}</span>
+                {active && <CheckIcon className="w-3.5 h-3.5" />}
               </button>
             );
           })}
@@ -540,13 +542,14 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
                           key={day.key}
                           type="button"
                           onClick={() => toggleDay(editOffDays, day.key, setEditOffDays)}
-                          className={`px-3 py-1.5 text-xs font-semibold border cursor-pointer ${
+                          className={`px-3 py-1.5 text-xs font-semibold border cursor-pointer inline-flex items-center gap-1 ${
                             active
                               ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
                               : 'bg-white text-slate-700 border-slate-300 hover:bg-white'
                           }`}
                         >
-                          {locale === 'bn' ? day.bn : day.shortEn} {active ? '✓' : ''}
+                          <span>{locale === 'bn' ? day.bn : day.shortEn}</span>
+                          {active && <CheckIcon className="w-3 h-3" />}
                         </button>
                       );
                     })}

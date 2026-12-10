@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
@@ -165,11 +164,6 @@ export default function StudentRiskInsightsPage() {
       }
     >
       <div className="space-y-6">
-        <LiveApiSyncBadge
-          endpoint="/api/v1/students?limit=20"
-          label="Student Risk & Insights API"
-        />
-
         {/* Header + Mandatory Advisory Banner */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

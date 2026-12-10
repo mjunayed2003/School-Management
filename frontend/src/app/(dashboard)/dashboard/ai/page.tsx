@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -279,8 +278,6 @@ export default function AiGeneratorDashboardPage() {
       }
     >
       <div className="space-y-6">
-        <LiveApiSyncBadge endpoint="/api/v1/ai/drafts" label="AI Drafts & Generators API" />
-
         {/* Header */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -31,10 +31,10 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
           className={clsx(
-            'w-full px-3 py-2 border rounded-lg shadow-sm text-sm transition-colors focus:outline-none focus:ring-2',
+            'w-full px-3 py-2 border rounded-none shadow-sm text-sm transition-colors focus:outline-none focus:ring-2',
             error
               ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-200 text-rose-900 bg-rose-50/20'
-              : 'border-slate-300 focus:border-brand-primary focus:ring-brand-primary/20 text-slate-900 bg-white',
+              : 'border-slate-300 focus:border-[#2E7D32] focus:ring-[#2E7D32]/20 text-slate-900 bg-white',
             'disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed',
             className,
           )}

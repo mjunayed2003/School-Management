@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Select } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
@@ -179,8 +178,6 @@ export default function IdCardsPage() {
       }
     >
       <div className="space-y-6">
-        <LiveApiSyncBadge endpoint="/api/v1/id-cards" label="Student ID Cards API" />
-
         {/* Header */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>

@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Button, Input, Select, Textarea } from '@/components/ui/index';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -169,8 +168,6 @@ export default function KgAlbumsPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/kg/milestones/domains" label="KG Media Albums API" />
-
       <div>
         <div className="flex items-center gap-2 text-xs text-slate-500">
           <Link href="/dashboard/kg" className="hover:text-slate-700">

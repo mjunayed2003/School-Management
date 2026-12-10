@@ -4,8 +4,10 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Button, Input, Select, Modal } from '@/components/ui/index';
+import { CheckIcon, LockIcon, XIcon } from '@/components/ui/icons';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { UserProfileModal } from './_components/user-profile-modal';
 
 type UserTab = 'users' | 'roles' | 'audit';
 
@@ -65,6 +67,8 @@ export default function UsersAndRolesPage() {
 
   // 1. User Management State
   const [users, setUsers] = useState<UserListItem[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
 
   // Invite Modal
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -394,9 +398,10 @@ export default function UsersAndRolesPage() {
               <button
                 type="button"
                 onClick={() => setSuccessMessage(null)}
-                className="text-emerald-600 hover:text-emerald-900 ml-3"
+                className="text-emerald-600 hover:text-emerald-900 ml-3 inline-flex items-center"
+                aria-label={bi('Dismiss', 'বন্ধ করুন')}
               >
-                ✕
+                <XIcon className="w-4 h-4" />
               </button>
             </div>
             {lastInviteLink && (
@@ -416,7 +421,14 @@ export default function UsersAndRolesPage() {
                     }}
                     className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
                   >
-                    {copiedInvite ? bi('✓ Copied', '✓ কপি হয়েছে') : bi('Copy Link', 'লিংক কপি করুন')}
+                    {copiedInvite ? (
+                      <span className="inline-flex items-center gap-1">
+                        <CheckIcon className="w-3.5 h-3.5" />
+                        {bi('Copied', 'কপি হয়েছে')}
+                      </span>
+                    ) : (
+                      bi('Copy Link', 'লিংক কপি করুন')
+                    )}
                   </button>
                   <a
                     href={lastInviteLink}
@@ -479,14 +491,23 @@ export default function UsersAndRolesPage() {
               <h2 className="text-base font-bold text-slate-900">
                 {bi('Registered & Invited Users', 'নিবন্ধিত ও আমন্ত্রিত ব্যবহারকারী তালিকা')}
               </h2>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => setShowInviteModal(true)}
-              >
-                {bi('+ Invite User', '+ ব্যবহারকারী আমন্ত্রণ জানান')}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder={bi('Search by name, email or role...', 'নাম, ইমেইল বা রোল খুঁজুন...')}
+                  className="px-3 py-1.5 text-xs border border-slate-300 bg-white text-slate-900 w-56"
+                />
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setShowInviteModal(true)}
+                >
+                  {bi('+ Invite User', '+ ব্যবহারকারী আমন্ত্রণ জানান')}
+                </Button>
+              </div>
             </div>
 
             <div className="overflow-x-auto">
@@ -513,69 +534,102 @@ export default function UsersAndRolesPage() {
                       </th>
                       <th className="py-2.5 px-4 font-semibold">{bi('Status', 'স্ট্যাটাস')}</th>
                       <th className="py-2.5 px-4 font-semibold text-right">
-                        {bi('2FA Control', '২FA নিয়ন্ত্রণ')}
+                        {bi('Actions', 'অ্যাকশন')}
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {users.map((u) => (
-                      <tr key={u.id} className="hover:bg-slate-50/50">
-                        <td className="py-2.5 px-4">
-                          <p className="font-semibold text-slate-900">{u.name}</p>
-                          <p className="text-xs text-slate-500 font-mono">{u.email}</p>
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <span className="font-mono font-semibold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded text-xs">
-                            {u.role}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-center">
-                          <span
-                            className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
-                              u.twoFactorEnrolled
-                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}
-                          >
-                            {u.twoFactorEnrolled
-                              ? bi('✓ Active (On)', '✓ সক্রিয় (অন)')
-                              : bi('Inactive (Off)', 'নিষ্ক্রিয় (অফ)')}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4">
-                          <span
-                            className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                              u.status === 'ACTIVE'
-                                ? 'bg-emerald-100 text-emerald-900'
-                                : 'bg-slate-100 text-slate-800'
-                            }`}
-                          >
-                            {u.status}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-right">
-                          {u.isInvitation ? (
-                            <span className="text-[11px] text-slate-400">
-                              {bi('Awaiting signup', 'নিবন্ধনের অপেক্ষায়')}
+                    {users
+                      .filter((u) => {
+                        const q = userSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return [u.name, u.email, u.role, u.status]
+                          .join(' ')
+                          .toLowerCase()
+                          .includes(q);
+                      })
+                      .map((u) => (
+                        <tr key={u.id} className="hover:bg-slate-50/50">
+                          <td className="py-2.5 px-4">
+                            {u.isInvitation ? (
+                              <p className="font-semibold text-slate-900">{u.name}</p>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setViewingProfileUserId(u.id)}
+                                className="font-semibold text-slate-900 hover:text-[#2E7D32] hover:underline text-left cursor-pointer"
+                              >
+                                {u.name}
+                              </button>
+                            )}
+                            <p className="text-xs text-slate-500 font-mono">{u.email}</p>
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <span className="font-mono font-semibold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded text-xs">
+                              {u.role}
                             </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void handleToggleTwoFactor(u)}
-                              className={`text-[11px] px-2.5 py-1 rounded-lg font-bold border transition-colors shadow-xs ${
+                          </td>
+                          <td className="py-2.5 px-4 text-center">
+                            <span
+                              className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
                                 u.twoFactorEnrolled
-                                  ? 'border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100'
-                                  : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200'
                               }`}
                             >
-                              {u.twoFactorEnrolled
-                                ? bi('Disable 2FA', '২FA বন্ধ করুন')
-                                : bi('Enable 2FA', '২FA চালু করুন')}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                              {u.twoFactorEnrolled ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <CheckIcon className="w-3 h-3" />
+                                  {bi('Active (On)', 'সক্রিয় (অন)')}
+                                </span>
+                              ) : (
+                                bi('Inactive (Off)', 'নিষ্ক্রিয় (অফ)')
+                              )}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <span
+                              className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                                u.status === 'ACTIVE'
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : 'bg-slate-100 text-slate-800'
+                              }`}
+                            >
+                              {u.status}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 text-right">
+                            {u.isInvitation ? (
+                              <span className="text-[11px] text-slate-400">
+                                {bi('Awaiting signup', 'নিবন্ধনের অপেক্ষায়')}
+                              </span>
+                            ) : (
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingProfileUserId(u.id)}
+                                  className="text-[11px] px-2.5 py-1 font-bold border border-[#2E7D32] text-[#2E7D32] bg-white hover:bg-[#2E7D32] hover:text-white transition-colors cursor-pointer"
+                                >
+                                  {bi('View Profile', 'প্রোফাইল দেখুন')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleTwoFactor(u)}
+                                  className={`text-[11px] px-2.5 py-1 font-bold border transition-colors cursor-pointer ${
+                                    u.twoFactorEnrolled
+                                      ? 'border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100'
+                                      : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  {u.twoFactorEnrolled
+                                    ? bi('Disable 2FA', '২FA বন্ধ করুন')
+                                    : bi('Enable 2FA', '২FA চালু করুন')}
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               )}
@@ -594,11 +648,14 @@ export default function UsersAndRolesPage() {
                     'কাস্টম রোল তৈরি ও পারমিশন ম্যাট্রিক্স',
                   )}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {bi(
-                    '🔒 Security Rule: You can only grant permissions that you possess yourself (Privilege Escalation Prevention).',
-                    '🔒 নিরাপত্তা নিয়ম: আপনি শুধুমাত্র নিজের অর্জিত পারমিশনসমূহ অন্য কাস্টম রোলে বরাদ্দ করতে পারেন (Privilege Escalation Prevention)।',
-                  )}
+                <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+                  <LockIcon className="w-3.5 h-3.5 text-[#2E7D32] shrink-0" />
+                  <span>
+                    {bi(
+                      'Security Rule: You can only grant permissions that you possess yourself.',
+                      'নিরাপত্তা নিয়ম: আপনি শুধুমাত্র নিজের অর্জিত পারমিশনসমূহ অন্য কাস্টম রোলে বরাদ্দ করতে পারেন।',
+                    )}
+                  </span>
                 </p>
               </div>
 
@@ -839,6 +896,11 @@ export default function UsersAndRolesPage() {
             </div>
           </form>
         </Modal>
+        {/* Full User Profile Modal */}
+        <UserProfileModal
+          userId={viewingProfileUserId}
+          onClose={() => setViewingProfileUserId(null)}
+        />
       </div>
     </Can>
   );

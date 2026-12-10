@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { useAuth } from '@/lib/auth/auth-context';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { Button } from '@/components/ui/button';
@@ -336,11 +335,6 @@ export default function TenantBillingPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge
-        endpoint="/api/v1/billing/invoices"
-        label="Subscription Billing & Invoices API"
-      />
-
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

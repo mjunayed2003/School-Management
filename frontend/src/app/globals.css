@@ -97,12 +97,12 @@ body {
   text-align: right;
 }
 
-/* Sharp 4-corner rectangular buttons across the entire application */
+/* Sharp 4-corner rectangular buttons & form inputs across the entire application */
 button,
 [role='button'],
-input[type='submit'],
-input[type='button'],
-input[type='reset'] {
+input:not([type='radio']),
+select,
+textarea {
   border-radius: 0px !important;
 }
 

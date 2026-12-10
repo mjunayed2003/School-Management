@@ -10,6 +10,7 @@ import type { NavItem } from '@/lib/auth/types';
 import { apiClient } from '@/lib/api-client';
 import { BranchSwitcher } from '@/components/branches/branch-switcher';
 import { NotificationBellDropdown } from '@/components/notifications/notification-bell-dropdown';
+import { AlertTriangleIcon, XIcon } from '@/components/ui/icons';
 import { DashboardLanguageProvider, useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { RealtimeNotificationsProvider } from '@/lib/notifications/realtime-notifications-context';
 
@@ -657,7 +658,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 focus:outline-none min-h-[44px] min-w-[44px] flex items-center justify-center"
                 aria-label={bi('Close menu', 'মেনু বন্ধ করুন')}
               >
-                ✕
+                <XIcon className="w-5 h-5" />
               </button>
             </div>
             {navContent}
@@ -745,7 +746,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             className="bg-rose-500/10 border-b border-rose-500/30 text-rose-900 px-4 py-3 flex items-center justify-between text-xs sm:text-sm font-medium sticky top-16 z-20 shadow-xs backdrop-blur-xs"
           >
             <div className="flex items-center space-x-2.5 rtl:space-x-reverse">
-              <span className="text-xl">⚠️</span>
+              <AlertTriangleIcon className="w-5 h-5 text-rose-600 shrink-0" />
               <div>
                 <span className="font-bold">
                   {bi(

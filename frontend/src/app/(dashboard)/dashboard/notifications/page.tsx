@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { Button, Input, Select, Textarea } from '@/components/ui/index';
@@ -258,10 +257,6 @@ export default function NotificationsPage() {
       }
     >
       <div className="space-y-6">
-        <LiveApiSyncBadge
-          endpoint="/api/v1/notifications/wallet"
-          label="SMS Wallet & Notifications API"
-        />
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">

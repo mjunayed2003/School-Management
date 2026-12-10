@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Select } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -145,11 +144,6 @@ export default function FormFillupDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge
-        endpoint="/api/v1/form-fillup/windows"
-        label="Board Form Fill-up Windows API"
-      />
-
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
           {bi(

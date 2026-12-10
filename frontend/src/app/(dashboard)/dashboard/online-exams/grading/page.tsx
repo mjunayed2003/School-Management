@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { apiClient } from '@/lib/api-client';
 import { Button, Input, Textarea } from '@/components/ui';
@@ -90,10 +89,6 @@ export default function ManualGradingQueuePage() {
       permission="onlineexam.grade"
       fallback={
         <div className="p-6 text-rose-600">
-          <LiveApiSyncBadge
-            endpoint="/api/v1/online-exams/grading/queue"
-            label="Manual Grading API"
-          />
           {bi(
             'Unauthorized access. onlineexam.grade permission is required for manual grading.',
             'অননুমোদিত অ্যাক্সেস। ম্যানুয়াল মূল্যায়নের জন্য onlineexam.grade পারমিশন প্রয়োজন।',
@@ -102,11 +97,6 @@ export default function ManualGradingQueuePage() {
       }
     >
       <div className="space-y-6 p-6 max-w-7xl mx-auto">
-        <LiveApiSyncBadge
-          endpoint="/api/v1/online-exams/grading/queue"
-          label="Manual Grading API"
-        />
-
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">

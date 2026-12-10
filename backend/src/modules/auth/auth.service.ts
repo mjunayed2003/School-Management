@@ -2173,6 +2173,402 @@ export class AuthService implements AuthPublicService {
   }
 
   /**
+   * Returns a tenant-isolated full profile view of a user for Principal/Admin inspection.
+   * Never exposes password hashes, TOTP secrets, or raw refresh tokens.
+   * Decrypts contact phone and masks sensitive national identifiers (NID / Birth Reg)
+   * while recording an immutable audit entry in the same transaction.
+   */
+  async getTenantUserFullProfile(
+    tenantId: string,
+    targetUserId: string,
+    actor: {
+      userId: string;
+      role: string;
+      ipAddress?: string | undefined;
+      userAgent?: string | undefined;
+    },
+  ) {
+    const safeDecrypt = (val?: string | null): string | null => {
+      if (!val) return null;
+      if (!this.fieldEncryption) return val;
+      try {
+        return this.fieldEncryption.decryptField(val);
+      } catch {
+        return val;
+      }
+    };
+
+    const maskIdentifier = (raw?: string | null): string | null => {
+      if (!raw) return null;
+      const trimmed = raw.trim();
+      if (trimmed.length <= 4) return '****';
+      return `${trimmed.slice(0, 2)}${'*'.repeat(Math.max(4, trimmed.length - 5))}${trimmed.slice(-3)}`;
+    };
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findFirst({
+        where: { tenantId, id: targetUserId, deletedAt: null },
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          nid: true,
+          birthRegNo: true,
+          status: true,
+          twoFactorEnabled: true,
+          createdAt: true,
+          updatedAt: true,
+          userRoles: {
+            select: {
+              role: {
+                select: {
+                  id: true,
+                  name: true,
+                  description: true,
+                  rolePermissions: {
+                    select: {
+                      permission: { select: { code: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          teacherProfile: {
+            select: {
+              id: true,
+              nameEn: true,
+              nameBn: true,
+              designation: true,
+              qualification: true,
+              subjects: true,
+              joiningDate: true,
+              phone: true,
+              email: true,
+              status: true,
+              deletedAt: true,
+              sectionsAsClassTeacher: {
+                select: {
+                  id: true,
+                  name: true,
+                  level: { select: { name: true, nameBn: true } },
+                },
+              },
+              subjectAssignments: {
+                take: 20,
+                select: {
+                  section: { select: { name: true, level: { select: { name: true } } } },
+                  subject: { select: { name: true, nameBn: true } },
+                },
+              },
+            },
+          },
+          studentProfile: {
+            select: {
+              id: true,
+              studentCode: true,
+              nameEn: true,
+              nameBn: true,
+              gender: true,
+              dateOfBirth: true,
+              bloodGroup: true,
+              currentRollNumber: true,
+              status: true,
+              deletedAt: true,
+              guardians: {
+                where: { deletedAt: null },
+                select: {
+                  relationship: true,
+                  isPrimary: true,
+                  guardian: {
+                    select: {
+                      id: true,
+                      nameEn: true,
+                      nameBn: true,
+                      phone: true,
+                      email: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          guardianProfile: {
+            select: {
+              id: true,
+              nameEn: true,
+              nameBn: true,
+              relationshipType: true,
+              occupation: true,
+              phone: true,
+              email: true,
+              deletedAt: true,
+              students: {
+                where: { deletedAt: null },
+                select: {
+                  relationship: true,
+                  isPrimary: true,
+                  student: {
+                    select: {
+                      id: true,
+                      studentCode: true,
+                      nameEn: true,
+                      nameBn: true,
+                      currentRollNumber: true,
+                      status: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          staffAttendanceSchedule: {
+            select: {
+              shiftName: true,
+              startTime: true,
+              endTime: true,
+              weeklyOffDays: true,
+              useInstitutionOffDays: true,
+            },
+          },
+        },
+      });
+
+      if (!user) {
+        throw new NotFoundException('User profile not found');
+      }
+
+      const activeTeacher =
+        user.teacherProfile && !user.teacherProfile.deletedAt ? user.teacherProfile : null;
+      const activeStudent =
+        user.studentProfile && !user.studentProfile.deletedAt ? user.studentProfile : null;
+      const activeGuardian =
+        user.guardianProfile && !user.guardianProfile.deletedAt ? user.guardianProfile : null;
+
+      // Current month staff attendance stats (if applicable)
+      const now = new Date();
+      const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+      const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0));
+
+      const attOr: Array<{ userId?: string; teacherId?: string }> = [{ userId: user.id }];
+      if (activeTeacher) attOr.push({ teacherId: activeTeacher.id });
+
+      const staffAttRows = tx.staffAttendanceRecord?.findMany
+        ? await tx.staffAttendanceRecord.findMany({
+            where: {
+              tenantId,
+              date: { gte: monthStart, lte: monthEnd },
+              OR: attOr,
+            },
+            select: { status: true },
+          })
+        : [];
+
+      let presentDays = 0;
+      let lateDays = 0;
+      let onLeaveDays = 0;
+      let halfDayDays = 0;
+      let absentDays = 0;
+      for (const r of staffAttRows) {
+        if (r.status === 'PRESENT') presentDays++;
+        else if (r.status === 'LATE') lateDays++;
+        else if (r.status === 'ON_LEAVE') onLeaveDays++;
+        else if (r.status === 'HALF_DAY') halfDayDays++;
+        else if (r.status === 'ABSENT') absentDays++;
+      }
+      const totalAtt = presentDays + lateDays + onLeaveDays + halfDayDays + absentDays;
+      const attendancePercentage =
+        totalAtt > 0
+          ? Math.round(((presentDays + lateDays + halfDayDays * 0.5) / totalAtt) * 1000) / 10
+          : 0;
+
+      // Active sessions & recent audit activity (sequential queries on same tx)
+      const activeSessions = tx.refreshToken?.findMany
+        ? await tx.refreshToken.findMany({
+            where: {
+              tenantId,
+              userId: user.id,
+              isRevoked: false,
+              expiresAt: { gt: now },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+            select: {
+              id: true,
+              deviceInfo: true,
+              ipAddress: true,
+              lastUsedAt: true,
+              createdAt: true,
+              expiresAt: true,
+            },
+          })
+        : [];
+
+      const recentActivity = tx.auditLog?.findMany
+        ? await tx.auditLog.findMany({
+            where: { tenantId, userId: user.id },
+            orderBy: { createdAt: 'desc' },
+            take: 8,
+            select: {
+              id: true,
+              action: true,
+              entityType: true,
+              ipAddress: true,
+              createdAt: true,
+            },
+          })
+        : [];
+
+      // Record immutable profile inspection audit log in the same transaction
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: actor.userId,
+        actorRole: actor.role,
+        action: 'USER_PROFILE_VIEWED',
+        entityType: 'User',
+        entityId: user.id,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+
+      const rolesList = user.userRoles.map((ur) => ({
+        id: ur.role.id,
+        name: ur.role.name,
+        description: ur.role.description ?? '',
+      }));
+      const permissionsSet = new Set<string>();
+      for (const ur of user.userRoles) {
+        for (const rp of ur.role.rolePermissions) {
+          permissionsSet.add(rp.permission.code);
+        }
+      }
+
+      const decryptedUserPhone =
+        safeDecrypt(user.phone) ??
+        safeDecrypt(activeTeacher?.phone) ??
+        safeDecrypt(activeGuardian?.phone);
+
+      return {
+        account: {
+          id: user.id,
+          fullName: user.fullName,
+          email: user.email ?? '',
+          phone: decryptedUserPhone,
+          maskedNid: maskIdentifier(safeDecrypt(user.nid)),
+          maskedBirthRegNo: maskIdentifier(safeDecrypt(user.birthRegNo)),
+          status: user.status,
+          twoFactorEnabled: user.twoFactorEnabled,
+          createdAt: user.createdAt.toISOString(),
+          updatedAt: user.updatedAt.toISOString(),
+        },
+        roles: rolesList,
+        permissions: Array.from(permissionsSet).sort(),
+        shift: user.staffAttendanceSchedule
+          ? {
+              shiftName: user.staffAttendanceSchedule.shiftName,
+              startTime: user.staffAttendanceSchedule.startTime,
+              endTime: user.staffAttendanceSchedule.endTime,
+              weeklyOffDays: user.staffAttendanceSchedule.weeklyOffDays,
+              useInstitutionOffDays: user.staffAttendanceSchedule.useInstitutionOffDays,
+            }
+          : null,
+        monthlyAttendance: {
+          month: now.toISOString().slice(0, 7),
+          presentDays,
+          lateDays,
+          onLeaveDays,
+          halfDayDays,
+          absentDays,
+          totalMarkedDays: totalAtt,
+          attendancePercentage,
+        },
+        teacherProfile: activeTeacher
+          ? {
+              id: activeTeacher.id,
+              nameEn: activeTeacher.nameEn,
+              nameBn: activeTeacher.nameBn,
+              designation: activeTeacher.designation,
+              qualification: activeTeacher.qualification,
+              subjects: activeTeacher.subjects,
+              joiningDate: activeTeacher.joiningDate.toISOString().slice(0, 10),
+              status: activeTeacher.status,
+              classTeacherSections: activeTeacher.sectionsAsClassTeacher.map((s) => ({
+                id: s.id,
+                sectionName: s.name,
+                levelName: s.level?.name ?? '',
+                levelNameBn: s.level?.nameBn ?? null,
+              })),
+              subjectAssignments: activeTeacher.subjectAssignments.map((sa) => ({
+                levelName: sa.section?.level?.name ?? '',
+                sectionName: sa.section?.name ?? '',
+                subjectName: sa.subject?.name ?? '',
+                subjectNameBn: sa.subject?.nameBn ?? null,
+              })),
+            }
+          : null,
+        studentProfile: activeStudent
+          ? {
+              id: activeStudent.id,
+              studentCode: activeStudent.studentCode,
+              nameEn: activeStudent.nameEn,
+              nameBn: activeStudent.nameBn,
+              gender: activeStudent.gender,
+              dateOfBirth: activeStudent.dateOfBirth.toISOString().slice(0, 10),
+              bloodGroup: activeStudent.bloodGroup,
+              rollNumber: activeStudent.currentRollNumber,
+              status: activeStudent.status,
+              guardians: activeStudent.guardians.map((g) => ({
+                id: g.guardian.id,
+                nameEn: g.guardian.nameEn,
+                nameBn: g.guardian.nameBn,
+                relationship: g.relationship,
+                isPrimary: g.isPrimary,
+                phone: safeDecrypt(g.guardian.phone),
+                email: g.guardian.email,
+              })),
+            }
+          : null,
+        guardianProfile: activeGuardian
+          ? {
+              id: activeGuardian.id,
+              nameEn: activeGuardian.nameEn,
+              nameBn: activeGuardian.nameBn,
+              relationshipType: activeGuardian.relationshipType,
+              occupation: activeGuardian.occupation,
+              email: activeGuardian.email,
+              linkedStudents: activeGuardian.students.map((st) => ({
+                id: st.student.id,
+                studentCode: st.student.studentCode,
+                nameEn: st.student.nameEn,
+                nameBn: st.student.nameBn,
+                rollNumber: st.student.currentRollNumber,
+                status: st.student.status,
+                relationship: st.relationship,
+                isPrimary: st.isPrimary,
+              })),
+            }
+          : null,
+        activeSessions: activeSessions.map((s) => ({
+          id: s.id,
+          deviceInfo: s.deviceInfo ?? 'Web Browser',
+          ipAddress: s.ipAddress ?? '-',
+          lastUsedAt: s.lastUsedAt?.toISOString() ?? null,
+          createdAt: s.createdAt.toISOString(),
+          expiresAt: s.expiresAt.toISOString(),
+        })),
+        recentActivity: recentActivity.map((a) => ({
+          id: a.id,
+          action: a.action,
+          entityType: a.entityType,
+          ipAddress: a.ipAddress ?? '-',
+          createdAt: a.createdAt.toISOString(),
+        })),
+      };
+    });
+  }
+
+  /**
    * Lists tenant roles with their assigned permission codes.
    */
   async listTenantRoles(tenantId: string) {

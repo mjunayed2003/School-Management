@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import Link from 'next/link';
 import { Can } from '@/components/auth/can';
 import { HijriDateToggle } from '@/components/madrasa/hijri-date-toggle';
@@ -43,7 +42,6 @@ export default function MadrasaDashboardHubPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/madrasa/halaqat" label="Madrasa & Hifz API" />
       {/* Page Header */}
       <div className="bg-gradient-to-r from-emerald-800 via-teal-800 to-emerald-950 text-white p-6 rounded-2xl shadow-md flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex items-center gap-3">

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { apiClient } from '@/lib/api-client';
 import { Button, Input, Select, Modal, SafeHtml } from '@/components/ui';
@@ -213,7 +212,6 @@ export default function QuestionBankManagerPage() {
       permission="onlineexam.manage"
       fallback={
         <div className="p-6 text-rose-600">
-          <LiveApiSyncBadge endpoint="/api/v1/online-exams/questions" label="Question Bank API" />
           {bi(
             'Unauthorized access. onlineexam.manage permission is required.',
             'অননুমোদিত অ্যাক্সেস। onlineexam.manage পারমিশন প্রয়োজন।',
@@ -222,8 +220,6 @@ export default function QuestionBankManagerPage() {
       }
     >
       <div className="space-y-6 p-6 max-w-7xl mx-auto">
-        <LiveApiSyncBadge endpoint="/api/v1/online-exams/questions" label="Question Bank API" />
-
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">

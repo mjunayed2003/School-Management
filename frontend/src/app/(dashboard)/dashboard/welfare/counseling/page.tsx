@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Button, Input, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
@@ -331,11 +330,6 @@ export default function CounselingPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge
-        endpoint={isCounselor ? '/api/v1/counseling/sessions' : '/api/v1/students?limit=20'}
-        label="Counseling Sessions API"
-      />
-
       {/* Audit Access Notice Banner */}
       <SensitiveAccessNotice
         moduleName={bi('Mental Health & Counseling', 'মানসিক স্বাস্থ্য ও কাউন্সেলিং (Counseling)')}

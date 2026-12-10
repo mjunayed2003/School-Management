@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -303,8 +302,6 @@ export default function AssetsManagementPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/assets" label="Fixed Assets Register API" />
-
       {/* Header & Tabs */}
       <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

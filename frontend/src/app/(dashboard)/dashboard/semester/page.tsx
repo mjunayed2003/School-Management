@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { apiClient } from '@/lib/api-client';
 import { Button, Input, Select } from '@/components/ui';
@@ -213,11 +212,6 @@ export default function SemesterManagementPage() {
       }
     >
       <div className="space-y-6">
-        <LiveApiSyncBadge
-          endpoint="/api/v1/semester-system/programs"
-          label="Semester & Credits API"
-        />
-
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-xl font-bold text-slate-900">

@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Modal } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -250,8 +249,6 @@ export default function ExamBuilderPage() {
       }
     >
       <div className="space-y-6 p-2 sm:p-4 max-w-7xl mx-auto">
-        <LiveApiSyncBadge endpoint="/api/v1/online-exams/exams" label="Online Exams Builder API" />
-
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
           <div>

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
+import { LockIcon, ShieldCheckIcon, XIcon } from '@/components/ui/icons';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { formatDigits } from '@/lib/i18n/formatters';
@@ -729,172 +730,140 @@ export default function ReportsPage() {
   }, [activeTab, dashboardRole]);
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto" data-testid="report-center-page">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
+    <div className="space-y-5 max-w-7xl mx-auto" data-testid="report-center-page">
+      {/* Clean Header Card */}
+      <div className="bg-white border border-slate-200/90 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center space-x-2 rtl:space-x-reverse">
-            <span>{bi('Report Center & Analytics Hub', 'রিপোর্ট সেন্টার ও এনালিটিক্স হাব')}</span>
-            <span className="text-xs bg-brand-primary/10 text-brand-primary font-bold px-2 py-0.5 rounded-full">
-              {bi('Enterprise Safe Engine', 'এন্টারপ্রাইজ সেফ ইঞ্জিন')}
-            </span>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+            {bi('Report Center', 'রিপোর্ট সেন্টার')}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             {bi(
-              'Academic, financial, and institutional analytics. Raw or unsafe SQL queries are strictly prohibited.',
-              'অ্যাকাডেমিক, আর্থিক ও প্রাতিষ্ঠানিক পরিসংখ্যান। কোনো অপরিশোধিত বা অনিরাপদ এসকিউএল অনুমোদনযোগ্য নয়।',
+              'Build, filter, preview, and export student, attendance, exam, and finance reports.',
+              'শিক্ষার্থী, উপস্থিতি, পরীক্ষা ও আর্থিক রিপোর্ট তৈরি, প্রিভিউ এবং এক্সপোর্ট করুন।',
             )}
           </p>
         </div>
 
-        {/* Audit logging notice banner */}
-        <div
+        <span
           data-testid="report-audit-notice-banner"
-          className="bg-amber-50 border border-amber-200 text-amber-900 px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center space-x-2"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#EDF7EE] border border-emerald-200 text-[#2E7D32] text-xs font-semibold self-start sm:self-auto"
         >
-          <span className="text-base">🔒</span>
-          <span>
-            {bi(
-              'Every query and export from this report is permanently recorded in the audit log.',
-              'এই রিপোর্টের প্রতিটি অনুসন্ধান ও এক্সপোর্ট অডিট লগে স্থায়ীভাবে সংরক্ষিত হয়।',
-            )}
-          </span>
-        </div>
+          <ShieldCheckIcon className="w-4 h-4 shrink-0" />
+          <span>{bi('Audit Protected', 'অডিট সুরক্ষিত')}</span>
+        </span>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200 space-x-4 rtl:space-x-reverse text-sm font-medium overflow-x-auto">
-        <button
-          type="button"
-          data-testid="tab-report-builder"
-          onClick={() => setActiveTab('builder')}
-          className={`pb-3 px-1 border-b-2 transition whitespace-nowrap ${
-            activeTab === 'builder'
-              ? 'border-brand-primary text-brand-primary font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          {bi('Report Builder (Safe Builder)', 'রিপোর্ট বিল্ডার (Safe Builder)')}
-        </button>
-
-        <button
-          type="button"
-          data-testid="tab-saved-reports"
-          onClick={() => setActiveTab('saved')}
-          className={`pb-3 px-1 border-b-2 transition whitespace-nowrap ${
-            activeTab === 'saved'
-              ? 'border-brand-primary text-brand-primary font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          {bi('Saved & Scheduled Reports', 'সংরক্ষিত ও শিডিউলড রিপোর্ট')}
-        </button>
-
-        <button
-          type="button"
-          data-testid="tab-export-queue"
-          onClick={() => setActiveTab('queue')}
-          className={`pb-3 px-1 border-b-2 transition whitespace-nowrap ${
-            activeTab === 'queue'
-              ? 'border-brand-primary text-brand-primary font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          {bi(
-            `Export Queue & Downloads (${formatDigits(exportQueue.length, locale)})`,
-            `এক্সপোর্ট কিউ ও ডাউনলোড (${formatDigits(exportQueue.length, locale)})`,
-          )}
-        </button>
-
-        <button
-          type="button"
-          data-testid="tab-role-dashboards"
-          onClick={() => setActiveTab('dashboards')}
-          className={`pb-3 px-1 border-b-2 transition whitespace-nowrap ${
-            activeTab === 'dashboards'
-              ? 'border-brand-primary text-brand-primary font-bold'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          {bi('Role-Based Analytics Dashboards', 'ভূমিকা-ভিত্তিক এনালিটিক্স ড্যাশবোর্ড')}
-        </button>
+      {/* Navigation Tabs */}
+      <div className="bg-white border border-slate-200/90 p-2 flex flex-wrap gap-1.5">
+        {(
+          [
+            {
+              id: 'builder',
+              testId: 'tab-report-builder',
+              label: bi('Report Builder', 'রিপোর্ট তৈরি'),
+            },
+            {
+              id: 'saved',
+              testId: 'tab-saved-reports',
+              label: bi('Saved Reports', 'সংরক্ষিত রিপোর্ট'),
+            },
+            {
+              id: 'queue',
+              testId: 'tab-export-queue',
+              label: bi(
+                `Exports (${formatDigits(exportQueue.length, locale)})`,
+                `এক্সপোর্ট (${formatDigits(exportQueue.length, locale)})`,
+              ),
+            },
+            {
+              id: 'dashboards',
+              testId: 'tab-role-dashboards',
+              label: bi('Analytics', 'পরিসংখ্যান'),
+            },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            data-testid={tab.testId}
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-4 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+              activeTab === tab.id
+                ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-[#EDF7EE] hover:text-[#2E7D32]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* ========================================================================= */}
       {/* TAB 1: REPORT BUILDER */}
       {/* ========================================================================= */}
       {activeTab === 'builder' && (
-        <div className="space-y-6" data-testid="report-builder-section">
-          {/* 1. Dataset Picker */}
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-3">
-            <label className="block text-sm font-bold text-slate-900">
-              {bi('1. Select Dataset (Dataset Picker)', '১. ডেটাসেট নির্বাচন করুন (Dataset Picker)')}
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {BUILTIN_DATASETS.map((ds) => (
-                <div
-                  key={ds.datasetId}
-                  data-testid={`dataset-card-${ds.datasetId}`}
-                  onClick={() => handleDatasetChange(ds.datasetId)}
-                  className={`p-3.5 rounded-lg border text-left cursor-pointer transition ${
-                    selectedDatasetId === ds.datasetId
-                      ? 'border-brand-primary bg-brand-primary/5 ring-1 ring-brand-primary shadow-xs'
-                      : 'border-slate-200 hover:border-slate-300 bg-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-sm text-slate-900">
-                      {locale === 'bn' ? ds.nameBn : ds.nameEn}
-                    </span>
-                    <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-mono">
+        <div className="space-y-5" data-testid="report-builder-section">
+          {/* 1. Select Dataset */}
+          <div className="bg-white p-5 border border-slate-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-3">
+            <h2 className="text-sm font-bold text-slate-900">
+              {bi('1. Select Report Type', '১. রিপোর্টের ধরন নির্বাচন করুন')}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {BUILTIN_DATASETS.map((ds) => {
+                const isSelected = selectedDatasetId === ds.datasetId;
+                return (
+                  <button
+                    key={ds.datasetId}
+                    type="button"
+                    data-testid={`dataset-card-${ds.datasetId}`}
+                    onClick={() => handleDatasetChange(ds.datasetId)}
+                    className={`p-3.5 border border-l-[3px] text-left cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'border-emerald-300 border-l-[#2E7D32] bg-[#EDF7EE]/70'
+                        : 'border-slate-200 border-l-slate-300 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 mb-1.5 ${
+                        isSelected ? 'bg-[#2E7D32] text-white' : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
                       {ds.category}
                     </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1 line-clamp-2">
-                    {locale === 'bn' ? ds.descriptionBn : ds.descriptionEn}
-                  </p>
-                </div>
-              ))}
+                    <div className="font-bold text-xs text-slate-900 leading-snug">
+                      {locale === 'bn' ? ds.nameBn : ds.nameEn}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                      {locale === 'bn' ? ds.descriptionBn : ds.descriptionEn}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* 2. Field Picker with Visibly Locked Restricted Fields */}
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {bi(
-                    '2. Select Column Fields (Field Picker)',
-                    '২. কলাম ফিল্ড নির্বাচন করুন (Field Picker)',
-                  )}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {bi(
-                    'Sensitive and personal health or NID data is locked according to security policy.',
-                    'নিরাপত্তা নীতি অনুযায়ী স্পর্শকাতর ও ব্যক্তিগত স্বাস্থ্য বা এনআইডি ডেটা লক করা রয়েছে।',
-                  )}
-                </p>
-              </div>
+          {/* 2. Select Columns */}
+          <div className="bg-white p-5 border border-slate-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">
+                {bi('2. Select Columns', '২. কলাম নির্বাচন করুন')}
+              </h2>
 
               {canSensitive && (
-                <label className="flex items-center space-x-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-1 rounded-md cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#2E7D32] bg-[#EDF7EE] border border-emerald-200 px-3 py-1 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeSensitive}
                     onChange={(e) => setIncludeSensitive(e.target.checked)}
-                    className="rounded text-indigo-600"
+                    className="accent-[#2E7D32]"
                   />
-                  <span>
-                    {bi(
-                      'Enable inclusion of sensitive columns',
-                      'স্পর্শকাতর কলাম অন্তর্ভুক্ত করার অনুমতি সক্রিয়',
-                    )}
-                  </span>
+                  <span>{bi('Include Sensitive Fields', 'গোপনীয় তথ্য অন্তর্ভুক্ত করুন')}</span>
                 </label>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
               {currentDataset.fields.map((f) => {
                 const isRestricted =
                   f.sensitivity === 'SENSITIVE' || f.sensitivity === 'RESTRICTED';
@@ -905,12 +874,12 @@ export default function ReportsPage() {
                   <label
                     key={f.id}
                     data-testid={`field-picker-item-${f.id}`}
-                    className={`flex items-start p-3 rounded-lg border text-xs transition cursor-pointer select-none ${
+                    className={`flex items-center gap-2 px-3 py-2.5 border text-xs transition-colors select-none ${
                       isLocked
-                        ? 'bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed'
+                        ? 'bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed'
                         : isChecked
-                          ? 'border-brand-primary bg-brand-primary/5 text-slate-900 font-semibold'
-                          : 'border-slate-200 hover:border-slate-300 text-slate-700'
+                          ? 'border-[#2E7D32] bg-[#EDF7EE]/70 text-slate-900 font-semibold cursor-pointer'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer'
                     }`}
                   >
                     <input
@@ -919,58 +888,38 @@ export default function ReportsPage() {
                       disabled={isLocked}
                       checked={isChecked}
                       onChange={() => !isLocked && handleFieldToggle(f.id)}
-                      className="mt-0.5 mr-2 rtl:mr-0 rtl:ml-2 rounded text-brand-primary"
+                      className="accent-[#2E7D32] shrink-0"
                     />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center space-x-1 rtl:space-x-reverse truncate">
-                        <span>{locale === 'bn' ? f.labelBn : f.labelEn}</span>
-                        {isLocked && (
-                          <span
-                            data-testid={`locked-icon-${f.id}`}
-                            className="text-rose-600 flex-shrink-0"
-                            title={bi(
-                              'Locked: requires report.sensitive permission',
-                              'লকড: report.sensitive অনুমতি প্রয়োজন',
-                            )}
-                          >
-                            🔒
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-400 mt-0.5 truncate">
-                        {locale === 'bn' ? f.labelEn : f.id}
-                      </div>
-                      {isRestricted && (
-                        <span
-                          data-testid={`field-badge-restricted-${f.id}`}
-                          className={`inline-block mt-1 text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                            isLocked ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {isLocked
-                            ? bi('Locked / Permission Required', 'লকড / অনুমতি আবশ্যক')
-                            : bi('Sensitive', 'স্পর্শকাতর')}
-                        </span>
-                      )}
-                    </div>
+                    <span className="truncate flex-1">
+                      {locale === 'bn' ? f.labelBn : f.labelEn}
+                    </span>
+                    {isLocked && (
+                      <span
+                        data-testid={`locked-icon-${f.id}`}
+                        className="text-rose-600 shrink-0 inline-flex items-center"
+                        title={bi('Restricted', 'সংরক্ষিত')}
+                      >
+                        <LockIcon className="w-3.5 h-3.5" />
+                      </span>
+                    )}
                   </label>
                 );
               })}
             </div>
           </div>
 
-          {/* 3. Filters & Sorts */}
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">
-              {bi('3. Filters & Sorts', '৩. ফিল্টার ও ক্রমবিন্যাস (Filters & Sorts)')}
-            </h3>
+          {/* 3. Filters & Actions */}
+          <div className="bg-white p-5 border border-slate-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-4">
+            <h2 className="text-sm font-bold text-slate-900">
+              {bi('3. Filters (Optional)', '৩. ফিল্টার (ঐচ্ছিক)')}
+            </h2>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <select
                 aria-label={bi('Filter Field', 'ফিল্টার ফিল্ড')}
                 value={newFilterField}
                 onChange={(e) => setNewFilterField(e.target.value)}
-                className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                className="px-3 py-2 border border-slate-300 bg-white text-xs text-slate-800"
               >
                 {currentDataset.fields
                   .filter((f) => f.filterable)
@@ -985,12 +934,12 @@ export default function ReportsPage() {
                 aria-label={bi('Filter Operator', 'ফিল্টার অপারেটর')}
                 value={newFilterOp}
                 onChange={(e) => setNewFilterOp(e.target.value)}
-                className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                className="px-3 py-2 border border-slate-300 bg-white text-xs text-slate-800"
               >
-                <option value="eq">{bi('Equals (=)', 'সমান (=)')}</option>
-                <option value="contains">{bi('Contains', 'অন্তর্ভুক্ত (contains)')}</option>
-                <option value="gt">{bi('Greater than (>)', 'বড় (>)')}</option>
-                <option value="lt">{bi('Less than (<)', 'ছোট (<)')}</option>
+                <option value="eq">{bi('Equals', 'সমান')}</option>
+                <option value="contains">{bi('Contains', 'অন্তর্ভুক্ত')}</option>
+                <option value="gt">{bi('Greater than', 'বড়')}</option>
+                <option value="lt">{bi('Less than', 'ছোট')}</option>
               </select>
 
               <input
@@ -998,8 +947,8 @@ export default function ReportsPage() {
                 aria-label={bi('Filter Value', 'ফিল্টার মান')}
                 value={newFilterVal}
                 onChange={(e) => setNewFilterVal(e.target.value)}
-                placeholder={bi('Enter value...', 'মান লিখুন...')}
-                className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs w-40"
+                placeholder={bi('Value...', 'মান লিখুন...')}
+                className="px-3 py-2 border border-slate-300 bg-white text-xs text-slate-900 w-44"
               />
 
               <button
@@ -1013,142 +962,139 @@ export default function ReportsPage() {
                     setNewFilterVal('');
                   }
                 }}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold rounded-lg"
+                className="px-3.5 py-2 border border-slate-300 bg-slate-50 hover:bg-[#EDF7EE] hover:border-[#2E7D32] hover:text-[#2E7D32] text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
               >
-                {bi('+ Add Filter', '+ ফিল্টার যুক্ত করুন')}
+                {bi('+ Add Filter', '+ ফিল্টার যোগ')}
               </button>
             </div>
 
             {filters.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-2">
-                {filters.map((f, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center space-x-1.5 bg-slate-100 text-slate-800 text-xs px-2.5 py-1 rounded-full border border-slate-200"
-                  >
-                    <span>
-                      {f.field} {f.operator} &quot;{f.value}&quot;
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setFilters(filters.filter((_, idx) => idx !== i))}
-                      className="text-slate-400 hover:text-rose-600 font-bold ml-1"
+              <div className="flex flex-wrap gap-2">
+                {filters.map((f, i) => {
+                  const def = currentDataset.fields.find((d) => d.id === f.field);
+                  const fieldLabel = (locale === 'bn' ? def?.labelBn : def?.labelEn) || f.field;
+                  return (
+                    <span
+                      key={i}
+                      className="inline-flex items-center gap-1.5 bg-[#EDF7EE] text-[#2E7D32] text-xs font-semibold px-2.5 py-1 border border-emerald-200"
                     >
-                      ✕
-                    </button>
-                  </span>
-                ))}
+                      <span>
+                        {fieldLabel} {f.operator} &quot;{f.value}&quot;
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setFilters(filters.filter((_, idx) => idx !== i))}
+                        className="text-slate-500 hover:text-rose-600 ml-1 inline-flex items-center"
+                        aria-label={bi('Remove filter', 'ফিল্টার সরান')}
+                      >
+                        <XIcon className="w-3 h-3" />
+                      </button>
+                    </span>
+                  );
+                })}
               </div>
             )}
-          </div>
 
-          {/* Builder Action Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-100 p-4 rounded-xl border border-slate-200">
-            <div className="flex items-center space-x-2 rtl:space-x-reverse">
-              <button
-                type="button"
-                data-testid="run-preview-query-btn"
-                disabled={previewLoading}
-                onClick={handleRunPreview}
-                className="px-4 py-2 bg-brand-primary text-white text-xs font-bold rounded-lg hover:bg-brand-primary/90 shadow-xs disabled:opacity-50 flex items-center space-x-1.5"
-              >
-                {previewLoading ? (
-                  <span>{bi('Loading...', 'লোড হচ্ছে...')}</span>
-                ) : (
-                  <span>{bi('👁️ Run Preview', '👁️ প্রিভিউ দেখুন')}</span>
-                )}
-              </button>
-
-              <Can permission="report.build">
+            {/* Action Toolbar */}
+            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  data-testid="open-save-report-modal-btn"
-                  onClick={() => setSaveModalOpen(true)}
-                  className="px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50"
+                  data-testid="run-preview-query-btn"
+                  disabled={previewLoading}
+                  onClick={handleRunPreview}
+                  className="px-4 py-2 bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  {bi('💾 Save Report', '💾 রিপোর্ট সংরক্ষণ')}
+                  {previewLoading
+                    ? bi('Loading...', 'লোড হচ্ছে...')
+                    : bi('Run Preview', 'প্রিভিউ দেখুন')}
                 </button>
-              </Can>
 
-              <Can permission="report.schedule">
-                <button
-                  type="button"
-                  data-testid="open-schedule-report-modal-btn"
-                  onClick={() => setScheduleModalOpen(true)}
-                  className="px-3.5 py-2 bg-white border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg hover:bg-slate-50"
-                >
-                  {bi('⏰ Schedule', '⏰ শিডিউল তৈরি')}
-                </button>
+                <Can permission="report.build">
+                  <button
+                    type="button"
+                    data-testid="open-save-report-modal-btn"
+                    onClick={() => setSaveModalOpen(true)}
+                    className="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-[#EDF7EE] hover:text-[#2E7D32] hover:border-[#2E7D32] transition-colors cursor-pointer"
+                  >
+                    {bi('Save Report', 'রিপোর্ট সেভ')}
+                  </button>
+                </Can>
+
+                <Can permission="report.schedule">
+                  <button
+                    type="button"
+                    data-testid="open-schedule-report-modal-btn"
+                    onClick={() => setScheduleModalOpen(true)}
+                    className="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-[#EDF7EE] hover:text-[#2E7D32] hover:border-[#2E7D32] transition-colors cursor-pointer"
+                  >
+                    {bi('Schedule', 'শিডিউল')}
+                  </button>
+                </Can>
+              </div>
+
+              <Can permission="report.export">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs text-slate-500 font-semibold mr-1">
+                    {bi('Export:', 'এক্সপোর্ট:')}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="export-csv-btn"
+                    onClick={() => handleRequestExport('CSV')}
+                    className="px-3 py-1.5 bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    CSV
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="export-xlsx-btn"
+                    onClick={() => handleRequestExport('XLSX')}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Excel
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="export-pdf-btn"
+                    onClick={() => handleRequestExport('PDF')}
+                    className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    PDF
+                  </button>
+                </div>
               </Can>
             </div>
-
-            <Can permission="report.export">
-              <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                <span className="text-xs text-slate-500 font-semibold">
-                  {bi('Export:', 'এক্সপোর্ট:')}
-                </span>
-                <button
-                  type="button"
-                  data-testid="export-csv-btn"
-                  onClick={() => handleRequestExport('CSV')}
-                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs"
-                >
-                  {bi('CSV (UTF-8 BOM)', 'CSV (বাংলা BOM)')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="export-xlsx-btn"
-                  onClick={() => handleRequestExport('XLSX')}
-                  className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg shadow-xs"
-                >
-                  Excel XML
-                </button>
-                <button
-                  type="button"
-                  data-testid="export-pdf-btn"
-                  onClick={() => handleRequestExport('PDF')}
-                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg shadow-xs"
-                >
-                  PDF
-                </button>
-              </div>
-            </Can>
           </div>
 
           {exportNotice && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-lg font-medium">
+            <div className="p-3 bg-[#EDF7EE] border border-emerald-200 text-[#2E7D32] text-xs font-medium">
               {exportNotice}
             </div>
           )}
 
           {previewError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-lg font-medium">
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
               {previewError}
             </div>
           )}
 
-          {/* 4. Table Preview */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h4 className="font-bold text-xs text-slate-800">
+          {/* 4. Preview Table */}
+          <div className="bg-white border border-slate-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] overflow-hidden">
+            <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="font-bold text-xs text-slate-800">
                 {bi(
-                  `Query Results Preview (${formatDigits(queryPreviewRows.length, locale)} records)`,
-                  `কুয়েরি ফলাফল প্রিভিউ (${formatDigits(queryPreviewRows.length, locale)} রেকর্ড)`,
+                  `Results Preview (${formatDigits(queryPreviewRows.length, locale)})`,
+                  `ফলাফল প্রিভিউ (${formatDigits(queryPreviewRows.length, locale)})`,
                 )}
-              </h4>
-              <span className="text-[10px] text-slate-500">
-                {bi(
-                  '* Server-side RLS and branch filtering applied',
-                  '* সার্ভার-সাইড RLS ও ব্রাঞ্চ ফিল্টারিং প্রযোজ্য',
-                )}
-              </span>
+              </h3>
             </div>
 
             {queryPreviewRows.length === 0 ? (
               <div className="p-8 text-center text-slate-400 text-xs">
                 {bi(
-                  'Click the "Run Preview" button above to view results.',
-                  'প্রিভিউ দেখতে উপরের "প্রিভিউ দেখুন" বাটনে ক্লিক করুন।',
+                  'Click "Run Preview" above to load report data.',
+                  'রিপোর্টের তথ্য দেখতে উপরে "প্রিভিউ দেখুন" বাটনে ক্লিক করুন।',
                 )}
               </div>
             ) : (
@@ -1171,9 +1117,9 @@ export default function ReportsPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-800">
                     {queryPreviewRows.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-50">
+                      <tr key={idx} className="hover:bg-[#EDF7EE]/40">
                         {selectedFields.map((fId) => (
-                          <td key={fId} className="py-2 px-3 whitespace-nowrap">
+                          <td key={fId} className="py-2.5 px-3 whitespace-nowrap">
                             {row[fId] !== undefined && row[fId] !== null ? String(row[fId]) : '—'}
                           </td>
                         ))}
@@ -1188,80 +1134,64 @@ export default function ReportsPage() {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: SAVED & SCHEDULED REPORTS */}
+      {/* TAB 2: SAVED REPORTS */}
       {/* ========================================================================= */}
       {activeTab === 'saved' && (
-        <div className="space-y-6" data-testid="saved-reports-section">
-          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
-            <h3 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-2">
-              {bi('Saved Reports', 'সংরক্ষিত রিপোর্টসমূহ')}
-            </h3>
+        <div
+          className="bg-white border border-slate-200/90 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-4"
+          data-testid="saved-reports-section"
+        >
+          <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2">
+            {bi('Saved Reports', 'সংরক্ষিত রিপোর্টসমূহ')}
+          </h3>
 
-            {savedReports.length === 0 ? (
-              <div className="p-6 text-center text-slate-400 text-xs">
-                {bi(
-                  'No custom reports saved yet. Create and save a report from the Report Builder.',
-                  'এখনও কোনো কাস্টম রিপোর্ট সংরক্ষণ করা হয়নি। রিপোর্ট বিল্ডার থেকে নতুন রিপোর্ট তৈরি করে সংরক্ষণ করুন।',
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {savedReports.map((r) => (
-                  <div
-                    key={r.id}
-                    className="p-4 border border-slate-200 rounded-lg bg-slate-50/50 space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-slate-900">{r.name}</span>
-                      <span className="text-[10px] bg-slate-200 px-2 py-0.5 rounded font-mono">
-                        {r.datasetId}
-                      </span>
-                    </div>
-                    {r.description && <p className="text-xs text-slate-500">{r.description}</p>}
-                    <div className="text-[11px] text-slate-400">
-                      {bi(
-                        `Selected fields: ${formatDigits(r.selectedFields.length, locale)}`,
-                        `নির্বাচিত ফিল্ড: ${formatDigits(r.selectedFields.length, locale)} টি`,
-                      )}
-                    </div>
+          {savedReports.length === 0 ? (
+            <div className="p-8 text-center text-slate-400 text-xs">
+              {bi(
+                'No saved reports yet. Save a report from the Report Builder.',
+                'এখনও কোনো রিপোর্ট সংরক্ষণ করা হয়নি। রিপোর্ট তৈরি ট্যাব থেকে সেভ করুন।',
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {savedReports.map((r) => (
+                <div
+                  key={r.id}
+                  className="p-4 border border-slate-200 border-l-[3px] border-l-[#2E7D32] bg-white space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-sm text-slate-900">{r.name}</span>
+                    <span className="text-[10px] bg-[#EDF7EE] text-[#2E7D32] px-2 py-0.5 font-semibold">
+                      {formatDigits(r.selectedFields.length, locale)} {bi('cols', 'কলাম')}
+                    </span>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  {r.description && <p className="text-xs text-slate-500">{r.description}</p>}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 3: EXPORT QUEUE & DOWNLOAD */}
+      {/* TAB 3: EXPORTS & DOWNLOADS */}
       {/* ========================================================================= */}
       {activeTab === 'queue' && (
         <div
-          className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4"
+          className="bg-white border border-slate-200/90 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-4"
           data-testid="export-queue-section"
         >
-          <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">
-                {bi('Export Queue & Secure Downloads', 'এক্সপোর্ট কিউ ও নিরাপদ ডাউনলোড')}
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {bi(
-                  'Download links are secured with cryptographic tokens valid for 15 minutes.',
-                  'ডাউনলোড লিংকসমূহ ১৫ মিনিট মেয়াদ সম্পন্ন ক্রিপ্টোগ্রাফিক টোকেন দ্বারা সুরক্ষিত।',
-                )}
-              </p>
-            </div>
-            <span className="text-xs text-slate-400 font-mono">
-              {bi('24h Retention', '২৪ ঘণ্টা সংরক্ষণ')}
-            </span>
+          <div className="border-b border-slate-100 pb-3">
+            <h3 className="text-sm font-bold text-slate-900">
+              {bi('Export Downloads', 'এক্সপোর্ট ডাউনলোড')}
+            </h3>
           </div>
 
           {exportQueue.length === 0 ? (
             <div className="p-8 text-center text-slate-400 text-xs">
               {bi(
-                'No files exported in this session. Export a file from the Report Builder.',
-                'এই সেশনে কোনো ফাইল এক্সপোর্ট করা হয়নি। রিপোর্ট বিল্ডার থেকে ফাইল এক্সপোর্ট করুন।',
+                'No files exported yet. Use CSV, Excel, or PDF in Report Builder.',
+                'এখনও কোনো ফাইল এক্সপোর্ট করা হয়নি।',
               )}
             </div>
           ) : (
@@ -1269,17 +1199,19 @@ export default function ReportsPage() {
               {exportQueue.map((item) => (
                 <div key={item.exportId} className="py-3 flex items-center justify-between text-xs">
                   <div>
-                    <span className="font-bold text-slate-900 block">{item.datasetId}</span>
-                    <span className="text-slate-400 text-[10px]">
-                      {bi(
-                        `Format: ${item.format} | Records: ${formatDigits(item.rowCount || 0, locale)}`,
-                        `ফরম্যাট: ${item.format} | রেকর্ড সংখ্যা: ${formatDigits(item.rowCount || 0, locale)}`,
-                      )}
+                    <span className="font-bold text-slate-900 block">
+                      {BUILTIN_DATASETS.find((d) => d.datasetId === item.datasetId)?.[
+                        locale === 'bn' ? 'nameBn' : 'nameEn'
+                      ] ?? item.datasetId}
+                    </span>
+                    <span className="text-slate-500 text-[11px]">
+                      {item.format} · {formatDigits(item.rowCount || 0, locale)}{' '}
+                      {bi('rows', 'রেকর্ড')}
                     </span>
                   </div>
 
-                  <div className="flex items-center space-x-3 rtl:space-x-reverse">
-                    <span className="bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded text-[11px]">
+                  <div className="flex items-center gap-2.5">
+                    <span className="bg-[#EDF7EE] text-[#2E7D32] font-semibold px-2 py-0.5 text-[11px]">
                       {item.status}
                     </span>
                     {item.downloadUrl && (
@@ -1288,9 +1220,9 @@ export default function ReportsPage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         data-testid={`download-export-${item.exportId}`}
-                        className="px-3 py-1 bg-brand-primary text-white font-bold rounded hover:bg-brand-primary/90 text-xs"
+                        className="px-3 py-1.5 bg-[#2E7D32] hover:bg-[#256628] text-white font-semibold text-xs"
                       >
-                        {bi('⬇️ Download', '⬇️ ডাউনলোড')}
+                        {bi('Download', 'ডাউনলোড')}
                       </a>
                     )}
                   </div>
@@ -1302,166 +1234,135 @@ export default function ReportsPage() {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 4: ROLE DASHBOARDS */}
+      {/* TAB 4: ANALYTICS OVERVIEW */}
       {/* ========================================================================= */}
       {activeTab === 'dashboards' && (
-        <div className="space-y-6" data-testid="role-dashboards-section">
-          {/* Role selector */}
-          <div className="flex items-center space-x-2 rtl:space-x-reverse bg-slate-100 p-1.5 rounded-lg text-xs font-semibold max-w-fit">
+        <div className="space-y-4" data-testid="role-dashboards-section">
+          <div className="flex flex-wrap gap-1.5">
             {(['PRINCIPAL', 'ACCOUNTANT', 'TEACHER', 'OWNER'] as const).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setDashboardRole(r)}
-                className={`px-3 py-1.5 rounded-md transition ${
+                className={`px-3.5 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
                   dashboardRole === r
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-[#EDF7EE]'
                 }`}
               >
                 {r === 'PRINCIPAL'
-                  ? bi('Principal', 'অধ্যক্ষ (Principal)')
+                  ? bi('Principal', 'অধ্যক্ষ')
                   : r === 'ACCOUNTANT'
-                    ? bi('Accountant', 'হিসাবরক্ষক (Accountant)')
+                    ? bi('Accountant', 'হিসাবরক্ষক')
                     : r === 'TEACHER'
-                      ? bi('Teacher', 'শিক্ষক (Teacher)')
-                      : bi('Owner / Governing Body', 'মালিক / গভর্নিং বডি')}
+                      ? bi('Teacher', 'শিক্ষক')
+                      : bi('Owner', 'পরিচালক')}
               </button>
             ))}
           </div>
 
           {dashboardLoading ? (
-            <div className="p-8 text-center text-slate-400 text-sm">
-              {bi('Loading dashboard metrics...', 'ড্যাশবোর্ড মেট্রিক্স লোড হচ্ছে...')}
+            <div className="bg-white border border-slate-200 p-8 text-center text-slate-400 text-xs">
+              {bi('Loading analytics...', 'পরিসংখ্যান লোড হচ্ছে...')}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {dashboardRole === 'PRINCIPAL' && (
                 <>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-[#2E7D32]">
                     <span className="text-xs text-slate-500 font-semibold">
                       {bi('Daily Student Attendance', 'দৈনিক শিক্ষার্থী উপস্থিতি')}
                     </span>
-                    <div className="text-3xl font-extrabold text-emerald-600 mt-2">
+                    <div className="text-3xl font-extrabold text-[#2E7D32] mt-2">
                       {bi('92.5%', '৯২.৫%')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('Target: 90%', 'টার্গেট: ৯০%')}
-                    </span>
                   </div>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-sky-600">
                     <span className="text-xs text-slate-500 font-semibold">
-                      {bi('Overall Exam Pass Rate', 'পরীক্ষায় পাশের সামগ্রিক হার')}
+                      {bi('Overall Exam Pass Rate', 'পরীক্ষায় পাশের হার')}
                     </span>
-                    <div className="text-3xl font-extrabold text-indigo-600 mt-2">
+                    <div className="text-3xl font-extrabold text-sky-700 mt-2">
                       {bi('88.4%', '৮৮.৪%')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('Latest published term', 'সর্বশেষ প্রকাশিত টার্ম')}
-                    </span>
                   </div>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-slate-700">
                     <span className="text-xs text-slate-500 font-semibold">
-                      {bi('Total Teacher Attendance', 'মোট শিক্ষক উপস্থিতি')}
+                      {bi('Teacher Attendance', 'শিক্ষক উপস্থিতি')}
                     </span>
                     <div className="text-3xl font-extrabold text-slate-900 mt-2">
                       {bi('96.0%', '৯৬.০%')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi("Today's attendance record", 'আজকের উপস্থিতি রেকর্ড')}
-                    </span>
                   </div>
                 </>
               )}
 
               {dashboardRole === 'ACCOUNTANT' && (
                 <>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-[#2E7D32]">
                     <span className="text-xs text-slate-500 font-semibold">
                       {bi('Monthly Fee Collected', 'মাসিক আদায়কৃত ফি')}
                     </span>
-                    <div className="text-3xl font-extrabold text-emerald-600 mt-2">
+                    <div className="text-3xl font-extrabold text-[#2E7D32] mt-2">
                       {bi('৳ 750,000', '৳৭,৫০,০০০')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('Current month', 'চলতি মাস')}
-                    </span>
                   </div>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-rose-600">
                     <span className="text-xs text-slate-500 font-semibold">
                       {bi('Total Outstanding Dues', 'মোট বকেয়া ফি')}
                     </span>
                     <div className="text-3xl font-extrabold text-rose-600 mt-2">
                       {bi('৳ 185,000', '৳১,৮৫,০০০')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('60+ days overdue: ৳ 45,000', '৬০+ দিন বকেয়া: ৳৪৫,০০০')}
-                    </span>
                   </div>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-sky-600">
                     <span className="text-xs text-slate-500 font-semibold">
-                      {bi('Collection Efficiency Rate', 'আদায় কার্যকারিতা হার')}
+                      {bi('Collection Rate', 'আদায়ের হার')}
                     </span>
-                    <div className="text-3xl font-extrabold text-indigo-600 mt-2">
+                    <div className="text-3xl font-extrabold text-sky-700 mt-2">
                       {bi('80.2%', '৮০.২%')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('Collection target: 85%', 'আদায় লক্ষ্যমাত্রা: ৮৫%')}
-                    </span>
                   </div>
                 </>
               )}
 
               {dashboardRole === 'TEACHER' && (
                 <>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-slate-700">
                     <span className="text-xs text-slate-500 font-semibold">
-                      {bi('Assigned Subjects & Sections', 'অ্যাসাইনকৃত বিষয় ও সেকশন')}
+                      {bi('Assigned Sections', 'নির্ধারিত সেকশন')}
                     </span>
                     <div className="text-3xl font-extrabold text-slate-900 mt-2">
                       {bi('5', '৫ টি')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('Weekly classes: 18', 'সাপ্তাহিক ক্লাস সংখ্যা: ১৮')}
-                    </span>
                   </div>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-[#2E7D32]">
                     <span className="text-xs text-slate-500 font-semibold">
-                      {bi('Homework Submission Rate', 'হোমওয়ার্ক জমা হার')}
+                      {bi('Homework Submission Rate', 'হোমওয়ার্ক জমার হার')}
                     </span>
-                    <div className="text-3xl font-extrabold text-emerald-600 mt-2">
+                    <div className="text-3xl font-extrabold text-[#2E7D32] mt-2">
                       {bi('86.0%', '৮৬.০%')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('Last 3 assignments', 'সর্বশেষ ৩ অ্যাসাইনমেন্ট')}
-                    </span>
                   </div>
                 </>
               )}
 
               {dashboardRole === 'OWNER' && (
                 <>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-[#2E7D32]">
                     <span className="text-xs text-slate-500 font-semibold">
-                      {bi('Total Campus Revenue', 'মোট ক্যাম্পাস রেভিনিউ')}
+                      {bi('Total Campus Revenue', 'মোট ক্যাম্পাস আয়')}
                     </span>
-                    <div className="text-3xl font-extrabold text-emerald-600 mt-2">
+                    <div className="text-3xl font-extrabold text-[#2E7D32] mt-2">
                       {bi('৳ 2,450,000', '৳২৪,৫০,০০০')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('Across all branches in organization', 'সংগঠনের সকল শাখা মিলিয়ে')}
-                    </span>
                   </div>
-                  <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
+                  <div className="bg-white p-5 border border-slate-200 border-l-[3px] border-l-sky-600">
                     <span className="text-xs text-slate-500 font-semibold">
-                      {bi('Org-Wide Retention Rate', 'প্রতিষ্ঠান-ব্যাপী ধরে রাখার হার')}
+                      {bi('Student Retention Rate', 'শিক্ষার্থী ধরে রাখার হার')}
                     </span>
-                    <div className="text-3xl font-extrabold text-indigo-600 mt-2">
+                    <div className="text-3xl font-extrabold text-sky-700 mt-2">
                       {bi('95.3%', '৯৫.৩%')}
                     </div>
-                    <span className="text-xs text-slate-400 mt-1 block">
-                      {bi('Annual student dropout: 4.7%', 'বার্ষিক শিক্ষার্থী ড্রপ-আউট: ৪.৭%')}
-                    </span>
                   </div>
                 </>
               )}
@@ -1470,33 +1371,28 @@ export default function ReportsPage() {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL: SAVE REPORT DEFINITION */}
-      {/* ========================================================================= */}
+      {/* MODAL: SAVE REPORT */}
       {saveModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
         >
-          <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
-            onClick={() => setSaveModalOpen(false)}
-          />
-          <div className="relative bg-white rounded-2xl shadow-xl max-w-md w-full p-6 z-10 space-y-4">
+          <div className="fixed inset-0 bg-slate-900/50" onClick={() => setSaveModalOpen(false)} />
+          <div className="relative bg-white border border-slate-200 shadow-xl max-w-md w-full p-6 z-10 space-y-4">
             <h3 className="text-base font-bold text-slate-900">
-              {bi('Save Report Configuration', 'রিপোর্ট কনফিগারেশন সংরক্ষণ করুন')}
+              {bi('Save Report', 'রিপোর্ট সংরক্ষণ করুন')}
             </h3>
 
             {saveSuccessMsg && (
-              <div className="p-3 bg-emerald-50 text-emerald-800 text-xs rounded-lg font-semibold">
+              <div className="p-3 bg-[#EDF7EE] text-[#2E7D32] text-xs font-semibold">
                 {saveSuccessMsg}
               </div>
             )}
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-semibold text-slate-700 mb-1">
                   {bi('Report Name *', 'রিপোর্টের নাম *')}
                 </label>
                 <input
@@ -1504,51 +1400,42 @@ export default function ReportsPage() {
                   data-testid="save-report-name-input"
                   value={saveName}
                   onChange={(e) => setSaveName(e.target.value)}
-                  placeholder={bi(
-                    'e.g. Monthly Student Attendance Report',
-                    'যেমন: মাসিক শিক্ষার্থী উপস্থিতি প্রতিবেদন',
-                  )}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  placeholder={bi('e.g., Monthly Attendance', 'যেমন: মাসিক উপস্থিতি')}
+                  className="w-full px-3 py-2 border border-slate-300 text-sm"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-semibold text-slate-700 mb-1">
                   {bi('Description', 'বিবরণ')}
                 </label>
                 <textarea
                   rows={2}
                   value={saveDesc}
                   onChange={(e) => setSaveDesc(e.target.value)}
-                  placeholder={bi(
-                    'Report purpose and description...',
-                    'রিপোর্টের উদ্দেশ্য ও বিবরণ...',
-                  )}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                  placeholder={bi('Short note...', 'সংক্ষিপ্ত বিবরণ...')}
+                  className="w-full px-3 py-2 border border-slate-300 text-sm"
                 />
               </div>
 
-              <label className="flex items-center space-x-2 cursor-pointer pt-1">
+              <label className="flex items-center gap-2 cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={isPublic}
                   onChange={(e) => setIsPublic(e.target.checked)}
-                  className="rounded text-brand-primary"
+                  className="accent-[#2E7D32]"
                 />
-                <span className="font-semibold text-slate-800">
-                  {bi(
-                    'Make visible to all authorized staff in the institution',
-                    'প্রতিষ্ঠানের সকল অনুমোদিত স্টাফদের জন্য দৃশ্যমান করুন',
-                  )}
+                <span className="font-semibold text-slate-700">
+                  {bi('Share with authorized staff', 'অনুমোদিত স্টাফদের সাথে শেয়ার করুন')}
                 </span>
               </label>
             </div>
 
-            <div className="flex justify-end space-x-2 rtl:space-x-reverse pt-2">
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setSaveModalOpen(false)}
-                className="px-3.5 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg"
+                className="px-3.5 py-2 border border-slate-300 text-slate-700 text-xs font-semibold"
               >
                 {bi('Cancel', 'বাতিল')}
               </button>
@@ -1557,18 +1444,16 @@ export default function ReportsPage() {
                 data-testid="confirm-save-report-btn"
                 onClick={handleSaveReport}
                 disabled={!saveName.trim()}
-                className="px-4 py-2 bg-brand-primary text-white text-xs font-bold rounded-lg disabled:opacity-50"
+                className="px-4 py-2 bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold disabled:opacity-50"
               >
-                {bi('Save', 'সংরক্ষণ করুন')}
+                {bi('Save', 'সংরক্ষণ')}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL: SCHEDULE AUTOMATED REPORT */}
-      {/* ========================================================================= */}
+      {/* MODAL: SCHEDULE REPORT */}
       {scheduleModalOpen && (
         <div
           role="dialog"
@@ -1576,77 +1461,71 @@ export default function ReportsPage() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
         >
           <div
-            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-900/50"
             onClick={() => setScheduleModalOpen(false)}
           />
-          <div className="relative bg-white rounded-2xl shadow-xl max-w-md w-full p-6 z-10 space-y-4">
+          <div className="relative bg-white border border-slate-200 shadow-xl max-w-md w-full p-6 z-10 space-y-4">
             <h3 className="text-base font-bold text-slate-900">
-              {bi('Create Automated Schedule', 'স্বয়ংক্রিয় শিডিউল তৈরি করুন')}
+              {bi('Schedule Automated Report', 'স্বয়ংক্রিয় রিপোর্ট শিডিউল')}
             </h3>
 
             {scheduleSuccessMsg && (
-              <div className="p-3 bg-emerald-50 text-emerald-800 text-xs rounded-lg font-semibold">
+              <div className="p-3 bg-[#EDF7EE] text-[#2E7D32] text-xs font-semibold">
                 {scheduleSuccessMsg}
               </div>
             )}
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  {bi('Delivery Frequency', 'প্রেরণের পুনরাবৃত্তি (Frequency)')}
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {bi('Frequency', 'সময়কাল')}
                 </label>
                 <select
                   value={scheduleFreq}
                   onChange={(e) => setScheduleFreq(e.target.value as typeof scheduleFreq)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  className="w-full px-3 py-2 border border-slate-300 text-xs bg-white"
                 >
-                  <option value="DAILY">{bi('Daily', 'দৈনিক (Daily)')}</option>
-                  <option value="WEEKLY">{bi('Weekly', 'সাপ্তাহিক (Weekly)')}</option>
-                  <option value="MONTHLY">{bi('Monthly', 'মাসিক (Monthly)')}</option>
+                  <option value="DAILY">{bi('Daily', 'দৈনিক')}</option>
+                  <option value="WEEKLY">{bi('Weekly', 'সাপ্তাহিক')}</option>
+                  <option value="MONTHLY">{bi('Monthly', 'মাসিক')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  {bi('Export File Format', 'এক্সপোর্ট ফাইল ফরম্যাট')}
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {bi('File Format', 'ফাইল ফরম্যাট')}
                 </label>
                 <select
                   value={scheduleFormat}
                   onChange={(e) => setScheduleFormat(e.target.value as typeof scheduleFormat)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  className="w-full px-3 py-2 border border-slate-300 text-xs bg-white"
                 >
                   <option value="CSV">CSV</option>
-                  <option value="XLSX">Excel XML</option>
+                  <option value="XLSX">Excel</option>
                   <option value="PDF">PDF</option>
                 </select>
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  {bi('Recipient Email *', 'প্রাপকের ইমেইল *')}
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {bi('Recipient Email *', 'ইমেইল *')}
                 </label>
                 <input
                   type="email"
                   data-testid="schedule-recipient-email-input"
                   value={scheduleEmail}
                   onChange={(e) => setScheduleEmail(e.target.value)}
-                  placeholder="admin@school.edu.bd"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                  placeholder="principal@school.edu.bd"
+                  className="w-full px-3 py-2 border border-slate-300 text-xs"
                 />
-                <span className="text-[10px] text-slate-400 block mt-1">
-                  {bi(
-                    '* The server automatically verifies real-time user permissions at delivery time.',
-                    '* প্রেরণের সময় সার্ভার স্বয়ংক্রিয়ভাবে ব্যবহারকারীর রিয়েল-টাইম অনুমতি যাচাই করবে।',
-                  )}
-                </span>
               </div>
             </div>
 
-            <div className="flex justify-end space-x-2 rtl:space-x-reverse pt-2">
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setScheduleModalOpen(false)}
-                className="px-3.5 py-2 border border-slate-300 text-slate-700 text-xs font-semibold rounded-lg"
+                className="px-3.5 py-2 border border-slate-300 text-slate-700 text-xs font-semibold"
               >
                 {bi('Cancel', 'বাতিল')}
               </button>
@@ -1655,9 +1534,9 @@ export default function ReportsPage() {
                 data-testid="confirm-schedule-report-btn"
                 onClick={handleScheduleReport}
                 disabled={!scheduleEmail.trim()}
-                className="px-4 py-2 bg-brand-primary text-white text-xs font-bold rounded-lg disabled:opacity-50"
+                className="px-4 py-2 bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold disabled:opacity-50"
               >
-                {bi('Activate Schedule', 'শিডিউল কার্যকর করুন')}
+                {bi('Activate', 'চালু করুন')}
               </button>
             </div>
           </div>

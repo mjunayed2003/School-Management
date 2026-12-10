@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
-import { Button, Input, Modal, SafeHtml, Select, Textarea } from '@/components/ui';
+import { Input, Modal, SafeHtml, Select, Textarea } from '@/components/ui';
+import { AlertTriangleIcon, CheckCircleIcon, PhoneIcon, PinIcon } from '@/components/ui/icons';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { apiClient } from '@/lib/api-client';
 
@@ -148,58 +148,68 @@ export default function NoticesStaffPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/notices" label="Notice Board API" />
-
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200/90 p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
             {bi('Notice Board & Publishing', 'নোটিশ বোর্ড ও প্রকাশনা')}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {bi(
               'Publish institution-wide or class-targeted notices with pinning, public website sync, and approval workflow.',
               'প্রতিষ্ঠানব্যাপী বা শ্রেণিভিত্তিক নোটিশ প্রকাশ, পিন করা ও অনুমোদন ব্যবস্থাপনা।',
             )}
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button
-            variant={activeTab === 'LIST' ? 'primary' : 'outline'}
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
             onClick={() => setActiveTab('LIST')}
+            className={`px-4 py-2 text-xs font-semibold border rounded-none transition-colors cursor-pointer ${
+              activeTab === 'LIST'
+                ? 'bg-[#2E7D32] hover:bg-[#256628] text-white border-[#2E7D32]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-[#EDF7EE] hover:text-[#2E7D32]'
+            }`}
           >
             {bi(`All Notices (${notices.length})`, `সকল নোটিশ (${notices.length})`)}
-          </Button>
+          </button>
           <Can permission="notice.publish">
-            <Button
-              variant={activeTab === 'COMPOSE' ? 'primary' : 'outline'}
+            <button
+              type="button"
               onClick={() => setActiveTab('COMPOSE')}
+              className={`px-4 py-2 text-xs font-semibold border rounded-none transition-colors cursor-pointer ${
+                activeTab === 'COMPOSE'
+                  ? 'bg-[#2E7D32] hover:bg-[#256628] text-white border-[#2E7D32]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-[#EDF7EE] hover:text-[#2E7D32]'
+              }`}
             >
               {bi('+ Compose New Notice', '+ নতুন নোটিশ লিখুন')}
-            </Button>
+            </button>
           </Can>
         </div>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
-          ⚠️ {error}
+        <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-medium flex items-center gap-2">
+          <AlertTriangleIcon className="w-4 h-4 shrink-0 text-rose-600" />
+          <span>{error}</span>
         </div>
       )}
       {feedback && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
-          ✅ {feedback}
+        <div className="p-4 bg-[#EDF7EE] border border-emerald-200 text-[#2E7D32] text-xs sm:text-sm font-medium flex items-center gap-2">
+          <CheckCircleIcon className="w-4 h-4 shrink-0 text-[#2E7D32]" />
+          <span>{feedback}</span>
         </div>
       )}
 
       {activeTab === 'LIST' ? (
         loading ? (
-          <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+          <div className="bg-white p-10 border border-slate-200/90 text-center text-sm text-slate-500">
             {bi('Loading notices...', 'নোটিশ লোড হচ্ছে...')}
           </div>
         ) : notices.length === 0 ? (
-          <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+          <div className="bg-white p-10 border border-slate-200/90 text-center text-sm text-slate-500">
             {bi(
               'No notices published yet. Click "+ Compose New Notice" to publish the first notice.',
               'এখনো কোনো নোটিশ প্রকাশিত হয়নি। প্রথম নোটিশ দিতে "+ নতুন নোটিশ লিখুন" ক্লিক করুন।',
@@ -210,23 +220,24 @@ export default function NoticesStaffPage() {
             {notices.map((n) => (
               <div
                 key={n.id}
-                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col justify-between space-y-4"
+                className="bg-white p-5 border border-slate-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="flex items-center gap-2">
                       <span
-                        className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                        className={`text-[11px] font-bold px-2.5 py-0.5 border ${
                           n.status === 'PUBLISHED'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'bg-[#EDF7EE] text-[#2E7D32] border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
                         }`}
                       >
                         {n.status}
                       </span>
                       {n.isPinned && (
-                        <span className="text-xs font-bold text-rose-600">
-                          📌 {bi('Pinned', 'পিন করা')}
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600">
+                          <PinIcon className="w-3.5 h-3.5" />
+                          <span>{bi('Pinned', 'পিন করা')}</span>
                         </span>
                       )}
                     </div>
@@ -236,11 +247,18 @@ export default function NoticesStaffPage() {
                   </div>
 
                   <h3 className="text-base font-bold text-slate-900">{n.title}</h3>
-                  <p className="text-xs text-slate-500">
-                    {bi('Audience:', 'প্রাপক:')} <strong>{n.targetType}</strong>
-                    {n.sendSms ? ` · 📱 ${bi('SMS Enabled', 'এসএমএস চালু')}` : ''}
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+                    <span>
+                      {bi('Audience:', 'প্রাপক:')} <strong>{n.targetType}</strong>
+                    </span>
+                    {n.sendSms && (
+                      <span className="inline-flex items-center gap-1 text-[#2E7D32] font-semibold">
+                        · <PhoneIcon className="w-3.5 h-3.5" />
+                        {bi('SMS Enabled', 'এসএমএস চালু')}
+                      </span>
+                    )}
                   </p>
-                  <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100 line-clamp-3">
+                  <div className="text-xs text-slate-700 bg-slate-50 p-3 border border-slate-200/80 line-clamp-3">
                     <SafeHtml html={n.body} />
                   </div>
                 </div>
@@ -251,19 +269,23 @@ export default function NoticesStaffPage() {
                     {n.author?.fullName || n.authorName || bi('Administration', 'প্রশাসন')}
                   </span>
                   <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setViewingNotice(n)}>
+                    <button
+                      type="button"
+                      onClick={() => setViewingNotice(n)}
+                      className="px-3 py-1.5 text-xs font-semibold border border-[#2E7D32] text-[#2E7D32] bg-white hover:bg-[#EDF7EE] rounded-none transition-colors cursor-pointer"
+                    >
                       {bi('View Full', 'বিস্তারিত')}
-                    </Button>
+                    </button>
                     {n.status === 'PENDING_APPROVAL' && (
                       <Can permission="notice.approve">
-                        <Button
-                          size="sm"
-                          variant="primary"
+                        <button
+                          type="button"
                           disabled={submitting}
                           onClick={() => void handleApproveNotice(n.id)}
+                          className="px-3 py-1.5 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white border border-[#2E7D32] rounded-none transition-colors cursor-pointer disabled:opacity-50"
                         >
                           {bi('Approve & Publish', 'অনুমোদন ও প্রকাশ')}
-                        </Button>
+                        </button>
                       </Can>
                     )}
                   </div>
@@ -275,7 +297,7 @@ export default function NoticesStaffPage() {
       ) : (
         <form
           onSubmit={(e) => void handleCreateNotice(e)}
-          className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 max-w-3xl"
+          className="bg-white p-6 border border-slate-200/90 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-4 max-w-3xl"
         >
           <h2 className="text-base font-bold text-slate-900">
             {bi('Compose New Notice', 'নতুন নোটিশ রচনা করুন')}
@@ -348,7 +370,7 @@ export default function NoticesStaffPage() {
                 type="checkbox"
                 checked={publishNow}
                 onChange={(e) => setPublishNow(e.target.checked)}
-                className="w-4 h-4 rounded"
+                className="w-4 h-4 accent-[#2E7D32]"
               />
               {bi('Publish Immediately', 'তাৎক্ষণিক প্রকাশ করুন')}
             </label>
@@ -357,7 +379,7 @@ export default function NoticesStaffPage() {
                 type="checkbox"
                 checked={isPinned}
                 onChange={(e) => setIsPinned(e.target.checked)}
-                className="w-4 h-4 rounded"
+                className="w-4 h-4 accent-[#2E7D32]"
               />
               {bi('Pin to Top', 'উপরে পিন করুন')}
             </label>
@@ -366,7 +388,7 @@ export default function NoticesStaffPage() {
                 type="checkbox"
                 checked={isPublic}
                 onChange={(e) => setIsPublic(e.target.checked)}
-                className="w-4 h-4 rounded"
+                className="w-4 h-4 accent-[#2E7D32]"
               />
               {bi('Show on Public Website', 'পাবলিক ওয়েবসাইটে দেখান')}
             </label>
@@ -375,21 +397,29 @@ export default function NoticesStaffPage() {
                 type="checkbox"
                 checked={sendSms}
                 onChange={(e) => setSendSms(e.target.checked)}
-                className="w-4 h-4 rounded"
+                className="w-4 h-4 accent-[#2E7D32]"
               />
               {bi('Send SMS Alert', 'এসএমএস নোটিফিকেশন পাঠান')}
             </label>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button type="button" variant="ghost" onClick={() => setActiveTab('LIST')}>
+            <button
+              type="button"
+              onClick={() => setActiveTab('LIST')}
+              className="px-4 py-2 text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-none cursor-pointer"
+            >
               {bi('Cancel', 'বাতিল')}
-            </Button>
-            <Button type="submit" variant="primary" disabled={submitting}>
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="px-4 py-2 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white border border-[#2E7D32] rounded-none transition-colors cursor-pointer disabled:opacity-50"
+            >
               {submitting
                 ? bi('Publishing...', 'প্রকাশ হচ্ছে...')
                 : bi('Publish Notice', 'নোটিশ প্রকাশ করুন')}
-            </Button>
+            </button>
           </div>
         </form>
       )}
@@ -410,13 +440,17 @@ export default function NoticesStaffPage() {
                 {(viewingNotice.publishedAt || viewingNotice.createdAt || '').split('T')[0]}
               </span>
             </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-800">
+            <div className="p-4 bg-slate-50 border border-slate-200 text-sm text-slate-800">
               <SafeHtml html={viewingNotice.body} />
             </div>
             <div className="flex justify-end">
-              <Button variant="outline" onClick={() => setViewingNotice(null)}>
+              <button
+                type="button"
+                onClick={() => setViewingNotice(null)}
+                className="px-4 py-2 text-xs font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 rounded-none cursor-pointer"
+              >
                 {bi('Close', 'বন্ধ করুন')}
-              </Button>
+              </button>
             </div>
           </div>
         </Modal>

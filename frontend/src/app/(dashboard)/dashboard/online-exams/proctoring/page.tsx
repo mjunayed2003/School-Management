@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { apiClient } from '@/lib/api-client';
 import { Button, Input } from '@/components/ui';
@@ -91,7 +90,6 @@ export default function AntiCheatProctoringPage() {
       permission="onlineexam.manage"
       fallback={
         <div className="p-6 text-rose-600">
-          <LiveApiSyncBadge endpoint="/api/v1/online-exams/exams" label="Exam Proctoring API" />
           {bi(
             'Unauthorized access. Permission is required to view proctoring telemetry.',
             'অননুমোদিত অ্যাক্সেস। প্রক্টরিং টেলিমেট্রি দেখতে পারমিশন প্রয়োজন।',
@@ -100,8 +98,6 @@ export default function AntiCheatProctoringPage() {
       }
     >
       <div className="space-y-6 p-6 max-w-7xl mx-auto">
-        <LiveApiSyncBadge endpoint="/api/v1/online-exams/exams" label="Exam Proctoring API" />
-
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">

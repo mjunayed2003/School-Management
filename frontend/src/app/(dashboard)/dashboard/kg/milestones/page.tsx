@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Button, Input, Select } from '@/components/ui/index';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -160,11 +159,6 @@ export default function KgMilestonesPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge
-        endpoint="/api/v1/kg/milestones/domains"
-        label="KG Milestone Assessment API"
-      />
-
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs text-slate-500">

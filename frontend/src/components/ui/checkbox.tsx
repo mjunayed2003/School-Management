@@ -28,7 +28,7 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
               aria-invalid={Boolean(error)}
               aria-describedby={describedBy}
               className={clsx(
-                'h-4 w-4 rounded border-slate-300 text-brand-primary focus:ring-brand-primary focus:ring-offset-0 transition-colors',
+                'h-4 w-4 rounded-none border-slate-300 text-[#2E7D32] accent-[#2E7D32] focus:ring-[#2E7D32] focus:ring-offset-0 transition-colors',
                 error && 'border-rose-500',
                 className,
               )}

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Modal, Select } from '@/components/ui';
 import { useAuth } from '@/lib/auth/auth-context';
@@ -243,8 +242,6 @@ export default function VisitorGatePage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/visitors" label="Campus Visitor Register API" />
-
       {/* Security Blacklist Alert Banner */}
       {blacklistAlert && (
         <div

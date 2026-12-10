@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { apiClient } from '@/lib/api-client';
 import { useBranding } from '@/lib/branding/branding-context';
 import { Button } from '@/components/ui/button';
@@ -504,8 +503,6 @@ export default function TenantOnboardingWizardPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/onboarding/checklist" label="Onboarding Checklist API" />
-
       {/* Header */}
       <div className="p-6 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>

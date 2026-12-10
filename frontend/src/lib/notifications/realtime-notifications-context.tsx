@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { apiClient } from '@/lib/api-client';
+import { XIcon } from '@/components/ui/icons';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
@@ -294,10 +295,10 @@ export function RealtimeNotificationsProvider({ children }: { children: React.Re
             <button
               type="button"
               onClick={() => setActiveToast(null)}
-              className="text-slate-400 hover:text-slate-700 text-xs px-1"
+              className="text-slate-400 hover:text-slate-700 p-0.5 inline-flex items-center"
               aria-label="Dismiss notification"
             >
-              ✕
+              <XIcon className="w-4 h-4" />
             </button>
           </div>
         </div>

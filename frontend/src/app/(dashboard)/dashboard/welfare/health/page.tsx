@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
@@ -268,11 +267,6 @@ export default function HealthRecordsPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge
-        endpoint="/api/v1/students?limit=100"
-        label="Student Health Directory API"
-      />
-
       {/* Audit Access Notice Banner */}
       <SensitiveAccessNotice
         moduleName={bi('Health & Medical', 'স্বাস্থ্য ও চিকিৎসা (Health Records)')}

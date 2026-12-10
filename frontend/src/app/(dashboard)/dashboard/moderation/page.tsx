@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Modal, Select, Textarea } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -104,11 +103,6 @@ export default function ModerationQueueStaffPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge
-        endpoint="/api/v1/messaging/moderation/queue"
-        label="Message Moderation Queue API"
-      />
-
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900">

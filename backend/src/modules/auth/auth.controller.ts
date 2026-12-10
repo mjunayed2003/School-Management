@@ -11,6 +11,7 @@ import {
   Ip,
   Logger,
   Param,
+  ParseUUIDPipe,
   Post,
   Optional,
   Req,
@@ -410,6 +411,35 @@ export class AuthController {
       throw new ForbiddenException('Only administrators can view tenant users');
     }
     return this.authService.listTenantUsersAndInvitations(user.tenantId);
+  }
+
+  @Get('admin/users/:userId/profile')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async adminGetUserFullProfile(
+    @Req() req: RequestWithAuthUser,
+    @Param('userId', ParseUUIDPipe) targetUserId: string,
+    @Ip() ipAddress: string,
+    @Headers('user-agent') userAgent: string | undefined,
+  ) {
+    const user = req.user!;
+    const role = (user.role ?? '').toUpperCase();
+    const perms = user.permissions ?? [];
+    if (
+      role !== 'ADMIN' &&
+      role !== 'PRINCIPAL' &&
+      role !== 'HEADMASTER' &&
+      role !== 'SUPER_ADMIN' &&
+      role !== 'OWNER' &&
+      !perms.includes('security.manage')
+    ) {
+      throw new ForbiddenException('Only administrators can view full user profiles');
+    }
+    return this.authService.getTenantUserFullProfile(user.tenantId, targetUserId, {
+      userId: user.userId,
+      role: user.role || 'ADMIN',
+      ipAddress,
+      userAgent,
+    });
   }
 
   @Get('admin/roles')

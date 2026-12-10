@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { CheckIcon } from '@/components/ui/icons';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { useRealtimeNotifications } from '@/lib/notifications/realtime-notifications-context';
 
@@ -101,8 +102,9 @@ export function NotificationBellDropdown() {
           {/* Browser Push Controls */}
           <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
             {pushPermission === 'granted' ? (
-              <span className="text-[11px] font-semibold text-[#2E7D32]">
-                ✓ {bi('Browser Push Enabled', 'ব্রাউজার পুশ চালু আছে')}
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2E7D32]">
+                <CheckIcon className="w-3.5 h-3.5" />
+                <span>{bi('Browser Push Enabled', 'ব্রাউজার পুশ চালু আছে')}</span>
               </span>
             ) : pushPermission === 'denied' ? (
               <span className="text-[11px] text-rose-600">

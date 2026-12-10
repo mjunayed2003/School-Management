@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Can } from '@/components/auth/can';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
@@ -517,8 +516,6 @@ export default function HrManagementPage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/hr/staff" label="HR Staff Directory API" />
-
       {/* Header Banner */}
       <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select, Textarea, Modal } from '@/components/ui/index';
 import { SensitiveAccessNotice } from '@/components/welfare/sensitive-access-notice';
@@ -254,8 +253,6 @@ export default function DisciplinePage() {
 
   return (
     <div className="space-y-6">
-      <LiveApiSyncBadge endpoint="/api/v1/discipline" label="Student Discipline Records API" />
-
       {/* Audit Access Notice Banner */}
       <SensitiveAccessNotice
         moduleName={bi('Discipline & Behavior', 'শৃঙ্খলা ও আচরণিক (Discipline)')}

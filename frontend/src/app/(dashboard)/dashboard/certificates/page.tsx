@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { LiveApiSyncBadge } from '@/components/ui/live-sync-banner';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Modal } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
@@ -208,8 +207,6 @@ export default function CertificatesPage() {
       }
     >
       <div className="space-y-6">
-        <LiveApiSyncBadge endpoint="/api/v1/certificates" label="Certificates Registry API" />
-
         {/* Header */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
