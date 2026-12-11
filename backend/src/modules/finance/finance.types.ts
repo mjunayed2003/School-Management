@@ -179,6 +179,9 @@ export interface ReviewAdjustmentDto {
 export interface AdjustmentRequestResponse {
   id: string;
   invoiceId: string;
+  invoiceNumber?: string | null | undefined;
+  studentName?: string | null | undefined;
+  studentCode?: string | null | undefined;
   paymentId?: string | null | undefined;
   type: AdjustmentType;
   amountPoisha: string;
@@ -226,6 +229,8 @@ export interface DueListQueryDto {
   academicYearId?: string | undefined;
   levelId?: string | undefined;
   sectionId?: string | undefined;
+  period?: string | undefined;
+  overdueOnly?: boolean | undefined;
   page?: number | undefined;
   limit?: number | undefined;
 }

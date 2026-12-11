@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { StudentLedgerService } from './student-ledger.service.js';
@@ -14,8 +14,11 @@ export class LateFineJobService {
   private readonly logger = new Logger(LateFineJobService.name);
 
   constructor(
+    @Inject(TenantDbService)
     private readonly tenantDb: TenantDbService,
+    @Inject(AuditService)
     private readonly auditService: AuditService,
+    @Inject(StudentLedgerService)
     private readonly studentLedgerService: StudentLedgerService,
   ) {}
 

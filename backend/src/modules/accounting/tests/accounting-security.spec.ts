@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { AccountingVoucherService } from '../services/accounting-voucher.service.js';
 import { AccountingPeriodService } from '../services/accounting-period.service.js';
 import { AccountingPostingService } from '../services/accounting-posting.service.js';
 import { AccountingBudgetService } from '../services/accounting-budget.service.js';
 import { AccountingReportsService } from '../services/accounting-reports.service.js';
+import { AccountingCoaService } from '../services/accounting-coa.service.js';
+import { AccountingReconciliationService } from '../services/accounting-reconciliation.service.js';
+import { AccountingPermissionGuard } from '../guards/accounting-permission.guard.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -18,7 +21,7 @@ import {
 
 describe('Accounting Module Security, Double-Entry & Immutability Tests', () => {
   const tenantA = '11111111-1111-1111-1111-111111111111';
-  const tenantB = '22222222-2222-2222-2222-222222222222';
+  const _tenantB = '22222222-2222-2222-2222-222222222222';
   const userAccountantA = '33333333-3333-3333-3333-333333333333';
   const userPrincipalA = '44444444-4444-4444-4444-444444444444';
 
@@ -403,14 +406,14 @@ describe('Accounting Module Security, Double-Entry & Immutability Tests', () => 
   describe('Automatic Event Posting Idempotency', () => {
     it('returns existing voucher on replayed domain event without creating duplicates', async () => {
       const idempotencyKey = 'FEE-COLLECTION-RCP-9999';
-      let findCount = 0;
+      let _findCount = 0;
 
       const mockTenantDb: Partial<TenantDbService> = {
         run: vi.fn(async (tId, fn: any) => {
           const tx = {
             journalEntry: {
               findFirst: vi.fn().mockImplementation(async (args: any) => {
-                findCount++;
+                _findCount++;
                 if (args.where?.idempotencyKey === idempotencyKey) {
                   return {
                     id: 'jrn-existing',
@@ -650,6 +653,230 @@ describe('Accounting Module Security, Double-Entry & Immutability Tests', () => 
 
       expect('voucherNumber' in res).toBe(true);
       expect((res as any).voucherNumber).toBe('VCH-2026-REC-00001');
+    });
+  });
+
+  // ==========================================================================
+  // 8. Manual DRAFT Status, Guard RBAC & BigInt Serialization
+  // ==========================================================================
+  describe('Manual DRAFT Workflow, RBAC Guard & Serialization', () => {
+    it('creates manual voucher in DRAFT status requiring distinct checker approval', async () => {
+      let persistedStatus: JournalStatus | undefined;
+
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (tId, fn: any) => {
+          const tx = {
+            accountingPeriod: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'period-open',
+                tenantId: tenantA,
+                name: 'July 2026',
+                fiscalYear: 2026,
+                isClosed: false,
+                isLocked: false,
+              }),
+            },
+            accountChart: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: '11111111-1111-4111-8111-111111111111',
+                  code: '1010',
+                  name: 'Cash',
+                  isActive: true,
+                  isHeader: false,
+                  type: AccountType.ASSET,
+                  category: 'CURRENT_ASSET',
+                },
+                {
+                  id: '22222222-2222-4222-8222-222222222222',
+                  code: '5010',
+                  name: 'Stationery',
+                  isActive: true,
+                  isHeader: false,
+                  type: AccountType.EXPENSE,
+                  category: 'ADMIN',
+                },
+              ]),
+            },
+            voucherCounter: {
+              upsert: vi.fn().mockResolvedValue({ lastNumber: 1 }),
+            },
+            journalEntry: {
+              create: vi.fn().mockImplementation((args: any) => {
+                persistedStatus = args.data.status;
+                return {
+                  ...args.data,
+                  id: 'vch-draft-1',
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                };
+              }),
+              findFirstOrThrow: vi.fn().mockResolvedValue({
+                id: 'vch-draft-1',
+                tenantId: tenantA,
+                voucherNumber: 'VCH-2026-PAY-00001',
+                voucherType: VoucherType.PAYMENT,
+                entryDate: new Date('2026-07-15'),
+                description: 'Manual stationery expense',
+                status: JournalStatus.DRAFT,
+                totalDebitMinorUnits: 50000n,
+                totalCreditMinorUnits: 50000n,
+                periodId: 'period-open',
+                sourceModule: AccountingSourceModule.MANUAL,
+                isAutoPosted: false,
+                isReversal: false,
+                createdById: userAccountantA,
+                approvedById: null,
+                postedAt: null,
+                lines: [],
+                createdAt: new Date(),
+                updatedAt: new Date(),
+              }),
+            },
+            journalEntryLine: {
+              create: vi.fn().mockResolvedValue({}),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const voucherService = new AccountingVoucherService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const created = await voucherService.createVoucher(
+        tenantA,
+        {
+          voucherType: VoucherType.PAYMENT,
+          entryDate: '2026-07-15',
+          description: 'Manual stationery expense',
+          lines: [
+            {
+              accountId: '22222222-2222-4222-8222-222222222222',
+              debitMinorUnits: '50000',
+              creditMinorUnits: '0',
+            },
+            {
+              accountId: '11111111-1111-4111-8111-111111111111',
+              debitMinorUnits: '0',
+              creditMinorUnits: '50000',
+            },
+          ],
+        },
+        accountantPrincipal,
+      );
+
+      expect(persistedStatus).toBe(JournalStatus.DRAFT);
+      expect(created.status).toBe(JournalStatus.DRAFT);
+      expect(() => JSON.stringify(created)).not.toThrow();
+    });
+
+    it('denies TEACHER in AccountingPermissionGuard and allows HEADMASTER/PRINCIPAL/ACCOUNTANT appropriately', () => {
+      const makeGuard = (perm: string) => {
+        const reflector = {
+          getAllAndOverride: vi.fn().mockReturnValue(perm),
+        } as any;
+        return new AccountingPermissionGuard(reflector);
+      };
+
+      const makeCtx = (role?: string) =>
+        ({
+          getHandler: () => ({}),
+          getClass: () => ({}),
+          switchToHttp: () => ({
+            getRequest: () => ({
+              user: role ? { userId: 'u1', tenantId: tenantA, role } : undefined,
+            }),
+          }),
+        }) as any;
+
+      expect(() => makeGuard('accounting.read').canActivate(makeCtx(undefined))).toThrow(
+        ForbiddenException,
+      );
+      expect(makeGuard('accounting.read').canActivate(makeCtx('TEACHER'))).toBe(false);
+      expect(makeGuard('accounting.close').canActivate(makeCtx('ACCOUNTANT'))).toBe(false);
+      expect(makeGuard('accounting.approve').canActivate(makeCtx('ACCOUNTANT'))).toBe(false);
+      expect(makeGuard('accounting.approve').canActivate(makeCtx('HEADMASTER'))).toBe(true);
+      expect(makeGuard('accounting.close').canActivate(makeCtx('HEADMASTER'))).toBe(true);
+    });
+
+    it('serializes BigInt balances cleanly in COA list and Bank Statements list', async () => {
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (tId, fn: any) => {
+          const tx = {
+            accountChart: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'acc-1',
+                  tenantId: tenantA,
+                  code: '1010',
+                  name: 'Cash in Hand',
+                  nameBn: 'হাতে নগদ',
+                  type: AccountType.ASSET,
+                  category: 'CURRENT_ASSET',
+                  parentId: null,
+                  isHeader: false,
+                  isReconcilable: true,
+                  isActive: true,
+                  normalBalance: 'DEBIT',
+                  institutionTypes: ['SCHOOL'],
+                  description: null,
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                },
+              ]),
+            },
+            journalEntryLine: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  accountId: 'acc-1',
+                  debitMinorUnits: 750000n,
+                  creditMinorUnits: 250000n,
+                },
+              ]),
+            },
+            bankAccountStatement: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'stmt-1',
+                  tenantId: tenantA,
+                  accountId: 'acc-1',
+                  account: { code: '1010', name: 'Cash in Hand' },
+                  statementDate: new Date('2026-07-31'),
+                  openingBalanceMinorUnits: 100000n,
+                  closingBalanceMinorUnits: 600000n,
+                  fileName: 'july.csv',
+                  lines: [
+                    { id: 'sl-1', isReconciled: true, amountMinorUnits: 500000n },
+                    { id: 'sl-2', isReconciled: false, amountMinorUnits: 100000n },
+                  ],
+                },
+              ]),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const coaService = new AccountingCoaService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+      const reconService = new AccountingReconciliationService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const coaList = await coaService.listAccounts(tenantA, {});
+      expect(coaList[0]?.balanceMinorUnits).toBe('500000');
+      expect(() => JSON.stringify(coaList)).not.toThrow();
+
+      const statements = await reconService.listStatements(tenantA);
+      expect(statements[0]?.closingBalanceMinorUnits).toBe('600000');
+      expect(statements[0]?.unreconciledLines).toBe(1);
+      expect(() => JSON.stringify(statements)).not.toThrow();
     });
   });
 });

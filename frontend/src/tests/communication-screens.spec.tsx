@@ -450,7 +450,7 @@ describe('Communication, Academics & Security Screens', () => {
       }
     });
 
-    it('evaluation dashboard loads live performance cycles from HR API', async () => {
+    it('evaluation dashboard loads live performance cycles and reviews (including { asEmployee, asReviewer }) with role scoping', async () => {
       const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
         if (url === '/api/v1/hr/performance/cycles') {
           return [
@@ -465,8 +465,35 @@ describe('Communication, Academics & Security Screens', () => {
             },
           ];
         }
+        if (url === '/api/v1/hr/performance/reviews/me') {
+          return {
+            asEmployee: [
+              {
+                id: 'rev-emp-1',
+                cycleId: 'cyc-1111',
+                cycleTitle: 'বার্ষিক শিক্ষণ মান ও শ্রেণিকক্ষ পরিবেশ মূল্যায়ন ২০২৬',
+                employeeName: 'সহকারী শিক্ষক',
+                reviewerName: 'অধ্যক্ষ মহোদয়',
+                status: 'NOT_STARTED',
+              },
+            ],
+            asReviewer: [
+              {
+                id: 'rev-mgr-1',
+                cycleId: 'cyc-1111',
+                cycleTitle: 'বার্ষিক শিক্ষণ মান ও শ্রেণিকক্ষ পরিবেশ মূল্যায়ন ২০২৬',
+                employeeName: 'করিম উদ্দিন',
+                reviewerName: 'অধ্যক্ষ মহোদয়',
+                status: 'MANAGER_REVIEW_COMPLETED',
+                overallScore: 92,
+                overallRating: 'OUTSTANDING',
+              },
+            ],
+          };
+        }
         return [];
       });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({});
 
       try {
         const staffEvaluationManager: CurrentUser = {
@@ -478,8 +505,41 @@ describe('Communication, Academics & Security Screens', () => {
 
         renderWithUser(<EvaluationsDashboardPage />, staffEvaluationManager);
 
-        // Verify live evaluation cycle rendered
+        // Verify live evaluation cycle rendered with assigned count
         expect(await screen.findByText(/বার্ষিক শিক্ষণ মান ও শ্রেণিকক্ষ পরিবেশ মূল্যায়ন/i)).toBeDefined();
+        expect(screen.getByText('12')).toBeDefined();
+
+        // Switch to Reviews tab and verify merged { asEmployee, asReviewer } entries & Finalize
+        fireEvent.click(screen.getByRole('button', { name: /নির্ধারিত মূল্যায়নসমূহ \(2\)/i }));
+        expect(await screen.findByText('করিম উদ্দিন')).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: /চূড়ান্ত করুন/i }));
+
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith(
+            '/api/v1/hr/performance/reviews/rev-mgr-1/finalize',
+            expect.objectContaining({ overallScore: 92 }),
+          );
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
+    });
+
+    it('hides cycle management and finalize controls from basic teacher role', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+      try {
+        const basicTeacher: CurrentUser = {
+          id: 'tch-basic-1',
+          name: 'শিক্ষক',
+          role: 'TEACHER',
+          permissions: ['attendance.mark'],
+        };
+        renderWithUser(<EvaluationsDashboardPage />, basicTeacher);
+        await waitFor(() => {
+          expect(screen.queryByRole('button', { name: /নতুন মূল্যায়ন সাইকেল তৈরি করুন/i })).toBeNull();
+          expect(screen.queryByRole('button', { name: /চূড়ান্ত করুন/i })).toBeNull();
+        });
       } finally {
         getSpy.mockRestore();
       }

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -9,7 +9,9 @@ export class CashBookService {
   private readonly logger = new Logger(CashBookService.name);
 
   constructor(
+    @Inject(TenantDbService)
     private readonly tenantDb: TenantDbService,
+    @Inject(AuditService)
     private readonly auditService: AuditService,
   ) {}
 

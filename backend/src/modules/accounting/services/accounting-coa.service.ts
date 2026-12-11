@@ -193,21 +193,68 @@ export class AccountingCoaService {
 
   async listAccounts(tenantId: string, query: CoaQueryDto): Promise<AccountChartSummary[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const where: any = { tenantId };
+      const where: Record<string, unknown> = { tenantId };
       if (query.type) where.type = query.type;
       if (query.isActive !== undefined) where.isActive = query.isActive;
       if (query.isReconcilable !== undefined) where.isReconcilable = query.isReconcilable;
 
-      const accounts = await tx.accountChart.findMany({
-        where,
-        orderBy: { code: 'asc' },
-      });
+      const [accounts, postedLines] = await Promise.all([
+        tx.accountChart.findMany({
+          where,
+          orderBy: { code: 'asc' },
+        }),
+        tx.journalEntryLine.findMany({
+          where: {
+            tenantId,
+            journalEntry: { status: 'POSTED' },
+          },
+          select: {
+            accountId: true,
+            debitMinorUnits: true,
+            creditMinorUnits: true,
+          },
+        }),
+      ]);
 
-      return accounts.map((a) => this.mapAccount(a));
+      const totals = new Map<string, { debit: bigint; credit: bigint }>();
+      for (const line of postedLines) {
+        const cur = totals.get(line.accountId) ?? { debit: 0n, credit: 0n };
+        cur.debit += line.debitMinorUnits;
+        cur.credit += line.creditMinorUnits;
+        totals.set(line.accountId, cur);
+      }
+
+      return accounts.map((a) => {
+        const isDebitNormal = a.type === 'ASSET' || a.type === 'EXPENSE';
+        const agg = totals.get(a.id) ?? { debit: 0n, credit: 0n };
+        const net = isDebitNormal ? agg.debit - agg.credit : agg.credit - agg.debit;
+        return this.mapAccount(a, net.toString(), isDebitNormal);
+      });
     });
   }
 
-  private mapAccount(a: any): AccountChartSummary {
+  private mapAccount(
+    a: {
+      id: string;
+      tenantId: string;
+      code: string;
+      name: string;
+      nameBn: string | null;
+      type: AccountChartSummary['type'];
+      category: string;
+      parentId: string | null;
+      isHeader: boolean;
+      isReconcilable: boolean;
+      isActive: boolean;
+      normalBalance: AccountChartSummary['normalBalance'];
+      institutionTypes: string[];
+      description: string | null;
+      createdAt: Date;
+      updatedAt: Date;
+    },
+    balanceMinorUnits = '0',
+    isDebitNormal = a.normalBalance === 'DEBIT' || a.type === 'ASSET' || a.type === 'EXPENSE',
+  ): AccountChartSummary {
     return {
       id: a.id,
       tenantId: a.tenantId,
@@ -221,6 +268,8 @@ export class AccountingCoaService {
       isReconcilable: a.isReconcilable,
       isActive: a.isActive,
       normalBalance: a.normalBalance,
+      isDebitNormal,
+      balanceMinorUnits,
       institutionTypes: a.institutionTypes,
       description: a.description,
       createdAt: a.createdAt.toISOString(),

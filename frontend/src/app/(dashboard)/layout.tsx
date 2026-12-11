@@ -558,15 +558,15 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col h-full bg-white text-slate-700">
       {/* Brand Header */}
       <div className="h-16 flex items-center px-5 border-b border-slate-200/80 space-x-3 rtl:space-x-reverse">
-        <div className="w-9 h-9 rounded-xl bg-[#2E7D32] flex items-center justify-center font-bold text-white shadow-xs flex-shrink-0 text-sm">
+        <div className="w-9 h-9 rounded-none bg-[#2E7D32] flex items-center justify-center font-bold text-white shadow-xs flex-shrink-0 text-sm">
           {branding.shortName.charAt(0) || 'S'}
         </div>
         <div className="overflow-hidden">
           <span className="font-bold text-sm block leading-tight text-slate-900 truncate">
-            {locale === 'bn' ? branding.nameBn || branding.name : branding.name}
+            {locale === 'bn' ? branding.nameBn || branding.name : branding.nameEn || branding.name}
           </span>
           <span className="text-[11px] text-[#2E7D32] font-semibold block truncate">
-            {bi('Staff Management', 'স্টাফ ম্যানেজমেন্ট')}
+            {bi('Education Management', 'শিক্ষা ব্যবস্থাপনা')}
           </span>
         </div>
       </div>
@@ -690,7 +690,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
                 {activeNavItem && activeNavItem.href !== '/dashboard'
                   ? bi(activeNavItem.titleEn || activeNavItem.titleKey, activeNavItem.titleKey)
-                  : bi('Smart Campus Portal', 'স্মার্ট ক্যাম্পাস পোর্টাল')}
+                  : bi('Smart Education Portal', 'স্মার্ট এডুকেশন পোর্টাল')}
               </h1>
             </div>
           </div>

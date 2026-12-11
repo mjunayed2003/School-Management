@@ -73,10 +73,11 @@ export class LibraryPermissionGuard implements CanActivate {
     }
 
     const role = principal.role;
+    const perms = new Set(principal.permissions ?? []);
 
     switch (action) {
       case 'library.manage':
-        if (!ADMIN_ROLES.has(role)) {
+        if (!ADMIN_ROLES.has(role) && !perms.has('library.manage')) {
           throw new ForbiddenException(
             `Role ${role} is not authorized for library catalog & stock management (${action})`,
           );
@@ -84,7 +85,12 @@ export class LibraryPermissionGuard implements CanActivate {
         return true;
 
       case 'library.issue':
-        if (!ISSUE_ROLES.has(role)) {
+        if (
+          !ISSUE_ROLES.has(role) &&
+          !perms.has('library.circulate') &&
+          !perms.has('library.issue') &&
+          !perms.has('library.manage')
+        ) {
           throw new ForbiddenException(
             `Role ${role} is not authorized for book circulation (${action})`,
           );
@@ -93,7 +99,12 @@ export class LibraryPermissionGuard implements CanActivate {
 
       case 'library.read':
       default:
-        if (!ALL_ROLES.has(role)) {
+        if (
+          !ALL_ROLES.has(role) &&
+          !perms.has('library.read') &&
+          !perms.has('library.manage') &&
+          !perms.has('library.circulate')
+        ) {
           throw new ForbiddenException(
             `Role ${role} is not authorized to access library catalog (${action})`,
           );

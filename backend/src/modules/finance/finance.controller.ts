@@ -41,6 +41,21 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
+function serializeBigInt(obj: unknown): unknown {
+  if (obj === null || obj === undefined) return obj;
+  if (typeof obj === 'bigint') return obj.toString();
+  if (Array.isArray(obj)) return obj.map(serializeBigInt);
+  if (typeof obj === 'object') {
+    if (obj instanceof Date) return obj.toISOString();
+    const result: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(obj)) {
+      result[key] = serializeBigInt(val);
+    }
+    return result;
+  }
+  return obj;
+}
+
 @Controller(['finance', 'api/v1/finance'])
 @UseGuards(JwtAuthGuard, TenantAuthGuard, FinancePermissionGuard)
 export class FinanceController {
@@ -70,7 +85,31 @@ export class FinanceController {
   async generateInvoices(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = generateBulkInvoicesSchema.parse(body);
-    return this.invoiceService.generateBulkInvoices(principal.tenantId, dto, principal);
+    const result = await this.invoiceService.generateBulkInvoices(
+      principal.tenantId,
+      dto,
+      principal,
+    );
+
+    if ('previews' in result) {
+      const generatedCount = result.previews.filter((p) => p.willCreate).length;
+      const skippedCount = result.previews.length - generatedCount;
+      const totalAmountPoisha = result.previews
+        .filter((p) => p.willCreate)
+        .reduce((acc, p) => acc + p.netAmountPoisha, 0n);
+
+      return {
+        generatedCount,
+        skippedCount,
+        totalAmountPoisha: totalAmountPoisha.toString(),
+        previews: serializeBigInt(result.previews),
+      };
+    }
+
+    return {
+      ...(serializeBigInt(result) as Record<string, unknown>),
+      totalAmountPoisha: result.totalNetPoisha.toString(),
+    };
   }
 
   @Get('invoices/:id')
@@ -78,7 +117,8 @@ export class FinanceController {
   @RequireFinancePermission('invoice.read')
   async getInvoiceById(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.invoiceService.getInvoiceById(principal.tenantId, id, principal);
+    const invoice = await this.invoiceService.getInvoiceById(principal.tenantId, id, principal);
+    return serializeBigInt(invoice);
   }
 
   // ============================================================================
@@ -256,6 +296,8 @@ export class FinanceController {
         studentId: parsed.studentId,
         academicYearId: parsed.academicYearId,
         sectionId: parsed.sectionId,
+        period: parsed.period,
+        overdueOnly: parsed.overdueOnly,
         page: parsed.page,
         limit: parsed.limit,
       },

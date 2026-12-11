@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -15,41 +16,25 @@ import { TenantSubscriptionsService } from '../services/tenant-subscriptions.ser
 import { InvoiceGeneratorService } from '../services/invoice-generator.service.js';
 import { PlatformPaymentsService } from '../services/platform-payments.service.js';
 import { DunningService } from '../services/dunning.service.js';
-import {
-  type CreatePlanDto,
-  createPlanSchema,
-  type CreatePlanVersionDto,
-  createPlanVersionSchema,
-} from '../dto/plan.dto.js';
-import {
-  type DunningOverrideDto,
-  dunningOverrideSchema,
-} from '../dto/subscription.dto.js';
-import {
-  type GenerateInvoiceBatchDto,
-  generateInvoiceBatchSchema,
-} from '../dto/invoice.dto.js';
-import {
-  type ApprovePaymentDto,
-  approvePaymentSchema,
-  type RejectPaymentDto,
-  rejectPaymentSchema,
-} from '../dto/payment.dto.js';
-import {
-  type ApproveRefundDto,
-  approveRefundSchema,
-  type RejectRefundDto,
-  rejectRefundSchema,
-} from '../dto/refund.dto.js';
+import { createPlanSchema, createPlanVersionSchema } from '../dto/plan.dto.js';
+import { dunningOverrideSchema } from '../dto/subscription.dto.js';
+import { generateInvoiceBatchSchema } from '../dto/invoice.dto.js';
+import { approvePaymentSchema, rejectPaymentSchema } from '../dto/payment.dto.js';
+import { approveRefundSchema, rejectRefundSchema } from '../dto/refund.dto.js';
 
 @Controller('platform/subscriptions')
 @UseGuards(SuperAdminBillingGuard)
 export class PlatformSubscriptionsController {
   constructor(
+    @Inject(PlansService)
     private readonly plansService: PlansService,
+    @Inject(TenantSubscriptionsService)
     private readonly tenantSubscriptionsService: TenantSubscriptionsService,
+    @Inject(InvoiceGeneratorService)
     private readonly invoiceGeneratorService: InvoiceGeneratorService,
+    @Inject(PlatformPaymentsService)
     private readonly platformPaymentsService: PlatformPaymentsService,
+    @Inject(DunningService)
     private readonly dunningService: DunningService,
   ) {}
 

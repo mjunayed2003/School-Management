@@ -24,12 +24,14 @@ export interface TenantBranding {
 }
 
 export const DEFAULT_BRANDING: TenantBranding = {
-  name: 'স্মার্ট ক্যাম্পাস',
-  shortName: 'Smart Campus',
+  name: 'Smart Education',
+  shortName: 'Smart Education',
+  nameEn: 'Smart Education',
+  nameBn: 'স্মার্ট এডুকেশন',
   logoUrl: '/images/default-logo.svg',
   colors: {
-    primary: '#059669', // Emerald 600
-    primaryHover: '#047857', // Emerald 700
+    primary: '#2E7D32', // PeopleDesk Green
+    primaryHover: '#256628', // PeopleDesk Green Hover
     secondary: '#0284c7', // Sky 600
     accent: '#f59e0b', // Amber 500
     surface: '#ffffff',

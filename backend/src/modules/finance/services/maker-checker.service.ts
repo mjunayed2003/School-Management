@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -21,8 +22,11 @@ export class MakerCheckerService {
   private readonly logger = new Logger(MakerCheckerService.name);
 
   constructor(
+    @Inject(TenantDbService)
     private readonly tenantDb: TenantDbService,
+    @Inject(AuditService)
     private readonly auditService: AuditService,
+    @Inject(StudentLedgerService)
     private readonly studentLedgerService: StudentLedgerService,
   ) {}
 
@@ -351,24 +355,48 @@ export class MakerCheckerService {
           tenantId,
           ...(status ? { status } : {}),
         },
+        include: {
+          student: { select: { nameEn: true, nameBn: true, studentCode: true } },
+          invoice: { select: { invoiceNumber: true, period: true } },
+        },
         orderBy: { createdAt: 'desc' },
         take: 100,
       });
 
-      return list.map((r) => ({
-        id: r.id,
-        invoiceId: r.invoiceId,
-        paymentId: null,
-        type: r.type,
-        amountPoisha: r.amount.toString(),
-        status: r.status,
-        reason: r.reason,
-        requestedById: r.requestedById,
-        reviewedById: r.reviewedById,
-        reviewNote: r.reviewNote,
-        createdAt: r.createdAt.toISOString(),
-        reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
-      }));
+      return list.map((r) => {
+        const withRelations = r as typeof r & {
+          student?: {
+            nameEn?: string | null;
+            nameBn?: string | null;
+            studentCode?: string | null;
+          } | null;
+          invoice?: { invoiceNumber?: string | null } | null;
+        };
+        return {
+          id: r.id,
+          invoiceId: r.invoiceId,
+          ...(withRelations.invoice?.invoiceNumber
+            ? { invoiceNumber: withRelations.invoice.invoiceNumber }
+            : {}),
+          ...(withRelations.student
+            ? {
+                studentName:
+                  withRelations.student.nameEn || withRelations.student.nameBn || undefined,
+                studentCode: withRelations.student.studentCode ?? undefined,
+              }
+            : {}),
+          paymentId: null,
+          type: r.type,
+          amountPoisha: r.amount.toString(),
+          status: r.status,
+          reason: r.reason,
+          requestedById: r.requestedById,
+          reviewedById: r.reviewedById,
+          reviewNote: r.reviewNote,
+          createdAt: r.createdAt.toISOString(),
+          reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
+        };
+      });
     });
   }
 }

@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { LibraryCirculationService } from '../services/library-circulation.service.js';
+import { LibraryPermissionGuard } from '../guards/library-permission.guard.js';
+import { serializeLibraryPayload } from '../library-serializer.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -383,6 +387,150 @@ describe('Library Module Concurrency & Circulation Tests', () => {
       await expect(
         circulationService.issueBook(tenantB, { copyId, memberId }, tenantBPrincipal),
       ).rejects.toThrow(/not found/i);
+    });
+  });
+
+  describe('Fine Settlement, IDOR Scoping & BigInt JSON Serialization', () => {
+    it('pays and waives assessed fines and blocks double settlement', async () => {
+      let finePaid = false;
+      const updateMock = vi.fn().mockImplementation(({ data }) => {
+        finePaid = Boolean(data.finePaid);
+        return { id: 'issue-fine-1', finePaid: data.finePaid, fineWaived: data.fineWaived };
+      });
+
+      mockTenantDb = {
+        run: vi.fn(async (_tenantId, fn: any) => {
+          const tx = {
+            libraryIssue: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'issue-fine-1',
+                tenantId: tenantA,
+                fineAmount: 2500n,
+                lostDamageCharge: 0n,
+                finePaid,
+                fineWaived: false,
+              }),
+              update: updateMock,
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const circulationService = new LibraryCirculationService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const librarianPrincipal: AuthenticatedPrincipal = {
+        userId: staffUserId,
+        tenantId: tenantA,
+        role: 'LIBRARIAN',
+      };
+
+      await circulationService.settleFine(
+        tenantA,
+        { issueId: 'issue-fine-1', action: 'PAY' },
+        librarianPrincipal,
+      );
+      expect(updateMock).toHaveBeenCalledWith({
+        where: { tenantId_id: { tenantId: tenantA, id: 'issue-fine-1' } },
+        data: { finePaid: true, fineWaived: false },
+      });
+
+      await expect(
+        circulationService.settleFine(
+          tenantA,
+          { issueId: 'issue-fine-1', action: 'WAIVE' },
+          librarianPrincipal,
+        ),
+      ).rejects.toThrow(/already settled or waived/i);
+    });
+
+    it('restricts non-staff callers in listIssues to their own membership only (IDOR protection)', async () => {
+      const findManyMock = vi.fn().mockResolvedValue([]);
+      const countMock = vi.fn().mockResolvedValue(0);
+
+      mockTenantDb = {
+        run: vi.fn(async (_tenantId, fn: any) => {
+          const tx = {
+            libraryMember: {
+              findFirst: vi.fn().mockResolvedValue({ id: 'own-member-id' }),
+            },
+            libraryIssue: {
+              findMany: findManyMock,
+              count: countMock,
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const circulationService = new LibraryCirculationService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const studentPrincipal: AuthenticatedPrincipal = {
+        userId: 'student-user-1',
+        tenantId: tenantA,
+        role: 'STUDENT',
+      };
+
+      await circulationService.listIssues(
+        tenantA,
+        { memberId: 'other-student-member-id' },
+        studentPrincipal,
+      );
+
+      expect(findManyMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            tenantId: tenantA,
+            memberId: 'own-member-id',
+          }),
+        }),
+      );
+    });
+
+    it('serializes Prisma BigInt values into JSON-safe fields with minor-unit aliases', () => {
+      const serialized = serializeLibraryPayload({
+        book: { id: 'b1', price: 35000n },
+        rule: { dailyFineMinorUnits: 500n, lostProcessingFee: 10000n },
+        issue: { fineAmount: 1500n, lostDamageCharge: 0n },
+      });
+
+      expect(() => JSON.stringify(serialized)).not.toThrow();
+      expect((serialized.book as Record<string, unknown>).priceMinorUnits).toBe(35000);
+      expect((serialized.rule as Record<string, unknown>).lostProcessingFeeMinorUnits).toBe(10000);
+      expect((serialized.issue as Record<string, unknown>).fineMinorUnits).toBe(1500);
+    });
+
+    it('blocks privilege escalation from TEACHER and STUDENT on manage/issue actions', () => {
+      const reflector = {
+        getAllAndOverride: vi.fn().mockReturnValue('library.manage'),
+      } as unknown as Reflector;
+      const guard = new LibraryPermissionGuard(reflector);
+
+      const makeCtx = (principal?: Partial<AuthenticatedPrincipal>) =>
+        ({
+          getHandler: () => ({}),
+          getClass: () => ({}),
+          switchToHttp: () => ({
+            getRequest: () => ({ user: principal }),
+          }),
+        }) as unknown as ExecutionContext;
+
+      expect(() =>
+        guard.canActivate(makeCtx({ userId: 't1', tenantId: tenantA, role: 'TEACHER' })),
+      ).toThrow(ForbiddenException);
+
+      (reflector.getAllAndOverride as ReturnType<typeof vi.fn>).mockReturnValue('library.issue');
+      expect(() =>
+        guard.canActivate(makeCtx({ userId: 's1', tenantId: tenantA, role: 'STUDENT' })),
+      ).toThrow(ForbiddenException);
+
+      expect(() => guard.canActivate(makeCtx(undefined))).toThrow(ForbiddenException);
     });
   });
 });

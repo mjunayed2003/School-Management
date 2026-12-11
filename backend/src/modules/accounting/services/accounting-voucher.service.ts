@@ -226,7 +226,7 @@ export class AccountingVoucherService {
           voucherType: dto.voucherType,
           entryDate,
           description: dto.description,
-          status: isAuto ? JournalStatus.POSTED : JournalStatus.POSTED,
+          status: isAuto ? JournalStatus.POSTED : JournalStatus.DRAFT,
           totalDebitMinorUnits: totalDebit,
           totalCreditMinorUnits: totalCredit,
           periodId: period.id,
@@ -237,7 +237,7 @@ export class AccountingVoucherService {
           isReversal: false,
           createdById: principal.userId,
           approvedById: isAuto ? principal.userId : undefined,
-          postedAt: new Date(),
+          postedAt: isAuto ? new Date() : null,
         },
       });
 
@@ -605,7 +605,40 @@ export class AccountingVoucherService {
     });
   }
 
-  public mapToDetail(entry: any): JournalEntryDetail {
+  public mapToDetail(entry: {
+    id: string;
+    tenantId: string;
+    voucherNumber: string;
+    voucherType: VoucherType;
+    entryDate: Date;
+    description: string;
+    status: JournalStatus;
+    totalDebitMinorUnits: bigint;
+    totalCreditMinorUnits: bigint;
+    periodId: string;
+    idempotencyKey?: string | null;
+    sourceModule: AccountingSourceModule;
+    sourceReference?: string | null;
+    isAutoPosted: boolean;
+    isReversal: boolean;
+    reversedEntryId?: string | null;
+    createdById: string;
+    approvedById?: string | null;
+    postedAt?: Date | null;
+    lines: Array<{
+      id: string;
+      accountId: string;
+      account?: { code?: string; name?: string } | null;
+      debitMinorUnits: bigint;
+      creditMinorUnits: bigint;
+      description?: string | null;
+      fundId?: string | null;
+      department?: string | null;
+      lineNumber: number;
+    }>;
+    createdAt: Date;
+    updatedAt: Date;
+  }): JournalEntryDetail {
     return {
       id: entry.id,
       tenantId: entry.tenantId,
@@ -617,25 +650,25 @@ export class AccountingVoucherService {
       totalDebitMinorUnits: entry.totalDebitMinorUnits.toString(),
       totalCreditMinorUnits: entry.totalCreditMinorUnits.toString(),
       periodId: entry.periodId,
-      idempotencyKey: entry.idempotencyKey,
+      idempotencyKey: entry.idempotencyKey ?? null,
       sourceModule: entry.sourceModule,
-      sourceReference: entry.sourceReference,
+      sourceReference: entry.sourceReference ?? null,
       isAutoPosted: entry.isAutoPosted,
       isReversal: entry.isReversal,
-      reversedEntryId: entry.reversedEntryId,
+      reversedEntryId: entry.reversedEntryId ?? null,
       createdById: entry.createdById,
-      approvedById: entry.approvedById,
+      approvedById: entry.approvedById ?? null,
       postedAt: entry.postedAt?.toISOString() ?? null,
-      lines: entry.lines.map((l: any) => ({
+      lines: entry.lines.map((l) => ({
         id: l.id,
         accountId: l.accountId,
-        accountCode: l.account?.code,
-        accountName: l.account?.name,
+        ...(l.account?.code !== undefined ? { accountCode: l.account.code } : {}),
+        ...(l.account?.name !== undefined ? { accountName: l.account.name } : {}),
         debitMinorUnits: l.debitMinorUnits.toString(),
         creditMinorUnits: l.creditMinorUnits.toString(),
-        description: l.description,
-        fundId: l.fundId,
-        department: l.department,
+        ...(l.description != null ? { description: l.description } : {}),
+        fundId: l.fundId ?? null,
+        department: l.department ?? null,
         lineNumber: l.lineNumber,
       })),
       createdAt: entry.createdAt.toISOString(),

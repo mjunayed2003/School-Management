@@ -1,22 +1,21 @@
 import crypto from 'node:crypto';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DunningStage,
   PlatformInvoiceLineType,
-  PlatformInvoiceStatus,
   PlatformLedgerEntryType,
-  PlatformPaymentApprovalStatus,
   PlatformPaymentMethod,
-  PlatformPaymentStatus,
   RefundApprovalStatus,
-  SubscriptionBillingCycle,
   SubscriptionStatus,
 } from '@prisma/client';
 import { PlatformPaymentsService } from '../services/platform-payments.service.js';
 import { DunningService } from '../services/dunning.service.js';
 import { InvoiceGeneratorService } from '../services/invoice-generator.service.js';
 import { TenantSubscriptionsService } from '../services/tenant-subscriptions.service.js';
+import { BillingPermissionGuard } from '../guards/billing-permission.guard.js';
+import { sandboxPaymentSchema } from '../dto/payment.dto.js';
+import { TenantBillingController } from '../controllers/tenant-billing.controller.js';
 
 describe('Subscriptions & Platform Billing Security Tests', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
@@ -205,10 +204,7 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
       const amountPoisha = 300000;
       const idempotencyKey = 'webhook-tx-123';
       const message = `${INVOICE_ID}:${amountPoisha}:${idempotencyKey}:${staleTimestamp}`;
-      const signature = crypto
-        .createHmac('sha256', WEBHOOK_SECRET)
-        .update(message)
-        .digest('hex');
+      const signature = crypto.createHmac('sha256', WEBHOOK_SECRET).update(message).digest('hex');
 
       expect(() =>
         paymentsService.verifyWebhookSignature({
@@ -255,10 +251,7 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
       const amountPoisha = 500000; // Exceeds due balance
       const idempotencyKey = 'webhook-tx-exceed';
       const message = `${INVOICE_ID}:${amountPoisha}:${idempotencyKey}:${timestamp}`;
-      const signature = crypto
-        .createHmac('sha256', WEBHOOK_SECRET)
-        .update(message)
-        .digest('hex');
+      const signature = crypto.createHmac('sha256', WEBHOOK_SECRET).update(message).digest('hex');
 
       const mockTx = {
         platformPayment: {
@@ -381,7 +374,9 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
       const mockTx = {
         tenantSubscription: {
           findUnique: vi.fn().mockResolvedValue(mockSubscription),
-          update: vi.fn().mockResolvedValue({ ...mockSubscription, dunningStage: DunningStage.WARNING }),
+          update: vi
+            .fn()
+            .mockResolvedValue({ ...mockSubscription, dunningStage: DunningStage.WARNING }),
         },
       };
 
@@ -412,7 +407,9 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
       const mockTx = {
         tenantSubscription: {
           findUnique: vi.fn().mockResolvedValue(mockSubscription),
-          update: vi.fn().mockResolvedValue({ ...mockSubscription, status: SubscriptionStatus.SUSPENDED }),
+          update: vi
+            .fn()
+            .mockResolvedValue({ ...mockSubscription, status: SubscriptionStatus.SUSPENDED }),
           delete: vi.fn(),
         },
         tenant: {
@@ -483,9 +480,9 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
       mockTenantDb.runPlatform = vi.fn().mockImplementation((_opts: any, cb: any) => cb(mockTx));
 
       // Attempt approval using MAKER_USER_ID as the checker
-      await expect(
-        paymentsService.approveRefund('refund-1', MAKER_USER_ID),
-      ).rejects.toThrow('Maker-Checker Violation: The user who created the refund request cannot approve it');
+      await expect(paymentsService.approveRefund('refund-1', MAKER_USER_ID)).rejects.toThrow(
+        'Maker-Checker Violation: The user who created the refund request cannot approve it',
+      );
 
       expect(mockTx.platformRefundRequest.update).not.toHaveBeenCalled();
       expect(mockBillingLedgerService.recordEntry).not.toHaveBeenCalled();
@@ -510,7 +507,9 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
       const mockTx = {
         platformRefundRequest: {
           findUnique: vi.fn().mockResolvedValue(mockRefund),
-          update: vi.fn().mockResolvedValue({ ...mockRefund, status: RefundApprovalStatus.APPROVED }),
+          update: vi
+            .fn()
+            .mockResolvedValue({ ...mockRefund, status: RefundApprovalStatus.APPROVED }),
         },
         platformInvoice: {
           findUniqueOrThrow: vi.fn().mockResolvedValue({
@@ -524,7 +523,11 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
 
       mockTenantDb.runPlatform = vi.fn().mockImplementation((_opts: any, cb: any) => cb(mockTx));
 
-      const result = await paymentsService.approveRefund('refund-1', CHECKER_USER_ID, 'Approved after review');
+      const result = await paymentsService.approveRefund(
+        'refund-1',
+        CHECKER_USER_ID,
+        'Approved after review',
+      );
 
       expect(result.status).toBe(RefundApprovalStatus.APPROVED);
       // Reversing debit entry recorded in immutable ledger
@@ -567,9 +570,9 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
         mockUsageMeteringService,
       );
 
-      await expect(
-        invoiceService.getInvoiceById(INVOICE_ID, TENANT_B),
-      ).rejects.toThrow(NotFoundException);
+      await expect(invoiceService.getInvoiceById(INVOICE_ID, TENANT_B)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -704,6 +707,106 @@ describe('Subscriptions & Platform Billing Security Tests', () => {
 
       expect(updatedData.status).toBe(SubscriptionStatus.CANCELLED);
       expect(result.actionTaken).toBe('NO_CHANGE');
+    });
+  });
+
+  describe('9. Billing RBAC, Allowlist Input Validation & Controller Tenant Scoping', () => {
+    const VALID_RFC_UUID = '55555555-5555-4555-8555-555555555555';
+
+    it('rejects invalid amounts, non-UUIDs, and unknown tenantId fields in sandboxPaymentSchema', () => {
+      expect(() =>
+        sandboxPaymentSchema.parse({
+          invoiceId: 'not-a-uuid',
+          amountPoisha: 1000,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        sandboxPaymentSchema.parse({
+          invoiceId: VALID_RFC_UUID,
+          amountPoisha: -500,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        sandboxPaymentSchema.parse({
+          invoiceId: VALID_RFC_UUID,
+          amountPoisha: 5000,
+          tenantId: TENANT_B, // unknown field injection must fail strict()
+        }),
+      ).toThrow();
+
+      const valid = sandboxPaymentSchema.parse({
+        invoiceId: VALID_RFC_UUID,
+        amountPoisha: 5000,
+      });
+      expect(valid.amountPoisha).toBe(5000);
+    });
+
+    it('enforces deny-by-default in BillingPermissionGuard', () => {
+      const makeGuard = (perm: string) =>
+        new BillingPermissionGuard({
+          getAllAndOverride: vi.fn().mockReturnValue(perm),
+        } as any);
+
+      const makeCtx = (user?: any) =>
+        ({
+          getHandler: () => ({}),
+          getClass: () => ({}),
+          switchToHttp: () => ({
+            getRequest: () => ({ user }),
+          }),
+        }) as any;
+
+      expect(() => makeGuard('billing.view').canActivate(makeCtx(undefined))).toThrow(
+        ForbiddenException,
+      );
+      expect(() =>
+        makeGuard('billing.pay').canActivate(
+          makeCtx({ userId: 'u1', role: 'TEACHER', permissions: [] }),
+        ),
+      ).toThrow(ForbiddenException);
+      expect(
+        makeGuard('billing.pay').canActivate(
+          makeCtx({ userId: 'u2', role: 'HEADMASTER', permissions: [] }),
+        ),
+      ).toBe(true);
+      expect(
+        makeGuard('billing.view').canActivate(
+          makeCtx({ userId: 'u3', role: 'ACCOUNTANT', permissions: ['billing.view'] }),
+        ),
+      ).toBe(true);
+    });
+
+    it('uses principal tenantId on TenantBillingController endpoints', async () => {
+      const mockPaymentsService = {
+        payWithSandboxGateway: vi.fn().mockResolvedValue({ status: 'COMPLETED' }),
+      };
+      const mockPlansService = {
+        listPlans: vi
+          .fn()
+          .mockResolvedValue([{ id: 'plan-1', tier: 'STANDARD', name: 'Standard' }]),
+      };
+      const controller = new TenantBillingController(
+        {} as any,
+        {} as any,
+        mockPaymentsService as any,
+        {} as any,
+        mockPlansService as any,
+      );
+
+      await controller.payWithSandbox({ invoiceId: VALID_RFC_UUID, amountPoisha: 150000 }, {
+        user: { userId: MAKER_USER_ID, tenantId: TENANT_A, role: 'PRINCIPAL' },
+      } as any);
+      expect(mockPaymentsService.payWithSandboxGateway).toHaveBeenCalledWith(
+        TENANT_A,
+        VALID_RFC_UUID,
+        150000,
+        MAKER_USER_ID,
+      );
+
+      const plans = await controller.listAvailablePlans();
+      expect(plans).toHaveLength(1);
     });
   });
 });

@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -93,6 +94,7 @@ export class CreateLibraryBookDto {
 export class AddBookCopiesDto {
   @IsInt()
   @Min(1)
+  @Max(200)
   numberOfCopies!: number;
 
   @IsEnum(LibraryCopyCondition)
@@ -101,7 +103,34 @@ export class AddBookCopiesDto {
 
   @IsString()
   @IsOptional()
+  @MaxLength(20)
   barcodePrefix?: string;
+}
+
+export class SearchBooksQueryDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsUUID('4')
+  @IsOptional()
+  categoryId?: string;
+
+  @IsEnum(LibraryBookLanguage)
+  @IsOptional()
+  language?: LibraryBookLanguage;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }
 
 export class UpdateCopyStatusDto {

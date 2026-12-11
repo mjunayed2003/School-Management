@@ -5,6 +5,7 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 import type { CreateStoreDto, UpdateStoreDto } from '../dto/store.dto.js';
 import type { CreateInventoryItemDto, UpdateInventoryItemDto } from '../dto/item.dto.js';
 import type { InventoryItemCategory, LowStockAlertItem } from '../inventory.types.js';
+import type { Prisma } from '@prisma/client';
 
 @Injectable()
 export class InventoryCatalogService {
@@ -89,13 +90,37 @@ export class InventoryCatalogService {
     });
   }
 
-  async listStores(tenantId: string) {
+  async listStores(
+    tenantId: string,
+    query?: { q?: string | undefined; page?: number | undefined; limit?: number | undefined },
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.inventoryStore.findMany({
-        where: { tenantId },
-        include: { _count: { select: { stocks: true } } },
-        orderBy: { name: 'asc' },
-      });
+      const where: Prisma.InventoryStoreWhereInput = { tenantId };
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { code: { contains: search, mode: 'insensitive' } },
+          { name: { contains: search, mode: 'insensitive' } },
+          { location: { contains: search, mode: 'insensitive' } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.inventoryStore.findMany({
+          where,
+          include: { _count: { select: { stocks: true } } },
+          orderBy: { name: 'asc' },
+          skip,
+          take: limit,
+        }),
+        tx.inventoryStore.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 
@@ -185,17 +210,47 @@ export class InventoryCatalogService {
     });
   }
 
-  async listItems(tenantId: string, category?: InventoryItemCategory) {
+  async listItems(
+    tenantId: string,
+    query?: {
+      category?: InventoryItemCategory | undefined;
+      q?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.inventoryItem.findMany({
-        where: { tenantId, ...(category ? { category } : {}) },
-        include: {
-          storeStocks: {
-            include: { store: { select: { id: true, name: true, code: true } } },
+      const where: Prisma.InventoryItemWhereInput = { tenantId };
+      if (query?.category) where.category = query.category;
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { sku: { contains: search, mode: 'insensitive' } },
+          { name: { contains: search, mode: 'insensitive' } },
+          { nameBn: { contains: search, mode: 'insensitive' } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.inventoryItem.findMany({
+          where,
+          include: {
+            storeStocks: {
+              include: { store: { select: { id: true, name: true, code: true } } },
+            },
           },
-        },
-        orderBy: { name: 'asc' },
-      });
+          orderBy: { name: 'asc' },
+          skip,
+          take: limit,
+        }),
+        tx.inventoryItem.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 

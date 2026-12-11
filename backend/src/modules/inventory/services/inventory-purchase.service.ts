@@ -141,18 +141,37 @@ export class InventoryPurchaseService {
     });
   }
 
-  async listPurchaseRequests(tenantId: string, status?: InventoryPurchaseStatus) {
+  async listPurchaseRequests(
+    tenantId: string,
+    query?: {
+      status?: InventoryPurchaseStatus | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.inventoryPurchaseRequest.findMany({
-        where: { tenantId, ...(status ? { status } : {}) },
-        include: {
-          supplier: { select: { id: true, name: true, code: true } },
-          items: {
-            include: { item: { select: { id: true, name: true, sku: true, unit: true } } },
+      const where = { tenantId, ...(query?.status ? { status: query.status } : {}) };
+      const [data, total] = await Promise.all([
+        tx.inventoryPurchaseRequest.findMany({
+          where,
+          include: {
+            supplier: { select: { id: true, name: true, code: true } },
+            items: {
+              include: { item: { select: { id: true, name: true, sku: true, unit: true } } },
+            },
           },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        tx.inventoryPurchaseRequest.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

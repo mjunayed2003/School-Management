@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -37,4 +38,26 @@ export class RegisterLibraryMemberDto {
   @IsOptional()
   @Min(1)
   issueDurationDays?: number;
+}
+
+export class ListMembersQueryDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsEnum(LibraryMemberType)
+  @IsOptional()
+  memberType?: LibraryMemberType;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

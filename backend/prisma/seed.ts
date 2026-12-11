@@ -882,6 +882,95 @@ async function main(): Promise<void> {
       },
     });
 
+    // 17. Seed Subscription Plans, Versions, and Tenant Subscriptions
+    const seededPlans = [
+      {
+        id: '00000000-0000-0000-0001-000000000001',
+        verId: '00000000-0000-0000-0002-000000000001',
+        tier: 'BASIC' as const,
+        name: 'Basic Campus Plan',
+        nameBn: 'বেসিক ক্যাম্পাস প্ল্যান',
+        perStudent: 1500,
+        minFee: 50000,
+        discountBps: 1500,
+        setupFee: 0,
+        modules: ['HOMEWORK', 'LESSON_PLANS'],
+      },
+      {
+        id: '00000000-0000-0000-0001-000000000002',
+        verId: '00000000-0000-0000-0002-000000000002',
+        tier: 'STANDARD' as const,
+        name: 'Standard Campus Plan',
+        nameBn: 'স্ট্যান্ডার্ড ক্যাম্পাস প্ল্যান',
+        perStudent: 2500,
+        minFee: 100000,
+        discountBps: 1500,
+        setupFee: 200000,
+        modules: ['LMS', 'HOMEWORK', 'LESSON_PLANS', 'LIBRARY', 'INVENTORY', 'STATUTORY_REPORTS'],
+      },
+      {
+        id: '00000000-0000-0000-0001-000000000003',
+        verId: '00000000-0000-0000-0002-000000000003',
+        tier: 'PREMIUM' as const,
+        name: 'Premium Campus Plan',
+        nameBn: 'প্রিমিয়াম ক্যাম্পাস প্ল্যান',
+        perStudent: 4000,
+        minFee: 200000,
+        discountBps: 2000,
+        setupFee: 500000,
+        modules: ['FULL_ACCOUNTING', 'PAYROLL', 'LMS', 'ONLINE_EXAMS', 'LIBRARY', 'INVENTORY'],
+      },
+    ];
+
+    for (const sp of seededPlans) {
+      await prisma.subscriptionPlan.upsert({
+        where: { tier: sp.tier },
+        update: { name: sp.name, nameBn: sp.nameBn, isActive: true },
+        create: { id: sp.id, tier: sp.tier, name: sp.name, nameBn: sp.nameBn, isActive: true },
+      });
+      await prisma.subscriptionPlanVersion.upsert({
+        where: { planId_version: { planId: sp.id, version: 1 } },
+        update: {},
+        create: {
+          id: sp.verId,
+          planId: sp.id,
+          version: 1,
+          perStudentMonthlyPoisha: sp.perStudent,
+          minimumMonthlyFeePoisha: sp.minFee,
+          includedModules: sp.modules,
+          annualDiscountBasisPoints: sp.discountBps,
+          oneTimeSetupFeePoisha: sp.setupFee,
+          trialPeriodDays: 14,
+          isGrandfathered: false,
+        },
+      });
+    }
+
+    const periodStart = new Date();
+    const periodEnd = new Date(periodStart);
+    periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1);
+    for (const t of [tenant1, tenant2, tenant3]) {
+      const planVerId =
+        t.plan === 'BASIC'
+          ? '00000000-0000-0000-0002-000000000001'
+          : t.plan === 'PREMIUM'
+            ? '00000000-0000-0000-0002-000000000003'
+            : '00000000-0000-0000-0002-000000000002';
+      await prisma.tenantSubscription.upsert({
+        where: { tenantId: t.id },
+        update: {},
+        create: {
+          tenantId: t.id,
+          planVersionId: planVerId,
+          status: 'ACTIVE',
+          billingCycle: 'MONTHLY',
+          startDate: periodStart,
+          currentPeriodStart: periodStart,
+          currentPeriodEnd: periodEnd,
+        },
+      });
+    }
+
     console.log(
       '[Seed] Database seed completed successfully with tenants (dhaka-ideal-school, baitul-hikmah-madrasa, demo).',
     );

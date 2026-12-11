@@ -227,42 +227,94 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
 
   describe('2. Accounting Voucher Balance & Period Controls', () => {
     it('blocks posting an unbalanced voucher and enables it once balanced', () => {
-      renderWithUser(<AccountingDashboardPage />, adminUser);
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+      try {
+        renderWithUser(<AccountingDashboardPage />, adminUser);
 
-      // Verify live balance indicator
-      const balanceBar = screen.getByTestId('voucher-balance-bar');
-      expect(balanceBar.textContent).toContain('ভাউচার সম্পূর্ণ ভারসাম্যপূর্ণ');
+        // Verify live balance indicator
+        const balanceBar = screen.getByTestId('voucher-balance-bar');
+        expect(balanceBar.textContent).toContain('ভাউচার সম্পূর্ণ ভারসাম্যপূর্ণ');
 
-      // Make it unbalanced by changing debit
-      const numberInputs = screen.getAllByRole('spinbutton');
-      // Change line 1 debit to 8000
-      fireEvent.change(numberInputs[0]!, { target: { value: '8000' } });
+        // Make it unbalanced by changing debit
+        const numberInputs = screen.getAllByRole('spinbutton');
+        // Change line 1 debit to 8000
+        fireEvent.change(numberInputs[0]!, { target: { value: '8000' } });
 
-      expect(balanceBar.textContent).toContain('ভারসাম্যহীন! অমিল');
+        expect(balanceBar.textContent).toContain('ভারসাম্যহীন! অমিল');
 
-      // Post button must be disabled
-      const postButton = screen.getByRole('button', {
-        name: /ভাউচার পোস্ট করুন/i,
-      }) as HTMLButtonElement;
-      expect(postButton.disabled).toBe(true);
+        // Post button must be disabled
+        const postButton = screen.getByRole('button', {
+          name: /ভাউচার পোস্ট করুন/i,
+        }) as HTMLButtonElement;
+        expect(postButton.disabled).toBe(true);
+      } finally {
+        getSpy.mockRestore();
+      }
     });
 
-    it('prevents self-approval in approval queue (maker-checker separation)', () => {
-      renderWithUser(<AccountingDashboardPage />, adminUser);
+    it('prevents self-approval in approval queue from live API vouchers', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/accounting/vouchers')) {
+          return {
+            data: [
+              {
+                id: 'vch-self-1',
+                voucherNumber: 'VCH-2026-PAY-00001',
+                voucherType: 'PAYMENT',
+                entryDate: '2026-11-19',
+                description: 'Lab maintenance voucher',
+                status: 'DRAFT',
+                totalDebitMinorUnits: '2500000',
+                createdById: 'usr-admin-1',
+              },
+              {
+                id: 'vch-other-2',
+                voucherNumber: 'VCH-2026-PAY-00002',
+                voucherType: 'PAYMENT',
+                entryDate: '2026-11-20',
+                description: 'Library book purchase',
+                status: 'DRAFT',
+                totalDebitMinorUnits: '1500000',
+                createdById: 'usr-accountant-2',
+              },
+            ],
+          };
+        }
+        return [];
+      });
 
-      // Switch to approval queue tab
-      const approvalTab = screen.getByRole('button', { name: /অনুমোদন কিউ/i });
-      fireEvent.click(approvalTab);
+      try {
+        renderWithUser(<AccountingDashboardPage />, adminUser);
 
-      // Voucher created by usr-admin-1 has disabled approval button
-      const selfApproveBtn = screen.getByRole('button', {
-        name: /স্ব-অনুমোদন নিষিদ্ধ/i,
-      }) as HTMLButtonElement;
-      expect(selfApproveBtn.disabled).toBe(true);
+        const approvalTab = screen.getByRole('button', { name: /অনুমোদন কিউ/i });
+        fireEvent.click(approvalTab);
 
-      // Other voucher has enabled approval button
-      const approveBtn = screen.getByRole('button', { name: /অনুমোদন করুন/i }) as HTMLButtonElement;
-      expect(approveBtn.disabled).toBe(false);
+        await waitFor(() => {
+          expect(screen.getByText('VCH-2026-PAY-00001')).toBeDefined();
+          expect(screen.getByText('VCH-2026-PAY-00002')).toBeDefined();
+        });
+
+        const selfApproveBtn = screen.getByRole('button', {
+          name: /স্ব-অনুমোদন নিষিদ্ধ/i,
+        }) as HTMLButtonElement;
+        expect(selfApproveBtn.disabled).toBe(true);
+
+        const approveBtn = screen.getByRole('button', { name: /অনুমোদন করুন/i }) as HTMLButtonElement;
+        expect(approveBtn.disabled).toBe(false);
+      } finally {
+        getSpy.mockRestore();
+      }
+    });
+
+    it('hides accounting action tabs and forms for unauthorized teacher', () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+      try {
+        renderWithUser(<AccountingDashboardPage />, teacherUser);
+        expect(screen.queryByRole('button', { name: /ভাউচার পোস্ট করুন/i })).toBeNull();
+        expect(screen.queryByRole('button', { name: /অনুমোদন কিউ/i })).toBeNull();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 

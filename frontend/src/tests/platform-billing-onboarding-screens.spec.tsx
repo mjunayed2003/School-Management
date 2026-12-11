@@ -200,11 +200,86 @@ describe('Platform & Tenant Billing, Onboarding, Support, API Keys & Webhooks Sc
       });
     });
 
-    it('TenantBillingPage highlights suspended status when tenant is suspended', async () => {
-      vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+    it('TenantBillingPage highlights suspended status and hides pay actions without billing.pay', async () => {
+      vi.spyOn(apiClient, 'get').mockImplementation(async (path: string) => {
+        if (path === '/api/v1/billing/invoices') {
+          return [
+            {
+              id: 'inv-due-1',
+              invoiceNumber: 'PINV-202612-00002',
+              billingPeriodStart: '2026-12-01T00:00:00Z',
+              billingPeriodEnd: '2026-12-31T00:00:00Z',
+              dueDate: '2026-12-10T00:00:00Z',
+              status: 'OVERDUE',
+              totalNetAmountPoisha: 300000,
+              paidAmountPoisha: 0,
+              dueAmountPoisha: 300000,
+              lines: [],
+            },
+          ];
+        }
+        return [];
+      });
       renderWithUser(<TenantBillingPage />, suspendedUser);
       await waitFor(() => {
         expect(screen.getByText(/সাবস্ক্রিপশন স্থগিত \(Suspended\)/i)).toBeDefined();
+        expect(screen.getByText('PINV-202612-00002')).toBeDefined();
+      });
+      expect(screen.queryByRole('button', { name: /অনলাইনে পরিশোধ/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /প্ল্যান পরিবর্তন/i })).toBeNull();
+    });
+
+    it('TenantBillingPage renders live billing ledger tab entries', async () => {
+      vi.spyOn(apiClient, 'get').mockImplementation(async (path: string) => {
+        if (path === '/api/v1/billing/subscription') {
+          return {
+            id: 'sub-trial-1',
+            status: 'TRIAL',
+            billingCycle: 'MONTHLY',
+            currentPeriodStart: '2026-12-01T00:00:00Z',
+            currentPeriodEnd: '2027-01-01T00:00:00Z',
+            trialEndsAt: '2026-12-15T00:00:00Z',
+            planVersion: {
+              id: 'pv-prem',
+              version: 1,
+              perStudentMonthlyPoisha: 4000,
+              minimumMonthlyFeePoisha: 200000,
+              plan: {
+                id: 'p-3',
+                tier: 'PREMIUM',
+                name: 'Premium Campus Plan',
+                nameBn: 'প্রিমিয়াম ক্যাম্পাস প্ল্যান',
+              },
+            },
+            scheduledPlanVersion: {
+              id: 'pv-std',
+              version: 1,
+              plan: { name: 'Standard Campus Plan', nameBn: 'স্ট্যান্ডার্ড ক্যাম্পাস প্ল্যান' },
+            },
+          };
+        }
+        if (path === '/api/v1/billing/ledger') {
+          return [
+            {
+              id: 'led-1',
+              entryType: 'PAYMENT_RECEIVED',
+              debitPoisha: 0,
+              creditPoisha: 500000,
+              balanceAfterPoisha: 0,
+              reason: 'Sandbox payment confirmed',
+              createdAt: '2026-12-05T10:00:00Z',
+            },
+          ];
+        }
+        return [];
+      });
+      renderWithUser(<TenantBillingPage />, tenantAdmin);
+      fireEvent.click(screen.getByRole('button', { name: /বিলিং লেজার/i }));
+      await waitFor(() => {
+        expect(screen.getByText('PAYMENT_RECEIVED')).toBeDefined();
+        expect(screen.getByText('Sandbox payment confirmed')).toBeDefined();
+        expect(screen.getByText('ট্রায়াল শেষ:')).toBeDefined();
+        expect(screen.getByText('স্ট্যান্ডার্ড ক্যাম্পাস প্ল্যান')).toBeDefined();
       });
     });
 

@@ -16,6 +16,7 @@ export class FinanceReportService {
   private readonly logger = new Logger(FinanceReportService.name);
 
   constructor(
+    @Inject(TenantDbService)
     private readonly tenantDb: TenantDbService,
     @Optional()
     @Inject('GuardiansPublicService')
@@ -67,6 +68,14 @@ export class FinanceReportService {
 
     if (query.academicYearId) {
       where.academicYearId = query.academicYearId;
+    }
+
+    if (query.period) {
+      where.period = query.period;
+    }
+
+    if (query.overdueOnly) {
+      where.dueDate = { lt: new Date() };
     }
 
     if (query.levelId || query.sectionId) {

@@ -132,6 +132,7 @@ export interface PerformanceCycleSummary {
   selfReviewDeadline?: string | null;
   managerReviewDeadline?: string | null;
   status: HrCycleStatus;
+  _count?: { reviews: number };
   createdAt: string;
 }
 

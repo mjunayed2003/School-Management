@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -79,4 +80,26 @@ export class UpdateInventoryItemDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+}
+
+export class ListInventoryItemsQueryDto {
+  @IsEnum(InventoryItemCategory)
+  @IsOptional()
+  category?: InventoryItemCategory;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

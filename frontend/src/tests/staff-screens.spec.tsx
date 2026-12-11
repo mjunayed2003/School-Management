@@ -75,6 +75,85 @@ describe('Staff Dashboard Screens (Unit & Integration)', () => {
       expect(screen.getByRole('button', { name: /ফি সংগ্রহ ও রসিদ তৈরি/i })).toBeDefined();
       expect(screen.queryByText(/প্রবেশাধিকার সংরক্ষিত/i)).toBeNull();
     });
+
+    it('maps backend invoiceId and remainingDuePoisha cleanly and sends invoiceId on collect', async () => {
+      const studentUuid = 'aaaa1111-1111-4111-8111-111111111111';
+      const invoiceUuid = 'bbbb1111-1111-4111-8111-111111111111';
+
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/students')) {
+          return {
+            data: [{ id: studentUuid, studentCode: 'STD-101', nameEn: 'Rahim', nameBn: 'রহিম' }],
+          };
+        }
+        if (url.startsWith('/api/v1/finance/reports/due-list')) {
+          return {
+            items: [
+              {
+                invoiceId: invoiceUuid,
+                invoiceNumber: 'INV-2026-009',
+                studentId: studentUuid,
+                studentName: 'রহিম',
+                period: 'DEC-2026',
+                dueDate: '2026-12-20',
+                totalAmountPoisha: '250000',
+                paidAmountPoisha: '50000',
+                remainingDuePoisha: '200000',
+                status: 'PARTIALLY_PAID',
+              },
+            ],
+          };
+        }
+        if (url.startsWith('/api/v1/finance/reports/daily-collection')) {
+          return {
+            totalCollectedPoisha: '150000',
+            totalTransactions: 2,
+            isDayClosed: false,
+            byMethod: {
+              CASH: '100000',
+              BANK_TRANSFER: '50000',
+              BKASH_MANUAL: '0',
+              NAGAD_MANUAL: '0',
+              CARD: '0',
+              OTHER: '0',
+            },
+          };
+        }
+        if (url.startsWith('/api/v1/finance/cash-book/summary')) {
+          return null;
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+        id: 'pay-999',
+        receiptNumber: 'REC-2026-000101',
+      });
+
+      try {
+        renderWithUser(<FinancePage />, accountantUser);
+
+        expect(await screen.findByText(/INV-2026-009/)).toBeDefined();
+        fireEvent.click(screen.getByRole('button', { name: /ফি সংগ্রহ ও রসিদ তৈরি/i }));
+
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith(
+            '/api/v1/finance/payments/collect',
+            expect.objectContaining({
+              studentId: studentUuid,
+              invoiceId: invoiceUuid,
+              amountPoisha: 200000,
+              paymentMethod: 'CASH',
+            }),
+          );
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /ক্যাশ-বুক সমাপনী/i }));
+        expect(await screen.findByText(/খোলা \(2 টি লেনদেন\)/)).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
+    });
   });
 
   describe('Marks Entry Validation', () => {

@@ -1,4 +1,14 @@
-import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class CreateSupplierDto {
   @IsString()
@@ -59,4 +69,22 @@ export class UpdateSupplierDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+}
+
+export class ListSuppliersQueryDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

@@ -14,6 +14,7 @@ import type {
   RecordStockOutDto,
   StockAdjustmentDto,
 } from '../dto/stock-transaction.dto.js';
+import type { InventoryTransactionType, Prisma } from '@prisma/client';
 
 @Injectable()
 export class InventoryStockService {
@@ -245,11 +246,15 @@ export class InventoryStockService {
     dto: StockAdjustmentDto,
     principal: AuthenticatedPrincipal,
   ) {
-    // Requires inventory.approve permission
+    // Requires inventory.approve permission or top-level institutional admin role
     if (
       principal.role !== 'SUPER_ADMIN' &&
+      principal.role !== 'OWNER' &&
       principal.role !== 'ADMIN' &&
-      !principal.permissions?.includes('inventory.approve')
+      principal.role !== 'PRINCIPAL' &&
+      principal.role !== 'HEADMASTER' &&
+      !principal.permissions?.includes('inventory.approve') &&
+      !principal.permissions?.includes('*')
     ) {
       throw new ForbiddenException(
         'Access denied: Stock adjustments require inventory approval privileges.',
@@ -340,21 +345,55 @@ export class InventoryStockService {
     });
   }
 
-  async listTransactions(tenantId: string, filter?: { storeId?: string; itemId?: string }) {
+  async listTransactions(
+    tenantId: string,
+    filter?: {
+      storeId?: string | undefined;
+      itemId?: string | undefined;
+      type?: InventoryTransactionType | undefined;
+      q?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const page = Math.max(1, filter?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, filter?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.inventoryStockTransaction.findMany({
-        where: {
-          tenantId,
-          ...(filter?.storeId ? { storeId: filter.storeId } : {}),
-          ...(filter?.itemId ? { itemId: filter.itemId } : {}),
-        },
-        include: {
-          store: { select: { id: true, name: true, code: true } },
-          item: { select: { id: true, name: true, sku: true, unit: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 500,
-      });
+      const where: Prisma.InventoryStockTransactionWhereInput = {
+        tenantId,
+        ...(filter?.storeId ? { storeId: filter.storeId } : {}),
+        ...(filter?.itemId ? { itemId: filter.itemId } : {}),
+        ...(filter?.type ? { type: filter.type } : {}),
+      };
+
+      if (filter?.q?.trim()) {
+        const search = filter.q.trim();
+        where.OR = [
+          { reason: { contains: search, mode: 'insensitive' } },
+          { recipientName: { contains: search, mode: 'insensitive' } },
+          { item: { name: { contains: search, mode: 'insensitive' } } },
+          { item: { sku: { contains: search, mode: 'insensitive' } } },
+          { store: { name: { contains: search, mode: 'insensitive' } } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.inventoryStockTransaction.findMany({
+          where,
+          include: {
+            store: { select: { id: true, name: true, code: true } },
+            item: { select: { id: true, name: true, sku: true, unit: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        tx.inventoryStockTransaction.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

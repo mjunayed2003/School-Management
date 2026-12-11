@@ -31,6 +31,8 @@ export interface AccountChartSummary {
   isReconcilable: boolean;
   isActive: boolean;
   normalBalance: AccountNormalBalance;
+  isDebitNormal?: boolean;
+  balanceMinorUnits?: string;
   institutionTypes: string[];
   description?: string | null;
   createdAt: string;

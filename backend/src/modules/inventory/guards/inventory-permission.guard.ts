@@ -40,6 +40,7 @@ export class InventoryPermissionGuard implements CanActivate {
 
     if (
       user.role === 'SUPER_ADMIN' ||
+      user.role === 'OWNER' ||
       user.role === 'ADMIN' ||
       user.role === 'PRINCIPAL' ||
       user.role === 'HEADMASTER'
@@ -48,7 +49,7 @@ export class InventoryPermissionGuard implements CanActivate {
     }
 
     const userPermissions = user.permissions ?? [];
-    if (userPermissions.includes(requiredPermission)) {
+    if (userPermissions.includes('*') || userPermissions.includes(requiredPermission)) {
       return true;
     }
 

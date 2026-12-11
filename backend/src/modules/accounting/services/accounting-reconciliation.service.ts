@@ -209,6 +209,47 @@ export class AccountingReconciliationService {
     });
   }
 
+  async listStatements(tenantId: string, accountId?: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const statements = await tx.bankAccountStatement.findMany({
+        where: {
+          tenantId,
+          ...(accountId ? { accountId } : {}),
+        },
+        include: {
+          account: true,
+          lines: {
+            select: {
+              id: true,
+              isReconciled: true,
+              amountMinorUnits: true,
+            },
+          },
+        },
+        orderBy: { statementDate: 'desc' },
+        take: 50,
+      });
+
+      return statements.map((s) => {
+        const reconciledCount = s.lines.filter((l) => l.isReconciled).length;
+        return {
+          id: s.id,
+          tenantId: s.tenantId,
+          accountId: s.accountId,
+          accountCode: s.account.code,
+          accountName: s.account.name,
+          statementDate: s.statementDate.toISOString().split('T')[0],
+          openingBalanceMinorUnits: s.openingBalanceMinorUnits.toString(),
+          closingBalanceMinorUnits: s.closingBalanceMinorUnits.toString(),
+          fileName: s.fileName,
+          totalLines: s.lines.length,
+          reconciledLines: reconciledCount,
+          unreconciledLines: s.lines.length - reconciledCount,
+        };
+      });
+    });
+  }
+
   async getStatementDetails(tenantId: string, statementId: string) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const statement = await tx.bankAccountStatement.findFirst({

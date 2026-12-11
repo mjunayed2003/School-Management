@@ -117,6 +117,7 @@ export class HrPerformanceService {
     return this.tenantDb.run(tenantId, async (tx) => {
       const cycles = await tx.hrPerformanceCycle.findMany({
         where: { tenantId },
+        include: { _count: { select: { reviews: true } } },
         orderBy: { startDate: 'desc' },
       });
       return cycles.map((c) => this.mapCycle(c));
@@ -246,9 +247,9 @@ export class HrPerformanceService {
         throw new NotFoundException('Performance review not found');
       }
 
-      // Reviewer authorization: must be designated reviewer OR principal/HR
+      // Reviewer authorization: must be designated reviewer OR principal/headmaster/HR
       const isReviewer = review.reviewerProfile.userId === principal.userId;
-      const isHrAdmin = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER'].includes(
+      const isHrAdmin = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HEADMASTER', 'HR_MANAGER'].includes(
         principal.role,
       );
 
@@ -299,8 +300,10 @@ export class HrPerformanceService {
         throw new NotFoundException('Performance review not found');
       }
 
-      // Only HR / Principal / Admin can finalize
-      if (!['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER'].includes(principal.role)) {
+      // Only HR / Principal / Headmaster / Admin can finalize
+      if (
+        !['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HEADMASTER', 'HR_MANAGER'].includes(principal.role)
+      ) {
         throw new ForbiddenException('Only HR managers or Principals can finalize reviews');
       }
 
@@ -348,7 +351,7 @@ export class HrPerformanceService {
       // Allowed: The employee, the reviewer, or HR/Principal/Admin
       const isEmployee = review.staffProfile.userId === principal.userId;
       const isReviewer = review.reviewerProfile.userId === principal.userId;
-      const isHrAdmin = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HR_MANAGER'].includes(
+      const isHrAdmin = ['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HEADMASTER', 'HR_MANAGER'].includes(
         principal.role,
       );
 
@@ -414,6 +417,7 @@ export class HrPerformanceService {
     selfReviewDeadline?: Date | null;
     managerReviewDeadline?: Date | null;
     status: PerformanceCycleSummary['status'];
+    _count?: { reviews: number };
     createdAt: Date;
   }): PerformanceCycleSummary {
     return {
@@ -430,6 +434,7 @@ export class HrPerformanceService {
         ? (c.managerReviewDeadline.toISOString().split('T')[0] ?? null)
         : null,
       status: c.status,
+      ...(c._count ? { _count: c._count } : {}),
       createdAt: c.createdAt.toISOString(),
     };
   }

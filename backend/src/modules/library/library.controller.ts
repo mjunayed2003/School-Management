@@ -15,16 +15,20 @@ import {
   AddBookCopiesDto,
   CreateLibraryBookDto,
   CreateLibraryCategoryDto,
+  SearchBooksQueryDto,
   UpdateCopyStatusDto,
 } from './dto/book.dto.js';
-import { RegisterLibraryMemberDto } from './dto/member.dto.js';
+import { ListMembersQueryDto, RegisterLibraryMemberDto } from './dto/member.dto.js';
 import {
   ConfigureFineRuleDto,
   IssueBookDto,
+  ListIssuesQueryDto,
   RenewBookDto,
   ReportLostBookDto,
   ReturnBookDto,
+  SettleLibraryFineDto,
 } from './dto/issue.dto.js';
+import { serializeLibraryPayload } from './library-serializer.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -62,26 +66,27 @@ export class LibraryController {
   @RequireLibraryPermission('library.manage')
   async createBook(@Req() req: RequestWithPrincipal, @Body() dto: CreateLibraryBookDto) {
     const principal = req.user!;
-    return this.catalogService.createBook(principal.tenantId, dto, principal);
+    return serializeLibraryPayload(
+      await this.catalogService.createBook(principal.tenantId, dto, principal),
+    );
   }
 
   @Get('books')
   @RequireLibraryPermission('library.read')
-  async searchBooks(
-    @Req() req: RequestWithPrincipal,
-    @Query('q') q?: string,
-    @Query('categoryId') categoryId?: string,
-    @Query('language') language?: string,
-  ) {
+  async searchBooks(@Req() req: RequestWithPrincipal, @Query() query: SearchBooksQueryDto) {
     const principal = req.user!;
-    return this.catalogService.searchBooks(principal.tenantId, { q, categoryId, language });
+    return serializeLibraryPayload(
+      await this.catalogService.searchBooks(principal.tenantId, query),
+    );
   }
 
   @Get('books/:id')
   @RequireLibraryPermission('library.read')
   async getBook(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.catalogService.getBookDetails(principal.tenantId, id);
+    return serializeLibraryPayload(
+      await this.catalogService.getBookDetails(principal.tenantId, id),
+    );
   }
 
   @Post('books/:id/copies')
@@ -119,9 +124,9 @@ export class LibraryController {
 
   @Get('members')
   @RequireLibraryPermission('library.manage')
-  async listMembers(@Req() req: RequestWithPrincipal) {
+  async listMembers(@Req() req: RequestWithPrincipal, @Query() query: ListMembersQueryDto) {
     const principal = req.user!;
-    return this.memberService.listMembers(principal.tenantId);
+    return this.memberService.listMembers(principal.tenantId, query);
   }
 
   @Get('members/:id')
@@ -139,39 +144,54 @@ export class LibraryController {
   @RequireLibraryPermission('library.issue')
   async issueBook(@Req() req: RequestWithPrincipal, @Body() dto: IssueBookDto) {
     const principal = req.user!;
-    return this.circulationService.issueBook(principal.tenantId, dto, principal);
+    return serializeLibraryPayload(
+      await this.circulationService.issueBook(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('circulation/return')
   @RequireLibraryPermission('library.issue')
   async returnBook(@Req() req: RequestWithPrincipal, @Body() dto: ReturnBookDto) {
     const principal = req.user!;
-    return this.circulationService.returnBook(principal.tenantId, dto, principal);
+    return serializeLibraryPayload(
+      await this.circulationService.returnBook(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('circulation/renew')
   @RequireLibraryPermission('library.issue')
   async renewBook(@Req() req: RequestWithPrincipal, @Body() dto: RenewBookDto) {
     const principal = req.user!;
-    return this.circulationService.renewBook(principal.tenantId, dto, principal);
+    return serializeLibraryPayload(
+      await this.circulationService.renewBook(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('circulation/lost')
   @RequireLibraryPermission('library.issue')
   async reportLost(@Req() req: RequestWithPrincipal, @Body() dto: ReportLostBookDto) {
     const principal = req.user!;
-    return this.circulationService.reportLostBook(principal.tenantId, dto, principal);
+    return serializeLibraryPayload(
+      await this.circulationService.reportLostBook(principal.tenantId, dto, principal),
+    );
+  }
+
+  @Post('circulation/settle-fine')
+  @RequireLibraryPermission('library.issue')
+  async settleFine(@Req() req: RequestWithPrincipal, @Body() dto: SettleLibraryFineDto) {
+    const principal = req.user!;
+    return serializeLibraryPayload(
+      await this.circulationService.settleFine(principal.tenantId, dto, principal),
+    );
   }
 
   @Get('circulation/issues')
   @RequireLibraryPermission('library.read')
-  async listIssues(
-    @Req() req: RequestWithPrincipal,
-    @Query('memberId') memberId?: string,
-    @Query('status') status?: string,
-  ) {
+  async listIssues(@Req() req: RequestWithPrincipal, @Query() query: ListIssuesQueryDto) {
     const principal = req.user!;
-    return this.circulationService.listIssues(principal.tenantId, { memberId, status });
+    return serializeLibraryPayload(
+      await this.circulationService.listIssues(principal.tenantId, query, principal),
+    );
   }
 
   // ==========================================================================
@@ -182,20 +202,24 @@ export class LibraryController {
   @RequireLibraryPermission('library.manage')
   async getStockTakingReport(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
-    return this.reportService.getStockTakingReport(principal.tenantId);
+    return serializeLibraryPayload(
+      await this.reportService.getStockTakingReport(principal.tenantId),
+    );
   }
 
   @Post('rules/fines')
   @RequireLibraryPermission('library.manage')
   async configureFineRule(@Req() req: RequestWithPrincipal, @Body() dto: ConfigureFineRuleDto) {
     const principal = req.user!;
-    return this.reportService.configureFineRule(principal.tenantId, dto, principal);
+    return serializeLibraryPayload(
+      await this.reportService.configureFineRule(principal.tenantId, dto, principal),
+    );
   }
 
   @Get('rules/fines')
   @RequireLibraryPermission('library.read')
   async getFineRule(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
-    return this.reportService.getFineRule(principal.tenantId);
+    return serializeLibraryPayload(await this.reportService.getFineRule(principal.tenantId));
   }
 }

@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
@@ -26,7 +37,10 @@ interface RequestWithPrincipal {
 @Controller(['scholarships', 'api/scholarships', 'api/v1/scholarships'])
 @UseGuards(JwtAuthGuard, TenantAuthGuard, ScholarshipPermissionGuard)
 export class ScholarshipsController {
-  constructor(private readonly scholarshipsService: ScholarshipsService) {}
+  constructor(
+    @Inject(ScholarshipsService)
+    private readonly scholarshipsService: ScholarshipsService,
+  ) {}
 
   // 1. Schemes
   @Post('schemes')

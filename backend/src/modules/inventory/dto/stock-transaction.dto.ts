@@ -1,4 +1,15 @@
-import { IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import { InventoryTransactionType } from '@prisma/client';
 
 export class RecordStockInDto {
   @IsUUID()
@@ -88,4 +99,34 @@ export class StockAdjustmentDto {
   @IsNotEmpty()
   @MaxLength(255)
   reason!: string;
+}
+
+export class ListStockTransactionsQueryDto {
+  @IsUUID()
+  @IsOptional()
+  storeId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  itemId?: string;
+
+  @IsEnum(InventoryTransactionType)
+  @IsOptional()
+  type?: InventoryTransactionType;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

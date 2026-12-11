@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
@@ -26,9 +37,13 @@ interface RequestWithPrincipal {
 @UseGuards(JwtAuthGuard, TenantAuthGuard, DonationPermissionGuard)
 export class DonationsController {
   constructor(
+    @Inject(DonationsFundService)
     private readonly fundService: DonationsFundService,
+    @Inject(DonationsDonorService)
     private readonly donorService: DonationsDonorService,
+    @Inject(DonationsReceiptService)
     private readonly receiptService: DonationsReceiptService,
+    @Inject(DonationsReportService)
     private readonly reportService: DonationsReportService,
   ) {}
 

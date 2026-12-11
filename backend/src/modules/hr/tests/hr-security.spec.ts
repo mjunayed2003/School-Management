@@ -574,6 +574,83 @@ describe('HR Module Security & Privacy Tests', () => {
       expect(results[0]!.reviewerName).toBe('Principal Rahman');
       expect(results[0]!.overallScore).toBe(88);
     });
+
+    it('listCycles includes _count.reviews and finalizeReview allows HEADMASTER while denying TEACHER', async () => {
+      mockTenantDb = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            hrPerformanceCycle: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'cyc-2026',
+                  tenantId: tenantA,
+                  title: 'Annual 2026',
+                  cycleType: 'ANNUAL',
+                  status: 'ACTIVE',
+                  startDate: new Date('2026-01-01'),
+                  endDate: new Date('2026-12-31'),
+                  _count: { reviews: 7 },
+                  createdAt: new Date(),
+                },
+              ]),
+            },
+            hrPerformanceReview: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'rev-fin-1',
+                tenantId: tenantA,
+                cycleId: 'cyc-2026',
+                staffProfile: { id: staffAId, employeeId: 'EMP-101' },
+                reviewerProfile: { id: staffBId, employeeId: 'EMP-001' },
+                cycle: { title: 'Annual 2026' },
+                overallScore: 90,
+                overallRating: 'OUTSTANDING',
+                recommendations: 'Approve increment',
+                status: 'MANAGER_REVIEW_COMPLETED',
+              }),
+              update: vi.fn().mockResolvedValue({
+                id: 'rev-fin-1',
+                tenantId: tenantA,
+                cycleId: 'cyc-2026',
+                staffProfile: { id: staffAId, employeeId: 'EMP-101' },
+                reviewerProfile: { id: staffBId, employeeId: 'EMP-001' },
+                cycle: { title: 'Annual 2026' },
+                overallScore: 90,
+                overallRating: 'OUTSTANDING',
+                recommendations: 'Approve increment',
+                status: 'FINALIZED',
+                createdAt: new Date(),
+              }),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const performanceService = new HrPerformanceService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const cycles = await performanceService.listCycles(tenantA);
+      expect(cycles[0]!._count?.reviews).toBe(7);
+
+      const finalized = await performanceService.finalizeReview(
+        tenantA,
+        'rev-fin-1',
+        { overallScore: 90, overallRating: 'OUTSTANDING' },
+        { userId: 'hm-1', tenantId: tenantA, role: 'HEADMASTER' },
+      );
+      expect(finalized.status).toBe('FINALIZED');
+
+      await expect(
+        performanceService.finalizeReview(
+          tenantA,
+          'rev-fin-1',
+          { overallScore: 90 },
+          teacherAPrincipal,
+        ),
+      ).rejects.toThrow(/Only HR managers or Principals can finalize reviews/i);
+    });
   });
 
   describe('HR Permission Guard & Cloud Storage Retrieval', () => {

@@ -9,7 +9,7 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { RegisterLibraryMemberDto } from '../dto/member.dto.js';
-import type { LibraryMember } from '@prisma/client';
+import type { LibraryMember, LibraryMemberType, Prisma } from '@prisma/client';
 
 @Injectable()
 export class LibraryMemberService {
@@ -135,13 +135,54 @@ export class LibraryMemberService {
     });
   }
 
-  async listMembers(tenantId: string): Promise<LibraryMember[]> {
+  async listMembers(
+    tenantId: string,
+    query?: {
+      q?: string | undefined;
+      memberType?: LibraryMemberType | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+  ): Promise<{ data: LibraryMember[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.libraryMember.findMany({
-        where: { tenantId },
-        include: { student: true, teacher: true },
-        orderBy: { createdAt: 'desc' },
-      });
+      const where: Prisma.LibraryMemberWhereInput = { tenantId };
+      if (query?.memberType) where.memberType = query.memberType;
+
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { cardNumber: { contains: search, mode: 'insensitive' } },
+          { student: { nameEn: { contains: search, mode: 'insensitive' } } },
+          { student: { nameBn: { contains: search, mode: 'insensitive' } } },
+          { student: { studentCode: { contains: search, mode: 'insensitive' } } },
+          { teacher: { nameEn: { contains: search, mode: 'insensitive' } } },
+          { teacher: { nameBn: { contains: search, mode: 'insensitive' } } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.libraryMember.findMany({
+          where,
+          include: {
+            student: {
+              select: { id: true, nameEn: true, nameBn: true, studentCode: true },
+            },
+            teacher: {
+              select: { id: true, nameEn: true, nameBn: true, designation: true },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        tx.libraryMember.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

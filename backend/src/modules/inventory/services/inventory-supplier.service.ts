@@ -3,6 +3,7 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { CreateSupplierDto, UpdateSupplierDto } from '../dto/supplier.dto.js';
+import type { Prisma } from '@prisma/client';
 
 @Injectable()
 export class InventorySupplierService {
@@ -91,12 +92,37 @@ export class InventorySupplierService {
     });
   }
 
-  async listSuppliers(tenantId: string) {
+  async listSuppliers(
+    tenantId: string,
+    query?: { q?: string | undefined; page?: number | undefined; limit?: number | undefined },
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.inventorySupplier.findMany({
-        where: { tenantId },
-        orderBy: { name: 'asc' },
-      });
+      const where: Prisma.InventorySupplierWhereInput = { tenantId };
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { code: { contains: search, mode: 'insensitive' } },
+          { name: { contains: search, mode: 'insensitive' } },
+          { contactPerson: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search, mode: 'insensitive' } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.inventorySupplier.findMany({
+          where,
+          orderBy: { name: 'asc' },
+          skip,
+          take: limit,
+        }),
+        tx.inventorySupplier.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

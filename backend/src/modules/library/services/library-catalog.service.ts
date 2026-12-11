@@ -234,29 +234,46 @@ export class LibraryCatalogService {
       q?: string | undefined;
       categoryId?: string | undefined;
       language?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
     },
-  ): Promise<LibraryBook[]> {
+  ): Promise<{ data: LibraryBook[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
       const where: Prisma.LibraryBookWhereInput = { tenantId };
 
       if (query?.categoryId) where.categoryId = query.categoryId;
       if (query?.language) where.language = query.language as LibraryBookLanguage;
 
-      if (query?.q) {
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
         where.OR = [
-          { title: { contains: query.q, mode: 'insensitive' } },
-          { titleBn: { contains: query.q, mode: 'insensitive' } },
-          { author: { contains: query.q, mode: 'insensitive' } },
-          { isbn: { contains: query.q, mode: 'insensitive' } },
+          { title: { contains: search, mode: 'insensitive' } },
+          { titleBn: { contains: search, mode: 'insensitive' } },
+          { titleAr: { contains: search, mode: 'insensitive' } },
+          { author: { contains: search, mode: 'insensitive' } },
+          { isbn: { contains: search, mode: 'insensitive' } },
         ];
       }
 
-      return tx.libraryBook.findMany({
-        where,
-        include: { category: true },
-        orderBy: { title: 'asc' },
-        take: 100,
-      });
+      const [data, total] = await Promise.all([
+        tx.libraryBook.findMany({
+          where,
+          include: {
+            category: true,
+            _count: { select: { copies: true } },
+          },
+          orderBy: { title: 'asc' },
+          skip,
+          take: limit,
+        }),
+        tx.libraryBook.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 

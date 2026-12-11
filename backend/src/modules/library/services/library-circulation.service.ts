@@ -13,11 +13,23 @@ import type {
   RenewBookDto,
   ReportLostBookDto,
   ReturnBookDto,
+  SettleLibraryFineDto,
 } from '../dto/issue.dto.js';
 import type { LibraryIssue, LibraryIssueStatus, Prisma } from '@prisma/client';
 
 const DEFAULT_DAILY_FINE_POISHA = 500n; // 5 BDT per day
 const DEFAULT_LOST_PROCESSING_FEE_POISHA = 10000n; // 100 BDT
+
+const STAFF_ISSUE_ROLES = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'PRINCIPAL',
+  'ADMIN',
+  'HEADMASTER',
+  'LIBRARIAN',
+  'STAFF',
+  'ACADEMIC_COORDINATOR',
+]);
 
 @Injectable()
 export class LibraryCirculationService {
@@ -380,23 +392,134 @@ export class LibraryCirculationService {
   }
 
   /**
-   * Lists active issues.
+   * Settles or waives an assessed overdue fine or lost-book damage charge.
+   */
+  async settleFine(
+    tenantId: string,
+    dto: SettleLibraryFineDto,
+    principal: AuthenticatedPrincipal,
+  ): Promise<LibraryIssue> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const issue = await tx.libraryIssue.findFirst({
+        where: { tenantId, id: dto.issueId },
+      });
+
+      if (!issue) {
+        throw new NotFoundException(`Issue record ${dto.issueId} not found`);
+      }
+
+      const totalCharge = issue.fineAmount + issue.lostDamageCharge;
+      if (totalCharge <= 0n) {
+        throw new BadRequestException('No fine or damage charge is assessed on this issue');
+      }
+
+      if (issue.finePaid || issue.fineWaived) {
+        throw new BadRequestException('Fine for this issue is already settled or waived');
+      }
+
+      const isWaive = dto.action === 'WAIVE';
+      const updated = await tx.libraryIssue.update({
+        where: { tenantId_id: { tenantId, id: dto.issueId } },
+        data: {
+          finePaid: !isWaive,
+          fineWaived: isWaive,
+          ...(dto.remarks ? { remarks: dto.remarks } : {}),
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: isWaive ? 'LIBRARY_FINE_WAIVED' : 'LIBRARY_FINE_PAID',
+        entityType: 'LIBRARY_ISSUE',
+        entityId: issue.id,
+        newValues: {
+          action: dto.action,
+          amountMinorUnits: totalCharge.toString(),
+          remarks: dto.remarks ?? null,
+        },
+      });
+
+      return updated;
+    });
+  }
+
+  /**
+   * Lists issues with full book, copy, and member profile context (paginated).
+   * Non-librarian callers (e.g. student/teacher) are strictly scoped to their own membership.
    */
   async listIssues(
     tenantId: string,
-    filter?: { memberId?: string | undefined; status?: string | undefined },
-  ): Promise<LibraryIssue[]> {
+    filter?: {
+      memberId?: string | undefined;
+      status?: string | undefined;
+      q?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+    principal?: AuthenticatedPrincipal,
+  ): Promise<{ data: LibraryIssue[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, filter?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, filter?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
       const where: Prisma.LibraryIssueWhereInput = { tenantId };
-      if (filter?.memberId) where.memberId = filter.memberId;
+
+      if (principal && !STAFF_ISSUE_ROLES.has(principal.role)) {
+        const ownMember = await tx.libraryMember.findFirst({
+          where: {
+            tenantId,
+            OR: [
+              { student: { userId: principal.userId } },
+              { teacher: { userId: principal.userId } },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!ownMember) {
+          return { data: [], total: 0, page, limit };
+        }
+        where.memberId = ownMember.id;
+      } else if (filter?.memberId) {
+        where.memberId = filter.memberId;
+      }
+
       if (filter?.status) where.status = filter.status as LibraryIssueStatus;
 
-      return tx.libraryIssue.findMany({
-        where,
-        include: { book: true, copy: true, member: true },
-        orderBy: { issuedAt: 'desc' },
-        take: 100,
-      });
+      if (filter?.q?.trim()) {
+        const search = filter.q.trim();
+        where.OR = [
+          { book: { title: { contains: search, mode: 'insensitive' } } },
+          { copy: { barcode: { contains: search, mode: 'insensitive' } } },
+          { member: { cardNumber: { contains: search, mode: 'insensitive' } } },
+          { member: { student: { nameEn: { contains: search, mode: 'insensitive' } } } },
+          { member: { teacher: { nameEn: { contains: search, mode: 'insensitive' } } } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.libraryIssue.findMany({
+          where,
+          include: {
+            book: { select: { id: true, title: true, titleBn: true, author: true } },
+            copy: { select: { id: true, barcode: true, status: true, condition: true } },
+            member: {
+              include: {
+                student: { select: { id: true, nameEn: true, nameBn: true, studentCode: true } },
+                teacher: { select: { id: true, nameEn: true, nameBn: true, designation: true } },
+              },
+            },
+          },
+          orderBy: { issuedAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        tx.libraryIssue.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

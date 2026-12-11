@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import {
@@ -55,12 +66,19 @@ interface RequestWithPrincipal {
 @UseGuards(JwtAuthGuard, TenantAuthGuard, AccountingPermissionGuard)
 export class AccountingController {
   constructor(
+    @Inject(AccountingCoaService)
     private readonly coaService: AccountingCoaService,
+    @Inject(AccountingVoucherService)
     private readonly voucherService: AccountingVoucherService,
+    @Inject(AccountingPeriodService)
     private readonly periodService: AccountingPeriodService,
+    @Inject(AccountingBudgetService)
     private readonly budgetService: AccountingBudgetService,
+    @Inject(AccountingReconciliationService)
     private readonly reconciliationService: AccountingReconciliationService,
+    @Inject(AccountingReportsService)
     private readonly reportsService: AccountingReportsService,
+    @Inject(AccountingPostingService)
     private readonly postingService: AccountingPostingService,
   ) {}
 
@@ -228,6 +246,16 @@ export class AccountingController {
   }
 
   // 5. Bank Reconciliation
+  @Get('bank-statements')
+  @RequireAccountingPermission('bank.reconcile')
+  async listBankStatements(
+    @Req() req: RequestWithPrincipal,
+    @Query('accountId') accountId?: string,
+  ) {
+    const principal = req.user!;
+    return this.reconciliationService.listStatements(principal.tenantId, accountId);
+  }
+
   @Post('bank-statements/import')
   @RequireAccountingPermission('bank.reconcile')
   async importBankStatement(@Req() req: RequestWithPrincipal, @Body() body: unknown) {

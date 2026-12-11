@@ -10,18 +10,27 @@ import { InventoryCatalogService } from './services/inventory-catalog.service.js
 import { InventorySupplierService } from './services/inventory-supplier.service.js';
 import { InventoryPurchaseService } from './services/inventory-purchase.service.js';
 import { InventoryStockService } from './services/inventory-stock.service.js';
-import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto.js';
-import { CreateInventoryItemDto, UpdateInventoryItemDto } from './dto/item.dto.js';
-import { CreateSupplierDto, UpdateSupplierDto } from './dto/supplier.dto.js';
-import { ApprovePurchaseRequestDto, CreatePurchaseRequestDto } from './dto/purchase-request.dto.js';
+import { CreateStoreDto, ListStoresQueryDto, UpdateStoreDto } from './dto/store.dto.js';
+import {
+  CreateInventoryItemDto,
+  ListInventoryItemsQueryDto,
+  UpdateInventoryItemDto,
+} from './dto/item.dto.js';
+import { CreateSupplierDto, ListSuppliersQueryDto, UpdateSupplierDto } from './dto/supplier.dto.js';
+import {
+  ApprovePurchaseRequestDto,
+  CreatePurchaseRequestDto,
+  ListPurchasesQueryDto,
+} from './dto/purchase-request.dto.js';
 import {
   IssueToDepartmentDto,
+  ListStockTransactionsQueryDto,
   RecordStockInDto,
   RecordStockOutDto,
   StockAdjustmentDto,
 } from './dto/stock-transaction.dto.js';
+import { serializeInventoryPayload } from './inventory-serializer.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
-import type { InventoryItemCategory, InventoryPurchaseStatus } from './inventory.types.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -45,7 +54,9 @@ export class InventoryController {
   @RequireInventoryPermission('inventory.manage')
   async createStore(@Req() req: RequestWithPrincipal, @Body() dto: CreateStoreDto) {
     const principal = req.user!;
-    return this.catalogService.createStore(principal.tenantId, dto, principal);
+    return serializeInventoryPayload(
+      await this.catalogService.createStore(principal.tenantId, dto, principal),
+    );
   }
 
   @Put('stores/:id')
@@ -56,14 +67,18 @@ export class InventoryController {
     @Body() dto: UpdateStoreDto,
   ) {
     const principal = req.user!;
-    return this.catalogService.updateStore(principal.tenantId, id, dto, principal);
+    return serializeInventoryPayload(
+      await this.catalogService.updateStore(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('stores')
   @RequireInventoryPermission('inventory.read')
-  async listStores(@Req() req: RequestWithPrincipal) {
+  async listStores(@Req() req: RequestWithPrincipal, @Query() query: ListStoresQueryDto) {
     const principal = req.user!;
-    return this.catalogService.listStores(principal.tenantId);
+    return serializeInventoryPayload(
+      await this.catalogService.listStores(principal.tenantId, query),
+    );
   }
 
   // ==========================================================================
@@ -74,7 +89,9 @@ export class InventoryController {
   @RequireInventoryPermission('inventory.manage')
   async createItem(@Req() req: RequestWithPrincipal, @Body() dto: CreateInventoryItemDto) {
     const principal = req.user!;
-    return this.catalogService.createItem(principal.tenantId, dto, principal);
+    return serializeInventoryPayload(
+      await this.catalogService.createItem(principal.tenantId, dto, principal),
+    );
   }
 
   @Put('items/:id')
@@ -85,24 +102,27 @@ export class InventoryController {
     @Body() dto: UpdateInventoryItemDto,
   ) {
     const principal = req.user!;
-    return this.catalogService.updateItem(principal.tenantId, id, dto, principal);
+    return serializeInventoryPayload(
+      await this.catalogService.updateItem(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('items')
   @RequireInventoryPermission('inventory.read')
-  async listItems(
-    @Req() req: RequestWithPrincipal,
-    @Query('category') category?: InventoryItemCategory,
-  ) {
+  async listItems(@Req() req: RequestWithPrincipal, @Query() query: ListInventoryItemsQueryDto) {
     const principal = req.user!;
-    return this.catalogService.listItems(principal.tenantId, category);
+    return serializeInventoryPayload(
+      await this.catalogService.listItems(principal.tenantId, query),
+    );
   }
 
   @Get('items/alerts/low-stock')
   @RequireInventoryPermission('inventory.read')
   async checkLowStock(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
-    return this.catalogService.checkLowStockAlerts(principal.tenantId);
+    return serializeInventoryPayload(
+      await this.catalogService.checkLowStockAlerts(principal.tenantId),
+    );
   }
 
   // ==========================================================================
@@ -113,7 +133,9 @@ export class InventoryController {
   @RequireInventoryPermission('inventory.manage')
   async createSupplier(@Req() req: RequestWithPrincipal, @Body() dto: CreateSupplierDto) {
     const principal = req.user!;
-    return this.supplierService.createSupplier(principal.tenantId, dto, principal);
+    return serializeInventoryPayload(
+      await this.supplierService.createSupplier(principal.tenantId, dto, principal),
+    );
   }
 
   @Put('suppliers/:id')
@@ -124,14 +146,18 @@ export class InventoryController {
     @Body() dto: UpdateSupplierDto,
   ) {
     const principal = req.user!;
-    return this.supplierService.updateSupplier(principal.tenantId, id, dto, principal);
+    return serializeInventoryPayload(
+      await this.supplierService.updateSupplier(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('suppliers')
   @RequireInventoryPermission('inventory.read')
-  async listSuppliers(@Req() req: RequestWithPrincipal) {
+  async listSuppliers(@Req() req: RequestWithPrincipal, @Query() query: ListSuppliersQueryDto) {
     const principal = req.user!;
-    return this.supplierService.listSuppliers(principal.tenantId);
+    return serializeInventoryPayload(
+      await this.supplierService.listSuppliers(principal.tenantId, query),
+    );
   }
 
   // ==========================================================================
@@ -145,7 +171,9 @@ export class InventoryController {
     @Body() dto: CreatePurchaseRequestDto,
   ) {
     const principal = req.user!;
-    return this.purchaseService.createPurchaseRequest(principal.tenantId, dto, principal);
+    return serializeInventoryPayload(
+      await this.purchaseService.createPurchaseRequest(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('purchases/:id/approve')
@@ -156,17 +184,18 @@ export class InventoryController {
     @Body() dto: ApprovePurchaseRequestDto,
   ) {
     const principal = req.user!;
-    return this.purchaseService.approvePurchaseRequest(principal.tenantId, id, dto, principal);
+    return serializeInventoryPayload(
+      await this.purchaseService.approvePurchaseRequest(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('purchases')
   @RequireInventoryPermission('inventory.read')
-  async listPurchases(
-    @Req() req: RequestWithPrincipal,
-    @Query('status') status?: InventoryPurchaseStatus,
-  ) {
+  async listPurchases(@Req() req: RequestWithPrincipal, @Query() query: ListPurchasesQueryDto) {
     const principal = req.user!;
-    return this.purchaseService.listPurchaseRequests(principal.tenantId, status);
+    return serializeInventoryPayload(
+      await this.purchaseService.listPurchaseRequests(principal.tenantId, query),
+    );
   }
 
   // ==========================================================================
@@ -177,41 +206,47 @@ export class InventoryController {
   @RequireInventoryPermission('inventory.manage')
   async recordStockIn(@Req() req: RequestWithPrincipal, @Body() dto: RecordStockInDto) {
     const principal = req.user!;
-    return this.stockService.recordStockIn(principal.tenantId, dto, principal);
+    return serializeInventoryPayload(
+      await this.stockService.recordStockIn(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('stock/out')
   @RequireInventoryPermission('inventory.manage')
   async recordStockOut(@Req() req: RequestWithPrincipal, @Body() dto: RecordStockOutDto) {
     const principal = req.user!;
-    return this.stockService.recordStockOut(principal.tenantId, dto, principal);
+    return serializeInventoryPayload(
+      await this.stockService.recordStockOut(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('stock/issue')
   @RequireInventoryPermission('inventory.manage')
   async issueToDepartment(@Req() req: RequestWithPrincipal, @Body() dto: IssueToDepartmentDto) {
     const principal = req.user!;
-    return this.stockService.issueToDepartment(principal.tenantId, dto, principal);
+    return serializeInventoryPayload(
+      await this.stockService.issueToDepartment(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('stock/adjust')
   @RequireInventoryPermission('inventory.approve')
   async recordStockAdjustment(@Req() req: RequestWithPrincipal, @Body() dto: StockAdjustmentDto) {
     const principal = req.user!;
-    return this.stockService.recordStockAdjustment(principal.tenantId, dto, principal);
+    return serializeInventoryPayload(
+      await this.stockService.recordStockAdjustment(principal.tenantId, dto, principal),
+    );
   }
 
   @Get('stock/transactions')
   @RequireInventoryPermission('inventory.read')
   async listTransactions(
     @Req() req: RequestWithPrincipal,
-    @Query('storeId') storeId?: string,
-    @Query('itemId') itemId?: string,
+    @Query() query: ListStockTransactionsQueryDto,
   ) {
     const principal = req.user!;
-    return this.stockService.listTransactions(principal.tenantId, {
-      ...(storeId ? { storeId } : {}),
-      ...(itemId ? { itemId } : {}),
-    });
+    return serializeInventoryPayload(
+      await this.stockService.listTransactions(principal.tenantId, query),
+    );
   }
 }

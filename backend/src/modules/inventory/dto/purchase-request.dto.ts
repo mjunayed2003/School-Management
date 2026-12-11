@@ -8,9 +8,11 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
+import { InventoryPurchaseStatus } from '@prisma/client';
 
 export class PurchaseRequestItemDto {
   @IsUUID()
@@ -50,4 +52,21 @@ export class ApprovePurchaseRequestDto {
   @IsString()
   @IsOptional()
   rejectionReason?: string;
+}
+
+export class ListPurchasesQueryDto {
+  @IsEnum(InventoryPurchaseStatus)
+  @IsOptional()
+  status?: InventoryPurchaseStatus;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

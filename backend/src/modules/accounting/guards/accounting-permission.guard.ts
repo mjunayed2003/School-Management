@@ -48,20 +48,20 @@ export class AccountingPermissionGuard implements CanActivate {
         return ['PRINCIPAL', 'ACCOUNTANT', 'HEADMASTER'].includes(user.role);
 
       case 'accounting.post':
-        return ['ACCOUNTANT', 'PRINCIPAL'].includes(user.role);
+        return ['ACCOUNTANT', 'PRINCIPAL', 'HEADMASTER'].includes(user.role);
 
       case 'accounting.approve':
         return ['PRINCIPAL', 'HEADMASTER'].includes(user.role);
 
       case 'accounting.close':
       case 'accounting.reopen':
-        return ['PRINCIPAL'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER'].includes(user.role);
 
       case 'budget.manage':
-        return ['PRINCIPAL', 'ACCOUNTANT'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'ACCOUNTANT'].includes(user.role);
 
       case 'bank.reconcile':
-        return ['ACCOUNTANT', 'PRINCIPAL'].includes(user.role);
+        return ['ACCOUNTANT', 'PRINCIPAL', 'HEADMASTER'].includes(user.role);
 
       default:
         throw new ForbiddenException(`Access denied for permission: ${requiredPermission}`);

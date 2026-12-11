@@ -11,6 +11,15 @@ export const submitManualPaymentSchema = z.object({
 
 export type SubmitManualPaymentDto = z.infer<typeof submitManualPaymentSchema>;
 
+export const sandboxPaymentSchema = z
+  .object({
+    invoiceId: z.string().uuid(),
+    amountPoisha: z.number().int().positive(),
+  })
+  .strict();
+
+export type SandboxPaymentDto = z.infer<typeof sandboxPaymentSchema>;
+
 export const approvePaymentSchema = z.object({
   notes: z.string().max(500).optional(),
 });

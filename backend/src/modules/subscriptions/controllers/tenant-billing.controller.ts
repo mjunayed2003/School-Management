@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -21,19 +22,36 @@ import { TenantSubscriptionsService } from '../services/tenant-subscriptions.ser
 import { InvoiceGeneratorService } from '../services/invoice-generator.service.js';
 import { PlatformPaymentsService } from '../services/platform-payments.service.js';
 import { BillingLedgerService } from '../services/billing-ledger.service.js';
+import { PlansService } from '../services/plans.service.js';
 import { upgradeSubscriptionSchema, scheduleDowngradeSchema } from '../dto/subscription.dto.js';
-import { submitManualPaymentSchema, paymentWebhookSchema } from '../dto/payment.dto.js';
+import {
+  sandboxPaymentSchema,
+  submitManualPaymentSchema,
+  paymentWebhookSchema,
+} from '../dto/payment.dto.js';
 import { createRefundRequestSchema } from '../dto/refund.dto.js';
 
 @Controller(['billing', 'api/v1/billing'])
 @UseGuards(JwtAuthGuard, BillingPermissionGuard)
 export class TenantBillingController {
   constructor(
+    @Inject(TenantSubscriptionsService)
     private readonly subscriptionsService: TenantSubscriptionsService,
+    @Inject(InvoiceGeneratorService)
     private readonly invoiceGeneratorService: InvoiceGeneratorService,
+    @Inject(PlatformPaymentsService)
     private readonly platformPaymentsService: PlatformPaymentsService,
+    @Inject(BillingLedgerService)
     private readonly billingLedgerService: BillingLedgerService,
+    @Inject(PlansService)
+    private readonly plansService: PlansService,
   ) {}
+
+  @Get('plans')
+  @RequireBillingPermission(SUBSCRIPTION_PERMISSIONS.BILLING_VIEW)
+  async listAvailablePlans() {
+    return this.plansService.listPlans();
+  }
 
   @Get('subscription')
   @RequireBillingPermission(SUBSCRIPTION_PERMISSIONS.BILLING_VIEW)
@@ -72,14 +90,12 @@ export class TenantBillingController {
 
   @Post('payments/sandbox')
   @RequireBillingPermission(SUBSCRIPTION_PERMISSIONS.BILLING_PAY)
-  async payWithSandbox(
-    @Body() body: { invoiceId: string; amountPoisha: number },
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async payWithSandbox(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
+    const validated = sandboxPaymentSchema.parse(body);
     return this.platformPaymentsService.payWithSandboxGateway(
       req.user!.tenantId,
-      body.invoiceId,
-      body.amountPoisha,
+      validated.invoiceId,
+      validated.amountPoisha,
       req.user!.userId,
     );
   }

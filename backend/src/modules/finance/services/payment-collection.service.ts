@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { PdfService } from '../../../core/pdf/pdf.service.js';
@@ -15,11 +15,17 @@ export class PaymentCollectionService {
   private readonly logger = new Logger(PaymentCollectionService.name);
 
   constructor(
+    @Inject(TenantDbService)
     private readonly tenantDb: TenantDbService,
+    @Inject(AuditService)
     private readonly auditService: AuditService,
+    @Inject(ReceiptCounterService)
     private readonly receiptCounterService: ReceiptCounterService,
+    @Inject(StudentLedgerService)
     private readonly studentLedgerService: StudentLedgerService,
+    @Inject(CashBookService)
     private readonly cashBookService: CashBookService,
+    @Inject(PdfService)
     private readonly pdfService: PdfService,
   ) {}
 

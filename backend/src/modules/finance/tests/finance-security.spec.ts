@@ -13,6 +13,7 @@ import { MakerCheckerService } from '../services/maker-checker.service.js';
 import { CashBookService } from '../services/cash-book.service.js';
 import { InvoiceService } from '../services/invoice.service.js';
 import { FinanceReportService } from '../services/finance-report.service.js';
+import { FinanceController } from '../finance.controller.js';
 
 describe('Finance Module Security, Integrity & Immutability Test Suite', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
@@ -879,6 +880,135 @@ describe('Finance Module Security, Integrity & Immutability Test Suite', () => {
           ACCOUNTANT_2_PRINCIPAL,
         ),
       ).rejects.toThrow(/Cannot approve discount waiver.*exceeds current live remaining due/);
+    });
+  });
+
+  describe('11. Controller BigInt Serialization, Overdue Filters & Enriched Adjustments', () => {
+    it('serializes preview and commit invoice totals without BigInt JSON errors', async () => {
+      const mockInvoiceService = {
+        generateBulkInvoices: vi.fn().mockResolvedValue({
+          previews: [
+            {
+              studentId: STUDENT_1,
+              studentCode: 'STD-01',
+              studentName: 'Student One',
+              feePlanId: '22222222-2222-4222-8222-222222222222',
+              feePlanCode: 'STD',
+              feePlanVersion: 1,
+              period: 'DEC-2026',
+              grossAmountPoisha: 250000n,
+              discountAmountPoisha: 50000n,
+              fineAmountPoisha: 0n,
+              netAmountPoisha: 200000n,
+              itemCount: 2,
+              willCreate: true,
+            },
+            {
+              studentId: STUDENT_2,
+              studentCode: 'STD-02',
+              studentName: 'Student Two',
+              feePlanId: '22222222-2222-4222-8222-222222222222',
+              feePlanCode: 'STD',
+              feePlanVersion: 1,
+              period: 'DEC-2026',
+              grossAmountPoisha: 200000n,
+              discountAmountPoisha: 0n,
+              fineAmountPoisha: 0n,
+              netAmountPoisha: 200000n,
+              itemCount: 0,
+              willCreate: false,
+              skipReason: 'Already billed',
+            },
+          ],
+        }),
+      };
+
+      const controller = new FinanceController(
+        mockInvoiceService as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+      );
+
+      const res = await controller.generateInvoices({ user: ACCOUNTANT_1_PRINCIPAL } as any, {
+        academicYearId: '11111111-1111-4111-8111-111111111111',
+        feePlanId: '22222222-2222-4222-8222-222222222222',
+        period: 'DEC-2026',
+        issueDate: '2026-12-01',
+        dueDate: '2026-12-15',
+        previewOnly: true,
+      });
+
+      expect(() => JSON.stringify(res)).not.toThrow();
+      expect(res.generatedCount).toBe(1);
+      expect(res.skippedCount).toBe(1);
+      expect(res.totalAmountPoisha).toBe('200000');
+    });
+
+    it('applies overdueOnly and period filters on getDueList', async () => {
+      let capturedWhere: Record<string, unknown> = {};
+      const mockTenantDb = {
+        run: vi.fn().mockImplementation(async (_tId, fn) =>
+          fn({
+            invoice: {
+              count: vi.fn().mockImplementation(async ({ where }: any) => {
+                capturedWhere = where;
+                return 0;
+              }),
+              findMany: vi.fn().mockResolvedValue([]),
+            },
+          }),
+        ),
+      };
+
+      const reportService = new FinanceReportService(mockTenantDb as any);
+      await reportService.getDueList(
+        TENANT_A,
+        { overdueOnly: true, period: 'DEC-2026', page: 1, limit: 20 },
+        ACCOUNTANT_1_PRINCIPAL,
+      );
+
+      expect(capturedWhere.period).toBe('DEC-2026');
+      expect(capturedWhere.dueDate).toBeDefined();
+    });
+
+    it('enriches pending adjustment requests with studentName and invoiceNumber', async () => {
+      const mockTx = {
+        adjustmentRequest: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'adj-1',
+              invoiceId: INVOICE_1,
+              type: 'DISCOUNT_WAIVER',
+              amount: 50000n,
+              status: 'PENDING',
+              reason: 'Financial hardship scholarship',
+              requestedById: ACCOUNTANT_1,
+              reviewedById: null,
+              reviewNote: null,
+              createdAt: new Date('2026-12-10T10:00:00Z'),
+              reviewedAt: null,
+              student: { nameEn: 'Abdur Rahman', nameBn: 'আব্দুর রহমান', studentCode: 'STD-101' },
+              invoice: { invoiceNumber: 'INV-2026-XYZ', period: 'DEC-2026' },
+            },
+          ]),
+        },
+      };
+      const mockTenantDb = {
+        run: vi.fn().mockImplementation(async (_tId, fn) => fn(mockTx)),
+      };
+      const makerCheckerService = new MakerCheckerService(
+        mockTenantDb as any,
+        {} as any,
+        {} as any,
+      );
+
+      const list = await makerCheckerService.listAdjustmentRequests(TENANT_A, 'PENDING');
+      expect(list[0]!.studentName).toBe('Abdur Rahman');
+      expect(list[0]!.studentCode).toBe('STD-101');
+      expect(list[0]!.invoiceNumber).toBe('INV-2026-XYZ');
     });
   });
 });

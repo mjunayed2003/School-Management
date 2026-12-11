@@ -126,18 +126,38 @@ Cross-tenant references are strictly prevented by composite foreign keys referen
 
 ## 6. REST API & Permissions
 
-| Method | Endpoint                        | Permission       | Description                                 |
-| :----- | :------------------------------ | :--------------- | :------------------------------------------ |
-| `POST` | `/library/categories`           | `library.manage` | Create book category / dewey classification |
-| `GET`  | `/library/categories`           | `library.read`   | List categories                             |
-| `POST` | `/library/books`                | `library.manage` | Add bibliographic book record               |
-| `GET`  | `/library/books`                | `library.read`   | Search books by title, author, ISBN         |
-| `POST` | `/library/books/:id/copies`     | `library.manage` | Accession physical copies with barcodes     |
-| `POST` | `/library/members`              | `library.manage` | Register student or staff library member    |
-| `GET`  | `/library/members`              | `library.read`   | Search library members                      |
-| `POST` | `/library/circulation/issue`    | `library.issue`  | Concurrency-safe book issue                 |
-| `POST` | `/library/circulation/return`   | `library.issue`  | Return book and assess overdue fines        |
-| `POST` | `/library/circulation/renew`    | `library.issue`  | Renew loan (Up to 2 renewals)               |
-| `POST` | `/library/circulation/lost`     | `library.issue`  | Assess lost book replacement fee            |
-| `POST` | `/library/fine-rules`           | `library.manage` | Configure fine rate and grace periods       |
-| `GET`  | `/library/reports/stock-taking` | `library.read`   | Generate library inventory report           |
+| Method  | Endpoint                           | Permission       | Description                                                       |
+| :------ | :--------------------------------- | :--------------- | :---------------------------------------------------------------- |
+| `POST`  | `/library/categories`              | `library.manage` | Create book category / Dewey classification                       |
+| `GET`   | `/library/categories`              | `library.read`   | List categories                                                   |
+| `POST`  | `/library/books`                   | `library.manage` | Add bibliographic book record                                     |
+| `GET`   | `/library/books`                   | `library.read`   | Paginated book search (`q`, `categoryId`, `language`)             |
+| `GET`   | `/library/books/:id`               | `library.read`   | Book details with physical barcoded copies                        |
+| `POST`  | `/library/books/:id/copies`        | `library.manage` | Accession physical copies with barcodes (max 200)                 |
+| `PATCH` | `/library/copies/:id/status`       | `library.manage` | Update copy status/condition (`DAMAGED`, `LOST`, etc.)            |
+| `POST`  | `/library/members`                 | `library.manage` | Register student or staff library member                          |
+| `GET`   | `/library/members`                 | `library.manage` | Paginated search of library members (`q`, `memberType`)           |
+| `GET`   | `/library/members/:id`             | `library.read`   | Fetch member profile & active issued books                        |
+| `POST`  | `/library/circulation/issue`       | `library.issue`  | Concurrency-safe book issue                                       |
+| `POST`  | `/library/circulation/return`      | `library.issue`  | Return book and assess overdue fines                              |
+| `POST`  | `/library/circulation/renew`       | `library.issue`  | Renew loan (up to 2 renewals)                                     |
+| `POST`  | `/library/circulation/lost`        | `library.issue`  | Assess lost book replacement fee                                  |
+| `POST`  | `/library/circulation/settle-fine` | `library.issue`  | Collect or waive assessed overdue/lost fines                      |
+| `GET`   | `/library/circulation/issues`      | `library.read`   | Paginated circulation ledger (non-staff scoped to own membership) |
+| `POST`  | `/library/rules/fines`             | `library.manage` | Configure daily fine rate, grace days & lost fee                  |
+| `GET`   | `/library/rules/fines`             | `library.read`   | Read configured fine rules                                        |
+| `GET`   | `/library/reports/stock-taking`    | `library.manage` | Generate library inventory & pending fine report                  |
+
+All HTTP responses pass through `serializeLibraryPayload` so Prisma `BigInt` minor-unit fields are JSON-safe with consistent `priceMinorUnits`, `lostProcessingFeeMinorUnits`, and `fineMinorUnits` keys.
+
+---
+
+## 7. Frontend Architecture (`frontend/src/app/(dashboard)/dashboard/library`)
+
+- `page.tsx`: Container coordinating live library APIs, filters, notifications, and sharp PeopleDesk tabs (`#2E7D32`/`#EDF7EE`).
+- `_components/types.ts`: Shared TypeScript contracts, paginated extractors, and BDT minor-unit formatting.
+- `_components/LibrarySummaryCards.tsx`: Live KPI cards sourced from `/library/reports/stock-taking` and catalog/member totals.
+- `_components/LibraryCatalogTab.tsx`: Category & book forms, live search/filters, and physical copy barcode/status inspector modal.
+- `_components/LibraryMembersTab.tsx`: Student/teacher member registration and searchable directory.
+- `_components/LibraryCirculationTab.tsx`: Issue workflow, searchable ledger, return/renew/report-lost, and fine collection/waiver actions.
+- `_components/LibraryRulesTab.tsx`: Late-fine configuration form and live category inventory summary.

@@ -2,98 +2,33 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
-import { Button, Input, Select, Modal, ConfirmDialog } from '@/components/ui/index';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  FileTextIcon,
+  LockIcon,
+  ShieldCheckIcon,
+  XIcon,
+} from '@/components/ui/icons';
+import { Input, Select, Modal, ConfirmDialog } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-
-type FinanceTab = 'collection' | 'invoicing' | 'duelist' | 'maker-checker' | 'cashbook';
-type BackendPaymentMethod =
-  'CASH' | 'BANK_TRANSFER' | 'BKASH_MANUAL' | 'NAGAD_MANUAL' | 'CARD' | 'OTHER';
-
-interface StudentOption {
-  id: string;
-  studentCode: string;
-  nameEn: string;
-  nameBn: string;
-  roll?: string | number | null | undefined;
-}
-
-interface UnpaidInvoiceItem {
-  id: string;
-  invoiceNo: string;
-  period: string;
-  dueDate?: string | undefined;
-  totalPoisha: number;
-  paidPoisha: number;
-  balancePoisha: number;
-  status: string;
-}
-
-interface DueListItem {
-  id: string;
-  invoiceId: string;
-  invoiceNo: string;
-  studentId: string;
-  studentName: string;
-  period: string;
-  dueDate: string;
-  overdueDays: number;
-  duePoisha: number;
-  status: string;
-}
-
-interface PendingAdjustmentItem {
-  id: string;
-  type: 'DISCOUNT_WAIVER' | 'REFUND' | string;
-  invoiceId?: string | undefined;
-  studentName: string;
-  amountPoisha: number;
-  reason: string;
-  requestedBy: string;
-  requestedAt: string;
-  status: string;
-}
-
-interface AcademicYearOption {
-  id: string;
-  name: string;
-  isActive?: boolean;
-  status?: string;
-}
-
-interface FeePlanOption {
-  id: string;
-  name: string;
-  nameBn?: string;
-}
-
-interface CashBookSummaryData {
-  date: string;
-  totalCashPoisha: number;
-  totalBankPoisha: number;
-  totalMobilePoisha: number;
-  totalCollectedPoisha: number;
-  transactionCount: number;
-  isClosed: boolean;
-}
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function toIntegerPoisha(raw: unknown): number {
-  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.trunc(raw);
-  if (typeof raw === 'string' && /^-?\d+$/.test(raw.trim())) return Number(raw.trim());
-  return 0;
-}
-
-function formatTakaFromPoisha(poisha: number, numberLocale: string): string {
-  const safe = Number.isFinite(poisha) ? Math.trunc(poisha) : 0;
-  const taka = Math.floor(safe / 100);
-  const rem = Math.abs(safe % 100);
-  if (rem === 0) {
-    return `৳ ${taka.toLocaleString(numberLocale)}`;
-  }
-  return `৳ ${taka.toLocaleString(numberLocale)}.${String(rem).padStart(2, '0')}`;
-}
+import {
+  formatTakaFromPoisha,
+  toIntegerPoisha,
+  UUID_REGEX,
+  type AcademicYearOption,
+  type BackendPaymentMethod,
+  type CashBookSummaryData,
+  type DueListItem,
+  type FeePlanOption,
+  type FinanceTab,
+  type InvoicePreviewStudentRow,
+  type PendingAdjustmentItem,
+  type StudentOption,
+  type UnpaidInvoiceItem,
+} from './_components/types';
 
 export default function FinancePage() {
   const { locale, bi } = useDashboardI18n();
@@ -103,7 +38,7 @@ export default function FinancePage() {
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // 1. Payment Collection State (Live Student Search & Unpaid Invoices)
+  // 1. Payment Collection State
   const [studentSearchInput, setStudentSearchInput] = useState('');
   const [studentResults, setStudentResults] = useState<StudentOption[]>([]);
   const [isSearchingStudents, setIsSearchingStudents] = useState(false);
@@ -127,7 +62,7 @@ export default function FinancePage() {
     date: string;
   } | null>(null);
 
-  // 2. Invoice Generation State (Live Academic Years & Fee Plans)
+  // 2. Invoice Generation State
   const [academicYears, setAcademicYears] = useState<AcademicYearOption[]>([]);
   const [feePlans, setFeePlans] = useState<FeePlanOption[]>([]);
   const [selectedYearId, setSelectedYearId] = useState('');
@@ -158,16 +93,17 @@ export default function FinancePage() {
     generatedCount?: number;
     skippedCount?: number;
     totalAmountPoisha?: number;
+    previews?: InvoicePreviewStudentRow[];
   } | null>(null);
   const [showGenerateConfirm, setShowGenerateConfirm] = useState(false);
   const [isGeneratingInvoices, setIsGeneratingInvoices] = useState(false);
 
-  // 3. Due List State (Live from GET /api/v1/finance/reports/due-list)
+  // 3. Due List State
   const [dueList, setDueList] = useState<DueListItem[]>([]);
   const [isLoadingDueList, setIsLoadingDueList] = useState(false);
   const [overdueOnly, setOverdueOnly] = useState(false);
 
-  // 4. Maker-Checker Approvals State (Live from GET/POST /api/v1/finance/adjustments)
+  // 4. Maker-Checker Approvals State
   const [pendingAdjustments, setPendingAdjustments] = useState<PendingAdjustmentItem[]>([]);
   const [isLoadingAdjustments, setIsLoadingAdjustments] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
@@ -180,7 +116,7 @@ export default function FinancePage() {
   const [isCreatingAdjustment, setIsCreatingAdjustment] = useState(false);
   const [isRunningLateFines, setIsRunningLateFines] = useState(false);
 
-  // 5. Cash-Book Closing State (Live from GET/POST /api/v1/finance/cash-book/*)
+  // 5. Cash-Book Closing State
   const [cashBookDate, setCashBookDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [cashBookNotes, setCashBookNotes] = useState('');
   const [cashBookSummary, setCashBookSummary] = useState<CashBookSummaryData | null>(null);
@@ -217,8 +153,8 @@ export default function FinancePage() {
           roll: s.currentRollNumber,
         }));
         setStudentResults(mapped);
-        if (mapped.length > 0 && !selectedStudent) {
-          setSelectedStudent(mapped[0]!);
+        if (mapped.length > 0) {
+          setSelectedStudent((prev) => prev ?? mapped[0]!);
         }
       }
 
@@ -245,6 +181,7 @@ export default function FinancePage() {
   const handleSearchStudents = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setIsSearchingStudents(true);
+    setErrorMessage(null);
     try {
       const qs = new URLSearchParams({ page: '1', limit: '20' });
       if (studentSearchInput.trim()) qs.set('search', studentSearchInput.trim());
@@ -272,9 +209,11 @@ export default function FinancePage() {
         }
       }
     } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage);
-      }
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to search students.', 'শিক্ষার্থী অনুসন্ধান ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsSearchingStudents(false);
     }
@@ -286,45 +225,27 @@ export default function FinancePage() {
     setIsLoadingStudentInvoices(true);
     try {
       const res = await apiClient.get<{
-        items?: Array<{
-          id: string;
-          invoiceNumber?: string;
-          period?: string;
-          dueDate?: string;
-          totalAmountPoisha?: string | number;
-          paidAmountPoisha?: string | number;
-          balancePoisha?: string | number;
-          status?: string;
-        }>;
-        data?: Array<{
-          id: string;
-          invoiceNumber?: string;
-          period?: string;
-          dueDate?: string;
-          totalAmountPoisha?: string | number;
-          paidAmountPoisha?: string | number;
-          balancePoisha?: string | number;
-          status?: string;
-        }>;
+        items?: Array<Record<string, unknown>>;
+        data?: Array<Record<string, unknown>>;
       }>(`/api/v1/finance/reports/due-list?studentId=${encodeURIComponent(studentId)}&limit=50`);
 
       const rows = Array.isArray(res?.items) ? res.items : Array.isArray(res?.data) ? res.data : [];
       const mapped: UnpaidInvoiceItem[] = rows.map((inv) => {
+        const id = String(inv.invoiceId ?? inv.id ?? '');
         const total = toIntegerPoisha(inv.totalAmountPoisha);
         const paid = toIntegerPoisha(inv.paidAmountPoisha);
+        const rawRemaining = inv.remainingDuePoisha ?? inv.balancePoisha;
         const bal =
-          inv.balancePoisha !== undefined
-            ? toIntegerPoisha(inv.balancePoisha)
-            : Math.max(0, total - paid);
+          rawRemaining !== undefined ? toIntegerPoisha(rawRemaining) : Math.max(0, total - paid);
         return {
-          id: inv.id,
-          invoiceNo: inv.invoiceNumber || inv.id.slice(0, 8),
-          period: inv.period || '-',
+          id,
+          invoiceNo: String(inv.invoiceNumber ?? id.slice(0, 8)),
+          period: String(inv.period ?? '-'),
           dueDate: inv.dueDate ? String(inv.dueDate).slice(0, 10) : undefined,
           totalPoisha: total,
           paidPoisha: paid,
           balancePoisha: bal,
-          status: inv.status || 'UNPAID',
+          status: String(inv.status ?? 'ISSUED'),
         };
       });
       setStudentInvoices(mapped);
@@ -355,77 +276,64 @@ export default function FinancePage() {
       const qs = new URLSearchParams({ page: '1', limit: '50' });
       if (overdueOnly) qs.set('overdueOnly', 'true');
       const res = await apiClient.get<{
-        items?: Array<{
-          id: string;
-          invoiceNumber?: string;
-          studentId: string;
-          student?: { nameEn?: string; nameBn?: string };
-          studentName?: string;
-          period?: string;
-          dueDate?: string;
-          balancePoisha?: string | number;
-          totalAmountPoisha?: string | number;
-          paidAmountPoisha?: string | number;
-          status?: string;
-        }>;
-        data?: Array<{
-          id: string;
-          invoiceNumber?: string;
-          studentId: string;
-          student?: { nameEn?: string; nameBn?: string };
-          studentName?: string;
-          period?: string;
-          dueDate?: string;
-          balancePoisha?: string | number;
-          totalAmountPoisha?: string | number;
-          paidAmountPoisha?: string | number;
-          status?: string;
-        }>;
+        items?: Array<Record<string, unknown>>;
+        data?: Array<Record<string, unknown>>;
       }>(`/api/v1/finance/reports/due-list?${qs.toString()}`);
 
       const rows = Array.isArray(res?.items) ? res.items : Array.isArray(res?.data) ? res.data : [];
       const nowMs = Date.now();
       setDueList(
         rows.map((r) => {
-          const dueIso = r.dueDate ? String(r.dueDate).slice(0, 10) : '-';
+          const invoiceId = String(r.invoiceId ?? r.id ?? '');
+          const studentObj =
+            r.student && typeof r.student === 'object'
+              ? (r.student as Record<string, unknown>)
+              : null;
+          const dueRaw = r.dueDate ? String(r.dueDate) : '';
+          const dueIso = dueRaw ? dueRaw.slice(0, 10) : '-';
           const overdueDays =
-            r.dueDate && new Date(r.dueDate).getTime() < nowMs
-              ? Math.floor((nowMs - new Date(r.dueDate).getTime()) / (24 * 60 * 60 * 1000))
+            dueRaw && new Date(dueRaw).getTime() < nowMs
+              ? Math.max(
+                  0,
+                  Math.floor((nowMs - new Date(dueRaw).getTime()) / (24 * 60 * 60 * 1000)),
+                )
               : 0;
           const total = toIntegerPoisha(r.totalAmountPoisha);
           const paid = toIntegerPoisha(r.paidAmountPoisha);
+          const rawDue = r.remainingDuePoisha ?? r.balancePoisha;
           const duePoisha =
-            r.balancePoisha !== undefined
-              ? toIntegerPoisha(r.balancePoisha)
-              : Math.max(0, total - paid);
+            rawDue !== undefined ? toIntegerPoisha(rawDue) : Math.max(0, total - paid);
 
           return {
-            id: r.id,
-            invoiceId: r.id,
-            invoiceNo: r.invoiceNumber || r.id.slice(0, 8),
-            studentId: r.studentId,
-            studentName:
+            id: invoiceId,
+            invoiceId,
+            invoiceNo: String(r.invoiceNumber ?? invoiceId.slice(0, 8)),
+            studentId: String(r.studentId ?? ''),
+            studentName: String(
               (locale === 'bn'
-                ? r.student?.nameBn || r.student?.nameEn
-                : r.student?.nameEn || r.student?.nameBn) ||
-              r.studentName ||
-              r.studentId.slice(0, 8),
-            period: r.period || '-',
+                ? studentObj?.nameBn || studentObj?.nameEn
+                : studentObj?.nameEn || studentObj?.nameBn) ||
+                r.studentName ||
+                String(r.studentId ?? '').slice(0, 8),
+            ),
+            period: String(r.period ?? '-'),
             dueDate: dueIso,
             overdueDays,
             duePoisha,
-            status: r.status || 'UNPAID',
+            status: String(r.status ?? 'ISSUED'),
           };
         }),
       );
     } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage);
-      }
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to load due list.', 'বকেয়া তালিকা লোড ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsLoadingDueList(false);
     }
-  }, [overdueOnly, locale]);
+  }, [overdueOnly, locale, bi]);
 
   useEffect(() => {
     if (activeTab === 'duelist') {
@@ -443,11 +351,14 @@ export default function FinancePage() {
           id: string;
           type: string;
           invoiceId?: string;
+          invoiceNumber?: string;
           amountPoisha?: string | number;
           reason?: string;
           status?: string;
           createdAt?: string;
           requestedById?: string;
+          studentName?: string;
+          studentCode?: string;
           student?: { nameEn?: string; nameBn?: string };
         }>
       >('/api/v1/finance/adjustments?status=PENDING');
@@ -458,12 +369,15 @@ export default function FinancePage() {
             id: a.id,
             type: a.type || 'DISCOUNT_WAIVER',
             invoiceId: a.invoiceId,
+            invoiceNumber: a.invoiceNumber,
             studentName:
+              a.studentName ||
               (locale === 'bn'
                 ? a.student?.nameBn || a.student?.nameEn
                 : a.student?.nameEn || a.student?.nameBn) ||
               a.invoiceId?.slice(0, 8) ||
               'Student',
+            studentCode: a.studentCode,
             amountPoisha: toIntegerPoisha(a.amountPoisha),
             reason: a.reason || '-',
             requestedBy: a.requestedById?.slice(0, 8) || 'Accountant',
@@ -475,13 +389,15 @@ export default function FinancePage() {
         );
       }
     } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage);
-      }
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to load adjustments.', 'আবেদন তালিকা লোড ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsLoadingAdjustments(false);
     }
-  }, [locale, numberLocale]);
+  }, [locale, numberLocale, bi]);
 
   useEffect(() => {
     if (activeTab === 'maker-checker') {
@@ -489,35 +405,81 @@ export default function FinancePage() {
     }
   }, [activeTab, loadPendingAdjustments]);
 
-  // Load Cash-Book Summary tab
+  // Load Cash-Book Summary + Live Daily Collection
   const loadCashBookSummary = useCallback(async () => {
     setIsLoadingCashBook(true);
     setErrorMessage(null);
     try {
-      const res = await apiClient.get<Record<string, unknown>>(
-        `/api/v1/finance/cash-book/summary?date=${encodeURIComponent(cashBookDate)}`,
-      );
-      if (res && typeof res === 'object') {
+      const [summaryRes, dailyRes] = await Promise.allSettled([
+        apiClient.get<Record<string, unknown> | null>(
+          `/api/v1/finance/cash-book/summary?date=${encodeURIComponent(cashBookDate)}`,
+        ),
+        apiClient.get<Record<string, unknown>>(
+          `/api/v1/finance/reports/daily-collection?date=${encodeURIComponent(cashBookDate)}`,
+        ),
+      ]);
+
+      const closedRec =
+        summaryRes.status === 'fulfilled' &&
+        summaryRes.value &&
+        typeof summaryRes.value === 'object'
+          ? summaryRes.value
+          : null;
+      const dailyRec =
+        dailyRes.status === 'fulfilled' && dailyRes.value && typeof dailyRes.value === 'object'
+          ? dailyRes.value
+          : null;
+
+      if (closedRec) {
         setCashBookSummary({
           date: cashBookDate,
-          totalCashPoisha: toIntegerPoisha(res['totalCashPoisha'] ?? res['cashTotalPoisha']),
-          totalBankPoisha: toIntegerPoisha(res['totalBankPoisha'] ?? res['bankTotalPoisha']),
-          totalMobilePoisha: toIntegerPoisha(res['totalMobilePoisha'] ?? res['mfsTotalPoisha']),
-          totalCollectedPoisha: toIntegerPoisha(
-            res['totalCollectedPoisha'] ?? res['grandTotalPoisha'] ?? res['totalAmountPoisha'],
+          totalCashPoisha: toIntegerPoisha(
+            closedRec['totalCashPoisha'] ?? closedRec['cashTotalPoisha'],
           ),
-          transactionCount: Number(res['transactionCount'] ?? res['paymentCount'] ?? 0),
-          isClosed: Boolean(res['isClosed'] ?? res['closed']),
+          totalBankPoisha: toIntegerPoisha(
+            closedRec['totalBankPoisha'] ?? closedRec['bankTotalPoisha'],
+          ),
+          totalMobilePoisha: toIntegerPoisha(
+            closedRec['totalDigitalPoisha'] ??
+              closedRec['totalMobilePoisha'] ??
+              closedRec['mfsTotalPoisha'],
+          ),
+          totalCollectedPoisha: toIntegerPoisha(
+            closedRec['totalCollectedPoisha'] ??
+              closedRec['grandTotalPoisha'] ??
+              closedRec['totalAmountPoisha'],
+          ),
+          transactionCount: Number(closedRec['transactionCount'] ?? closedRec['paymentCount'] ?? 0),
+          isClosed: Boolean(closedRec['isClosed'] ?? closedRec['closed']),
         });
-      }
-    } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage);
+      } else if (dailyRec) {
+        const byMethod = (dailyRec['byMethod'] as Record<string, unknown> | undefined) ?? {};
+        const mobileSum =
+          toIntegerPoisha(byMethod['BKASH_MANUAL']) +
+          toIntegerPoisha(byMethod['NAGAD_MANUAL']) +
+          toIntegerPoisha(byMethod['CARD']) +
+          toIntegerPoisha(byMethod['OTHER']);
+        setCashBookSummary({
+          date: cashBookDate,
+          totalCashPoisha: toIntegerPoisha(byMethod['CASH']),
+          totalBankPoisha: toIntegerPoisha(byMethod['BANK_TRANSFER']),
+          totalMobilePoisha: mobileSum,
+          totalCollectedPoisha: toIntegerPoisha(dailyRec['totalCollectedPoisha']),
+          transactionCount: Number(dailyRec['totalTransactions'] ?? 0),
+          isClosed: Boolean(dailyRec['isDayClosed']),
+        });
+      } else if (summaryRes.status === 'rejected') {
+        const err = summaryRes.reason;
+        setErrorMessage(
+          err instanceof ApiClientError
+            ? err.userMessage
+            : bi('Failed to load cash-book summary.', 'ক্যাশ-বুক সারসংক্ষেপ লোড ব্যর্থ হয়েছে।'),
+        );
       }
     } finally {
       setIsLoadingCashBook(false);
     }
-  }, [cashBookDate]);
+  }, [cashBookDate, bi]);
 
   useEffect(() => {
     if (activeTab === 'cashbook') {
@@ -525,7 +487,7 @@ export default function FinancePage() {
     }
   }, [activeTab, loadCashBookSummary]);
 
-  // Collect Payment (Live POST /api/v1/finance/payments/collect)
+  // Collect Payment
   const handleCollectPayment = async () => {
     if (!selectedStudent) {
       setErrorMessage(
@@ -538,6 +500,16 @@ export default function FinancePage() {
     if (!Number.isFinite(amountPoisha) || amountPoisha <= 0) {
       setErrorMessage(
         bi('Please enter a valid positive payment amount.', 'সঠিক টাকার পরিমাণ লিখুন।'),
+      );
+      return;
+    }
+
+    if (!selectedInvoiceId || !UUID_REGEX.test(selectedInvoiceId)) {
+      setErrorMessage(
+        bi(
+          'Please select an unpaid invoice first before collecting payment.',
+          'পেমেন্ট গ্রহণের আগে অনুগ্রহ করে একটি বকেয়া ইনভয়েস নির্বাচন করুন।',
+        ),
       );
       return;
     }
@@ -556,9 +528,7 @@ export default function FinancePage() {
         receiptNo?: string;
       }>('/api/v1/finance/payments/collect', {
         studentId: selectedStudent.id,
-        ...(selectedInvoiceId && UUID_REGEX.test(selectedInvoiceId)
-          ? { invoiceId: selectedInvoiceId }
-          : {}),
+        invoiceId: selectedInvoiceId,
         amountPoisha,
         paymentMethod,
         ...(paymentDate ? { paidAt: new Date(`${paymentDate}T12:00:00.000Z`).toISOString() } : {}),
@@ -575,7 +545,7 @@ export default function FinancePage() {
         studentName: locale === 'bn' ? selectedStudent.nameBn : selectedStudent.nameEn,
         amountPoisha,
         method: paymentMethod,
-        date: new Date().toISOString().slice(0, 10),
+        date: paymentDate || new Date().toISOString().slice(0, 10),
       });
       setSuccessMessage(
         bi(
@@ -598,12 +568,36 @@ export default function FinancePage() {
     }
   };
 
-  // Generate or Preview Bulk Invoices (Live POST /api/v1/finance/invoices/generate)
+  const handleDownloadReceiptPdf = async (paymentId: string, receiptNo: string) => {
+    try {
+      const res = await fetch(
+        `/api/v1/finance/payments/${encodeURIComponent(paymentId)}/receipt-pdf?locale=${locale}`,
+        { credentials: 'include' },
+      );
+      if (!res.ok) {
+        setErrorMessage(bi('Failed to download PDF receipt.', 'পিডিএফ রসিদ ডাউনলোড ব্যর্থ হয়েছে।'));
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `receipt_${receiptNo}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      setErrorMessage(bi('Failed to download PDF receipt.', 'পিডিএফ রসিদ ডাউনলোড ব্যর্থ হয়েছে।'));
+    }
+  };
+
+  // Generate or Preview Bulk Invoices
   const handleRunInvoiceGeneration = async (previewOnly: boolean) => {
     if (!UUID_REGEX.test(selectedYearId) || !UUID_REGEX.test(selectedFeePlanId)) {
       setErrorMessage(
         bi(
-          'Please select a valid Academic Year and Fee Plan first (configure Fee Plans in Setup if empty).',
+          'Please select a valid Academic Year and Fee Plan first.',
           'অনুগ্রহ করে শিক্ষাবর্ষ ও ফি প্ল্যান নির্বাচন করুন।',
         ),
       );
@@ -618,6 +612,8 @@ export default function FinancePage() {
         generatedCount?: number;
         skippedCount?: number;
         totalAmountPoisha?: string | number;
+        totalNetPoisha?: string | number;
+        previews?: InvoicePreviewStudentRow[];
       }>('/api/v1/finance/invoices/generate', {
         academicYearId: selectedYearId,
         feePlanId: selectedFeePlanId,
@@ -627,18 +623,35 @@ export default function FinancePage() {
         previewOnly,
       });
 
+      const previews = Array.isArray(res?.previews) ? res.previews : undefined;
+      const computedGenerated =
+        res?.generatedCount ?? (previews ? previews.filter((p) => p.willCreate).length : 0);
+      const computedSkipped =
+        res?.skippedCount ?? (previews ? previews.length - computedGenerated : 0);
+      const computedTotal =
+        res?.totalAmountPoisha !== undefined
+          ? toIntegerPoisha(res.totalAmountPoisha)
+          : res?.totalNetPoisha !== undefined
+            ? toIntegerPoisha(res.totalNetPoisha)
+            : previews
+              ? previews
+                  .filter((p) => p.willCreate)
+                  .reduce((sum, p) => sum + toIntegerPoisha(p.netAmountPoisha), 0)
+              : 0;
+
       setInvoicePreviewResult({
-        generatedCount: res?.generatedCount ?? 0,
-        skippedCount: res?.skippedCount ?? 0,
-        totalAmountPoisha: toIntegerPoisha(res?.totalAmountPoisha),
+        generatedCount: computedGenerated,
+        skippedCount: computedSkipped,
+        totalAmountPoisha: computedTotal,
+        ...(previews ? { previews } : {}),
       });
 
       if (!previewOnly) {
         setShowGenerateConfirm(false);
         setSuccessMessage(
           bi(
-            `Generated ${res?.generatedCount ?? 0} invoice(s) for ${invoicePeriod} (${res?.skippedCount ?? 0} skipped).`,
-            `${invoicePeriod} মেয়াদের ${res?.generatedCount ?? 0} টি ইনভয়েস জেনারেট হয়েছে।`,
+            `Generated ${computedGenerated} invoice(s) for ${invoicePeriod} (${computedSkipped} skipped).`,
+            `${invoicePeriod} মেয়াদের ${computedGenerated} টি ইনভয়েস জেনারেট হয়েছে।`,
           ),
         );
       }
@@ -646,21 +659,21 @@ export default function FinancePage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
         setErrorRequestId(err.requestId || null);
+      } else {
+        setErrorMessage(bi('Failed to generate invoices.', 'ইনভয়েস জেনারেশন ব্যর্থ হয়েছে।'));
       }
     } finally {
       setIsGeneratingInvoices(false);
     }
   };
 
-  // Maker-Checker Review (Live POST /api/v1/finance/adjustments/:id/review)
+  // Maker-Checker Review
   const handleReviewAdjustment = async (id: string, status: 'APPROVED' | 'REJECTED') => {
     setReviewingId(id);
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
-      await apiClient.post(`/api/v1/finance/adjustments/${id}/review`, {
-        status,
-      });
+      await apiClient.post(`/api/v1/finance/adjustments/${id}/review`, { status });
       setPendingAdjustments((prev) => prev.filter((item) => item.id !== id));
       setSuccessMessage(
         bi(
@@ -672,13 +685,15 @@ export default function FinancePage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
         setErrorRequestId(err.requestId || null);
+      } else {
+        setErrorMessage(bi('Failed to review adjustment.', 'আবেদন পর্যালোচনা ব্যর্থ হয়েছে।'));
       }
     } finally {
       setReviewingId(null);
     }
   };
 
-  // Create New Waiver / Refund Request (Live POST /api/v1/finance/adjustments)
+  // Create New Waiver / Refund Request
   const handleCreateAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     const amountPoisha = Math.round(Number(adjAmountBdt) * 100);
@@ -690,8 +705,8 @@ export default function FinancePage() {
     ) {
       setErrorMessage(
         bi(
-          'Please provide a valid Invoice, Student, positive amount, and reason (min 5 characters).',
-          'সঠিক ইনভয়েস, শিক্ষার্থী, টাকার পরিমাণ ও অন্তত ৫ অক্ষরের কারণ লিখুন।',
+          'Please provide a valid Student, Invoice, positive amount, and reason (min 5 characters).',
+          'সঠিক শিক্ষার্থী, ইনভয়েস, টাকার পরিমাণ ও অন্তত ৫ অক্ষরের কারণ লিখুন।',
         ),
       );
       return;
@@ -720,13 +735,15 @@ export default function FinancePage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
         setErrorRequestId(err.requestId || null);
+      } else {
+        setErrorMessage(bi('Failed to submit adjustment.', 'আবেদন জমা ব্যর্থ হয়েছে।'));
       }
     } finally {
       setIsCreatingAdjustment(false);
     }
   };
 
-  // Run Late Fines Job (Live POST /api/v1/finance/jobs/late-fines)
+  // Run Late Fines Job
   const handleRunLateFines = async () => {
     setIsRunningLateFines(true);
     setErrorMessage(null);
@@ -740,15 +757,17 @@ export default function FinancePage() {
       );
       await loadDueList();
     } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage);
-      }
+      setErrorMessage(
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to execute late fines job.', 'জরিমানা প্রক্রিয়া ব্যর্থ হয়েছে।'),
+      );
     } finally {
       setIsRunningLateFines(false);
     }
   };
 
-  // Cash-Book Close (Live POST /api/v1/finance/cash-book/close)
+  // Cash-Book Close
   const handleConfirmCloseCashBook = async () => {
     setIsClosingCashBook(true);
     setErrorMessage(null);
@@ -770,6 +789,8 @@ export default function FinancePage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
         setErrorRequestId(err.requestId || null);
+      } else {
+        setErrorMessage(bi('Failed to close cash-book.', 'ক্যাশ-বুক ক্লোজ ব্যর্থ হয়েছে।'));
       }
     } finally {
       setIsClosingCashBook(false);
@@ -780,7 +801,7 @@ export default function FinancePage() {
     <Can
       permission="invoice.read"
       fallback={
-        <div className="p-8 text-center bg-white rounded-xl border border-slate-200">
+        <div className="p-8 text-center bg-white rounded-none border border-slate-200 max-w-2xl mx-auto">
           <p className="text-rose-600 font-bold text-base">
             {bi('Access Restricted', 'প্রবেশাধিকার সংরক্ষিত')}
           </p>
@@ -793,87 +814,109 @@ export default function FinancePage() {
         </div>
       }
     >
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              {bi('Accounts, Fee Collection & Ledger', 'হিসাব, ফি কালেকশন ও লেজার')}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              {bi(
-                'Fee collection receipts, bulk invoice generation, due list, maker-checker approvals & cash-book closing',
-                'ফি কালেকশন রসিদ, ইনভয়েস জেনারেশন, বকেয়া তালিকা, অনুমোদন ও ক্যাশ-বুক সমাপনী',
-              )}
-            </p>
+      <div className="space-y-5 max-w-7xl mx-auto">
+        {/* Boxed Header & Tabs (PeopleDesk Green) */}
+        <div className="bg-white rounded-none border border-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                {bi('Accounts, Fee Collection & Ledger', 'হিসাব, ফি কালেকশন ও লেজার')}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                {bi(
+                  'Fee collection receipts, bulk invoice generation, due list, maker-checker approvals & cash-book closing',
+                  'ফি কালেকশন রসিদ, ইনভয়েস জেনারেশন, বকেয়া তালিকা, অনুমোদন ও ক্যাশ-বুক সমাপনী',
+                )}
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-[#C8E6C9] bg-[#EDF7EE] text-[#2E7D32] text-xs font-semibold shrink-0">
+              <ShieldCheckIcon className="w-3.5 h-3.5" />
+              <span>{bi('Immutable Ledger', 'অপরিবর্তনীয় লেজার')}</span>
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-200 pt-3">
+            {[
+              { id: 'collection' as const, en: 'Payment Collection', bn: 'ফি কালেকশন' },
+              { id: 'invoicing' as const, en: 'Invoice Generation', bn: 'ইনভয়েস জেনারেশন' },
+              { id: 'duelist' as const, en: 'Due List', bn: 'বকেয়া তালিকা' },
+              {
+                id: 'maker-checker' as const,
+                en: 'Maker-Checker Approvals',
+                bn: 'মওকুফ ও রিফান্ড অনুমোদন',
+              },
+              { id: 'cashbook' as const, en: 'Cash-Book Closing', bn: 'ক্যাশ-বুক সমাপনী' },
+            ].map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setErrorMessage(null);
+                    setSuccessMessage(null);
+                    setActiveTab(tab.id);
+                  }}
+                  className={`px-3.5 py-2 text-xs font-semibold rounded-none border transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-[#EDF7EE] hover:text-[#2E7D32] hover:border-[#C8E6C9]'
+                  }`}
+                >
+                  {bi(tab.en, tab.bn)}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {errorMessage && (
           <div
             role="alert"
-            className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm space-y-1"
+            className="p-3.5 rounded-none bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start justify-between gap-2"
           >
-            <p className="font-semibold">{errorMessage}</p>
-            {errorRequestId && (
-              <p className="text-[11px] font-mono text-rose-600">
-                {bi('Request ID:', 'অনুরোধ আইডি (Request ID):')} {errorRequestId}
-              </p>
-            )}
+            <div className="flex items-start gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold">{errorMessage}</p>
+                {errorRequestId && (
+                  <p className="text-[11px] font-mono text-rose-600 mt-0.5">
+                    {bi('Request ID:', 'অনুরোধ আইডি:')} {errorRequestId}
+                  </p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
         {successMessage && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-medium">
-            {successMessage}
+          <div className="p-3.5 rounded-none bg-[#EDF7EE] border border-[#C8E6C9] text-[#2E7D32] text-xs font-medium flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              <span>{successMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccessMessage(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
-
-        {/* Navigation Tabs */}
-        <div className="flex border-b border-slate-200 overflow-x-auto no-scrollbar space-x-2 rtl:space-x-reverse pb-1">
-          {[
-            {
-              id: 'collection' as const,
-              en: 'Payment Collection',
-              bn: 'ফি কালেকশন (Payment Collection)',
-            },
-            {
-              id: 'invoicing' as const,
-              en: 'Invoice Generation',
-              bn: 'ইনভয়েস জেনারেশন (Invoice Preview)',
-            },
-            { id: 'duelist' as const, en: 'Due List', bn: 'বকেয়া তালিকা (Due List)' },
-            {
-              id: 'maker-checker' as const,
-              en: 'Maker-Checker Approvals',
-              bn: 'মওকুফ ও রিফান্ড অনুমোদন',
-            },
-            { id: 'cashbook' as const, en: 'Cash-Book Closing', bn: 'ক্যাশ-বুক সমাপনী' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setErrorMessage(null);
-                setSuccessMessage(null);
-                setActiveTab(tab.id);
-              }}
-              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
-                activeTab === tab.id
-                  ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {bi(tab.en, tab.bn)}
-            </button>
-          ))}
-        </div>
 
         {/* Tab 1: Payment Collection */}
         {activeTab === 'collection' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Left: Live Student Search & Unpaid Invoices */}
-            <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-              <form onSubmit={handleSearchStudents} className="flex gap-2">
+            <div className="lg:col-span-7 bg-white rounded-none border border-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] p-5 space-y-4">
+              <form onSubmit={(e) => void handleSearchStudents(e)} className="flex gap-2">
                 <div className="flex-1">
                   <Input
                     placeholder={bi(
@@ -884,14 +927,18 @@ export default function FinancePage() {
                     onChange={(e) => setStudentSearchInput(e.target.value)}
                   />
                 </div>
-                <Button type="submit" variant="outline" isLoading={isSearchingStudents}>
-                  {bi('Search', 'খুঁজুন')}
-                </Button>
+                <button
+                  type="submit"
+                  disabled={isSearchingStudents}
+                  className="px-4 py-2 text-xs font-semibold border border-slate-300 bg-white hover:bg-[#EDF7EE] hover:text-[#2E7D32] hover:border-[#2E7D32] rounded-none text-slate-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {isSearchingStudents ? bi('Searching...', 'খোঁজা হচ্ছে...') : bi('Search', 'খুঁজুন')}
+                </button>
               </form>
 
               {studentResults.length > 0 && (
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-slate-600">
+                  <label className="text-xs font-semibold text-slate-700">
                     {bi('Select Student', 'শিক্ষার্থী নির্বাচন করুন')}
                   </label>
                   <select
@@ -900,7 +947,7 @@ export default function FinancePage() {
                       const found = studentResults.find((s) => s.id === e.target.value) || null;
                       setSelectedStudent(found);
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs bg-white"
                   >
                     {studentResults.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -911,7 +958,7 @@ export default function FinancePage() {
                 </div>
               )}
 
-              <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="pt-3 border-t border-slate-100 space-y-2">
                 <h2 className="text-sm font-bold text-slate-900">
                   {bi('Unpaid Invoices', 'বকেয়া ইনভয়েসসমূহ')}
                 </h2>
@@ -920,10 +967,10 @@ export default function FinancePage() {
                     {bi('Loading invoices...', 'ইনভয়েস লোড হচ্ছে...')}
                   </p>
                 ) : studentInvoices.length === 0 ? (
-                  <p className="text-xs text-slate-500 py-4">
+                  <p className="text-xs text-slate-500 py-4 border border-dashed border-slate-200 px-3">
                     {bi(
-                      'No unpaid invoices found for this student. You can still collect an advance/general payment or generate invoices in the Invoice Generation tab.',
-                      'এই শিক্ষার্থীর কোনো বকেয়া ইনভয়েস নেই। আপনি অগ্রিম পেমেন্ট গ্রহণ করতে পারেন অথবা ইনভয়েস জেনারেট করতে পারেন।',
+                      'No unpaid invoices found for this student. Generate invoices in the Invoice Generation tab first.',
+                      'এই শিক্ষার্থীর কোনো বকেয়া ইনভয়েস নেই। ইনভয়েস জেনারেশন ট্যাব থেকে আগে ইনভয়েস জেনারেট করুন।',
                     )}
                   </p>
                 ) : (
@@ -931,9 +978,9 @@ export default function FinancePage() {
                     {studentInvoices.map((inv) => (
                       <label
                         key={inv.id}
-                        className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer text-xs ${
+                        className={`flex items-center justify-between p-3 rounded-none border cursor-pointer text-xs ${
                           selectedInvoiceId === inv.id
-                            ? 'border-brand-primary bg-emerald-50/40'
+                            ? 'border-[#2E7D32] bg-[#EDF7EE]'
                             : 'border-slate-200 hover:bg-slate-50'
                         }`}
                       >
@@ -942,6 +989,7 @@ export default function FinancePage() {
                             type="radio"
                             name="selectedInvoice"
                             checked={selectedInvoiceId === inv.id}
+                            className="accent-[#2E7D32]"
                             onChange={() => {
                               setSelectedInvoiceId(inv.id);
                               setCollectAmountBDT(String(Math.floor(inv.balancePoisha / 100)));
@@ -949,11 +997,11 @@ export default function FinancePage() {
                           />
                           <div>
                             <p className="font-bold text-slate-900">
-                              {inv.invoiceNo} • {inv.period}
+                              {inv.invoiceNo} · {inv.period}
                             </p>
                             <p className="text-slate-500">
-                              {bi('Status:', 'অবস্থা:')} {inv.status}
-                              {inv.dueDate ? ` • ${bi('Due:', 'শেষ তারিখ:')} ${inv.dueDate}` : ''}
+                              {inv.status}
+                              {inv.dueDate ? ` · ${bi('Due:', 'শেষ তারিখ:')} ${inv.dueDate}` : ''}
                             </p>
                           </div>
                         </div>
@@ -967,8 +1015,7 @@ export default function FinancePage() {
               </div>
             </div>
 
-            {/* Right: Collect Payment Form */}
-            <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="lg:col-span-5 bg-white rounded-none border border-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] p-5 space-y-4">
               <h2 className="text-sm font-bold text-slate-900">
                 {bi('Collect Payment & Issue Receipt', 'ফি সংগ্রহ ও রসিদ তৈরি')}
               </h2>
@@ -983,14 +1030,14 @@ export default function FinancePage() {
               />
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
                   {bi('Payment Date', 'পেমেন্টের তারিখ')}
                 </label>
                 <input
                   type="date"
                   value={paymentDate}
                   onChange={(e) => setPaymentDate(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-lg shadow-sm text-sm border-slate-300 text-slate-900 bg-white"
+                  className="w-full px-3 py-2 border rounded-none text-xs border-slate-300 text-slate-900 bg-white"
                 />
               </div>
 
@@ -1024,15 +1071,16 @@ export default function FinancePage() {
               />
 
               <Can permission="payment.collect">
-                <Button
+                <button
                   type="button"
-                  variant="primary"
-                  className="w-full"
-                  isLoading={isCollecting}
+                  disabled={isCollecting}
                   onClick={() => void handleCollectPayment()}
+                  className="w-full py-2.5 px-4 bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold rounded-none disabled:opacity-50 cursor-pointer"
                 >
-                  {bi('Collect Fee & Generate Receipt', 'ফি সংগ্রহ ও রসিদ তৈরি')}
-                </Button>
+                  {isCollecting
+                    ? bi('Collecting...', 'সংগ্রহ হচ্ছে...')
+                    : bi('Collect Fee & Generate Receipt', 'ফি সংগ্রহ ও রসিদ তৈরি')}
+                </button>
               </Can>
             </div>
           </div>
@@ -1043,15 +1091,15 @@ export default function FinancePage() {
           <Can
             permission="invoice.generate"
             fallback={
-              <p className="text-xs text-slate-500">
+              <div className="p-6 bg-white border border-slate-200 rounded-none text-xs text-slate-500">
                 {bi(
                   'You do not have permission to generate invoices.',
                   'ইনভয়েস জেনারেট করার অনুমতি নেই।',
                 )}
-              </p>
+              </div>
             }
           >
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 max-w-3xl">
+            <div className="bg-white rounded-none border border-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] p-5 space-y-4 max-w-4xl">
               <h2 className="text-base font-bold text-slate-900">
                 {bi('Monthly / Term Bulk Invoice Generator', 'মাসিক / টার্ম বাল্ক ইনভয়েস জেনারেশন')}
               </h2>
@@ -1091,79 +1139,121 @@ export default function FinancePage() {
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {bi('Issue Date', 'ইস্যু তারিখ')}
                     </label>
                     <input
                       type="date"
                       value={issueDate}
                       onChange={(e) => setIssueDate(e.target.value)}
-                      className="w-full px-3 py-2 border rounded-lg text-sm border-slate-300"
+                      className="w-full px-3 py-2 border rounded-none text-xs border-slate-300"
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
                       {bi('Due Date', 'শেষ তারিখ')}
                     </label>
                     <input
                       type="date"
                       value={dueDate}
                       onChange={(e) => setDueDate(e.target.value)}
-                      className="w-full px-3 py-2 border rounded-lg text-sm border-slate-300"
+                      className="w-full px-3 py-2 border rounded-none text-xs border-slate-300"
                     />
                   </div>
                 </div>
               </div>
 
               {invoicePreviewResult && (
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap gap-6">
-                  <div>
-                    <span className="text-slate-500 block">
-                      {bi('Invoices to Generate', 'ইনভয়েস সংখ্যা')}
-                    </span>
-                    <strong className="text-base text-slate-900">
-                      {invoicePreviewResult.generatedCount ?? 0}
-                    </strong>
+                <div className="space-y-3">
+                  <div className="p-4 rounded-none bg-slate-50 border border-slate-200 text-xs flex flex-wrap gap-6">
+                    <div>
+                      <span className="text-slate-500 block">
+                        {bi('Invoices to Generate', 'ইনভয়েস সংখ্যা')}
+                      </span>
+                      <strong className="text-base text-slate-900">
+                        {invoicePreviewResult.generatedCount ?? 0}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">
+                        {bi('Skipped (Already Billed)', 'বাদ (আগেই তৈরি)')}
+                      </span>
+                      <strong className="text-base text-amber-700">
+                        {invoicePreviewResult.skippedCount ?? 0}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">
+                        {bi('Total Billed Amount', 'মোট বিল')}
+                      </span>
+                      <strong className="text-base text-[#2E7D32] font-mono">
+                        {formatTakaFromPoisha(
+                          invoicePreviewResult.totalAmountPoisha ?? 0,
+                          numberLocale,
+                        )}
+                      </strong>
+                    </div>
                   </div>
-                  <div>
-                    <span className="text-slate-500 block">
-                      {bi('Skipped (Already Billed)', 'বাদ (আগেই তৈরি)')}
-                    </span>
-                    <strong className="text-base text-amber-700">
-                      {invoicePreviewResult.skippedCount ?? 0}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">
-                      {bi('Total Billed Amount', 'মোট বিল')}
-                    </span>
-                    <strong className="text-base text-emerald-700">
-                      {formatTakaFromPoisha(
-                        invoicePreviewResult.totalAmountPoisha ?? 0,
-                        numberLocale,
-                      )}
-                    </strong>
-                  </div>
+
+                  {invoicePreviewResult.previews && invoicePreviewResult.previews.length > 0 && (
+                    <div className="overflow-x-auto border border-slate-200 max-h-60 overflow-y-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50 border-b text-[11px] font-bold uppercase text-slate-600">
+                          <tr>
+                            <th className="py-2 px-3">{bi('Code', 'কোড')}</th>
+                            <th className="py-2 px-3">{bi('Student', 'শিক্ষার্থী')}</th>
+                            <th className="py-2 px-3">{bi('Net Amount', 'বিল')}</th>
+                            <th className="py-2 px-3">{bi('Status', 'অবস্থা')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {invoicePreviewResult.previews.map((p) => (
+                            <tr key={p.studentId}>
+                              <td className="py-1.5 px-3 font-mono">{p.studentCode}</td>
+                              <td className="py-1.5 px-3">{p.studentName}</td>
+                              <td className="py-1.5 px-3 font-mono">
+                                {formatTakaFromPoisha(
+                                  toIntegerPoisha(p.netAmountPoisha),
+                                  numberLocale,
+                                )}
+                              </td>
+                              <td className="py-1.5 px-3">
+                                {p.willCreate ? (
+                                  <span className="text-[#2E7D32] font-semibold">
+                                    {bi('WILL CREATE', 'তৈরি হবে')}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-500">
+                                    {p.skipReason || bi('SKIPPED', 'বাদ')}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
 
-              <div className="flex items-center gap-3 pt-2">
-                <Button
+              <div className="flex items-center gap-2 pt-2">
+                <button
                   type="button"
-                  variant="outline"
-                  isLoading={isGeneratingInvoices}
+                  disabled={isGeneratingInvoices}
                   onClick={() => void handleRunInvoiceGeneration(true)}
+                  className="px-4 py-2 text-xs font-semibold border border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE] hover:bg-[#2E7D32] hover:text-white rounded-none disabled:opacity-50 cursor-pointer"
                 >
                   {bi('Dry-Run Preview', 'প্রিভিউ দেখুন')}
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  variant="primary"
-                  isLoading={isGeneratingInvoices}
+                  disabled={isGeneratingInvoices}
                   onClick={() => setShowGenerateConfirm(true)}
+                  className="px-4 py-2 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white rounded-none disabled:opacity-50 cursor-pointer"
                 >
                   {bi('Generate & Post Invoices', 'ইনভয়েস জেনারেট করুন')}
-                </Button>
+                </button>
               </div>
             </div>
           </Can>
@@ -1171,37 +1261,36 @@ export default function FinancePage() {
 
         {/* Tab 3: Live Due List */}
         {activeTab === 'duelist' && (
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+          <div className="bg-white rounded-none border border-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h2 className="text-base font-bold text-slate-900">
                 {bi('Student Fee Due List', 'বকেয়া ফি তালিকা')}
               </h2>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={overdueOnly}
+                    className="accent-[#2E7D32]"
                     onChange={(e) => setOverdueOnly(e.target.checked)}
                   />
                   {bi('Overdue only', 'শুধু মেয়াদোত্তীর্ণ')}
                 </label>
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
-                  isLoading={isRunningLateFines}
+                  disabled={isRunningLateFines}
                   onClick={() => void handleRunLateFines()}
+                  className="px-3 py-1.5 text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 rounded-none text-slate-700 disabled:opacity-50 cursor-pointer"
                 >
                   {bi('Apply Late Fines', 'বিলম্ব জরিমানা প্রয়োগ')}
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   onClick={() => void loadDueList()}
+                  className="px-3 py-1.5 text-xs font-semibold border border-slate-300 bg-white hover:bg-[#EDF7EE] hover:text-[#2E7D32] rounded-none text-slate-700 cursor-pointer"
                 >
                   {bi('Refresh', 'রিফ্রেশ')}
-                </Button>
+                </button>
               </div>
             </div>
 
@@ -1210,13 +1299,13 @@ export default function FinancePage() {
                 {bi('Loading due list...', 'বকেয়া তালিকা লোড হচ্ছে...')}
               </p>
             ) : dueList.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-500">
+              <p className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200">
                 {bi('No unpaid or overdue invoices found.', 'কোনো বকেয়া ইনভয়েস পাওয়া যায়নি।')}
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-xs sm:text-sm text-left">
-                  <thead className="bg-slate-50 text-slate-700 border-b">
+              <div className="overflow-x-auto border border-slate-200">
+                <table className="w-full text-xs text-left">
+                  <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-700 border-b">
                     <tr>
                       <th className="py-2.5 px-3">{bi('Invoice', 'ইনভয়েস')}</th>
                       <th className="py-2.5 px-3">{bi('Student', 'শিক্ষার্থী')}</th>
@@ -1228,8 +1317,8 @@ export default function FinancePage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {dueList.map((item) => (
-                      <tr key={item.id}>
-                        <td className="py-2.5 px-3 font-mono font-semibold text-indigo-700">
+                      <tr key={item.id} className="hover:bg-[#EDF7EE]/40">
+                        <td className="py-2.5 px-3 font-mono font-semibold text-[#2E7D32]">
                           {item.invoiceNo}
                         </td>
                         <td className="py-2.5 px-3 font-medium text-slate-900">
@@ -1239,7 +1328,7 @@ export default function FinancePage() {
                         <td className="py-2.5 px-3 font-mono text-slate-600">
                           {item.dueDate}
                           {item.overdueDays > 0 && (
-                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-semibold">
+                            <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded-none border border-rose-200 bg-rose-50 text-rose-700 font-semibold">
                               +{item.overdueDays}d
                             </span>
                           )}
@@ -1248,10 +1337,8 @@ export default function FinancePage() {
                           {formatTakaFromPoisha(item.duePoisha, numberLocale)}
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <Button
+                          <button
                             type="button"
-                            variant="outline"
-                            size="sm"
                             onClick={() => {
                               const found = studentResults.find((s) => s.id === item.studentId);
                               setSelectedStudent(
@@ -1266,9 +1353,10 @@ export default function FinancePage() {
                               setCollectAmountBDT(String(Math.floor(item.duePoisha / 100)));
                               setActiveTab('collection');
                             }}
+                            className="px-2.5 py-1 text-[11px] font-semibold border border-[#C8E6C9] bg-[#EDF7EE] text-[#2E7D32] hover:bg-[#2E7D32] hover:text-white rounded-none cursor-pointer"
                           >
                             {bi('Collect', 'সংগ্রহ')}
-                          </Button>
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -1284,12 +1372,12 @@ export default function FinancePage() {
           <Can
             permission="payment.approve"
             fallback={
-              <p className="text-xs text-slate-500">
+              <div className="p-6 bg-white border border-slate-200 rounded-none text-xs text-slate-500">
                 {bi('You do not have permission to approve adjustments.', 'অনুমোদনের অনুমতি নেই।')}
-              </p>
+              </div>
             }
           >
-            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <div className="bg-white rounded-none border border-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] p-5 space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <h2 className="text-base font-bold text-slate-900">
                   {bi(
@@ -1298,26 +1386,24 @@ export default function FinancePage() {
                   )}
                 </h2>
                 <div className="flex items-center gap-2">
-                  <Button
+                  <button
                     type="button"
-                    variant="primary"
-                    size="sm"
                     onClick={() => {
                       if (selectedStudent) setAdjStudentId(selectedStudent.id);
                       if (selectedInvoiceId) setAdjInvoiceId(selectedInvoiceId);
                       setShowNewAdjustmentModal(true);
                     }}
+                    className="px-3.5 py-1.5 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white rounded-none cursor-pointer"
                   >
                     + {bi('Request Waiver / Refund', 'নতুন মওকুফ / রিফান্ড আবেদন')}
-                  </Button>
-                  <Button
+                  </button>
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
                     onClick={() => void loadPendingAdjustments()}
+                    className="px-3 py-1.5 text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 rounded-none text-slate-700 cursor-pointer"
                   >
                     {bi('Refresh', 'রিফ্রেশ')}
-                  </Button>
+                  </button>
                 </div>
               </div>
 
@@ -1326,28 +1412,33 @@ export default function FinancePage() {
                   {bi('Loading...', 'লোড হচ্ছে...')}
                 </p>
               ) : pendingAdjustments.length === 0 ? (
-                <p className="py-8 text-center text-xs text-slate-500">
+                <p className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200">
                   {bi(
                     'No pending waiver or refund requests.',
                     'অপেক্ষমাণ কোনো মওকুফ বা রিফান্ড আবেদন নেই।',
                   )}
                 </p>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 border border-slate-200">
                   {pendingAdjustments.map((adj) => (
                     <div
                       key={adj.id}
-                      className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div>
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-none border border-amber-200 text-[10px] font-bold bg-amber-50 text-amber-800">
                             {adj.type}
                           </span>
                           <span className="font-bold text-slate-900 text-sm">
                             {adj.studentName}
                           </span>
-                          <span className="font-mono font-bold text-emerald-700 text-sm">
+                          {adj.invoiceNumber && (
+                            <span className="text-[11px] font-mono text-slate-500">
+                              ({adj.invoiceNumber})
+                            </span>
+                          )}
+                          <span className="font-mono font-bold text-[#2E7D32] text-sm">
                             {formatTakaFromPoisha(adj.amountPoisha, numberLocale)}
                           </span>
                         </div>
@@ -1357,25 +1448,23 @@ export default function FinancePage() {
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Button
+                        <button
                           type="button"
-                          variant="primary"
-                          size="sm"
-                          isLoading={reviewingId === adj.id}
+                          disabled={reviewingId === adj.id}
                           onClick={() => void handleReviewAdjustment(adj.id, 'APPROVED')}
+                          className="px-3 py-1.5 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white rounded-none inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                         >
-                          {bi('Approve', 'অনুমোদন')}
-                        </Button>
-                        <Button
+                          <CheckIcon className="w-3.5 h-3.5" />
+                          <span>{bi('Approve', 'অনুমোদন')}</span>
+                        </button>
+                        <button
                           type="button"
-                          variant="outline"
-                          size="sm"
-                          className="text-rose-600"
-                          isLoading={reviewingId === adj.id}
+                          disabled={reviewingId === adj.id}
                           onClick={() => void handleReviewAdjustment(adj.id, 'REJECTED')}
+                          className="px-3 py-1.5 text-xs font-semibold border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 rounded-none disabled:opacity-50 cursor-pointer"
                         >
                           {bi('Reject', 'বাতিল')}
-                        </Button>
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -1387,7 +1476,7 @@ export default function FinancePage() {
 
         {/* Tab 5: Cash-Book Closing */}
         {activeTab === 'cashbook' && (
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-5">
+          <div className="bg-white rounded-none border border-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] p-5 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-slate-900">
@@ -1395,7 +1484,7 @@ export default function FinancePage() {
                 </h2>
                 <p className="text-xs text-slate-500">
                   {bi(
-                    'Review total collections by channel before sealing the day-end cash book.',
+                    'Review live daily collections by channel before sealing the immutable day-end cash book.',
                     'দিনের শেষে মোট আদায় যাচাই করে ক্যাশ-বুক ক্লোজ করুন।',
                   )}
                 </p>
@@ -1405,23 +1494,24 @@ export default function FinancePage() {
                   type="date"
                   value={cashBookDate}
                   onChange={(e) => setCashBookDate(e.target.value)}
-                  className="px-3 py-2 border rounded-lg text-sm border-slate-300"
+                  className="px-3 py-2 border rounded-none text-xs border-slate-300"
                 />
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  size="sm"
                   onClick={() => void loadCashBookSummary()}
+                  className="px-3.5 py-2 text-xs font-semibold border border-slate-300 bg-white hover:bg-[#EDF7EE] hover:text-[#2E7D32] rounded-none text-slate-700 cursor-pointer"
                 >
                   {bi('Refresh', 'রিফ্রেশ')}
-                </Button>
+                </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <p className="text-xs text-slate-500">{bi('Total Collected', 'মোট আদায়')}</p>
-                <p className="text-xl font-bold font-mono text-emerald-700 mt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div className="p-4 rounded-none bg-slate-50 border border-slate-200">
+                <p className="text-[11px] uppercase font-bold text-slate-500">
+                  {bi('Total Collected', 'মোট আদায়')}
+                </p>
+                <p className="text-xl font-bold font-mono text-[#2E7D32] mt-1">
                   {isLoadingCashBook
                     ? '...'
                     : formatTakaFromPoisha(
@@ -1430,17 +1520,21 @@ export default function FinancePage() {
                       )}
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <p className="text-xs text-slate-500">{bi('Cash Counter', 'নগদ কাউন্টার')}</p>
+              <div className="p-4 rounded-none bg-slate-50 border border-slate-200">
+                <p className="text-[11px] uppercase font-bold text-slate-500">
+                  {bi('Cash Counter', 'নগদ কাউন্টার')}
+                </p>
                 <p className="text-xl font-bold font-mono text-slate-900 mt-1">
                   {isLoadingCashBook
                     ? '...'
                     : formatTakaFromPoisha(cashBookSummary?.totalCashPoisha ?? 0, numberLocale)}
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <p className="text-xs text-slate-500">{bi('Bank / MFS', 'ব্যাংক / বিকাশ-নগদ')}</p>
-                <p className="text-xl font-bold font-mono text-indigo-700 mt-1">
+              <div className="p-4 rounded-none bg-slate-50 border border-slate-200">
+                <p className="text-[11px] uppercase font-bold text-slate-500">
+                  {bi('Bank / Digital MFS', 'ব্যাংক / বিকাশ-নগদ')}
+                </p>
+                <p className="text-xl font-bold font-mono text-slate-900 mt-1">
                   {isLoadingCashBook
                     ? '...'
                     : formatTakaFromPoisha(
@@ -1450,20 +1544,33 @@ export default function FinancePage() {
                       )}
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <p className="text-xs text-slate-500">{bi('Status', 'অবস্থা')}</p>
-                <p className="text-base font-bold mt-1">
+              <div className="p-4 rounded-none bg-slate-50 border border-slate-200">
+                <p className="text-[11px] uppercase font-bold text-slate-500">
+                  {bi('Status', 'অবস্থা')}
+                </p>
+                <p className="text-sm font-bold mt-1.5 flex items-center gap-1.5">
                   {cashBookSummary?.isClosed ? (
-                    <span className="text-emerald-700">🔒 {bi('Closed', 'ক্লোজড')}</span>
+                    <span className="text-[#2E7D32] inline-flex items-center gap-1.5">
+                      <LockIcon className="w-4 h-4" />
+                      <span>{bi('Closed & Sealed', 'ক্লোজড')}</span>
+                    </span>
                   ) : (
-                    <span className="text-amber-700">🔓 {bi('Open', 'খোলা')}</span>
+                    <span className="text-amber-700 inline-flex items-center gap-1.5">
+                      <CheckCircleIcon className="w-4 h-4" />
+                      <span>
+                        {bi(
+                          `Open (${cashBookSummary?.transactionCount ?? 0} txns)`,
+                          `খোলা (${cashBookSummary?.transactionCount ?? 0} টি লেনদেন)`,
+                        )}
+                      </span>
+                    </span>
                   )}
                 </p>
               </div>
             </div>
 
             {!cashBookSummary?.isClosed && (
-              <div className="flex flex-col sm:flex-row gap-3 items-end pt-2 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row gap-3 items-end pt-3 border-t border-slate-100">
                 <div className="flex-1 w-full">
                   <Input
                     label={bi('Closing Notes (Optional)', 'সমাপনী মন্তব্য (ঐচ্ছিক)')}
@@ -1472,14 +1579,14 @@ export default function FinancePage() {
                   />
                 </div>
                 <Can permission="payment.collect">
-                  <Button
+                  <button
                     type="button"
-                    variant="primary"
-                    isLoading={isClosingCashBook}
+                    disabled={isClosingCashBook}
                     onClick={() => setShowCloseCashBookConfirm(true)}
+                    className="px-4 py-2 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white rounded-none disabled:opacity-50 cursor-pointer shrink-0"
                   >
                     {bi('Close Cash-Book', 'ক্যাশ-বুক ক্লোজ করুন')}
-                  </Button>
+                  </button>
                 </Can>
               </div>
             )}
@@ -1493,7 +1600,7 @@ export default function FinancePage() {
           title={bi('Request Waiver or Refund', 'মওকুফ বা রিফান্ডের আবেদন')}
           size="md"
         >
-          <form onSubmit={handleCreateAdjustment} className="space-y-3">
+          <form onSubmit={(e) => void handleCreateAdjustment(e)} className="space-y-3">
             <Select
               label={bi('Adjustment Type', 'ধরন')}
               value={adjType}
@@ -1503,12 +1610,27 @@ export default function FinancePage() {
                 { value: 'REFUND', label: bi('Refund', 'ফেরত (Refund)') },
               ]}
             />
-            <Input
-              label={bi('Student UUID', 'শিক্ষার্থীর আইডি (UUID)')}
-              value={adjStudentId}
-              onChange={(e) => setAdjStudentId(e.target.value)}
-              required
-            />
+            {studentResults.length > 0 ? (
+              <Select
+                label={bi('Select Student', 'শিক্ষার্থী নির্বাচন')}
+                value={adjStudentId}
+                onChange={(e) => setAdjStudentId(e.target.value)}
+                options={[
+                  { value: '', label: bi('-- Select Student --', '-- শিক্ষার্থী নির্বাচন --') },
+                  ...studentResults.map((s) => ({
+                    value: s.id,
+                    label: `${locale === 'bn' ? s.nameBn : s.nameEn} (${s.studentCode})`,
+                  })),
+                ]}
+              />
+            ) : (
+              <Input
+                label={bi('Student UUID', 'শিক্ষার্থীর আইডি (UUID)')}
+                value={adjStudentId}
+                onChange={(e) => setAdjStudentId(e.target.value)}
+                required
+              />
+            )}
             <Input
               label={bi('Invoice UUID', 'ইনভয়েস আইডি (UUID)')}
               value={adjInvoiceId}
@@ -1530,16 +1652,22 @@ export default function FinancePage() {
               required
             />
             <div className="flex justify-end gap-2 pt-2">
-              <Button
+              <button
                 type="button"
-                variant="outline"
                 onClick={() => setShowNewAdjustmentModal(false)}
+                className="px-4 py-2 text-xs font-semibold border border-slate-300 bg-white text-slate-700 rounded-none cursor-pointer"
               >
                 {bi('Cancel', 'বাতিল')}
-              </Button>
-              <Button type="submit" variant="primary" isLoading={isCreatingAdjustment}>
-                {bi('Submit Request', 'আবেদন জমা দিন')}
-              </Button>
+              </button>
+              <button
+                type="submit"
+                disabled={isCreatingAdjustment}
+                className="px-4 py-2 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white rounded-none disabled:opacity-50 cursor-pointer"
+              >
+                {isCreatingAdjustment
+                  ? bi('Submitting...', 'জমা হচ্ছে...')
+                  : bi('Submit Request', 'আবেদন জমা দিন')}
+              </button>
             </div>
           </form>
         </Modal>
@@ -1553,8 +1681,8 @@ export default function FinancePage() {
         >
           {receiptDetails && (
             <div className="space-y-4 text-xs">
-              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1.5">
-                <p className="font-bold text-emerald-900 text-sm">
+              <div className="p-4 rounded-none bg-[#EDF7EE] border border-[#C8E6C9] space-y-1.5">
+                <p className="font-bold text-[#2E7D32] text-sm">
                   {bi('Receipt No:', 'রসিদ নং:')}{' '}
                   <span className="font-mono">{receiptDetails.receiptNo}</span>
                 </p>
@@ -1568,24 +1696,33 @@ export default function FinancePage() {
                   </strong>
                 </p>
                 <p>
-                  {bi('Method:', 'মাধ্যম:')} {receiptDetails.method} • {bi('Date:', 'তারিখ:')}{' '}
+                  {bi('Method:', 'মাধ্যম:')} {receiptDetails.method} · {bi('Date:', 'তারিখ:')}{' '}
                   {receiptDetails.date}
                 </p>
               </div>
               <div className="flex justify-end gap-2">
                 {receiptDetails.paymentId && (
-                  <a
-                    href={`/api/v1/finance/payments/${receiptDetails.paymentId}/receipt-pdf?locale=${locale}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 rounded-lg bg-brand-primary text-white font-semibold"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleDownloadReceiptPdf(
+                        receiptDetails.paymentId!,
+                        receiptDetails.receiptNo,
+                      )
+                    }
+                    className="px-4 py-2 rounded-none bg-[#2E7D32] hover:bg-[#256628] text-white font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    {bi('Download PDF Receipt', 'পিডিএফ রসিদ ডাউনলোড')}
-                  </a>
+                    <FileTextIcon className="w-3.5 h-3.5" />
+                    <span>{bi('Download PDF Receipt', 'পিডিএফ রসিদ ডাউনলোড')}</span>
+                  </button>
                 )}
-                <Button type="button" variant="outline" onClick={() => setReceiptDetails(null)}>
+                <button
+                  type="button"
+                  onClick={() => setReceiptDetails(null)}
+                  className="px-4 py-2 text-xs font-semibold border border-slate-300 bg-white text-slate-700 rounded-none cursor-pointer"
+                >
                   {bi('Close', 'বন্ধ করুন')}
-                </Button>
+                </button>
               </div>
             </div>
           )}

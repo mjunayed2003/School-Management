@@ -180,18 +180,34 @@ To eliminate procurement fraud and kickback risks:
 
 ### Endpoints
 
-| Method | Endpoint                           | Permission          | Description                                       |
-| :----- | :--------------------------------- | :------------------ | :------------------------------------------------ |
-| `GET`  | `/inventory/stores`                | `inventory.read`    | List campus stores                                |
-| `POST` | `/inventory/stores`                | `inventory.manage`  | Register new store                                |
-| `GET`  | `/inventory/items`                 | `inventory.read`    | List item catalog with stock levels               |
-| `POST` | `/inventory/items`                 | `inventory.manage`  | Create new item master                            |
-| `GET`  | `/inventory/alerts/low-stock`      | `inventory.read`    | Real-time low stock replenishment report          |
-| `GET`  | `/inventory/suppliers`             | `inventory.read`    | List approved vendors                             |
-| `POST` | `/inventory/suppliers`             | `inventory.manage`  | Register new supplier                             |
-| `POST` | `/inventory/purchases`             | `inventory.manage`  | Submit purchase requisition                       |
-| `POST` | `/inventory/purchases/:id/approve` | `inventory.approve` | Approve/reject purchase request (Two-Person Rule) |
-| `POST` | `/inventory/stock/in`              | `inventory.manage`  | Receive goods into warehouse store                |
-| `POST` | `/inventory/stock/issue`           | `inventory.manage`  | Issue supplies to academic/admin department       |
-| `POST` | `/inventory/stock/adjust`          | `inventory.approve` | Authorize audit count discrepancy adjustment      |
-| `GET`  | `/inventory/stock/transactions`    | `inventory.read`    | Immutable stock ledger transaction history        |
+| Method | Endpoint                            | Permission          | Description                                           |
+| :----- | :---------------------------------- | :------------------ | :---------------------------------------------------- |
+| `GET`  | `/inventory/stores`                 | `inventory.read`    | Paginated search of campus stores (`q`)               |
+| `POST` | `/inventory/stores`                 | `inventory.manage`  | Register new store                                    |
+| `GET`  | `/inventory/items`                  | `inventory.read`    | Paginated item catalog with aggregated `currentStock` |
+| `POST` | `/inventory/items`                  | `inventory.manage`  | Create new item master                                |
+| `GET`  | `/inventory/items/alerts/low-stock` | `inventory.read`    | Real-time low stock replenishment report              |
+| `GET`  | `/inventory/suppliers`              | `inventory.read`    | Paginated search of approved vendors (`q`)            |
+| `POST` | `/inventory/suppliers`              | `inventory.manage`  | Register new supplier                                 |
+| `GET`  | `/inventory/purchases`              | `inventory.read`    | Paginated list of purchase requisitions               |
+| `POST` | `/inventory/purchases`              | `inventory.manage`  | Submit purchase requisition                           |
+| `POST` | `/inventory/purchases/:id/approve`  | `inventory.approve` | Approve/reject purchase request (Two-Person Rule)     |
+| `POST` | `/inventory/stock/in`               | `inventory.manage`  | Receive goods into warehouse store                    |
+| `POST` | `/inventory/stock/out`              | `inventory.manage`  | Record non-negative stock consumption                 |
+| `POST` | `/inventory/stock/issue`            | `inventory.manage`  | Issue supplies to academic/admin department           |
+| `POST` | `/inventory/stock/adjust`           | `inventory.approve` | Authorize audit count discrepancy adjustment          |
+| `GET`  | `/inventory/stock/transactions`     | `inventory.read`    | Paginated stock ledger transaction history            |
+
+All HTTP responses pass through `serializeInventoryPayload` so Prisma `BigInt` minor-unit fields are JSON-safe and `InventoryItem` payloads expose computed `currentStock` totals.
+
+---
+
+## 7. Frontend Architecture (`frontend/src/app/(dashboard)/dashboard/inventory`)
+
+- `page.tsx`: Container coordinating live inventory APIs, filters, notifications, and sharp PeopleDesk tabs (`#2E7D32`/`#EDF7EE`).
+- `_components/types.ts`: Shared TypeScript interfaces, paginated helpers, stock aggregation, and BDT formatting.
+- `_components/InventorySummaryCards.tsx`: Live KPI cards for stores, catalog items & units on hand, suppliers/pending requisitions, and low-stock alert counts.
+- `_components/InventoryCatalogTab.tsx`: Store & item creation forms, active stores grid, and searchable items table displaying real `currentStock`.
+- `_components/InventoryStockTab.tsx`: Stock IN, Stock OUT, and Audit Adjustment (`inventory.approve`) form + filterable stock ledger.
+- `_components/InventoryProcurementTab.tsx`: Supplier registration, purchase requisition submission, two-person approval actions, and searchable vendor table.
+- `_components/InventoryAlertsTab.tsx`: Real-time low-stock alerts displaying `totalQuantityOnHand` and per-store stock balances.
