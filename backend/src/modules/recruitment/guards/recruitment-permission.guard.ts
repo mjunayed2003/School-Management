@@ -45,10 +45,10 @@ export class RecruitmentPermissionGuard implements CanActivate {
 
     switch (requiredPermission) {
       case 'recruitment.read':
-        return ['PRINCIPAL', 'HR_MANAGER', 'TEACHER', 'STAFF'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER', 'TEACHER', 'STAFF'].includes(user.role);
 
       case 'recruitment.manage':
-        return ['PRINCIPAL', 'HR_MANAGER'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER'].includes(user.role);
 
       default:
         throw new ForbiddenException(`Access denied for permission: ${requiredPermission}`);

@@ -1175,5 +1175,50 @@ describe('People & Community Domain Security Suite (Teachers, Students, Guardian
       };
       expect(() => createGuardianSchema.parse(maliciousGuardian)).toThrow();
     });
+
+    it('returns accurate linkedStudentsCount in listGuardians for multi-child guardians', async () => {
+      const g1 = await guardiansService.createGuardian(
+        TENANT_A,
+        {
+          nameEn: 'Father Multi',
+          nameBn: 'পিতা',
+          relationshipType: 'FATHER',
+          phone: '01711223344',
+        },
+        PRINCIPAL_ADMIN,
+      );
+      const g2 = await guardiansService.createGuardian(
+        TENANT_A,
+        {
+          nameEn: 'Mother Zero',
+          nameBn: 'মাতা',
+          relationshipType: 'MOTHER',
+          phone: '01799887766',
+        },
+        PRINCIPAL_ADMIN,
+      );
+
+      dbStudentGuardians.push(
+        { id: 'sg-c1', tenantId: TENANT_A, guardianId: g1.id, studentId: 's-c1', deletedAt: null },
+        { id: 'sg-c2', tenantId: TENANT_A, guardianId: g1.id, studentId: 's-c2', deletedAt: null },
+        {
+          id: 'sg-del',
+          tenantId: TENANT_A,
+          guardianId: g2.id,
+          studentId: 's-del',
+          deletedAt: new Date(),
+        },
+      );
+
+      const list = await guardiansService.listGuardians(
+        TENANT_A,
+        { page: 1, limit: 20 },
+        PRINCIPAL_ADMIN,
+      );
+      const row1 = list.data.find((g) => g.id === g1.id);
+      const row2 = list.data.find((g) => g.id === g2.id);
+      expect(row1?.linkedStudentsCount).toBe(2);
+      expect(row2?.linkedStudentsCount).toBe(0);
+    });
   });
 });

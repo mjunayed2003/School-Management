@@ -18,7 +18,7 @@ export const IMPORT_PERMISSION_KEY = 'import_permission_action';
 export const RequireImportPermission = (action: ImportPermissionAction) =>
   SetMetadata(IMPORT_PERMISSION_KEY, action);
 
-const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN']);
+const ADMIN_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER', 'ADMIN']);
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -27,6 +27,7 @@ interface RequestWithPrincipal extends Request {
 @Injectable()
 export class ImportPermissionGuard implements CanActivate {
   constructor(
+    @Inject(Reflector)
     private readonly reflector: Reflector,
     @Optional()
     @Inject(TenantDbService)

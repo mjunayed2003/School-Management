@@ -97,6 +97,8 @@ export interface LeaveApplicationDetail {
   id: string;
   tenantId: string;
   staffProfileId: string;
+  staffName?: string;
+  employeeId?: string;
   leaveTypeId: string;
   leaveTypeName: string;
   startDate: string;

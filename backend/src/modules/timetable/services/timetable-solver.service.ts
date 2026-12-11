@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import type {
   DayOfWeek,
   SoftConstraintWeights,
@@ -50,7 +50,10 @@ interface UnitToPlace {
 export class TimetableSolverService {
   private readonly logger = new Logger(TimetableSolverService.name);
 
-  constructor(private readonly validator: TimetableConstraintValidatorService) {}
+  constructor(
+    @Inject(TimetableConstraintValidatorService)
+    private readonly validator: TimetableConstraintValidatorService,
+  ) {}
 
   /**
    * Deterministic Heuristic CSP Timetable Generator with Forward-Checking and Soft-Penalty Cost Minimization.

@@ -413,13 +413,27 @@ export class RecruitmentApplicantService {
         throw new NotFoundException('CV file has been purged due to retention policy');
       }
 
-      const cvDir = this.getTenantCvDir(tenantId);
-      const filePath = path.join(cvDir, applicant.cvStorageKey);
-      if (!fs.existsSync(filePath)) {
-        throw new NotFoundException('CV file missing on storage');
+      let buffer: Buffer | null = null;
+      if (this.storageService) {
+        try {
+          const obj = await this.storageService.getBuffer(
+            tenantId,
+            `${tenantId}/recruitment-cvs/${applicant.cvStorageKey}`,
+          );
+          buffer = obj.buffer;
+        } catch {
+          buffer = null;
+        }
       }
 
-      const buffer = fs.readFileSync(filePath);
+      if (!buffer) {
+        const cvDir = this.getTenantCvDir(tenantId);
+        const filePath = path.join(cvDir, applicant.cvStorageKey);
+        if (!fs.existsSync(filePath)) {
+          throw new NotFoundException('CV file missing on storage');
+        }
+        buffer = fs.readFileSync(filePath);
+      }
 
       await this.auditService.record(tx, {
         tenantId,

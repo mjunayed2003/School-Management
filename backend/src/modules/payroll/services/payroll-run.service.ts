@@ -27,6 +27,34 @@ export class PayrollRunService {
     private readonly loanService: EmployeeLoanService,
   ) {}
 
+  private serializeRun<T extends PayrollRun>(run: T): T {
+    return {
+      ...run,
+      totalGrossSalary:
+        run.totalGrossSalary !== undefined && run.totalGrossSalary !== null
+          ? (run.totalGrossSalary.toString() as unknown as T['totalGrossSalary'])
+          : run.totalGrossSalary,
+      totalDeductions:
+        run.totalDeductions !== undefined && run.totalDeductions !== null
+          ? (run.totalDeductions.toString() as unknown as T['totalDeductions'])
+          : run.totalDeductions,
+      totalNetSalary:
+        run.totalNetSalary !== undefined && run.totalNetSalary !== null
+          ? (run.totalNetSalary.toString() as unknown as T['totalNetSalary'])
+          : run.totalNetSalary,
+    };
+  }
+
+  private serializeRunItem<T extends PayrollRunItem>(item: T): T {
+    return {
+      ...item,
+      adjustmentAmount:
+        item.adjustmentAmount !== undefined && item.adjustmentAmount !== null
+          ? (item.adjustmentAmount.toString() as unknown as T['adjustmentAmount'])
+          : item.adjustmentAmount,
+    };
+  }
+
   /**
    * Initializes a monthly payroll run draft.
    */
@@ -79,7 +107,7 @@ export class PayrollRunService {
         },
       });
 
-      return created;
+      return this.serializeRun(created);
     });
   }
 
@@ -252,7 +280,7 @@ export class PayrollRunService {
         },
       });
 
-      return updatedRun;
+      return this.serializeRun(updatedRun);
     });
   }
 
@@ -314,7 +342,7 @@ export class PayrollRunService {
         },
       });
 
-      return updated;
+      return this.serializeRun(updated);
     });
   }
 
@@ -407,7 +435,7 @@ export class PayrollRunService {
         },
       });
 
-      return updated;
+      return this.serializeRun(updated);
     });
   }
 
@@ -500,7 +528,7 @@ export class PayrollRunService {
         },
       });
 
-      return updatedItem;
+      return this.serializeRunItem(updatedItem);
     });
   }
 
@@ -569,7 +597,11 @@ export class PayrollRunService {
         };
       });
 
-      return { run, items: decryptedItems };
+      const { items: _rawItems, ...runHeader } = run;
+      return {
+        run: this.serializeRun(runHeader as PayrollRun),
+        items: decryptedItems,
+      };
     });
   }
 
@@ -578,10 +610,11 @@ export class PayrollRunService {
    */
   async listRuns(tenantId: string): Promise<PayrollRun[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.payrollRun.findMany({
+      const runs = await tx.payrollRun.findMany({
         where: { tenantId },
         orderBy: [{ year: 'desc' }, { month: 'desc' }],
       });
+      return runs.map((r) => this.serializeRun(r));
     });
   }
 }

@@ -24,6 +24,27 @@ export class EmployeeLoanService {
     private readonly auditService: AuditService,
   ) {}
 
+  private serializeLoan<T extends EmployeeLoan>(loan: T): T {
+    return {
+      ...loan,
+      principalAmount: loan.principalAmount?.toString() as unknown as T['principalAmount'],
+      totalRepayable: loan.totalRepayable?.toString() as unknown as T['totalRepayable'],
+      monthlyInstallment: loan.monthlyInstallment?.toString() as unknown as T['monthlyInstallment'],
+      remainingBalance: loan.remainingBalance?.toString() as unknown as T['remainingBalance'],
+      ...('repayments' in loan && Array.isArray((loan as { repayments?: unknown[] }).repayments)
+        ? {
+            repayments: (loan as { repayments: Array<Record<string, unknown>> }).repayments.map(
+              (rep) => ({
+                ...rep,
+                amount:
+                  rep.amount !== undefined && rep.amount !== null ? String(rep.amount) : rep.amount,
+              }),
+            ),
+          }
+        : {}),
+    };
+  }
+
   /**
    * Creates a new loan or advance for an employee.
    */
@@ -76,7 +97,7 @@ export class EmployeeLoanService {
         },
       });
 
-      return loan;
+      return this.serializeLoan(loan);
     });
   }
 
@@ -169,11 +190,12 @@ export class EmployeeLoanService {
         });
       }
 
-      return tx.employeeLoan.findMany({
+      const loans = await tx.employeeLoan.findMany({
         where: { tenantId, teacherId },
         include: { repayments: true },
         orderBy: { disbursedAt: 'desc' },
       });
+      return loans.map((l) => this.serializeLoan(l));
     });
   }
 }

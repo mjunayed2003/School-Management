@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import type { SetTeacherAvailabilityDto } from '../dto/teacher-availability.dto.js';
 
@@ -73,6 +73,15 @@ export class TeacherAvailabilityService {
         },
       });
       return !unavail;
+    });
+  }
+
+  async deleteAvailability(tenantId: string, id: string) {
+    return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
+      const rule = await tx.teacherAvailability.findFirst({ where: { tenantId, id } });
+      if (!rule) throw new NotFoundException(`Availability rule '${id}' not found`);
+      await tx.teacherAvailability.delete({ where: { tenantId_id: { tenantId, id } } });
+      return { success: true };
     });
   }
 }

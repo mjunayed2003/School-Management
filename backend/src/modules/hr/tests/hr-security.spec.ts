@@ -6,6 +6,8 @@ import { HrStaffService } from '../services/hr-staff.service.js';
 import { HrDocumentService } from '../services/hr-document.service.js';
 import { HrLeaveService } from '../services/hr-leave.service.js';
 import { HrPerformanceService } from '../services/hr-performance.service.js';
+import { HrPermissionGuard, HR_PERMISSION_KEY } from '../guards/hr-permission.guard.js';
+import type { StorageService } from '../../../core/storage/storage.service.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { AuditService } from '../../../core/audit/audit.service.js';
 import type { ConfigService } from '../../../core/config/config.service.js';
@@ -14,7 +16,6 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 
 describe('HR Module Security & Privacy Tests', () => {
   const tenantA = '11111111-1111-1111-1111-111111111111';
-  const tenantB = '22222222-2222-2222-2222-222222222222';
   const staffAId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const staffBId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
   const userAId = 'user-a-1111-1111-1111-111111111111';
@@ -23,12 +24,6 @@ describe('HR Module Security & Privacy Tests', () => {
 
   const teacherAPrincipal: AuthenticatedPrincipal = {
     userId: userAId,
-    tenantId: tenantA,
-    role: 'TEACHER',
-  };
-
-  const teacherBPrincipal: AuthenticatedPrincipal = {
-    userId: userBId,
     tenantId: tenantA,
     role: 'TEACHER',
   };
@@ -300,7 +295,9 @@ describe('HR Module Security & Privacy Tests', () => {
       // Clean up temp file
       try {
         fs.unlinkSync(path.join(tempDir, storageKey));
-      } catch {}
+      } catch {
+        // Ignore cleanup failure in test temp dir
+      }
     });
   });
 
@@ -528,6 +525,193 @@ describe('HR Module Security & Privacy Tests', () => {
       await expect(
         performanceService.getReviewById(tenantA, reviewId, thirdTeacherPrincipal),
       ).rejects.toThrow(/You are not authorized to view this performance review/i);
+    });
+
+    it('listAllReviews resolves staff display names cleanly', async () => {
+      mockTenantDb = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            hrPerformanceReview: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'rev-all-1',
+                  tenantId: tenantA,
+                  cycleId: 'cyc-1',
+                  cycle: { title: 'Annual Appraisal 2026' },
+                  staffProfileId: staffAId,
+                  staffProfile: {
+                    id: staffAId,
+                    employeeId: 'EMP-101',
+                    metadata: { fullName: 'Karim Uddin' },
+                  },
+                  reviewerStaffProfileId: staffBId,
+                  reviewerProfile: {
+                    id: staffBId,
+                    employeeId: 'EMP-001',
+                    metadata: { name: 'Principal Rahman' },
+                  },
+                  status: 'SELF_REVIEW_SUBMITTED',
+                  overallScore: 88,
+                  overallRating: 'EXCEEDS',
+                  recommendations: 'Recommended for senior scale',
+                  createdAt: new Date(),
+                },
+              ]),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const performanceService = new HrPerformanceService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const results = await performanceService.listAllReviews(tenantA);
+      expect(results).toHaveLength(1);
+      expect(results[0]!.employeeName).toBe('Karim Uddin');
+      expect(results[0]!.reviewerName).toBe('Principal Rahman');
+      expect(results[0]!.overallScore).toBe(88);
+    });
+  });
+
+  describe('HR Permission Guard & Cloud Storage Retrieval', () => {
+    it('allows HEADMASTER to manage HR, leave approvals, and performance while blocking TEACHER', () => {
+      const makeGuard = (requiredPerm: string) => {
+        const mockReflector = {
+          getAllAndOverride: vi
+            .fn()
+            .mockImplementation((key: string) =>
+              key === HR_PERMISSION_KEY ? requiredPerm : undefined,
+            ),
+        };
+        return new HrPermissionGuard(mockReflector as any);
+      };
+
+      const makeContext = (role: string) =>
+        ({
+          getHandler: () => () => undefined,
+          getClass: () => class {},
+          switchToHttp: () => ({
+            getRequest: () => ({
+              user: { userId: 'u-1', tenantId: tenantA, role },
+            }),
+          }),
+        }) as any;
+
+      expect(makeGuard('hr.manage').canActivate(makeContext('HEADMASTER'))).toBe(true);
+      expect(makeGuard('leave.approve').canActivate(makeContext('HEADMASTER'))).toBe(true);
+      expect(makeGuard('performance.manage').canActivate(makeContext('HEADMASTER'))).toBe(true);
+
+      expect(makeGuard('hr.manage').canActivate(makeContext('TEACHER'))).toBe(false);
+      expect(makeGuard('leave.approve').canActivate(makeContext('TEACHER'))).toBe(false);
+    });
+
+    it('retrieves HR document from StorageService (Cloudflare R2) and verifies checksum', async () => {
+      const docId = 'doc-r2-1';
+      const pdfBytes = Buffer.from('%PDF-1.4 sample document bytes');
+      const checksumSha256 = crypto.createHash('sha256').update(pdfBytes).digest('hex');
+
+      const mockStorageService: Partial<StorageService> = {
+        getBuffer: vi.fn().mockResolvedValue({ buffer: pdfBytes, mimeType: 'application/pdf' }),
+      };
+
+      mockTenantDb = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            hrDocument: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: docId,
+                tenantId: tenantA,
+                staffProfileId: staffAId,
+                documentType: 'APPOINTMENT_LETTER',
+                title: 'Appointment Letter',
+                fileName: 'appointment.pdf',
+                storageKey: 'abc-123.pdf',
+                mimeType: 'application/pdf',
+                checksumSha256,
+              }),
+            },
+            hrDocumentAccessLog: {
+              create: vi.fn().mockResolvedValue({ id: 'log-1' }),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const docService = new HrDocumentService(
+        mockTenantDb as TenantDbService,
+        mockConfigService as ConfigService,
+        mockAuditService as AuditService,
+        mockCipherService as CipherService,
+        mockStorageService as StorageService,
+      );
+
+      const expiresAt = Date.now() + 60000;
+      const sig = crypto
+        .createHmac('sha256', 'test-hr-secret-key-min-32-chars-long')
+        .update(`${tenantA}:${docId}:${userAId}:${expiresAt}`)
+        .digest('hex');
+      const token = `${tenantA}:${userAId}:${expiresAt}:${sig}`;
+
+      const result = await docService.verifyAndRetrieveDocument(docId, token, '127.0.0.1');
+      expect(result.buffer.equals(pdfBytes)).toBe(true);
+      expect(result.mimeType).toBe('application/pdf');
+      expect(mockStorageService.getBuffer).toHaveBeenCalledWith(
+        tenantA,
+        `${tenantA}/hr-documents/abc-123.pdf`,
+      );
+    });
+
+    it('enriches leave applications with staffName and employeeId', async () => {
+      mockTenantDb = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            hrLeaveApplication: {
+              count: vi.fn().mockResolvedValue(1),
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'lv-1',
+                  tenantId: tenantA,
+                  staffProfileId: staffAId,
+                  staffProfile: {
+                    id: staffAId,
+                    employeeId: 'EMP-301',
+                    metadata: { fullName: 'Mawlana Tariq' },
+                  },
+                  leaveTypeId: 'lt-1',
+                  leaveType: { name: 'Casual Leave' },
+                  startDate: new Date('2026-12-15'),
+                  endDate: new Date('2026-12-16'),
+                  totalDays: 2,
+                  reason: 'Family program',
+                  status: 'PENDING_APPROVAL',
+                  currentApprovalLevel: 1,
+                  totalApprovalLevels: 2,
+                  createdAt: new Date(),
+                  approvals: [],
+                },
+              ]),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const leaveService = new HrLeaveService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const res = await leaveService.listLeaveApplications(
+        tenantA,
+        { page: 1, limit: 20 },
+        hrManagerPrincipal,
+      );
+      expect(res.data[0]!.staffName).toBe('Mawlana Tariq');
+      expect(res.data[0]!.employeeId).toBe('EMP-301');
     });
   });
 });

@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Button } from '@/components/ui/index';
-import { apiClient } from '@/lib/api-client';
+import { AlertTriangleIcon, CheckCircleIcon, XIcon } from '@/components/ui/icons';
+import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { AdmitStudentModal } from './admit-student-modal';
@@ -185,8 +185,11 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
           setStudents(mapped);
           setTotalStudents(total);
         }
-      } catch {
-        // Keep existing students on transient failure
+      } catch (err: unknown) {
+        if (err instanceof ApiClientError) {
+          setErrorMessage(err.userMessage);
+          setErrorRequestId(err.requestId || null);
+        }
       } finally {
         setIsLoadingStudents(false);
       }
@@ -199,14 +202,17 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
     setIsLoadingTeachers(true);
     try {
       const res = await apiClient.get<{ data: RawTeacherApi[]; total: number }>(
-        '/api/teachers?limit=50',
+        '/api/teachers?limit=100',
       );
       if (res && Array.isArray(res.data)) {
         setTeachers(mapRawTeachers(res.data, levelsRef.current, sectionsRef.current));
         teachersLoadedRef.current = true;
       }
-    } catch {
-      // Keep existing teachers
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+        setErrorRequestId(err.requestId || null);
+      }
     } finally {
       setIsLoadingTeachers(false);
     }
@@ -215,13 +221,16 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
   const loadGuardians = useCallback(async (force = false) => {
     if (!force && guardiansLoadedRef.current) return;
     try {
-      const res = await apiClient.get<{ data: RawGuardianApi[] }>('/api/guardians?limit=50');
+      const res = await apiClient.get<{ data: RawGuardianApi[] }>('/api/guardians?limit=100');
       if (res && Array.isArray(res.data)) {
         setGuardians(mapRawGuardians(res.data));
         guardiansLoadedRef.current = true;
       }
-    } catch {
-      // Keep existing guardians
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+        setErrorRequestId(err.requestId || null);
+      }
     }
   }, []);
 
@@ -258,43 +267,60 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
       {errorMessage && (
         <div
           role="alert"
-          className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm space-y-1"
+          className="px-4 py-3 rounded-none bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm flex items-start justify-between gap-3"
         >
-          <p className="font-semibold">{errorMessage}</p>
-          {errorRequestId && (
-            <p className="text-[11px] font-mono text-rose-600">
-              {bi('Request ID:', 'অনুরোধ আইডি (Request ID):')} {errorRequestId}
-            </p>
-          )}
+          <div className="flex items-start gap-2.5">
+            <AlertTriangleIcon className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-semibold">{errorMessage}</p>
+              {errorRequestId && (
+                <p className="text-[11px] font-mono text-red-600">
+                  {bi('Request ID:', 'অনুরোধ আইডি (Request ID):')} {errorRequestId}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorMessage(null)}
+            className="text-red-500 hover:text-red-700 p-0.5 cursor-pointer"
+            aria-label="Dismiss error"
+          >
+            <XIcon className="w-4 h-4" />
+          </button>
         </div>
       )}
 
       {successMessage && (
         <div
           role="status"
-          className="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs sm:text-sm font-semibold flex items-center justify-between"
+          className="px-4 py-3 rounded-none bg-[#EDF7EE] border border-[#C8E6C9] text-[#1B5E20] text-xs sm:text-sm font-semibold flex items-center justify-between gap-3"
         >
-          <span>✓ {successMessage}</span>
+          <div className="flex items-center gap-2.5">
+            <CheckCircleIcon className="w-4 h-4 text-[#2E7D32] shrink-0" />
+            <span>{successMessage}</span>
+          </div>
           <button
             type="button"
             onClick={() => setSuccessMessage(null)}
-            className="text-emerald-700 hover:text-emerald-900 font-bold ml-2"
+            className="text-[#2E7D32] hover:text-[#1B5E20] p-0.5 cursor-pointer"
+            aria-label="Dismiss success"
           >
-            ✕
+            <XIcon className="w-4 h-4" />
           </button>
         </div>
       )}
 
       {/* Navigation Tabs + Primary Action */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-1">
-        <div className="flex overflow-x-auto no-scrollbar space-x-2 rtl:space-x-reverse">
+      <div className="bg-white border border-slate-200 rounded-none p-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
             onClick={() => setActiveTab('students')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+            className={`px-4 py-2 text-xs font-semibold rounded-none border transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'students'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-[#EDF7EE]'
             }`}
           >
             {bi('Students Directory', 'শিক্ষার্থী তালিকা (Students)')}
@@ -302,10 +328,10 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
           <button
             type="button"
             onClick={() => setActiveTab('teachers')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+            className={`px-4 py-2 text-xs font-semibold rounded-none border transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'teachers'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-[#EDF7EE]'
             }`}
           >
             {isTeacher
@@ -316,10 +342,10 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
             <button
               type="button"
               onClick={() => setActiveTab('guardians')}
-              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+              className={`px-4 py-2 text-xs font-semibold rounded-none border transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'guardians'
-                  ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-[#EDF7EE]'
               }`}
             >
               {bi('Guardians & Linking', 'অভিভাবক ও লিংক (Guardians)')}
@@ -329,10 +355,10 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
             <button
               type="button"
               onClick={() => setActiveTab('import')}
-              className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+              className={`px-4 py-2 text-xs font-semibold rounded-none border transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'import'
-                  ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-[#EDF7EE]'
               }`}
             >
               {bi('Bulk Import Wizard', 'বাল্ক ইমপোর্ট উইজার্ড (Bulk Import)')}
@@ -341,14 +367,13 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
         </div>
 
         {canCreateStudent && (
-          <Button
+          <button
             type="button"
-            variant="primary"
             onClick={() => setShowAddStudentModal(true)}
-            className="text-xs sm:text-sm shadow-xs mb-1"
+            className="px-4 py-2 bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold rounded-none transition-colors cursor-pointer shrink-0"
           >
             {bi('+ Admit New Student', '+ নতুন শিক্ষার্থী ভর্তি')}
-          </Button>
+          </button>
         )}
       </div>
 
@@ -419,7 +444,15 @@ export function PeopleClientShell({ initialData }: PeopleClientShellProps) {
         />
       )}
 
-      {activeTab === 'import' && <BulkImportTab onImportCommitted={invalidateStudentsAndReload} />}
+      {activeTab === 'import' && (
+        <BulkImportTab
+          onImportCommitted={() => {
+            invalidateStudentsAndReload();
+            teachersLoadedRef.current = false;
+            guardiansLoadedRef.current = false;
+          }}
+        />
+      )}
 
       {/* Modals */}
       <AdmitStudentModal

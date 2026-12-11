@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import {
   BadRequestException,
   ForbiddenException,
@@ -44,7 +45,9 @@ export class HrPerformanceService {
           managerReviewDeadline: dto.managerReviewDeadline
             ? new Date(dto.managerReviewDeadline)
             : null,
-          templateForm: (dto.templateForm as any) ?? null,
+          templateForm: dto.templateForm
+            ? (dto.templateForm as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
           status: 'DRAFT',
         },
       });
@@ -89,7 +92,11 @@ export class HrPerformanceService {
             ? new Date(dto.managerReviewDeadline)
             : existing.managerReviewDeadline,
           templateForm:
-            dto.templateForm !== undefined ? (dto.templateForm as any) : existing.templateForm,
+            dto.templateForm !== undefined
+              ? (dto.templateForm as Prisma.InputJsonValue)
+              : existing.templateForm === null
+                ? Prisma.JsonNull
+                : (existing.templateForm as Prisma.InputJsonValue),
         },
       });
 
@@ -204,7 +211,7 @@ export class HrPerformanceService {
       const updated = await tx.hrPerformanceReview.update({
         where: { tenantId_id: { tenantId, id: reviewId } },
         data: {
-          selfReview: dto.selfReview as any,
+          selfReview: dto.selfReview as Prisma.InputJsonValue,
           selfReviewSubmittedAt: new Date(),
           status: 'SELF_REVIEW_SUBMITTED',
         },
@@ -254,7 +261,7 @@ export class HrPerformanceService {
       const updated = await tx.hrPerformanceReview.update({
         where: { tenantId_id: { tenantId, id: reviewId } },
         data: {
-          managerReview: dto.managerReview as any,
+          managerReview: dto.managerReview as Prisma.InputJsonValue,
           managerReviewSubmittedAt: new Date(),
           overallScore: dto.overallScore !== undefined ? dto.overallScore : review.overallScore,
           overallRating: dto.overallRating ?? review.overallRating,
@@ -385,39 +392,99 @@ export class HrPerformanceService {
     });
   }
 
-  private mapCycle(c: any): PerformanceCycleSummary {
+  async listAllReviews(tenantId: string, cycleId?: string): Promise<PerformanceReviewDetail[]> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const reviews = await tx.hrPerformanceReview.findMany({
+        where: { tenantId, ...(cycleId ? { cycleId } : {}) },
+        include: { cycle: true, staffProfile: true, reviewerProfile: true },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      return reviews.map((r) => this.mapReview(r));
+    });
+  }
+
+  private mapCycle(c: {
+    id: string;
+    tenantId: string;
+    title: string;
+    cycleType: PerformanceCycleSummary['cycleType'];
+    startDate: Date;
+    endDate: Date;
+    selfReviewDeadline?: Date | null;
+    managerReviewDeadline?: Date | null;
+    status: PerformanceCycleSummary['status'];
+    createdAt: Date;
+  }): PerformanceCycleSummary {
     return {
       id: c.id,
       tenantId: c.tenantId,
       title: c.title,
       cycleType: c.cycleType,
-      startDate: c.startDate.toISOString().split('T')[0],
-      endDate: c.endDate.toISOString().split('T')[0],
+      startDate: c.startDate.toISOString().split('T')[0] ?? '',
+      endDate: c.endDate.toISOString().split('T')[0] ?? '',
       selfReviewDeadline: c.selfReviewDeadline
-        ? c.selfReviewDeadline.toISOString().split('T')[0]
+        ? (c.selfReviewDeadline.toISOString().split('T')[0] ?? null)
         : null,
       managerReviewDeadline: c.managerReviewDeadline
-        ? c.managerReviewDeadline.toISOString().split('T')[0]
+        ? (c.managerReviewDeadline.toISOString().split('T')[0] ?? null)
         : null,
       status: c.status,
       createdAt: c.createdAt.toISOString(),
     };
   }
 
-  private mapReview(r: any): PerformanceReviewDetail {
+  private resolveProfileDisplayName(
+    profile: { employeeId?: string; metadata?: unknown } | null | undefined,
+  ): string | undefined {
+    if (!profile) return undefined;
+    const meta =
+      profile.metadata && typeof profile.metadata === 'object'
+        ? (profile.metadata as Record<string, unknown>)
+        : null;
+    if (typeof meta?.fullName === 'string' && meta.fullName.trim()) {
+      return meta.fullName.trim();
+    }
+    if (typeof meta?.name === 'string' && meta.name.trim()) {
+      return meta.name.trim();
+    }
+    return profile.employeeId ?? undefined;
+  }
+
+  private mapReview(r: {
+    id: string;
+    tenantId: string;
+    cycleId: string;
+    cycle?: { title?: string | null } | null;
+    staffProfileId: string;
+    staffProfile?: { employeeId?: string; metadata?: unknown } | null;
+    reviewerStaffProfileId: string;
+    reviewerProfile?: { employeeId?: string; metadata?: unknown } | null;
+    status: PerformanceReviewDetail['status'];
+    selfReview?: unknown;
+    selfReviewSubmittedAt?: Date | null;
+    managerReview?: unknown;
+    managerReviewSubmittedAt?: Date | null;
+    overallScore?: unknown;
+    overallRating?: string | null;
+    recommendations?: string | null;
+    finalizedAt?: Date | null;
+    finalizedById?: string | null;
+    createdAt: Date;
+  }): PerformanceReviewDetail {
     return {
       id: r.id,
       tenantId: r.tenantId,
       cycleId: r.cycleId,
       cycleTitle: r.cycle?.title ?? 'Unknown Cycle',
       staffProfileId: r.staffProfileId,
-      employeeName: r.staffProfile?.employeeId,
+      employeeName: this.resolveProfileDisplayName(r.staffProfile),
       reviewerStaffProfileId: r.reviewerStaffProfileId,
-      reviewerName: r.reviewerProfile?.employeeId,
+      reviewerName: this.resolveProfileDisplayName(r.reviewerProfile),
       status: r.status,
-      selfReview: r.selfReview,
+      selfReview: (r.selfReview as Record<string, unknown> | null) ?? null,
       selfReviewSubmittedAt: r.selfReviewSubmittedAt ? r.selfReviewSubmittedAt.toISOString() : null,
-      managerReview: r.managerReview,
+      managerReview: (r.managerReview as Record<string, unknown> | null) ?? null,
       managerReviewSubmittedAt: r.managerReviewSubmittedAt
         ? r.managerReviewSubmittedAt.toISOString()
         : null,

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   Post,
   Put,
@@ -41,11 +42,17 @@ interface RequestWithPrincipal extends Request {
 @UseGuards(JwtAuthGuard, TenantAuthGuard, PayrollPermissionGuard)
 export class PayrollController {
   constructor(
+    @Inject(SalaryStructureService)
     private readonly structureService: SalaryStructureService,
+    @Inject(EmployeeSalaryService)
     private readonly salaryService: EmployeeSalaryService,
+    @Inject(EmployeeLoanService)
     private readonly loanService: EmployeeLoanService,
+    @Inject(PayrollRunService)
     private readonly runService: PayrollRunService,
+    @Inject(PayslipService)
     private readonly payslipService: PayslipService,
+    @Inject(PayrollExportService)
     private readonly exportService: PayrollExportService,
   ) {}
 

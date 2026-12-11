@@ -66,6 +66,8 @@ export interface GuardianItem {
   nameEn: string;
   relationship: string;
   phone: string;
+  email?: string | null;
+  occupation?: string | null;
   linkedStudentsCount: number;
 }
 
@@ -161,10 +163,13 @@ export interface RawTeacherApi {
 
 export interface RawGuardianApi {
   id: string;
-  nameBn?: string;
+  nameBn?: string | null;
   nameEn: string;
   relationshipType?: string;
   phone?: string;
+  email?: string | null;
+  occupation?: string | null;
+  linkedStudentsCount?: number;
 }
 
 export interface PeopleInitialData {
@@ -211,11 +216,11 @@ export function mapRawStudents(
       levelBn: matchedLevel?.nameBn || matchedLevel?.name || 'অনির্ধারিত',
       section: matchedSection?.name || 'Unassigned',
       sectionBn: matchedSection?.name || 'অনির্ধারিত',
-      roll: s.currentRollNumber || '-',
-      phoneMasked: guardian?.phone || '017********',
-      phoneMaskedBn: guardian?.phone || '০১৭********',
-      nidOrBirthMasked: s.birthRegNo || '2010**********123',
-      nidOrBirthMaskedBn: s.birthRegNo || '২০১০**********১২৩',
+      roll: s.currentRollNumber || '—',
+      phoneMasked: guardian?.phone || '—',
+      phoneMaskedBn: guardian?.phone || '—',
+      nidOrBirthMasked: s.birthRegNo || '—',
+      nidOrBirthMaskedBn: s.birthRegNo || '—',
       guardianName: guardian?.nameEn || guardian?.nameBn || `Guardian of ${s.nameEn || s.nameBn}`,
       guardianNameBn: guardian?.nameBn || guardian?.nameEn || `${s.nameBn || s.nameEn} এর অভিভাবক`,
       guardians: s.guardians ?? [],
@@ -248,8 +253,8 @@ export function mapRawTeachers(
       nameEn: t.nameEn,
       designation: t.designation,
       subjects: t.subjects && t.subjects.length > 0 ? t.subjects : ['General Subjects'],
-      sections: guideSecs.length > 0 ? guideSecs : ['General Section'],
-      phone: t.phone || '017********',
+      sections: guideSecs.length > 0 ? guideSecs : ['—'],
+      phone: t.phone || '—',
       guideSections: guideSecs,
     };
   });
@@ -261,7 +266,9 @@ export function mapRawGuardians(rawList: RawGuardianApi[]): GuardianItem[] {
     nameBn: g.nameBn || g.nameEn,
     nameEn: g.nameEn,
     relationship: g.relationshipType || 'GUARDIAN',
-    phone: g.phone || '017********',
-    linkedStudentsCount: 1,
+    phone: g.phone || '—',
+    email: g.email ?? null,
+    occupation: g.occupation ?? null,
+    linkedStudentsCount: typeof g.linkedStudentsCount === 'number' ? g.linkedStudentsCount : 0,
   }));
 }

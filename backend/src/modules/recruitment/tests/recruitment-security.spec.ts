@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { RecruitmentJobService } from '../services/recruitment-job.service.js';
 import { RecruitmentApplicantService } from '../services/recruitment-applicant.service.js';
 import { RecruitmentHireService } from '../services/recruitment-hire.service.js';
 import { RecruitmentRetentionService } from '../services/recruitment-retention.service.js';
+import {
+  RecruitmentPermissionGuard,
+  RECRUITMENT_PERMISSION_KEY,
+} from '../guards/recruitment-permission.guard.js';
+import type { StorageService } from '../../../core/storage/storage.service.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { AuditService } from '../../../core/audit/audit.service.js';
 import type { FieldEncryptionService } from '../../../core/security/field-encryption/field-encryption.service.js';
@@ -13,7 +17,6 @@ import type { TeachersPublicService } from '../../teachers/teachers.public-api.j
 
 describe('Recruitment Module Security & Privacy Tests', () => {
   const tenantA = '11111111-1111-1111-1111-111111111111';
-  const tenantB = '22222222-2222-2222-2222-222222222222';
   const jobPostId = 'job-1111-1111-1111-111111111111';
   const applicantId = 'cand-1111-1111-1111-111111111111';
   const hrManagerId = 'hr-user-9999-9999-9999-999999999999';
@@ -302,6 +305,75 @@ describe('Recruitment Module Security & Privacy Tests', () => {
         expect.objectContaining({
           data: { vacancyCount: { decrement: 1 } },
         }),
+      );
+    });
+  });
+
+  describe('Recruitment Guard & Cloud Storage CV Retrieval', () => {
+    it('allows HEADMASTER to manage recruitment while denying TEACHER', () => {
+      const makeGuard = (requiredPerm: string) => {
+        const mockReflector = {
+          getAllAndOverride: vi
+            .fn()
+            .mockImplementation((key: string) =>
+              key === RECRUITMENT_PERMISSION_KEY ? requiredPerm : undefined,
+            ),
+        };
+        return new RecruitmentPermissionGuard(mockReflector as any);
+      };
+
+      const makeContext = (role: string) =>
+        ({
+          getHandler: () => () => undefined,
+          getClass: () => class {},
+          switchToHttp: () => ({
+            getRequest: () => ({
+              user: { userId: 'u-1', tenantId: tenantA, role },
+            }),
+          }),
+        }) as any;
+
+      expect(makeGuard('recruitment.manage').canActivate(makeContext('HEADMASTER'))).toBe(true);
+      expect(makeGuard('recruitment.manage').canActivate(makeContext('TEACHER'))).toBe(false);
+    });
+
+    it('retrieves applicant CV from StorageService (Cloudflare R2) when active', async () => {
+      const pdfBytes = Buffer.from('%PDF-1.4 resume bytes');
+      const mockStorageService: Partial<StorageService> = {
+        getBuffer: vi.fn().mockResolvedValue({ buffer: pdfBytes, mimeType: 'application/pdf' }),
+      };
+
+      mockTenantDb = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            recruitmentApplicant: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: applicantId,
+                tenantId: tenantA,
+                cvStorageKey: 'cv-abc.pdf',
+                cvMimeType: 'application/pdf',
+                cvFileName: 'candidate-cv.pdf',
+                isAnonymized: false,
+              }),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const applicantService = new RecruitmentApplicantService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+        mockFieldEncryption as FieldEncryptionService,
+        mockStorageService as StorageService,
+      );
+
+      const res = await applicantService.retrieveCv(tenantA, applicantId, hrPrincipal);
+      expect(res.buffer.equals(pdfBytes)).toBe(true);
+      expect(res.fileName).toBe('candidate-cv.pdf');
+      expect(mockStorageService.getBuffer).toHaveBeenCalledWith(
+        tenantA,
+        `${tenantA}/recruitment-cvs/cv-abc.pdf`,
       );
     });
   });

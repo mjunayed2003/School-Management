@@ -622,5 +622,83 @@ describe('Academic Timetable & Scheduling Test Suite', () => {
         NotFoundException,
       );
     });
+
+    it('blocks deleting a PUBLISHED timetable and allows deleting a DRAFT timetable', async () => {
+      mockDb.timetable.findFirst.mockImplementation(async ({ where }: any) => {
+        if (where.tenantId === tenantA && where.id === 'tt-pub') {
+          return { id: 'tt-pub', tenantId: tenantA, status: 'PUBLISHED' };
+        }
+        if (where.tenantId === tenantA && where.id === 'tt-draft') {
+          return { id: 'tt-draft', tenantId: tenantA, status: 'DRAFT' };
+        }
+        return null;
+      });
+      mockDb.timetable.delete = vi.fn().mockResolvedValue({ id: 'tt-draft' });
+
+      await expect(timetableService.deleteTimetable(tenantA, 'tt-pub')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(timetableService.deleteTimetable(tenantB, 'tt-draft')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      const res = await timetableService.deleteTimetable(tenantA, 'tt-draft');
+      expect(res.success).toBe(true);
+    });
+
+    it('enriches slot labels cleanly in getTimetableById and supports cancelling substitute assignments', async () => {
+      mockDb.section = {
+        findMany: vi.fn().mockResolvedValue([{ id: section1, name: 'Class 9 - A' }]),
+      };
+      mockDb.subject = {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: 'sub-1', name: 'Physics', nameEn: 'Physics', nameBn: 'পদার্থবিজ্ঞান' },
+          ]),
+      };
+      mockDb.teacher = {
+        findMany: vi
+          .fn()
+          .mockResolvedValue([
+            { id: teacherA, nameEn: 'Rahim Sir', nameBn: 'রহিম স্যার', designation: 'Lecturer' },
+          ]),
+      };
+      mockDb.timetable.findFirst.mockResolvedValue({
+        id: 'tt-enriched',
+        tenantId: tenantA,
+        slots: [
+          {
+            id: 'slot-e1',
+            sectionId: section1,
+            subjectId: 'sub-1',
+            teacherId: teacherA,
+            subjectName: 'Physics',
+          },
+        ],
+      });
+
+      const details = await timetableService.getTimetableById(tenantA, 'tt-enriched');
+      expect(details.slots[0]?.section?.name).toBe('Class 9 - A');
+      expect(details.slots[0]?.subject?.nameBn).toBe('পদার্থবিজ্ঞান');
+      expect(details.slots[0]?.teacher?.nameBn).toBe('রহিম স্যার');
+
+      mockDb.substituteTeacherAssignment.findFirst.mockResolvedValue({
+        id: 'sub-assign-1',
+        tenantId: tenantA,
+        slot: { timetableId },
+      });
+      mockDb.substituteTeacherAssignment.update.mockResolvedValue({
+        id: 'sub-assign-1',
+        status: 'CANCELLED',
+      });
+
+      const cancelled = await substituteService.cancelSubstitute(tenantA, 'sub-assign-1', {
+        userId: 'principal-1',
+        tenantId: tenantA,
+        role: 'PRINCIPAL',
+      });
+      expect(cancelled.status).toBe('CANCELLED');
+    });
   });
 });

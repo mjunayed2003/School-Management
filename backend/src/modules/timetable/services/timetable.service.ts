@@ -112,7 +112,90 @@ export class TimetableService {
       if (!timetable) {
         throw new NotFoundException(`Timetable '${id}' not found`);
       }
-      return timetable;
+
+      // Enrich slots with section, subject, and teacher labels when relational models exist in tx
+      let sectionMap = new Map<string, { id: string; name: string }>();
+      let subjectMap = new Map<
+        string,
+        { id: string; name: string; nameEn: string | null; nameBn: string | null }
+      >();
+      let teacherMap = new Map<
+        string,
+        { id: string; nameEn: string; nameBn: string | null; designation: string }
+      >();
+
+      if (timetable.slots.length > 0) {
+        const sectionIds = Array.from(new Set(timetable.slots.map((s) => s.sectionId)));
+        const subjectIds = Array.from(new Set(timetable.slots.map((s) => s.subjectId)));
+        const teacherIds = Array.from(new Set(timetable.slots.map((s) => s.teacherId)));
+
+        const txAny = tx as unknown as {
+          section?: { findMany: (q: unknown) => Promise<Array<{ id: string; name: string }>> };
+          subject?: {
+            findMany: (
+              q: unknown,
+            ) => Promise<
+              Array<{ id: string; name: string; nameEn: string | null; nameBn: string | null }>
+            >;
+          };
+          teacher?: {
+            findMany: (
+              q: unknown,
+            ) => Promise<
+              Array<{ id: string; nameEn: string; nameBn: string | null; designation: string }>
+            >;
+          };
+        };
+
+        const [secRows, subRows, tchRows] = await Promise.all([
+          typeof txAny.section?.findMany === 'function'
+            ? txAny.section.findMany({
+                where: { tenantId, id: { in: sectionIds } },
+                select: { id: true, name: true },
+              })
+            : Promise.resolve([]),
+          typeof txAny.subject?.findMany === 'function'
+            ? txAny.subject.findMany({
+                where: { tenantId, id: { in: subjectIds } },
+                select: { id: true, name: true, nameEn: true, nameBn: true },
+              })
+            : Promise.resolve([]),
+          typeof txAny.teacher?.findMany === 'function'
+            ? txAny.teacher.findMany({
+                where: { tenantId, id: { in: teacherIds } },
+                select: { id: true, nameEn: true, nameBn: true, designation: true },
+              })
+            : Promise.resolve([]),
+        ]);
+
+        sectionMap = new Map(secRows.map((r) => [r.id, r]));
+        subjectMap = new Map(subRows.map((r) => [r.id, r]));
+        teacherMap = new Map(tchRows.map((r) => [r.id, r]));
+      }
+
+      return {
+        ...timetable,
+        slots: timetable.slots.map((slot) => ({
+          ...slot,
+          section: sectionMap.get(slot.sectionId) ?? null,
+          subject: subjectMap.get(slot.subjectId) ?? null,
+          teacher: teacherMap.get(slot.teacherId) ?? null,
+        })),
+      };
+    });
+  }
+
+  async deleteTimetable(tenantId: string, id: string) {
+    return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
+      const timetable = await tx.timetable.findFirst({ where: { tenantId, id } });
+      if (!timetable) {
+        throw new NotFoundException(`Timetable '${id}' not found`);
+      }
+      if (timetable.status === 'PUBLISHED') {
+        throw new BadRequestException('Published timetables cannot be deleted directly');
+      }
+      await tx.timetable.delete({ where: { tenantId_id: { tenantId, id } } });
+      return { success: true };
     });
   }
 

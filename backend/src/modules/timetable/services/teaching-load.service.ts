@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import type { CreateTeachingLoadDto } from '../dto/teaching-load.dto.js';
 
@@ -55,6 +55,15 @@ export class TeachingLoadService {
         },
         orderBy: [{ sectionId: 'asc' }, { subjectName: 'asc' }],
       });
+    });
+  }
+
+  async deleteTeachingLoad(tenantId: string, id: string) {
+    return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
+      const load = await tx.teachingLoad.findFirst({ where: { tenantId, id } });
+      if (!load) throw new NotFoundException(`Teaching load '${id}' not found`);
+      await tx.teachingLoad.delete({ where: { tenantId_id: { tenantId, id } } });
+      return { success: true };
     });
   }
 }

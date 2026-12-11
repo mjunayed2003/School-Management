@@ -272,4 +272,95 @@ export class SubstituteTeacherService {
       return assignment;
     });
   }
+
+  async listSubstitutes(tenantId: string, date?: string) {
+    return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
+      const where: Prisma.SubstituteTeacherAssignmentWhereInput = {
+        tenantId,
+        ...(date ? { date: new Date(date) } : {}),
+      };
+
+      const rows = await tx.substituteTeacherAssignment.findMany({
+        where,
+        take: 100,
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        include: {
+          period: {
+            select: { id: true, periodNumber: true, name: true, startTime: true, endTime: true },
+          },
+          slot: { select: { id: true, dayOfWeek: true, subjectName: true } },
+        },
+      });
+
+      const teacherIds = Array.from(
+        new Set(rows.flatMap((r) => [r.originalTeacherId, r.substituteTeacherId])),
+      );
+      const sectionIds = Array.from(new Set(rows.map((r) => r.sectionId)));
+
+      const txAny = tx as unknown as {
+        teacher?: {
+          findMany: (
+            q: unknown,
+          ) => Promise<Array<{ id: string; nameEn: string; nameBn: string | null }>>;
+        };
+        section?: {
+          findMany: (q: unknown) => Promise<Array<{ id: string; name: string }>>;
+        };
+      };
+
+      const [teachers, sections] = await Promise.all([
+        teacherIds.length > 0 && typeof txAny.teacher?.findMany === 'function'
+          ? txAny.teacher.findMany({
+              where: { tenantId, id: { in: teacherIds } },
+              select: { id: true, nameEn: true, nameBn: true },
+            })
+          : Promise.resolve([]),
+        sectionIds.length > 0 && typeof txAny.section?.findMany === 'function'
+          ? txAny.section.findMany({
+              where: { tenantId, id: { in: sectionIds } },
+              select: { id: true, name: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const teacherMap = new Map(teachers.map((t) => [t.id, t]));
+      const sectionMap = new Map(sections.map((s) => [s.id, s]));
+
+      return rows.map((r) => ({
+        ...r,
+        originalTeacher: teacherMap.get(r.originalTeacherId) ?? null,
+        substituteTeacher: teacherMap.get(r.substituteTeacherId) ?? null,
+        section: sectionMap.get(r.sectionId) ?? null,
+      }));
+    });
+  }
+
+  async cancelSubstitute(tenantId: string, id: string, principal: AuthenticatedPrincipal) {
+    return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
+      const existing = await tx.substituteTeacherAssignment.findFirst({
+        where: { tenantId, id },
+        include: { slot: { select: { timetableId: true } } },
+      });
+      if (!existing) {
+        throw new NotFoundException(`Substitute assignment '${id}' not found`);
+      }
+
+      const updated = await tx.substituteTeacherAssignment.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { status: 'CANCELLED' },
+      });
+
+      await tx.timetableAuditLog.create({
+        data: {
+          tenantId,
+          timetableId: existing.slot.timetableId,
+          action: 'SUBSTITUTE_CANCELLED',
+          actorId: principal.userId,
+          details: { assignmentId: id } as Prisma.InputJsonValue,
+        },
+      });
+
+      return updated;
+    });
+  }
 }

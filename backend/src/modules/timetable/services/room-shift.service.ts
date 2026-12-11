@@ -1,4 +1,10 @@
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import type { CreateRoomDto } from '../dto/room.dto.js';
@@ -142,6 +148,49 @@ export class RoomShiftService {
         where: { tenantId, shiftId },
         orderBy: { periodNumber: 'asc' },
       });
+    });
+  }
+
+  async deleteRoom(tenantId: string, roomId: string) {
+    return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
+      const room = await tx.timetableRoom.findFirst({ where: { tenantId, id: roomId } });
+      if (!room) throw new NotFoundException(`Room '${roomId}' not found`);
+      const usedCount = await tx.timetableSlot.count({ where: { tenantId, roomId } });
+      if (usedCount > 0) {
+        throw new BadRequestException(
+          'Cannot delete room that is assigned to existing routine slots',
+        );
+      }
+      await tx.timetableRoom.delete({ where: { tenantId_id: { tenantId, id: roomId } } });
+      return { success: true };
+    });
+  }
+
+  async deleteShift(tenantId: string, shiftId: string) {
+    return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
+      const shift = await tx.timetableShift.findFirst({ where: { tenantId, id: shiftId } });
+      if (!shift) throw new NotFoundException(`Shift '${shiftId}' not found`);
+      const ttCount = await tx.timetable.count({ where: { tenantId, shiftId } });
+      if (ttCount > 0) {
+        throw new BadRequestException('Cannot delete shift that is used by existing timetables');
+      }
+      await tx.timetableShift.delete({ where: { tenantId_id: { tenantId, id: shiftId } } });
+      return { success: true };
+    });
+  }
+
+  async deletePeriod(tenantId: string, periodId: string) {
+    return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
+      const period = await tx.timetablePeriod.findFirst({ where: { tenantId, id: periodId } });
+      if (!period) throw new NotFoundException(`Period '${periodId}' not found`);
+      const slotCount = await tx.timetableSlot.count({ where: { tenantId, periodId } });
+      if (slotCount > 0) {
+        throw new BadRequestException(
+          'Cannot delete period that is assigned to existing routine slots',
+        );
+      }
+      await tx.timetablePeriod.delete({ where: { tenantId_id: { tenantId, id: periodId } } });
+      return { success: true };
     });
   }
 }

@@ -382,14 +382,28 @@ export class HrDocumentService {
         throw new NotFoundException('Document not found');
       }
 
-      // Locate file on disk
-      const tenantDir = this.getTenantStorageDir(tenantId);
-      const filePath = path.join(tenantDir, doc.storageKey);
-      if (!fs.existsSync(filePath)) {
-        throw new NotFoundException('Document file missing on disk');
+      // Retrieve file buffer from Cloudflare R2 / StorageService (with local-disk fallback)
+      let buffer: Buffer | null = null;
+      if (this.storageService) {
+        try {
+          const obj = await this.storageService.getBuffer(
+            tenantId,
+            `${tenantId}/hr-documents/${doc.storageKey}`,
+          );
+          buffer = obj.buffer;
+        } catch {
+          buffer = null;
+        }
       }
 
-      const buffer = fs.readFileSync(filePath);
+      if (!buffer) {
+        const tenantDir = this.getTenantStorageDir(tenantId);
+        const filePath = path.join(tenantDir, doc.storageKey);
+        if (!fs.existsSync(filePath)) {
+          throw new NotFoundException('Document file missing on disk');
+        }
+        buffer = fs.readFileSync(filePath);
+      }
 
       // Verify SHA256 checksum on disk read
       const currentChecksum = crypto.createHash('sha256').update(buffer).digest('hex');

@@ -5,6 +5,11 @@ import { PayslipService } from '../services/payslip.service.js';
 import { PayrollExportService } from '../services/payroll-export.service.js';
 import { EmployeeLoanService } from '../services/employee-loan.service.js';
 import { PayslipPdfService } from '../services/payslip-pdf.service.js';
+import {
+  PayrollPermissionGuard,
+  PAYROLL_PERMISSION_KEY,
+  type PayrollPermissionAction,
+} from '../guards/payroll-permission.guard.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { CipherService } from '../../../core/security/cipher.service.js';
 import type { AuditService } from '../../../core/audit/audit.service.js';
@@ -416,6 +421,163 @@ describe('Payroll Module Security & Governance Tests', () => {
       await expect(runService.getRunDetails(tenantB, runId, tenantBPrincipal)).rejects.toThrow(
         /not found/i,
       );
+    });
+  });
+
+  describe('Payroll Permission Guard, BigInt JSON Serialization & Salary List Enrichment', () => {
+    it('enforces separation on payroll.approve (HEADMASTER allowed, ACCOUNTANT & TEACHER denied)', () => {
+      const makeGuard = (required: PayrollPermissionAction) => {
+        const mockReflector = {
+          getAllAndOverride: vi
+            .fn()
+            .mockImplementation((key: string) =>
+              key === PAYROLL_PERMISSION_KEY ? required : undefined,
+            ),
+        };
+        return new PayrollPermissionGuard(mockReflector as any);
+      };
+
+      const makeCtx = (role: string) =>
+        ({
+          getHandler: () => () => undefined,
+          getClass: () => class {},
+          switchToHttp: () => ({
+            getRequest: () => ({
+              user: { userId: 'usr-1', tenantId: tenantA, role },
+            }),
+          }),
+        }) as any;
+
+      expect(makeGuard('payroll.approve').canActivate(makeCtx('HEADMASTER'))).toBe(true);
+      expect(() => makeGuard('payroll.approve').canActivate(makeCtx('ACCOUNTANT'))).toThrow(
+        /not authorized to approve payroll/i,
+      );
+      expect(() => makeGuard('payroll.prepare').canActivate(makeCtx('TEACHER'))).toThrow(
+        /not authorized to prepare or export payroll/i,
+      );
+      expect(makeGuard('payslip.self').canActivate(makeCtx('TEACHER'))).toBe(true);
+    });
+
+    it('serializes PayrollRun and EmployeeLoan BigInt totals to JSON-safe strings', async () => {
+      mockTenantDb = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            payrollRun: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: runId,
+                  tenantId: tenantA,
+                  year: 2026,
+                  month: 12,
+                  title: 'December 2026',
+                  status: 'REVIEW',
+                  totalGrossSalary: 5000000n,
+                  totalDeductions: 200000n,
+                  totalNetSalary: 4800000n,
+                },
+              ]),
+            },
+            teacher: {
+              findFirst: vi.fn().mockResolvedValue({ id: teacherAId, userId: 'u-tch-1' }),
+            },
+            salaryViewLog: {
+              create: vi.fn().mockResolvedValue({ id: 'log-1' }),
+            },
+            employeeLoan: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'loan-1',
+                  tenantId: tenantA,
+                  teacherId: teacherAId,
+                  loanType: 'SALARY_ADVANCE',
+                  principalAmount: 1000000n,
+                  totalRepayable: 1000000n,
+                  monthlyInstallment: 200000n,
+                  remainingBalance: 800000n,
+                  repayments: [{ id: 'rep-1', amount: 200000n }],
+                },
+              ]),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const loanService = new EmployeeLoanService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+      const runService = new PayrollRunService(
+        mockTenantDb as TenantDbService,
+        mockCipherService as CipherService,
+        mockAuditService as AuditService,
+        loanService,
+      );
+
+      const runs = await runService.listRuns(tenantA);
+      const loans = await loanService.listTeacherLoans(tenantA, teacherAId, {
+        userId: userPreparerId,
+        tenantId: tenantA,
+        role: 'ACCOUNTANT',
+      });
+
+      expect(() => JSON.stringify({ runs, loans })).not.toThrow();
+      expect(String(runs[0]!.totalNetSalary)).toBe('4800000');
+      expect(String(loans[0]!.remainingBalance)).toBe('800000');
+    });
+
+    it('listEmployeeSalaries strips ciphertexts while returning decoded baseSalaryMinorUnits and teacher names', async () => {
+      mockTenantDb = {
+        run: vi.fn(async (_tId, fn: any) => {
+          const tx = {
+            employeeSalaryAssignment: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'assign-1',
+                  tenantId: tenantA,
+                  teacherId: teacherAId,
+                  salaryStructureId: 'str-1',
+                  effectiveFrom: new Date('2026-01-01'),
+                  paymentMethod: 'BANK_TRANSFER',
+                  isActive: true,
+                  baseSalaryCipher: 'cipher:3500000',
+                  allowancesCipher: 'cipher:[]',
+                  deductionsCipher: 'cipher:[]',
+                  bankAccountNumberCipher: 'cipher:123456',
+                  mobileWalletNumberCipher: null,
+                  teacher: {
+                    nameEn: 'Karim Uddin',
+                    nameBn: 'করিম উদ্দিন',
+                    designation: 'Senior Teacher',
+                  },
+                  salaryStructure: { name: 'Senior Scale' },
+                },
+              ]),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const salaryService = new EmployeeSalaryService(
+        mockTenantDb as TenantDbService,
+        mockCipherService as CipherService,
+        mockAuditService as AuditService,
+      );
+
+      const list = await salaryService.listEmployeeSalaries(tenantA, {
+        userId: userPreparerId,
+        tenantId: tenantA,
+        role: 'ACCOUNTANT',
+      });
+
+      expect(list).toHaveLength(1);
+      const item = list[0] as unknown as Record<string, unknown>;
+      expect(item.baseSalaryCipher).toBeUndefined();
+      expect(item.bankAccountNumberCipher).toBeUndefined();
+      expect(item.baseSalaryMinorUnits).toBe(3500000);
+      expect(item.teacherNameEn).toBe('Karim Uddin');
+      expect(item.salaryStructureName).toBe('Senior Scale');
     });
   });
 });

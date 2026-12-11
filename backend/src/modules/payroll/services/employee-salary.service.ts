@@ -247,19 +247,56 @@ export class EmployeeSalaryService {
     return this.tenantDb.run(tenantId, async (tx) => {
       const assignments = await tx.employeeSalaryAssignment.findMany({
         where: { tenantId, isActive: true },
+        include: {
+          teacher: true,
+          salaryStructure: true,
+        },
         orderBy: { createdAt: 'desc' },
       });
 
       return assignments.map((a) => {
         const {
-          baseSalaryCipher: _b,
-          allowancesCipher: _al,
-          deductionsCipher: _d,
+          baseSalaryCipher,
+          allowancesCipher,
+          deductionsCipher,
           bankAccountNumberCipher: _ac,
           mobileWalletNumberCipher: _w,
+          teacher,
+          salaryStructure,
           ...safe
         } = a;
-        return safe;
+
+        let baseSalaryMinorUnits = 0;
+        let allowances: Array<{ name: string; amountMinorUnits: number }> = [];
+        let deductions: Array<{ name: string; amountMinorUnits: number }> = [];
+        try {
+          if (baseSalaryCipher) {
+            baseSalaryMinorUnits = parseInt(this.cipherService.decrypt(baseSalaryCipher), 10) || 0;
+          }
+          if (allowancesCipher) {
+            allowances = JSON.parse(this.cipherService.decrypt(allowancesCipher));
+          }
+          if (deductionsCipher) {
+            deductions = JSON.parse(this.cipherService.decrypt(deductionsCipher));
+          }
+        } catch {
+          // Leave default zeroes if cipher payload is unreadable
+        }
+
+        return {
+          ...safe,
+          ...(teacher
+            ? {
+                teacherNameEn: teacher.nameEn,
+                teacherNameBn: teacher.nameBn,
+                designation: teacher.designation,
+              }
+            : {}),
+          ...(salaryStructure ? { salaryStructureName: salaryStructure.name } : {}),
+          baseSalaryMinorUnits,
+          allowances,
+          deductions,
+        };
       });
     });
   }

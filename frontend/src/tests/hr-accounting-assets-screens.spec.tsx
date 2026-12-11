@@ -7,6 +7,7 @@ import AccountingDashboardPage from '../app/(dashboard)/dashboard/accounting/pag
 import AssetsManagementPage from '../app/(dashboard)/dashboard/assets/page';
 import EmployeeSelfServicePortalPage from '../app/(portal)/portal/employee/page';
 import PublicCareersPage from '../app/(public)/careers/page';
+import PayrollDashboardPage from '../app/(dashboard)/dashboard/payroll/page';
 import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
 import type { CurrentUser } from '../lib/auth/types';
@@ -103,6 +104,124 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
       // Fallback message is shown and employee records are NOT rendered
       expect(screen.getByText(/আপনার স্টাফ ডিরেক্টরি দেখার অনুমতি নেই/i)).toBeDefined();
       expect(screen.queryByText(/EMP-1001/i)).toBeNull();
+    });
+
+    it('approves PENDING_APPROVAL leave at active step level using { action: APPROVE }', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/hr/staff')) {
+          return { data: [] };
+        }
+        if (url.startsWith('/api/v1/hr/leave/applications')) {
+          return {
+            data: [
+              {
+                id: 'lv-app-1',
+                staffProfileId: 'stf-1',
+                staffName: 'আব্দুল করিম',
+                employeeId: 'EMP-404',
+                leaveTypeName: 'Casual Leave',
+                startDate: '2026-12-20',
+                endDate: '2026-12-21',
+                totalDays: 2,
+                reason: 'Urgent personal work',
+                status: 'PENDING_APPROVAL',
+                currentApprovalLevel: 2,
+                totalApprovalLevels: 2,
+              },
+            ],
+          };
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({});
+
+      try {
+        renderWithUser(<HrManagementPage />, adminUser);
+        fireEvent.click(screen.getByRole('button', { name: /ছুটির অনুমোদন/i }));
+
+        await waitFor(() => {
+          expect(screen.getByText(/আব্দুল করিম/i)).toBeDefined();
+          expect(screen.getByText(/ধাপ 2\/2/i)).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /^অনুমোদন$/i }));
+
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith(
+            '/api/v1/hr/leave/applications/lv-app-1/steps/2/review',
+            expect.objectContaining({ action: 'APPROVE' }),
+          );
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
+    });
+
+    it('uses valid OFFER_PENDING recruitment stages and loads cycles/reviews cleanly', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/hr/performance/cycles')) {
+          return [
+            {
+              id: 'cyc-1',
+              title: 'Annual 2026',
+              cycleType: 'ANNUAL',
+              startDate: '2026-01-01',
+              endDate: '2026-12-31',
+              status: 'ACTIVE',
+            },
+          ];
+        }
+        if (url === '/api/v1/hr/performance/reviews') {
+          return [
+            {
+              id: 'rev-1',
+              cycleTitle: 'Annual 2026',
+              employeeName: 'Tariq Aziz',
+              reviewerName: 'Principal',
+              overallScore: 92,
+              overallRating: 'OUTSTANDING',
+              status: 'FINALIZED',
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/recruitment/applicants')) {
+          return {
+            data: [
+              {
+                id: 'app-1',
+                applicantNumber: 'APP-202612-AA11BB',
+                jobTitle: 'Math Lecturer',
+                name: 'Sadia Afrin',
+                highestQualification: 'M.Sc',
+                experienceYears: 3,
+                stage: 'OFFER_PENDING',
+                createdAt: '2026-12-01T00:00:00Z',
+              },
+            ],
+          };
+        }
+        return { data: [] };
+      });
+
+      try {
+        renderWithUser(<HrManagementPage />, adminUser);
+
+        fireEvent.click(screen.getByRole('button', { name: /পারফরম্যান্স মূল্যায়ন/i }));
+        await waitFor(() => {
+          expect(screen.getAllByText(/Annual 2026/i).length).toBeGreaterThan(0);
+          expect(screen.getByText(/Tariq Aziz/i)).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /নিয়োগ পাইপলাইন/i }));
+        await waitFor(() => {
+          expect(screen.getByText(/Sadia Afrin/i)).toBeDefined();
+        });
+        expect(screen.queryByRole('option', { name: 'OFFER' })).toBeNull();
+        expect(screen.getByRole('option', { name: 'OFFER_PENDING' })).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 
@@ -253,6 +372,83 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
 
       expect(screen.getByText(/আমাদের সাথে আপনার শিক্ষকতা ও কর্মজীবন গড়ে তুলুন/i)).toBeDefined();
       expect(screen.getByText(/সহকারী শিক্ষক \(পদার্থবিজ্ঞান\)/i)).toBeDefined();
+    });
+  });
+
+  describe('6. Payroll Management Screen & Workflow', () => {
+    it('blocks unauthorized teacher from accessing payroll screen', () => {
+      renderWithUser(<PayrollDashboardPage />, teacherUser);
+      expect(screen.getByText(/পেরোল দেখার অনুমতি আপনার নেই/i)).toBeDefined();
+    });
+
+    it('renders active assignments with decoded salaries and REVIEW runs with Approve/Recalculate actions', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url === '/api/v1/payroll/structures') {
+          return [
+            {
+              id: 'str-1',
+              name: 'Senior Scale',
+              isActive: true,
+              components: [{ name: 'Basic', type: 'BASIC', calculation: 'FIXED', value: 3000000 }],
+            },
+          ];
+        }
+        if (url === '/api/v1/payroll/assignments') {
+          return [
+            {
+              id: 'asg-1',
+              teacherId: 'tch-1',
+              teacherNameBn: 'করিম উদ্দিন',
+              teacherNameEn: 'Karim Uddin',
+              designation: 'Senior Teacher',
+              salaryStructureName: 'Senior Scale',
+              baseSalaryMinorUnits: 3000000,
+              paymentMethod: 'BANK_TRANSFER',
+              effectiveFrom: '2026-01-01',
+            },
+          ];
+        }
+        if (url === '/api/v1/payroll/runs') {
+          return [
+            {
+              id: 'run-rev-1',
+              title: 'December 2026 Run',
+              year: 2026,
+              month: 12,
+              status: 'REVIEW',
+              totalGrossSalary: '3500000',
+              totalDeductions: '100000',
+              totalNetSalary: '3400000',
+            },
+          ];
+        }
+        return { data: [] };
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({});
+
+      try {
+        renderWithUser(<PayrollDashboardPage />, adminUser);
+
+        fireEvent.click(screen.getByRole('button', { name: /২\. স্টাফ বেতন নির্ধারণ/i }));
+        await waitFor(() => {
+          expect(screen.getByText(/Karim Uddin/i)).toBeDefined();
+          expect(screen.getByText(/৳ 30,000\.00/)).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /৩\. মাসিক বেতন রান/i }));
+        await waitFor(() => {
+          expect(screen.getByText(/December 2026 Run/i)).toBeDefined();
+          expect(screen.getByText(/৳ 34,000\.00/)).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /২\. অনুমোদন করুন/i }));
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith('/api/v1/payroll/runs/run-rev-1/approve', {});
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
     });
   });
 });

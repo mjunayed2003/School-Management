@@ -216,7 +216,27 @@ export class GuardiansService implements GuardiansPublicService, OnModuleInit {
         tx.guardian.count({ where }),
       ]);
 
-      const data = records.map((g) => this.mapToProfile(g));
+      const guardianIds = records.map((g) => g.id);
+      const countMap = new Map<string, number>();
+
+      if (guardianIds.length > 0 && typeof tx.studentGuardian?.findMany === 'function') {
+        const links = await tx.studentGuardian.findMany({
+          where: {
+            tenantId,
+            guardianId: { in: guardianIds },
+            deletedAt: null,
+          },
+          select: { guardianId: true },
+        });
+        for (const link of links) {
+          countMap.set(link.guardianId, (countMap.get(link.guardianId) ?? 0) + 1);
+        }
+      }
+
+      const data = records.map((g) => ({
+        ...this.mapToProfile(g),
+        linkedStudentsCount: countMap.get(g.id) ?? 0,
+      }));
       return {
         data,
         total,

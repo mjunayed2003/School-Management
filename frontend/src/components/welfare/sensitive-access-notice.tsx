@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { ShieldCheckIcon } from '@/components/ui/icons';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 interface SensitiveAccessNoticeProps {
@@ -12,10 +13,7 @@ interface SensitiveAccessNoticeProps {
  * Notice banner displayed on all Restricted-class welfare screens
  * reminding staff that every view is permanently logged to the welfare access audit trail.
  */
-export function SensitiveAccessNotice({
-  moduleName,
-  className = '',
-}: SensitiveAccessNoticeProps) {
+export function SensitiveAccessNotice({ moduleName, className = '' }: SensitiveAccessNoticeProps) {
   const { bi } = useDashboardI18n();
   const resolvedModule = moduleName ?? bi('Sensitive', 'সংবেদনশীল');
 
@@ -23,21 +21,18 @@ export function SensitiveAccessNotice({
     <div
       role="note"
       aria-label={bi('Audit Access Warning', 'অডিট অ্যাক্সেস সতর্কতা')}
-      className={`rounded-xl border border-amber-300 bg-amber-50/90 p-4 text-amber-900 shadow-xs flex items-start space-x-3 rtl:space-x-reverse ${className}`}
+      className={`rounded-none border border-amber-300 bg-amber-50/90 p-3.5 text-amber-900 shadow-[0_1px_2px_rgba(16,24,40,0.04)] flex items-start gap-3 ${className}`}
     >
-      <div className="flex-shrink-0 text-xl" aria-hidden="true">
-        🛡️
+      <div className="flex-shrink-0 pt-0.5 text-amber-800" aria-hidden="true">
+        <ShieldCheckIcon className="w-5 h-5" />
       </div>
       <div className="flex-1 text-xs sm:text-sm">
-        <p className="font-semibold text-amber-950 flex items-center gap-1.5 flex-wrap">
+        <p className="font-semibold text-amber-950 flex items-center gap-2 flex-wrap">
           <span>
-            {bi(
-              `${resolvedModule} Data & Audit Notice:`,
-              `${resolvedModule} তথ্য ও অডিট সতর্কতা:`,
-            )}
+            {bi(`${resolvedModule} Data & Audit Notice:`, `${resolvedModule} তথ্য ও অডিট সতর্কতা:`)}
           </span>
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-amber-200 text-amber-900 uppercase tracking-wide">
-            {bi('Access Logged', 'অ্যাক্সেস লগ করা হচ্ছে (Logged)')}
+          <span className="inline-flex items-center px-2 py-0.5 rounded-none border border-amber-300 text-[11px] font-bold bg-amber-100 text-amber-900 uppercase tracking-wide">
+            {bi('Access Logged', 'অ্যাক্সেস লগ করা হচ্ছে')}
           </span>
         </p>
         <p className="mt-1 text-amber-800 leading-relaxed">

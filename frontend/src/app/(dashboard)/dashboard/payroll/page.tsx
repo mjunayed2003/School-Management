@@ -2,101 +2,38 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  FileTextIcon,
+  LockIcon,
+  XIcon,
+} from '@/components/ui/icons';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import {
+  extractArray,
+  formatBdtFromPoisha,
+  getComponentValue,
+  type DecryptedRunItemRow,
+  type EmployeeLoanItem,
+  type PayrollAssignment,
+  type PayrollRunItem,
+  type PayrollTab,
+  type SalaryComponent,
+  type SalaryStructure,
+  type TeacherOption,
+} from './_components/types';
+import { RunDetailsModal } from './_components/run-details-modal';
 
-type PayrollTab = 'structures' | 'assignments' | 'runs' | 'loans';
-
-interface SalaryComponent {
-  name: string;
-  type: 'BASIC' | 'ALLOWANCE' | 'DEDUCTION';
-  calculation: 'FIXED' | 'PERCENTAGE';
-  value: number;
-}
-
-interface SalaryStructure {
-  id: string;
-  name: string;
-  description?: string | null;
-  components?: SalaryComponent[];
-  isActive?: boolean;
-}
-
-interface TeacherOption {
-  id: string;
-  nameEn?: string;
-  nameBn?: string;
-  designation?: string;
-}
-
-interface PayrollAssignment {
-  id: string;
-  teacherId?: string;
-  teacherNameEn?: string;
-  teacherNameBn?: string;
-  teacher?: { nameEn?: string; nameBn?: string; designation?: string };
-  salaryStructureId?: string | null;
-  salaryStructure?: { name?: string } | null;
-  baseSalaryMinorUnits?: number;
-  baseSalary?: number;
-  paymentMethod?: string;
-  effectiveFrom?: string;
-  isActive?: boolean;
-}
-
-interface PayrollRunItem {
-  id: string;
-  title: string;
-  year: number;
-  month: number;
-  status: string;
-  totalGrossMinorUnits?: number | string;
-  totalNetMinorUnits?: number | string;
-  totalStaffCount?: number;
-  createdAt?: string;
-}
-
-interface EmployeeLoanItem {
-  id: string;
-  loanType: string;
-  principalAmountMinorUnits?: number;
-  principalAmount?: number;
-  remainingBalanceMinorUnits?: number;
-  remainingBalance?: number;
-  totalInstallments?: number;
-  paidInstallments?: number;
-  monthlyInstallmentMinorUnits?: number;
-  monthlyInstallment?: number;
-  status: string;
-  reason?: string | null;
-}
-
-function formatBdtFromPoisha(poisha: number | string | undefined): string {
-  const num = typeof poisha === 'string' ? Number(poisha) : poisha;
-  const safe = typeof num === 'number' && Number.isFinite(num) ? num : 0;
-  const taka = Math.floor(safe / 100);
-  const rem = Math.abs(Math.round(safe % 100));
-  return `৳ ${taka.toLocaleString('en-US')}.${String(rem).padStart(2, '0')}`;
-}
-
-function getComponentValue(
-  components: SalaryComponent[] | undefined,
-  matcher: (c: SalaryComponent) => boolean,
-): number {
-  if (!Array.isArray(components)) return 0;
-  const found = components.find(matcher);
-  return found ? Number(found.value || 0) : 0;
-}
-
-function extractArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const obj = res as Record<string, unknown>;
-    if (Array.isArray(obj.data)) return obj.data as T[];
-    if (Array.isArray(obj.items)) return obj.items as T[];
-  }
-  return [];
-}
+const RUN_STATUS_BADGE: Record<string, string> = {
+  DRAFT: 'bg-slate-100 text-slate-700 border-slate-300',
+  REVIEW: 'bg-amber-50 text-amber-800 border-amber-200',
+  APPROVED: 'bg-[#EDF7EE] text-[#2E7D32] border-[#C8E6C9]',
+  FINALIZED: 'bg-[#2E7D32] text-white border-[#2E7D32]',
+  PAID: 'bg-[#2E7D32] text-white border-[#2E7D32]',
+};
 
 export default function PayrollDashboardPage() {
   const { bi } = useDashboardI18n();
@@ -113,6 +50,11 @@ export default function PayrollDashboardPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Run Details Modal state
+  const [inspectingRun, setInspectingRun] = useState<PayrollRunItem | null>(null);
+  const [inspectItems, setInspectItems] = useState<DecryptedRunItemRow[]>([]);
+  const [loadingRunDetails, setLoadingRunDetails] = useState(false);
+
   // Tab 1: Create Salary Structure form
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -120,6 +62,7 @@ export default function PayrollDashboardPage() {
   const [houseRentBdt, setHouseRentBdt] = useState('');
   const [medicalBdt, setMedicalBdt] = useState('');
   const [conveyanceBdt, setConveyanceBdt] = useState('');
+  const [pfDeductionBdt, setPfDeductionBdt] = useState('');
 
   // Tab 2: Assign Salary form
   const [assignTeacherId, setAssignTeacherId] = useState('');
@@ -143,6 +86,7 @@ export default function PayrollDashboardPage() {
     `Monthly Payroll - ${now.toLocaleString('en-US', { month: 'long' })} ${now.getFullYear()}`,
   );
   const [busyRunId, setBusyRunId] = useState<string | null>(null);
+  const [exportFormatByRun, setExportFormatByRun] = useState<Record<string, string>>({});
 
   // Tab 4: Loans & Advances form
   const [loanTeacherId, setLoanTeacherId] = useState('');
@@ -153,7 +97,7 @@ export default function PayrollDashboardPage() {
   const [loanInstallments, setLoanInstallments] = useState('6');
   const [loanReason, setLoanReason] = useState('');
 
-  const showMessage = (type: 'success' | 'error', msg: string) => {
+  const showMessage = useCallback((type: 'success' | 'error', msg: string) => {
     if (type === 'success') {
       setSuccess(msg);
       setError(null);
@@ -161,7 +105,7 @@ export default function PayrollDashboardPage() {
       setError(msg);
       setSuccess(null);
     }
-  };
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -180,8 +124,10 @@ export default function PayrollDashboardPage() {
       if (tRes.status === 'fulfilled') {
         const tList = extractArray<TeacherOption>(tRes.value);
         setTeachers(tList);
-        if (tList.length > 0 && !assignTeacherId) setAssignTeacherId(tList[0]!.id);
-        if (tList.length > 0 && !loanTeacherId) setLoanTeacherId(tList[0]!.id);
+        if (tList.length > 0) {
+          setAssignTeacherId((prev) => prev || tList[0]!.id);
+          setLoanTeacherId((prev) => prev || tList[0]!.id);
+        }
       }
 
       if (sRes.status === 'rejected' && aRes.status === 'rejected') {
@@ -195,20 +141,26 @@ export default function PayrollDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [bi, assignTeacherId, loanTeacherId]);
+  }, [bi]);
 
-  const loadTeacherLoans = useCallback(async (teacherId: string) => {
-    if (!teacherId) {
-      setTeacherLoans([]);
-      return;
-    }
-    try {
-      const res = await apiClient.get<unknown>(`/api/v1/payroll/loans/teacher/${teacherId}`);
-      setTeacherLoans(extractArray<EmployeeLoanItem>(res));
-    } catch {
-      setTeacherLoans([]);
-    }
-  }, []);
+  const loadTeacherLoans = useCallback(
+    async (teacherId: string) => {
+      if (!teacherId) {
+        setTeacherLoans([]);
+        return;
+      }
+      try {
+        const res = await apiClient.get<unknown>(`/api/v1/payroll/loans/teacher/${teacherId}`);
+        setTeacherLoans(extractArray<EmployeeLoanItem>(res));
+      } catch (err) {
+        setTeacherLoans([]);
+        if (err instanceof ApiClientError && err.status !== 404) {
+          showMessage('error', err.userMessage);
+        }
+      }
+    },
+    [showMessage],
+  );
 
   useEffect(() => {
     void loadData();
@@ -220,7 +172,7 @@ export default function PayrollDashboardPage() {
     }
   }, [activeTab, loanTeacherId, loadTeacherLoans]);
 
-  // 1. Create Salary Structure (matches CreateSalaryStructureDto: { name, description?, components[] })
+  // 1. Create & Toggle Salary Structure
   const handleCreateStructure = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
@@ -260,6 +212,14 @@ export default function PayrollDashboardPage() {
           value: Math.round(Number(conveyanceBdt) * 100),
         });
       }
+      if (Number(pfDeductionBdt) > 0) {
+        components.push({
+          name: 'Provident Fund',
+          type: 'DEDUCTION',
+          calculation: 'FIXED',
+          value: Math.round(Number(pfDeductionBdt) * 100),
+        });
+      }
 
       await apiClient.post('/api/v1/payroll/structures', {
         name: name.trim(),
@@ -273,6 +233,7 @@ export default function PayrollDashboardPage() {
       setHouseRentBdt('');
       setMedicalBdt('');
       setConveyanceBdt('');
+      setPfDeductionBdt('');
       showMessage(
         'success',
         bi('Salary structure created successfully.', 'বেতন কাঠামো সফলভাবে তৈরি হয়েছে।'),
@@ -290,17 +251,62 @@ export default function PayrollDashboardPage() {
     }
   };
 
-  // 2. Assign Salary to Teacher (matches AssignSalaryDto)
+  const handleToggleStructureActive = async (structure: SalaryStructure) => {
+    try {
+      await apiClient.put(`/api/v1/payroll/structures/${structure.id}`, {
+        isActive: !structure.isActive,
+      });
+      showMessage(
+        'success',
+        bi('Salary structure status updated.', 'বেতন কাঠামোর স্ট্যাটাস আপডেট হয়েছে।'),
+      );
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to update salary structure.', 'বেতন কাঠামো আপডেট ব্যর্থ হয়েছে।'),
+      );
+    }
+  };
+
+  // 2. Assign Salary to Teacher (also copies allowances & deductions from selected structure)
   const handleAssignSalary = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!assignTeacherId) return;
     setSubmitting(true);
     try {
+      const selectedStruct = structures.find((s) => s.id === assignStructureId);
+      const baseMinor = Math.round((Number(assignBaseBdt) || 0) * 100);
+      const allowances =
+        selectedStruct?.components
+          ?.filter((c) => c.type === 'ALLOWANCE')
+          .map((c) => ({
+            name: c.name,
+            amountMinorUnits:
+              c.calculation === 'PERCENTAGE'
+                ? Math.round((baseMinor * Number(c.value || 0)) / 100)
+                : Math.round(Number(c.value || 0)),
+          })) ?? [];
+      const deductions =
+        selectedStruct?.components
+          ?.filter((c) => c.type === 'DEDUCTION')
+          .map((c) => ({
+            name: c.name,
+            amountMinorUnits:
+              c.calculation === 'PERCENTAGE'
+                ? Math.round((baseMinor * Number(c.value || 0)) / 100)
+                : Math.round(Number(c.value || 0)),
+          })) ?? [];
+
       await apiClient.post('/api/v1/payroll/assignments', {
         teacherId: assignTeacherId,
         ...(assignStructureId ? { salaryStructureId: assignStructureId } : {}),
         effectiveFrom: assignEffectiveFrom,
-        baseSalaryMinorUnits: Math.round((Number(assignBaseBdt) || 0) * 100),
+        baseSalaryMinorUnits: baseMinor,
+        ...(allowances.length > 0 ? { allowances } : {}),
+        ...(deductions.length > 0 ? { deductions } : {}),
         paymentMethod: assignPaymentMethod,
         ...(assignBankName.trim() ? { bankName: assignBankName.trim() } : {}),
         ...(assignBankAccount.trim() ? { bankAccountNumber: assignBankAccount.trim() } : {}),
@@ -327,7 +333,7 @@ export default function PayrollDashboardPage() {
     }
   };
 
-  // 3. Draft Monthly Payroll Run
+  // 3. Draft Monthly Payroll Run & Lifecycle Actions
   const handleDraftRun = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!runTitle.trim()) return;
@@ -377,6 +383,84 @@ export default function PayrollDashboardPage() {
     }
   };
 
+  const handleInspectRun = async (run: PayrollRunItem) => {
+    setInspectingRun(run);
+    setLoadingRunDetails(true);
+    try {
+      const detail = await apiClient.get<{ run?: PayrollRunItem; items?: DecryptedRunItemRow[] }>(
+        `/api/v1/payroll/runs/${run.id}`,
+      );
+      if (detail.run) setInspectingRun(detail.run);
+      setInspectItems(detail.items ?? []);
+    } catch (err) {
+      setInspectItems([]);
+      showMessage(
+        'error',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to load run breakdown.', 'বেতনের বিস্তারিত তালিকা লোড ব্যর্থ হয়েছে।'),
+      );
+    } finally {
+      setLoadingRunDetails(false);
+    }
+  };
+
+  const handleAddAdjustment = async (payload: {
+    teacherId: string;
+    adjustmentAmountMinorUnits: number;
+    adjustmentReason: string;
+  }) => {
+    if (!inspectingRun) return;
+    try {
+      await apiClient.post(`/api/v1/payroll/runs/${inspectingRun.id}/adjust`, payload);
+      showMessage('success', bi('Adjustment applied.', 'সমন্বয় সংরক্ষণ করা হয়েছে।'));
+      await Promise.all([handleInspectRun(inspectingRun), loadData()]);
+    } catch (err) {
+      showMessage(
+        'error',
+        err instanceof ApiClientError
+          ? err.userMessage
+          : bi('Failed to apply adjustment.', 'সমন্বয় সংরক্ষণ ব্যর্থ হয়েছে।'),
+      );
+    }
+  };
+
+  const handleExportRun = async (run: PayrollRunItem) => {
+    const format = exportFormatByRun[run.id] ?? 'BEFTN';
+    try {
+      const res = await fetch(
+        `/api/v1/payroll/runs/${encodeURIComponent(run.id)}/export?format=${encodeURIComponent(format)}`,
+        { credentials: 'include' },
+      );
+      if (!res.ok) {
+        let errText = bi('Export failed.', 'এক্সপোর্ট ব্যর্থ হয়েছে।');
+        try {
+          const json = (await res.json()) as { message?: string };
+          if (json.message) errText = json.message;
+        } catch {
+          // ignore non-json error body
+        }
+        showMessage('error', errText);
+        return;
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `payroll_${format.toLowerCase()}_${run.year}_${run.month}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      showMessage(
+        'success',
+        bi(`${format} payout file exported.`, `${format} ফাইল ডাউনলোড হয়েছে।`),
+      );
+    } catch {
+      showMessage('error', bi('Failed to export payout file.', 'পেমেন্ট ফাইল এক্সপোর্ট ব্যর্থ হয়েছে।'));
+    }
+  };
+
   // 4. Create Employee Loan / Advance
   const handleCreateLoan = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -417,14 +501,14 @@ export default function PayrollDashboardPage() {
     <Can
       anyPermissions={['payroll.read', 'payroll.manage', 'payroll.run', 'hr.staff.manage']}
       fallback={
-        <div className="p-6 bg-white rounded-2xl border border-slate-200 text-sm text-rose-700">
+        <div className="p-6 bg-white rounded-none border border-slate-200 text-sm text-rose-700">
           {bi('You do not have permission to view Payroll.', 'পেরোল দেখার অনুমতি আপনার নেই।')}
         </div>
       }
     >
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+      <div className="space-y-5 max-w-7xl mx-auto">
+        {/* Header Card */}
+        <div className="bg-white p-5 rounded-none border border-slate-200 shadow-[0_1px_2px_rgba(16,24,40,0.04)] space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
@@ -432,50 +516,56 @@ export default function PayrollDashboardPage() {
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 {bi(
-                  'Configure salary structures, assign teacher/staff pay, process monthly payroll runs, and manage advances.',
-                  'বেতন কাঠামো তৈরি, স্টাফদের বেতন নির্ধারণ, মাসিক পেরোল রান এবং অগ্রিম/লোন পরিচালনা করুন।',
+                  'Configure salary structures, assign encrypted pay scales, process two-person monthly payroll runs, and manage advances.',
+                  'বেতন কাঠামো তৈরি, এনক্রিপ্টেড বেতন নির্ধারণ, দ্বৈত-অনুমোদন পেরোল রান এবং অগ্রিম/লোন পরিচালনা করুন।',
                 )}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => void loadData()}
-              className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700"
-            >
-              {bi('Refresh', 'রিফ্রেশ')}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-none border border-[#C8E6C9] text-xs font-semibold bg-[#EDF7EE] text-[#2E7D32]">
+                <LockIcon className="w-3.5 h-3.5" />
+                <span>{bi('Encrypted AES-256-GCM', 'সুরক্ষিত ও এনক্রিপ্টেড')}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                className="px-3.5 py-1.5 rounded-none border border-slate-300 bg-white hover:bg-[#EDF7EE] hover:text-[#2E7D32] hover:border-[#2E7D32] text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+              >
+                {bi('Refresh', 'রিফ্রেশ')}
+              </button>
+            </div>
           </div>
 
           {/* KPI Summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="text-xs text-slate-500 font-semibold">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+            <div className="p-3.5 bg-slate-50/70 rounded-none border border-slate-200">
+              <span className="text-[11px] uppercase text-slate-500 font-bold">
                 {bi('Salary Structures', 'বেতন কাঠামো')}
               </span>
-              <p className="text-2xl font-bold text-slate-900 mt-1">
+              <p className="text-2xl font-bold text-slate-900 mt-0.5">
                 {loading ? '...' : structures.length}
               </p>
             </div>
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="text-xs text-slate-500 font-semibold">
+            <div className="p-3.5 bg-slate-50/70 rounded-none border border-slate-200">
+              <span className="text-[11px] uppercase text-slate-500 font-bold">
                 {bi('Active Staff Assignments', 'সক্রিয় স্টাফ অ্যাসাইনমেন্ট')}
               </span>
-              <p className="text-2xl font-bold text-slate-900 mt-1">
+              <p className="text-2xl font-bold text-[#2E7D32] mt-0.5">
                 {loading ? '...' : assignments.length}
               </p>
             </div>
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="text-xs text-slate-500 font-semibold">
+            <div className="p-3.5 bg-slate-50/70 rounded-none border border-slate-200">
+              <span className="text-[11px] uppercase text-slate-500 font-bold">
                 {bi('Monthly Payroll Runs', 'মাসিক পেরোল রান')}
               </span>
-              <p className="text-2xl font-bold text-slate-900 mt-1">
+              <p className="text-2xl font-bold text-slate-900 mt-0.5">
                 {loading ? '...' : runs.length}
               </p>
             </div>
           </div>
 
-          {/* Tabs */}
-          <div className="flex overflow-x-auto gap-2 border-b border-slate-200 pt-2">
+          {/* Boxed Tabs (PeopleDesk Green) */}
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-200 pt-3">
             {(
               [
                 { id: 'structures', label: bi('1. Salary Structures', '১. বেতন কাঠামো') },
@@ -486,47 +576,70 @@ export default function PayrollDashboardPage() {
                 { id: 'runs', label: bi('3. Monthly Payroll Runs', '৩. মাসিক বেতন রান') },
                 { id: 'loans', label: bi('4. Loans & Advances', '৪. লোন ও অগ্রিম') },
               ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
-                  activeTab === tab.id
-                    ? 'border-emerald-600 text-emerald-700 font-semibold'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            ).map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3.5 py-2 text-xs font-semibold rounded-none border transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-[#EDF7EE] hover:text-[#2E7D32] hover:border-[#C8E6C9]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-            {error}
+          <div className="p-3.5 rounded-none bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
         {success && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-            {success}
+          <div className="p-3.5 rounded-none bg-[#EDF7EE] border border-[#C8E6C9] text-xs font-medium text-[#2E7D32] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              <span>{success}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccess(null)}
+              className="opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
         {/* TAB 1: SALARY STRUCTURES */}
         {activeTab === 'structures' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <form
-              onSubmit={handleCreateStructure}
-              className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
+              onSubmit={(e) => void handleCreateStructure(e)}
+              className="bg-white p-5 rounded-none border border-slate-200 space-y-4"
             >
               <h2 className="text-sm font-bold text-slate-900">
                 {bi('Create Salary Structure', 'নতুন বেতন কাঠামো তৈরি করুন')}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Structure Name *', 'কাঠামোর নাম *')}
                   </label>
                   <input
@@ -535,11 +648,11 @@ export default function PayrollDashboardPage() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder={bi('e.g. Senior Teacher', 'যেমন: সিনিয়র শিক্ষক')}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Description (Optional)', 'বিবরণ (ঐচ্ছিক)')}
                   </label>
                   <input
@@ -550,11 +663,11 @@ export default function PayrollDashboardPage() {
                       'Short description of this pay scale',
                       'এই বেতন কাঠামোর সংক্ষিপ্ত বিবরণ',
                     )}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Basic Salary (BDT) *', 'মূল বেতন (টাকা) *')}
                   </label>
                   <input
@@ -564,11 +677,11 @@ export default function PayrollDashboardPage() {
                     value={basicBdt}
                     onChange={(e) => setBasicBdt(e.target.value)}
                     placeholder="20000"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('House Rent Allowance (BDT)', 'বাড়ি ভাড়া ভাতা (টাকা)')}
                   </label>
                   <input
@@ -577,11 +690,11 @@ export default function PayrollDashboardPage() {
                     value={houseRentBdt}
                     onChange={(e) => setHouseRentBdt(e.target.value)}
                     placeholder="5000"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Medical Allowance (BDT)', 'চিকিৎসা ভাতা (টাকা)')}
                   </label>
                   <input
@@ -590,11 +703,11 @@ export default function PayrollDashboardPage() {
                     value={medicalBdt}
                     onChange={(e) => setMedicalBdt(e.target.value)}
                     placeholder="1500"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Conveyance Allowance (BDT)', 'যাতায়াত ভাতা (টাকা)')}
                   </label>
                   <input
@@ -603,14 +716,27 @@ export default function PayrollDashboardPage() {
                     value={conveyanceBdt}
                     onChange={(e) => setConveyanceBdt(e.target.value)}
                     placeholder="1000"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                    {bi('PF Deduction (BDT)', 'প্রভিডেন্ট ফান্ড কর্তন (টাকা)')}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={pfDeductionBdt}
+                    onChange={(e) => setPfDeductionBdt(e.target.value)}
+                    placeholder="500"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
               </div>
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                className="px-4 py-2 rounded-none bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {submitting
                   ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
@@ -618,7 +744,7 @@ export default function PayrollDashboardPage() {
               </button>
             </form>
 
-            <div className="bg-white p-6 rounded-2xl border border-slate-200">
+            <div className="bg-white p-5 rounded-none border border-slate-200">
               <h2 className="text-sm font-bold text-slate-900 mb-3">
                 {bi('Configured Salary Structures', 'সংরক্ষিত বেতন কাঠামো')}
               </h2>
@@ -629,14 +755,17 @@ export default function PayrollDashboardPage() {
                   {bi('No salary structures configured yet.', 'এখনও কোনো বেতন কাঠামো তৈরি হয়নি।')}
                 </p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto border border-slate-200">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 border-b">
+                    <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200">
                       <tr>
                         <th className="py-2.5 px-3">{bi('Name', 'নাম')}</th>
                         <th className="py-2.5 px-3">{bi('Basic', 'মূল বেতন')}</th>
-                        <th className="py-2.5 px-3">{bi('Allowances', 'ভাতা সমূহ')}</th>
-                        <th className="py-2.5 px-3">{bi('Gross Total', 'মোট বেতন')}</th>
+                        <th className="py-2.5 px-3">{bi('Allowances', 'ভাতা')}</th>
+                        <th className="py-2.5 px-3">{bi('Deductions', 'কর্তন')}</th>
+                        <th className="py-2.5 px-3">{bi('Net Estimate', 'প্রাক্কলিত নিট')}</th>
+                        <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
+                        <th className="py-2.5 px-3 text-right">{bi('Action', 'অ্যাকশন')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -645,18 +774,52 @@ export default function PayrollDashboardPage() {
                         const allowances = (s.components ?? [])
                           .filter((c) => c.type === 'ALLOWANCE' && c.calculation === 'FIXED')
                           .reduce((sum, c) => sum + Number(c.value || 0), 0);
+                        const deductions = (s.components ?? [])
+                          .filter((c) => c.type === 'DEDUCTION' && c.calculation === 'FIXED')
+                          .reduce((sum, c) => sum + Number(c.value || 0), 0);
                         return (
-                          <tr key={s.id}>
-                            <td className="py-2.5 px-3 font-medium text-slate-900">
+                          <tr key={s.id} className="hover:bg-[#EDF7EE]/40">
+                            <td className="py-2.5 px-3 font-semibold text-slate-900">
                               {s.name}
                               {s.description && (
-                                <div className="text-[11px] text-slate-500">{s.description}</div>
+                                <div className="text-[11px] font-normal text-slate-500">
+                                  {s.description}
+                                </div>
                               )}
                             </td>
-                            <td className="py-2.5 px-3">{formatBdtFromPoisha(basic)}</td>
-                            <td className="py-2.5 px-3">{formatBdtFromPoisha(allowances)}</td>
-                            <td className="py-2.5 px-3 font-semibold text-emerald-700">
-                              {formatBdtFromPoisha(basic + allowances)}
+                            <td className="py-2.5 px-3 font-mono">{formatBdtFromPoisha(basic)}</td>
+                            <td className="py-2.5 px-3 font-mono">
+                              {formatBdtFromPoisha(allowances)}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-rose-700">
+                              {formatBdtFromPoisha(deductions)}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-[#2E7D32]">
+                              {formatBdtFromPoisha(basic + allowances - deductions)}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span
+                                className={`px-2 py-0.5 text-[11px] font-semibold rounded-none border ${
+                                  s.isActive !== false
+                                    ? 'bg-[#EDF7EE] text-[#2E7D32] border-[#C8E6C9]'
+                                    : 'bg-slate-100 text-slate-600 border-slate-300'
+                                }`}
+                              >
+                                {s.isActive !== false
+                                  ? bi('ACTIVE', 'সক্রিয়')
+                                  : bi('INACTIVE', 'নিষ্ক্রিয়')}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleStructureActive(s)}
+                                className="px-2.5 py-1 text-[11px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 rounded-none text-slate-700 cursor-pointer"
+                              >
+                                {s.isActive !== false
+                                  ? bi('Deactivate', 'নিষ্ক্রিয়')
+                                  : bi('Activate', 'সক্রিয় করুন')}
+                              </button>
                             </td>
                           </tr>
                         );
@@ -671,24 +834,24 @@ export default function PayrollDashboardPage() {
 
         {/* TAB 2: STAFF SALARY ASSIGNMENT */}
         {activeTab === 'assignments' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <form
-              onSubmit={handleAssignSalary}
-              className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
+              onSubmit={(e) => void handleAssignSalary(e)}
+              className="bg-white p-5 rounded-none border border-slate-200 space-y-4"
             >
               <h2 className="text-sm font-bold text-slate-900">
                 {bi('Assign Salary to Teacher / Staff', 'শিক্ষক / স্টাফের বেতন নির্ধারণ করুন')}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Select Teacher *', 'শিক্ষক নির্বাচন করুন *')}
                   </label>
                   <select
                     required
                     value={assignTeacherId}
                     onChange={(e) => setAssignTeacherId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs bg-white"
                   >
                     {teachers.length === 0 ? (
                       <option value="">{bi('No teachers found', 'কোনো শিক্ষক নেই')}</option>
@@ -702,7 +865,7 @@ export default function PayrollDashboardPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Salary Structure (Optional)', 'বেতন কাঠামো (ঐচ্ছিক)')}
                   </label>
                   <select
@@ -719,7 +882,7 @@ export default function PayrollDashboardPage() {
                         if (basic > 0) setAssignBaseBdt(String(Math.round(basic / 100)));
                       }
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs bg-white"
                   >
                     <option value="">
                       {bi('-- Custom Base Salary --', '-- কাস্টম মূল বেতন --')}
@@ -732,7 +895,7 @@ export default function PayrollDashboardPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Base Salary (BDT) *', 'মূল বেতন (টাকা) *')}
                   </label>
                   <input
@@ -742,11 +905,11 @@ export default function PayrollDashboardPage() {
                     value={assignBaseBdt}
                     onChange={(e) => setAssignBaseBdt(e.target.value)}
                     placeholder="25000"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Effective From *', 'কার্যকর তারিখ *')}
                   </label>
                   <input
@@ -754,11 +917,11 @@ export default function PayrollDashboardPage() {
                     required
                     value={assignEffectiveFrom}
                     onChange={(e) => setAssignEffectiveFrom(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Payment Method *', 'পেমেন্ট মাধ্যম *')}
                   </label>
                   <select
@@ -766,7 +929,7 @@ export default function PayrollDashboardPage() {
                     onChange={(e) =>
                       setAssignPaymentMethod(e.target.value as typeof assignPaymentMethod)
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs bg-white"
                   >
                     <option value="BANK_TRANSFER">Bank Transfer (BEFTN)</option>
                     <option value="BKASH">bKash</option>
@@ -778,38 +941,38 @@ export default function PayrollDashboardPage() {
                 {assignPaymentMethod === 'BANK_TRANSFER' ? (
                   <>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                         {bi('Bank Name', 'ব্যাংকের নাম')}
                       </label>
                       <input
                         value={assignBankName}
                         onChange={(e) => setAssignBankName(e.target.value)}
                         placeholder="Dutch-Bangla Bank"
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                        className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                         {bi('Account Number', 'অ্যাকাউন্ট নম্বর')}
                       </label>
                       <input
                         value={assignBankAccount}
                         onChange={(e) => setAssignBankAccount(e.target.value)}
                         placeholder="101.151.12345"
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                        className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                       />
                     </div>
                   </>
                 ) : assignPaymentMethod !== 'CASH' ? (
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                       {bi('Mobile Wallet Number', 'মোবাইল ওয়ালেট নম্বর')}
                     </label>
                     <input
                       value={assignMobileWallet}
                       onChange={(e) => setAssignMobileWallet(e.target.value)}
                       placeholder="017XXXXXXXX"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                      className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                     />
                   </div>
                 ) : null}
@@ -817,7 +980,7 @@ export default function PayrollDashboardPage() {
               <button
                 type="submit"
                 disabled={submitting || !assignTeacherId}
-                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                className="px-4 py-2 rounded-none bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {submitting
                   ? bi('Assigning...', 'সংরক্ষণ হচ্ছে...')
@@ -825,7 +988,7 @@ export default function PayrollDashboardPage() {
               </button>
             </form>
 
-            <div className="bg-white p-6 rounded-2xl border border-slate-200">
+            <div className="bg-white p-5 rounded-none border border-slate-200">
               <h2 className="text-sm font-bold text-slate-900 mb-3">
                 {bi('Active Staff Salary Assignments', 'সক্রিয় বেতন অ্যাসাইনমেন্ট তালিকা')}
               </h2>
@@ -834,11 +997,12 @@ export default function PayrollDashboardPage() {
                   {bi('No staff salaries assigned yet.', 'এখনও কোনো স্টাফের বেতন নির্ধারণ হয়নি।')}
                 </p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto border border-slate-200">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 border-b">
+                    <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200">
                       <tr>
                         <th className="py-2.5 px-3">{bi('Teacher / Staff', 'শিক্ষক / স্টাফ')}</th>
+                        <th className="py-2.5 px-3">{bi('Scale', 'কাঠামো')}</th>
                         <th className="py-2.5 px-3">{bi('Base Salary', 'মূল বেতন')}</th>
                         <th className="py-2.5 px-3">{bi('Payment Method', 'মাধ্যম')}</th>
                         <th className="py-2.5 px-3">{bi('Effective From', 'কার্যকর তারিখ')}</th>
@@ -846,19 +1010,31 @@ export default function PayrollDashboardPage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {assignments.map((a) => (
-                        <tr key={a.id}>
-                          <td className="py-2.5 px-3 font-medium text-slate-900">
-                            {a.teacherNameEn ||
-                              a.teacher?.nameEn ||
-                              a.teacherNameBn ||
-                              a.teacher?.nameBn ||
-                              a.teacherId}
+                        <tr key={a.id} className="hover:bg-[#EDF7EE]/40">
+                          <td className="py-2.5 px-3 font-semibold text-slate-900">
+                            <div>
+                              {a.teacherNameEn ||
+                                a.teacher?.nameEn ||
+                                a.teacherNameBn ||
+                                a.teacher?.nameBn ||
+                                a.teacherId}
+                            </div>
+                            {(a.designation || a.teacher?.designation) && (
+                              <div className="text-[11px] font-normal text-slate-500">
+                                {a.designation ?? a.teacher?.designation}
+                              </div>
+                            )}
                           </td>
-                          <td className="py-2.5 px-3 font-semibold text-emerald-700">
+                          <td className="py-2.5 px-3 text-slate-600">
+                            {a.salaryStructureName ??
+                              a.salaryStructure?.name ??
+                              bi('Custom', 'কাস্টম')}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-[#2E7D32]">
                             {formatBdtFromPoisha(a.baseSalaryMinorUnits ?? a.baseSalary)}
                           </td>
                           <td className="py-2.5 px-3">{a.paymentMethod ?? '-'}</td>
-                          <td className="py-2.5 px-3">
+                          <td className="py-2.5 px-3 font-mono text-slate-600">
                             {a.effectiveFrom ? String(a.effectiveFrom).split('T')[0] : '-'}
                           </td>
                         </tr>
@@ -873,17 +1049,17 @@ export default function PayrollDashboardPage() {
 
         {/* TAB 3: MONTHLY PAYROLL RUNS */}
         {activeTab === 'runs' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <form
-              onSubmit={handleDraftRun}
-              className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
+              onSubmit={(e) => void handleDraftRun(e)}
+              className="bg-white p-5 rounded-none border border-slate-200 space-y-4"
             >
               <h2 className="text-sm font-bold text-slate-900">
                 {bi('Start New Monthly Payroll Run', 'নতুন মাসিক বেতন রান তৈরি করুন')}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Payroll Run Title *', 'পেরোল রানের শিরোনাম *')}
                   </label>
                   <input
@@ -895,17 +1071,17 @@ export default function PayrollDashboardPage() {
                       'e.g. Monthly Payroll - December 2026',
                       'যেমন: মাসিক বেতন - ডিসেম্বর ২০২৬',
                     )}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Month *', 'মাস *')}
                   </label>
                   <select
                     value={runMonth}
                     onChange={(e) => setRunMonth(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs bg-white"
                   >
                     {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                       <option key={m} value={m}>
@@ -915,7 +1091,7 @@ export default function PayrollDashboardPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Year *', 'বছর *')}
                   </label>
                   <input
@@ -924,14 +1100,14 @@ export default function PayrollDashboardPage() {
                     max={2100}
                     value={runYear}
                     onChange={(e) => setRunYear(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
               </div>
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                className="px-4 py-2 rounded-none bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {submitting
                   ? bi('Creating...', 'তৈরি হচ্ছে...')
@@ -939,10 +1115,18 @@ export default function PayrollDashboardPage() {
               </button>
             </form>
 
-            <div className="bg-white p-6 rounded-2xl border border-slate-200">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">
-                {bi('Payroll Runs History & Workflow', 'পেরোল রান ইতিহাস ও অনুমোদন')}
-              </h2>
+            <div className="bg-white p-5 rounded-none border border-slate-200 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900">
+                  {bi('Payroll Runs History & Approval', 'পেরোল রান ইতিহাস ও অনুমোদন')}
+                </h2>
+                <span className="text-[11px] text-slate-500">
+                  {bi(
+                    'Two-person rule: Preparer (Calculate) and Approver must be separate users.',
+                    'দ্বৈত নীতি: বেতন প্রস্তুতকারী এবং চূড়ান্ত অনুমোদনকারী ভিন্ন ব্যক্তি হতে হবে।',
+                  )}
+                </span>
+              </div>
               {runs.length === 0 ? (
                 <p className="text-xs text-slate-500">
                   {bi(
@@ -951,72 +1135,116 @@ export default function PayrollDashboardPage() {
                   )}
                 </p>
               ) : (
-                <div className="space-y-3">
-                  {runs.map((run) => (
-                    <div
-                      key={run.id}
-                      className="p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm text-slate-900">{run.title}</span>
-                          <span className="px-2 py-0.5 text-[11px] rounded-full bg-slate-100 text-slate-700 font-semibold">
-                            {run.status}
-                          </span>
+                <div className="space-y-2.5">
+                  {runs.map((run) => {
+                    const gross = run.totalGrossSalary ?? run.totalGrossMinorUnits ?? 0;
+                    const net = run.totalNetSalary ?? run.totalNetMinorUnits ?? 0;
+                    const ded = run.totalDeductions ?? 0;
+                    return (
+                      <div
+                        key={run.id}
+                        className="p-4 rounded-none border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:border-[#2E7D32]/40 transition-colors"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-sm text-slate-900">
+                              {run.title}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 text-[10px] rounded-none border font-bold ${
+                                RUN_STATUS_BADGE[run.status] ??
+                                'bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {run.status}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-1 font-mono">
+                            {run.month}/{run.year} · {bi('Gross:', 'মোট:')}{' '}
+                            {formatBdtFromPoisha(gross)} · {bi('Deductions:', 'কর্তন:')}{' '}
+                            {formatBdtFromPoisha(ded)} ·{' '}
+                            <strong className="text-[#2E7D32]">
+                              {bi('Net Payable:', 'মোট প্রদেয়:')} {formatBdtFromPoisha(net)}
+                            </strong>
+                          </p>
                         </div>
-                        <p className="text-xs text-slate-500 mt-1">
-                          {run.month}/{run.year} • {bi('Net Payable', 'মোট প্রদেয়')}:{' '}
-                          <strong className="text-emerald-700">
-                            {formatBdtFromPoisha(run.totalNetMinorUnits)}
-                          </strong>
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {(run.status === 'DRAFT' || run.status === 'REVIEW') && (
+                            <button
+                              type="button"
+                              disabled={busyRunId === run.id}
+                              onClick={() => void handleRunAction(run.id, 'calculate')}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-none border border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE] hover:bg-[#2E7D32] hover:text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              {run.status === 'DRAFT'
+                                ? bi('1. Calculate', '১. হিসাব করুন')
+                                : bi('Recalculate', 'পুনরায় হিসাব')}
+                            </button>
+                          )}
+                          {run.status === 'REVIEW' && (
+                            <button
+                              type="button"
+                              disabled={busyRunId === run.id}
+                              onClick={() => void handleRunAction(run.id, 'approve')}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-none bg-[#2E7D32] hover:bg-[#256628] text-white inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                            >
+                              <CheckIcon className="w-3.5 h-3.5" />
+                              <span>{bi('2. Approve', '২. অনুমোদন করুন')}</span>
+                            </button>
+                          )}
+                          {run.status === 'APPROVED' && (
+                            <button
+                              type="button"
+                              disabled={busyRunId === run.id}
+                              onClick={() => void handleRunAction(run.id, 'finalize')}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-none bg-slate-900 hover:bg-slate-800 text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              {bi('3. Finalize & Lock', '৩. চূড়ান্ত ও লক করুন')}
+                            </button>
+                          )}
+                          {run.status !== 'DRAFT' && (
+                            <button
+                              type="button"
+                              onClick={() => void handleInspectRun(run)}
+                              className="px-3 py-1.5 text-xs font-semibold rounded-none border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <FileTextIcon className="w-3.5 h-3.5" />
+                              <span>{bi('Breakdown & Payslips', 'বিস্তারিত ও পে-স্লিপ')}</span>
+                            </button>
+                          )}
+                          {(run.status === 'APPROVED' ||
+                            run.status === 'FINALIZED' ||
+                            run.status === 'PAID') && (
+                            <div className="inline-flex items-center border border-slate-300 rounded-none bg-white">
+                              <select
+                                value={exportFormatByRun[run.id] ?? 'BEFTN'}
+                                onChange={(e) =>
+                                  setExportFormatByRun((prev) => ({
+                                    ...prev,
+                                    [run.id]: e.target.value,
+                                  }))
+                                }
+                                className="px-2 py-1.5 text-xs bg-white border-r border-slate-300"
+                              >
+                                <option value="BEFTN">BEFTN</option>
+                                <option value="NPSB">NPSB</option>
+                                <option value="BKASH">bKash</option>
+                                <option value="NAGAD">Nagad</option>
+                                <option value="ROCKET">Rocket</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => void handleExportRun(run)}
+                                className="px-2.5 py-1.5 text-xs font-semibold text-[#2E7D32] hover:bg-[#EDF7EE] cursor-pointer"
+                              >
+                                {bi('Export CSV', 'এক্সপোর্ট')}
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {(run.status === 'DRAFT' || run.status === 'CALCULATED') && (
-                          <button
-                            type="button"
-                            disabled={busyRunId === run.id}
-                            onClick={() => void handleRunAction(run.id, 'calculate')}
-                            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                          >
-                            {bi('1. Calculate', '১. হিসাব করুন')}
-                          </button>
-                        )}
-                        {run.status === 'CALCULATED' && (
-                          <button
-                            type="button"
-                            disabled={busyRunId === run.id}
-                            onClick={() => void handleRunAction(run.id, 'approve')}
-                            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
-                          >
-                            {bi('2. Approve', '২. অনুমোদন করুন')}
-                          </button>
-                        )}
-                        {run.status === 'APPROVED' && (
-                          <button
-                            type="button"
-                            disabled={busyRunId === run.id}
-                            onClick={() => void handleRunAction(run.id, 'finalize')}
-                            className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
-                          >
-                            {bi('3. Finalize & Lock', '৩. চূড়ান্ত ও লক করুন')}
-                          </button>
-                        )}
-                        {(run.status === 'APPROVED' ||
-                          run.status === 'FINALIZED' ||
-                          run.status === 'PAID') && (
-                          <a
-                            href={`/api/v1/payroll/runs/${run.id}/export?format=BEFTN`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
-                          >
-                            {bi('Export BEFTN', 'BEFTN ডাউনলোড')}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1025,24 +1253,24 @@ export default function PayrollDashboardPage() {
 
         {/* TAB 4: LOANS & ADVANCES */}
         {activeTab === 'loans' && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <form
-              onSubmit={handleCreateLoan}
-              className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
+              onSubmit={(e) => void handleCreateLoan(e)}
+              className="bg-white p-5 rounded-none border border-slate-200 space-y-4"
             >
               <h2 className="text-sm font-bold text-slate-900">
                 {bi('Record Employee Loan / Salary Advance', 'কর্মচারী লোন / বেতন অগ্রিম যোগ করুন')}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Select Teacher *', 'শিক্ষক নির্বাচন করুন *')}
                   </label>
                   <select
                     required
                     value={loanTeacherId}
                     onChange={(e) => setLoanTeacherId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs bg-white"
                   >
                     {teachers.length === 0 ? (
                       <option value="">{bi('No teachers found', 'কোনো শিক্ষক নেই')}</option>
@@ -1056,13 +1284,13 @@ export default function PayrollDashboardPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Loan / Advance Type *', 'লোন / অগ্রিমের ধরন *')}
                   </label>
                   <select
                     value={loanType}
                     onChange={(e) => setLoanType(e.target.value as typeof loanType)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs bg-white"
                   >
                     <option value="SALARY_ADVANCE">Salary Advance</option>
                     <option value="PROVIDENT_FUND_LOAN">Provident Fund Loan</option>
@@ -1071,7 +1299,7 @@ export default function PayrollDashboardPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Principal Amount (BDT) *', 'মোট লোন (টাকা) *')}
                   </label>
                   <input
@@ -1081,11 +1309,11 @@ export default function PayrollDashboardPage() {
                     value={loanPrincipalBdt}
                     onChange={(e) => setLoanPrincipalBdt(e.target.value)}
                     placeholder="10000"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Installments (Months) *', 'কিস্তির সংখ্যা (মাস) *')}
                   </label>
                   <input
@@ -1096,11 +1324,11 @@ export default function PayrollDashboardPage() {
                     value={loanInstallments}
                     onChange={(e) => setLoanInstallments(e.target.value)}
                     placeholder="6"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     {bi('Reason / Notes (Optional)', 'কারণ / মন্তব্য (ঐচ্ছিক)')}
                   </label>
                   <input
@@ -1108,14 +1336,14 @@ export default function PayrollDashboardPage() {
                     value={loanReason}
                     onChange={(e) => setLoanReason(e.target.value)}
                     placeholder={bi('e.g. Medical emergency advance', 'যেমন: জরুরি চিকিৎসা অগ্রিম')}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-none border border-slate-300 text-xs"
                   />
                 </div>
               </div>
               <button
                 type="submit"
                 disabled={submitting || !loanTeacherId}
-                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                className="px-4 py-2 rounded-none bg-[#2E7D32] hover:bg-[#256628] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {submitting
                   ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
@@ -1123,7 +1351,7 @@ export default function PayrollDashboardPage() {
               </button>
             </form>
 
-            <div className="bg-white p-6 rounded-2xl border border-slate-200">
+            <div className="bg-white p-5 rounded-none border border-slate-200">
               <h2 className="text-sm font-bold text-slate-900 mb-3">
                 {bi('Selected Teacher Loans & Advances', 'নির্বাচিত শিক্ষকের লোন তালিকা')}
               </h2>
@@ -1132,30 +1360,53 @@ export default function PayrollDashboardPage() {
                   {bi('No active loans for this teacher.', 'এই শিক্ষকের কোনো লোন নেই।')}
                 </p>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto border border-slate-200">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 border-b">
+                    <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200">
                       <tr>
                         <th className="py-2.5 px-3">{bi('Type', 'ধরন')}</th>
                         <th className="py-2.5 px-3">{bi('Principal', 'মূল টাকা')}</th>
                         <th className="py-2.5 px-3">{bi('Monthly EMI', 'মাসিক কিস্তি')}</th>
+                        <th className="py-2.5 px-3">{bi('Remaining', 'অবশিষ্ট')}</th>
+                        <th className="py-2.5 px-3">{bi('Installments', 'কিস্তি')}</th>
                         <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {teacherLoans.map((l) => (
-                        <tr key={l.id}>
-                          <td className="py-2.5 px-3 font-medium">{l.loanType}</td>
-                          <td className="py-2.5 px-3">
-                            {formatBdtFromPoisha(l.principalAmountMinorUnits ?? l.principalAmount)}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {formatBdtFromPoisha(
-                              l.monthlyInstallmentMinorUnits ?? l.monthlyInstallment,
+                        <tr key={l.id} className="hover:bg-[#EDF7EE]/40">
+                          <td className="py-2.5 px-3 font-semibold text-slate-900">
+                            <div>{l.loanType}</div>
+                            {l.reason && (
+                              <div className="text-[11px] font-normal text-slate-500">
+                                {l.reason}
+                              </div>
                             )}
                           </td>
+                          <td className="py-2.5 px-3 font-mono">
+                            {formatBdtFromPoisha(l.principalAmount ?? l.principalAmountMinorUnits)}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono">
+                            {formatBdtFromPoisha(
+                              l.monthlyInstallment ?? l.monthlyInstallmentMinorUnits,
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono font-bold text-[#2E7D32]">
+                            {formatBdtFromPoisha(
+                              l.remainingBalance ?? l.remainingBalanceMinorUnits,
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono">
+                            {l.paidInstallments ?? 0}/{l.totalInstallments ?? 0}
+                          </td>
                           <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
+                            <span
+                              className={`px-2 py-0.5 text-[11px] rounded-none border font-semibold ${
+                                l.status === 'ACTIVE'
+                                  ? 'bg-[#EDF7EE] text-[#2E7D32] border-[#C8E6C9]'
+                                  : 'bg-slate-100 text-slate-700 border-slate-300'
+                              }`}
+                            >
                               {l.status}
                             </span>
                           </td>
@@ -1169,6 +1420,16 @@ export default function PayrollDashboardPage() {
           </div>
         )}
       </div>
+
+      {inspectingRun && (
+        <RunDetailsModal
+          run={inspectingRun}
+          items={inspectItems}
+          loading={loadingRunDetails}
+          onClose={() => setInspectingRun(null)}
+          onAddAdjustment={handleAddAdjustment}
+        />
+      )}
     </Can>
   );
 }

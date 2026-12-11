@@ -18,11 +18,12 @@ export const TEACHER_PERMISSION_KEY = 'teacher_permission_level';
 export const RequireTeacherPermission = (level: TeacherPermissionLevel) =>
   SetMetadata(TEACHER_PERMISSION_KEY, level);
 
-const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN']);
+const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER', 'ADMIN']);
 const READ_ROLES = new Set([
   'SUPER_ADMIN',
   'OWNER',
   'PRINCIPAL',
+  'HEADMASTER',
   'ADMIN',
   'TEACHER',
   'CLASS_TEACHER',
@@ -39,6 +40,7 @@ interface RequestWithPrincipal extends Request {
 @Injectable()
 export class TeacherPermissionGuard implements CanActivate {
   constructor(
+    @Inject(Reflector)
     private readonly reflector: Reflector,
     @Optional()
     @Inject(TenantDbService)

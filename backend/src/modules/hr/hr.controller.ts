@@ -376,6 +376,14 @@ export class HrController {
     return this.performanceService.listMyReviews(principal.tenantId, principal);
   }
 
+  @Get('performance/reviews')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
+  @RequireHrPermission('performance.manage')
+  async listAllReviews(@Req() req: RequestWithPrincipal, @Query('cycleId') cycleId?: string) {
+    const principal = req.user!;
+    return this.performanceService.listAllReviews(principal.tenantId, cycleId);
+  }
+
   @Get('performance/reviews/:id')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, HrPermissionGuard)
   @RequireHrPermission('performance.read')

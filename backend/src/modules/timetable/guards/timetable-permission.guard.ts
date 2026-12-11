@@ -2,6 +2,7 @@ import {
   type CanActivate,
   type ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
   SetMetadata,
 } from '@nestjs/common';
@@ -45,7 +46,7 @@ interface RequestWithPrincipal extends Request {
 
 @Injectable()
 export class TimetablePermissionGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
     const requiredAction = this.reflector.getAllAndOverride<TimetablePermissionAction>(

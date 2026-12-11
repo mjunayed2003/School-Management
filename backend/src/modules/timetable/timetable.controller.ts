@@ -83,6 +83,14 @@ export class TimetableController {
     return this.roomShiftService.getRoomById(principal.tenantId, id);
   }
 
+  @Delete('rooms/:id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('timetable.manage')
+  async deleteRoom(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+    const principal = req.user!;
+    return this.roomShiftService.deleteRoom(principal.tenantId, id);
+  }
+
   // ==========================================================================
   // Shifts & Periods
   // ==========================================================================
@@ -121,6 +129,22 @@ export class TimetableController {
     return this.roomShiftService.listPeriods(principal.tenantId, shiftId);
   }
 
+  @Delete('shifts/:id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('timetable.manage')
+  async deleteShift(@Req() req: RequestWithPrincipal, @Param('id') shiftId: string) {
+    const principal = req.user!;
+    return this.roomShiftService.deleteShift(principal.tenantId, shiftId);
+  }
+
+  @Delete('shifts/periods/:periodId')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('timetable.manage')
+  async deletePeriod(@Req() req: RequestWithPrincipal, @Param('periodId') periodId: string) {
+    const principal = req.user!;
+    return this.roomShiftService.deletePeriod(principal.tenantId, periodId);
+  }
+
   // ==========================================================================
   // Teacher Availability
   // ==========================================================================
@@ -144,6 +168,14 @@ export class TimetableController {
   ) {
     const principal = req.user!;
     return this.availabilityService.listTeacherAvailabilities(principal.tenantId, teacherId);
+  }
+
+  @Delete('teacher-availability/:id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('timetable.manage')
+  async deleteTeacherAvailability(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+    const principal = req.user!;
+    return this.availabilityService.deleteAvailability(principal.tenantId, id);
   }
 
   // ==========================================================================
@@ -171,6 +203,80 @@ export class TimetableController {
       academicYearId,
       sectionId,
     );
+  }
+
+  @Delete('teaching-loads/:id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('timetable.manage')
+  async deleteTeachingLoad(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+    const principal = req.user!;
+    return this.teachingLoadService.deleteTeachingLoad(principal.tenantId, id);
+  }
+
+  // ==========================================================================
+  // Substitutions (MUST be before :id routes)
+  // ==========================================================================
+
+  @Get('substitutes')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('substitute.assign')
+  async listSubstitutes(@Req() req: RequestWithPrincipal, @Query('date') date?: string) {
+    const principal = req.user!;
+    return this.substituteService.listSubstitutes(principal.tenantId, date);
+  }
+
+  @Get('substitutes/suggest')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('substitute.assign')
+  async suggestSubstitutes(
+    @Req() req: RequestWithPrincipal,
+    @Query('date') date: string,
+    @Query('periodId') periodId: string,
+    @Query('subjectId') subjectId?: string,
+  ) {
+    if (!date || !periodId) {
+      throw new BadRequestException('date and periodId query parameters are required');
+    }
+    const principal = req.user!;
+    return this.substituteService.findAvailableSubstitutes(principal.tenantId, {
+      date,
+      periodId,
+      subjectId,
+    });
+  }
+
+  @Post('substitutes/assign')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('substitute.assign')
+  async assignSubstitute(@Req() req: RequestWithPrincipal, @Body() dto: AssignSubstituteDto) {
+    const principal = req.user!;
+    return this.substituteService.assignSubstituteTeacher(principal.tenantId, dto, principal);
+  }
+
+  @Delete('substitutes/:id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('substitute.assign')
+  async cancelSubstitute(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+    const principal = req.user!;
+    return this.substituteService.cancelSubstitute(principal.tenantId, id, principal);
+  }
+
+  // ==========================================================================
+  // Scoped Routine Views (MUST be before :id routes)
+  // ==========================================================================
+
+  @Get('view/teacher/:teacherId')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async getTeacherRoutine(@Req() req: RequestWithPrincipal, @Param('teacherId') teacherId: string) {
+    const principal = req.user!;
+    return this.timetableService.getTeacherRoutine(principal.tenantId, teacherId, principal);
+  }
+
+  @Get('view/section/:sectionId')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  async getSectionRoutine(@Req() req: RequestWithPrincipal, @Param('sectionId') sectionId: string) {
+    const principal = req.user!;
+    return this.timetableService.getSectionRoutine(principal.tenantId, sectionId, principal);
   }
 
   // ==========================================================================
@@ -201,6 +307,14 @@ export class TimetableController {
   async getTimetable(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
     return this.timetableService.getTimetableById(principal.tenantId, id);
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
+  @RequireTimetablePermission('timetable.manage')
+  async deleteTimetable(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+    const principal = req.user!;
+    return this.timetableService.deleteTimetable(principal.tenantId, id);
   }
 
   @Post(':id/generate')
@@ -262,55 +376,5 @@ export class TimetableController {
   ) {
     const principal = req.user!;
     return this.timetableService.publishTimetable(principal.tenantId, id, dto, principal);
-  }
-
-  // ==========================================================================
-  // Substitutions
-  // ==========================================================================
-
-  @Get('substitutes/suggest')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
-  @RequireTimetablePermission('substitute.assign')
-  async suggestSubstitutes(
-    @Req() req: RequestWithPrincipal,
-    @Query('date') date: string,
-    @Query('periodId') periodId: string,
-    @Query('subjectId') subjectId?: string,
-  ) {
-    if (!date || !periodId) {
-      throw new BadRequestException('date and periodId query parameters are required');
-    }
-    const principal = req.user!;
-    return this.substituteService.findAvailableSubstitutes(principal.tenantId, {
-      date,
-      periodId,
-      subjectId,
-    });
-  }
-
-  @Post('substitutes/assign')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard, TimetablePermissionGuard)
-  @RequireTimetablePermission('substitute.assign')
-  async assignSubstitute(@Req() req: RequestWithPrincipal, @Body() dto: AssignSubstituteDto) {
-    const principal = req.user!;
-    return this.substituteService.assignSubstituteTeacher(principal.tenantId, dto, principal);
-  }
-
-  // ==========================================================================
-  // Scoped Routine Views
-  // ==========================================================================
-
-  @Get('view/teacher/:teacherId')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard)
-  async getTeacherRoutine(@Req() req: RequestWithPrincipal, @Param('teacherId') teacherId: string) {
-    const principal = req.user!;
-    return this.timetableService.getTeacherRoutine(principal.tenantId, teacherId, principal);
-  }
-
-  @Get('view/section/:sectionId')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard)
-  async getSectionRoutine(@Req() req: RequestWithPrincipal, @Param('sectionId') sectionId: string) {
-    const principal = req.user!;
-    return this.timetableService.getSectionRoutine(principal.tenantId, sectionId, principal);
   }
 }

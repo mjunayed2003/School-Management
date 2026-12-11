@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import {
   BadRequestException,
   ForbiddenException,
@@ -362,7 +363,7 @@ export class HrLeaveService {
 
       const fullApp = await tx.hrLeaveApplication.findUniqueOrThrow({
         where: { tenantId_id: { tenantId, id: application.id } },
-        include: { leaveType: true, approvals: { orderBy: { level: 'asc' } } },
+        include: { leaveType: true, staffProfile: true, approvals: { orderBy: { level: 'asc' } } },
       });
 
       return this.mapApplication(fullApp);
@@ -518,7 +519,7 @@ export class HrLeaveService {
 
       const refreshed = await tx.hrLeaveApplication.findUniqueOrThrow({
         where: { tenantId_id: { tenantId, id: app.id } },
-        include: { leaveType: true, approvals: { orderBy: { level: 'asc' } } },
+        include: { leaveType: true, staffProfile: true, approvals: { orderBy: { level: 'asc' } } },
       });
 
       return this.mapApplication(refreshed);
@@ -531,7 +532,7 @@ export class HrLeaveService {
     principal: AuthenticatedPrincipal,
   ): Promise<{ data: LeaveApplicationDetail[]; total: number; page: number; limit: number }> {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const where: any = { tenantId };
+      const where: Prisma.HrLeaveApplicationWhereInput = { tenantId };
 
       // IDOR restriction for teachers and staff
       if (['TEACHER', 'STAFF'].includes(principal.role)) {
@@ -553,7 +554,11 @@ export class HrLeaveService {
         tx.hrLeaveApplication.count({ where }),
         tx.hrLeaveApplication.findMany({
           where,
-          include: { leaveType: true, approvals: { orderBy: { level: 'asc' } } },
+          include: {
+            leaveType: true,
+            staffProfile: true,
+            approvals: { orderBy: { level: 'asc' } },
+          },
           skip,
           take: query.limit,
           orderBy: { createdAt: 'desc' },
@@ -569,15 +574,55 @@ export class HrLeaveService {
     });
   }
 
-  private mapApplication(app: any): LeaveApplicationDetail {
+  private mapApplication(app: {
+    id: string;
+    tenantId: string;
+    staffProfileId: string;
+    staffProfile?: { employeeId?: string | null; metadata?: unknown } | null;
+    leaveTypeId: string;
+    leaveType?: { name?: string | null } | null;
+    startDate: Date;
+    endDate: Date;
+    totalDays: number;
+    reason: string;
+    contactDuringLeave?: string | null;
+    attachmentUrl?: string | null;
+    status: LeaveApplicationDetail['status'];
+    currentApprovalLevel: number;
+    totalApprovalLevels: number;
+    createdAt: Date;
+    approvals?: Array<{
+      id: string;
+      level: number;
+      approverRole: string;
+      approverUserId?: string | null;
+      status: LeaveApplicationDetail['approvals'][number]['status'];
+      actionDate?: Date | null;
+      remarks?: string | null;
+    }>;
+  }): LeaveApplicationDetail {
+    const meta =
+      app.staffProfile?.metadata && typeof app.staffProfile.metadata === 'object'
+        ? (app.staffProfile.metadata as Record<string, unknown>)
+        : null;
+    const metaName =
+      typeof meta?.fullName === 'string' && meta.fullName.trim()
+        ? meta.fullName.trim()
+        : typeof meta?.name === 'string' && meta.name.trim()
+          ? meta.name.trim()
+          : undefined;
+    const employeeId: string | undefined = app.staffProfile?.employeeId || undefined;
+
     return {
       id: app.id,
       tenantId: app.tenantId,
       staffProfileId: app.staffProfileId,
+      ...(metaName || employeeId ? { staffName: metaName || employeeId } : {}),
+      ...(employeeId ? { employeeId } : {}),
       leaveTypeId: app.leaveTypeId,
       leaveTypeName: app.leaveType?.name ?? 'Unknown',
-      startDate: app.startDate.toISOString().split('T')[0],
-      endDate: app.endDate.toISOString().split('T')[0],
+      startDate: app.startDate.toISOString().split('T')[0] ?? '',
+      endDate: app.endDate.toISOString().split('T')[0] ?? '',
       totalDays: app.totalDays,
       reason: app.reason,
       contactDuringLeave: app.contactDuringLeave,
@@ -586,7 +631,7 @@ export class HrLeaveService {
       currentApprovalLevel: app.currentApprovalLevel,
       totalApprovalLevels: app.totalApprovalLevels,
       createdAt: app.createdAt.toISOString(),
-      approvals: (app.approvals || []).map((step: any) => ({
+      approvals: (app.approvals || []).map((step) => ({
         id: step.id,
         level: step.level,
         approverRole: step.approverRole,

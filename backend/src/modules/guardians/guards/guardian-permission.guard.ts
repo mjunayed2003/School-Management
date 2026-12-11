@@ -18,11 +18,12 @@ export const GUARDIAN_PERMISSION_KEY = 'guardian_permission_level';
 export const RequireGuardianPermission = (level: GuardianPermissionLevel) =>
   SetMetadata(GUARDIAN_PERMISSION_KEY, level);
 
-const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'ADMIN']);
+const MANAGE_ROLES = new Set(['SUPER_ADMIN', 'OWNER', 'PRINCIPAL', 'HEADMASTER', 'ADMIN']);
 const READ_ROLES = new Set([
   'SUPER_ADMIN',
   'OWNER',
   'PRINCIPAL',
+  'HEADMASTER',
   'ADMIN',
   'TEACHER',
   'CLASS_TEACHER',
@@ -37,6 +38,7 @@ interface RequestWithPrincipal extends Request {
 @Injectable()
 export class GuardianPermissionGuard implements CanActivate {
   constructor(
+    @Inject(Reflector)
     private readonly reflector: Reflector,
     @Optional()
     @Inject(TenantDbService)

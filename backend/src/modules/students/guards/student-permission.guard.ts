@@ -27,6 +27,7 @@ interface RequestWithPrincipal extends Request {
 @Injectable()
 export class StudentPermissionGuard implements CanActivate {
   constructor(
+    @Inject(Reflector)
     private readonly reflector: Reflector,
     @Optional()
     @Inject(TenantDbService)

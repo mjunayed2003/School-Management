@@ -3,6 +3,7 @@
 import React from 'react';
 import { Can } from '@/components/auth/can';
 import { Button, Input, Select } from '@/components/ui/index';
+import { ShieldCheckIcon } from '@/components/ui/icons';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import type { AcademicLevel, AcademicSection, StudentItem } from './types';
 
@@ -59,7 +60,7 @@ export function StudentsDirectoryTab({
         </p>
       }
     >
-      <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
+      <div className="bg-white rounded-none border border-slate-200 p-5 space-y-4">
         {/* Search and Filters Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Input
@@ -155,8 +156,9 @@ export function StudentsDirectoryTab({
                       </td>
                       <td className="py-3 px-4">
                         {displayGuide ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs">
-                            👨‍🏫 {displayGuide}
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-none bg-[#EDF7EE] border border-[#C8E6C9] text-[#1B5E20] font-bold text-xs">
+                            <ShieldCheckIcon className="w-3.5 h-3.5 text-[#2E7D32] shrink-0" />
+                            <span>{displayGuide}</span>
                           </span>
                         ) : (
                           <span className="text-slate-400 text-xs italic">

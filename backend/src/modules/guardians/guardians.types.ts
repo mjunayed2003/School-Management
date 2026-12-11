@@ -12,6 +12,7 @@ export interface GuardianProfile {
   occupation?: string | null;
   nid?: string | null; // Masked by default
   address?: Record<string, unknown> | null;
+  linkedStudentsCount?: number;
   createdAt: string;
   updatedAt: string;
   deletedAt?: string | null;

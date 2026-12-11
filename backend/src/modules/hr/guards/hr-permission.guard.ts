@@ -46,25 +46,29 @@ export class HrPermissionGuard implements CanActivate {
     // Role-based permissions
     switch (requiredPermission) {
       case 'hr.read':
-        return ['PRINCIPAL', 'HR_MANAGER', 'TEACHER', 'STAFF', 'ACCOUNTANT'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER', 'TEACHER', 'STAFF', 'ACCOUNTANT'].includes(
+          user.role,
+        );
 
       case 'hr.manage':
-        return ['PRINCIPAL', 'HR_MANAGER'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER'].includes(user.role);
 
       case 'hr.documents.read':
-        return ['PRINCIPAL', 'HR_MANAGER', 'TEACHER', 'STAFF'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER', 'TEACHER', 'STAFF'].includes(user.role);
 
       case 'leave.request':
-        return ['PRINCIPAL', 'HR_MANAGER', 'TEACHER', 'STAFF', 'ACCOUNTANT'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER', 'TEACHER', 'STAFF', 'ACCOUNTANT'].includes(
+          user.role,
+        );
 
       case 'leave.approve':
-        return ['PRINCIPAL', 'HR_MANAGER', 'ADMIN'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER', 'ADMIN'].includes(user.role);
 
       case 'performance.read':
-        return ['PRINCIPAL', 'HR_MANAGER', 'TEACHER', 'STAFF'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER', 'TEACHER', 'STAFF'].includes(user.role);
 
       case 'performance.manage':
-        return ['PRINCIPAL', 'HR_MANAGER'].includes(user.role);
+        return ['PRINCIPAL', 'HEADMASTER', 'HR_MANAGER'].includes(user.role);
 
       default:
         throw new ForbiddenException(

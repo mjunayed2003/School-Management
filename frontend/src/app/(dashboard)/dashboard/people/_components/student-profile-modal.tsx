@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Can } from '@/components/auth/can';
+import { LockIcon } from '@/components/ui/icons';
 import { Button, Input, Select, Modal, ConfirmDialog } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
@@ -1011,11 +1012,14 @@ export function StudentProfileModal({
                   })()}
                 </div>
 
-                <div className="text-[11px] text-slate-500 bg-blue-50 border border-blue-200 p-3 rounded-lg text-blue-900">
-                  {bi(
-                    '🔒 Revealing sensitive data is strictly logged and audited. Unauthorized access is a punishable offense.',
-                    '🔒 সংবেদনশীল ডেটা উন্মোচন কঠোরভাবে লগ ও অডিট করা হয়। অননুমোদিত অ্যাক্সেস শাস্তিযোগ্য অপরাধ।',
-                  )}
+                <div className="text-[11px] bg-[#EDF7EE] border border-[#C8E6C9] p-3 rounded-none text-[#1B5E20] flex items-center gap-2">
+                  <LockIcon className="w-3.5 h-3.5 text-[#2E7D32] shrink-0" />
+                  <span>
+                    {bi(
+                      'Revealing sensitive data is strictly logged and audited. Unauthorized access is a punishable offense.',
+                      'সংবেদনশীল ডেটা উন্মোচন কঠোরভাবে লগ ও অডিট করা হয়। অননুমোদিত অ্যাক্সেস শাস্তিযোগ্য অপরাধ।',
+                    )}
+                  </span>
                 </div>
               </>
             )}
