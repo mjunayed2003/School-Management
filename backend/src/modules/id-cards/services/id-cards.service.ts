@@ -1,12 +1,6 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import crypto from 'node:crypto';
-import type { Prisma } from '@prisma/client';
+import type { IdCardHolderType, IdCardStatus, Prisma } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -500,6 +494,12 @@ export class IdCardsService {
         throw new NotFoundException('ID card not found');
       }
 
+      if (card.status !== 'ACTIVE') {
+        throw new BadRequestException(
+          `Cannot download PDF for ID card with status ${card.status}. Reissue or use an ACTIVE card.`,
+        );
+      }
+
       const renderData = this.buildRenderData(card);
       return this.pdfService.generateSingleIdCardPdf(renderData);
     });
@@ -565,7 +565,7 @@ export class IdCardsService {
       if (query.sectionId) whereClause.sectionId = query.sectionId;
       if (query.studentId) whereClause.studentId = query.studentId;
       if (query.userId) whereClause.userId = query.userId;
-      if (query.status) whereClause.status = query.status as any;
+      if (query.status) whereClause.status = query.status as IdCardStatus;
 
       const [total, data] = await Promise.all([
         tx.idCardRecord.count({ where: whereClause }),
@@ -573,7 +573,7 @@ export class IdCardsService {
           where: whereClause,
           include: {
             student: { select: { studentCode: true, nameBn: true, nameEn: true } },
-            user: { select: { fullName: true, email: true } },
+            user: { select: { fullName: true } },
           },
           orderBy: { createdAt: 'desc' },
           skip,
@@ -595,7 +595,39 @@ export class IdCardsService {
     });
   }
 
-  private buildRenderData(card: any): IdCardRenderData {
+  private buildRenderData(card: {
+    cardNumber: string;
+    cardHolderType: IdCardHolderType;
+    opaqueSignedToken: string;
+    issueDate: Date;
+    expiryDate: Date;
+    status: IdCardStatus;
+    tenant: {
+      subdomain: string;
+      name: string;
+      nameBn?: string | null;
+      nameEn?: string | null;
+    };
+    student?: {
+      nameBn?: string | null;
+      nameEn?: string | null;
+      studentCode?: string | null;
+      rollNumber?: number | null;
+      bloodGroup?: string | null;
+      emergencyContactPhone?: string | null;
+      photoUrl?: string | null;
+    } | null;
+    user?: {
+      fullName?: string | null;
+    } | null;
+    section?: {
+      name?: string | null;
+      level?: {
+        nameEn?: string | null;
+        nameBn?: string | null;
+      } | null;
+    } | null;
+  }): IdCardRenderData {
     const isStudent = card.cardHolderType === 'STUDENT';
     const verificationUrl = `https://${card.tenant.subdomain}.campus.bd/verify/idcard?token=${encodeURIComponent(card.opaqueSignedToken)}`;
 
@@ -618,8 +650,8 @@ export class IdCardsService {
       photoUrl: isStudent ? card.student?.photoUrl : null,
       institutionNameBn: card.tenant.nameBn || card.tenant.name,
       institutionNameEn: card.tenant.nameEn || card.tenant.name,
-      issueDate: card.issueDate.toISOString().split('T')[0],
-      expiryDate: card.expiryDate.toISOString().split('T')[0],
+      issueDate: card.issueDate.toISOString().slice(0, 10),
+      expiryDate: card.expiryDate.toISOString().slice(0, 10),
       opaqueSignedToken: card.opaqueSignedToken,
       verificationUrl,
       status: card.status,

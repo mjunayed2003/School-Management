@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { ComplaintsService } from '../services/complaints.service.js';
+import { ComplaintsPermissionGuard } from '../guards/complaints-permission.guard.js';
 
 describe('Complaints & Suggestions Security Suite: Anonymous Tracking, Privacy & SLA', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
@@ -81,6 +82,8 @@ describe('Complaints & Suggestions Security Suite: Anonymous Tracking, Privacy &
             if (where.submitterUserId && c.submitterUserId !== where.submitterUserId) return false;
             if (where.status && c.status !== where.status) return false;
             if (where.category && c.category !== where.category) return false;
+            if (where.priority && c.priority !== where.priority) return false;
+            if (where.type && c.type !== where.type) return false;
             return true;
           });
         }),
@@ -112,6 +115,29 @@ describe('Complaints & Suggestions Security Suite: Anonymous Tracking, Privacy &
             parent.notes.push(note);
           }
           return note;
+        }),
+      },
+      user: {
+        findUnique: vi.fn().mockImplementation(({ where }: any) => {
+          const id = where.tenantId_id?.id;
+          const tenantId = where.tenantId_id?.tenantId;
+          if (tenantId !== TENANT_A) return null;
+          if (id === AUTH_STUDENT_USER) return { id, fullName: 'Tasnim Student', deletedAt: null };
+          if (id === OTHER_STUDENT_USER) return { id, fullName: 'Rafi Student', deletedAt: null };
+          if (id === ADMIN_USER) return { id, fullName: 'Principal Rahman', deletedAt: null };
+          return null;
+        }),
+        findMany: vi.fn().mockImplementation(({ where }: any) => {
+          if (where.tenantId !== TENANT_A) return [];
+          const ids: string[] = where.id?.in ?? [];
+          return ids
+            .map((id) => {
+              if (id === AUTH_STUDENT_USER) return { id, fullName: 'Tasnim Student' };
+              if (id === OTHER_STUDENT_USER) return { id, fullName: 'Rafi Student' };
+              if (id === ADMIN_USER) return { id, fullName: 'Principal Rahman' };
+              return null;
+            })
+            .filter(Boolean);
         }),
       },
     };
@@ -386,6 +412,153 @@ describe('Complaints & Suggestions Security Suite: Anonymous Tracking, Privacy &
           description: 'Details',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('Manager Inbox Summary, Routing, IDOR & RBAC Hardening', () => {
+    it('returns summary counts, priority filter, and resolves non-anonymous submitter names only', async () => {
+      await complaintsService.submitComplaint(
+        TENANT_A,
+        {
+          type: 'COMPLAINT',
+          category: 'FACILITY',
+          priority: 'URGENT',
+          title: 'Urgent water pipe leak',
+          description: 'Water leaking near computer lab.',
+          isAnonymous: false,
+        },
+        AUTH_STUDENT_ACTOR,
+      );
+
+      await complaintsService.submitComplaint(
+        TENANT_A,
+        {
+          type: 'SUGGESTION',
+          category: 'CANTEEN',
+          priority: 'LOW',
+          title: 'More seating in canteen',
+          description: 'Need extra benches.',
+          isAnonymous: true,
+        },
+        AUTH_STUDENT_ACTOR,
+      );
+
+      // Force one open complaint overdue
+      complaintsDb[0].dueDate = new Date(Date.now() - 3600 * 1000);
+
+      const res = await complaintsService.listComplaints(
+        TENANT_A,
+        { priority: 'URGENT', page: 1, limit: 20 },
+        ADMIN_ACTOR,
+      );
+
+      expect(res.summary).toEqual({
+        open: 2,
+        inProgress: 0,
+        resolved: 0,
+        closed: 0,
+        overdue: 1,
+        total: 2,
+      });
+      expect(res.meta.totalPages).toBe(1);
+      expect(res.data).toHaveLength(1);
+      expect(res.data[0]?.submitterName).toBe('Tasnim Student');
+
+      const anonList = await complaintsService.listComplaints(
+        TENANT_A,
+        { priority: 'LOW' },
+        ADMIN_ACTOR,
+      );
+      expect(anonList.data[0]?.isAnonymous).toBe(true);
+      expect(anonList.data[0]?.submitterName).toBeNull();
+    });
+
+    it('rejects assigning a cross-tenant or nonexistent userId and allows valid assignedRole update', async () => {
+      const created = await complaintsService.submitComplaint(
+        TENANT_A,
+        {
+          type: 'COMPLAINT',
+          category: 'DISCIPLINE',
+          title: 'Playground safety report',
+          description: 'Fence gate broken.',
+          isAnonymous: false,
+        },
+        AUTH_STUDENT_ACTOR,
+      );
+
+      await expect(
+        complaintsService.updateComplaintStatus(
+          TENANT_A,
+          created.id,
+          {
+            status: 'IN_PROGRESS',
+            assignedUserId: '99999999-9999-4999-8999-999999999999',
+          },
+          ADMIN_ACTOR,
+        ),
+      ).rejects.toThrow(NotFoundException);
+
+      const updated = await complaintsService.updateComplaintStatus(
+        TENANT_A,
+        created.id,
+        {
+          status: 'IN_PROGRESS',
+          assignedRole: 'DISCIPLINE_COMMITTEE',
+          assignedUserId: ADMIN_USER,
+        },
+        ADMIN_ACTOR,
+      );
+
+      expect(updated.assignedRole).toBe('DISCIPLINE_COMMITTEE');
+      expect(updated.assignedUserId).toBe(ADMIN_USER);
+    });
+
+    it('stores User.fullName on internal notes instead of exposing email PII', async () => {
+      const created = await complaintsService.submitComplaint(
+        TENANT_A,
+        {
+          type: 'COMPLAINT',
+          category: 'ACADEMIC',
+          title: 'Syllabus clarification',
+          description: 'Need updated exam dates.',
+        },
+        AUTH_STUDENT_ACTOR,
+      );
+
+      const actorWithEmail: AuthenticatedPrincipal = {
+        ...ADMIN_ACTOR,
+        email: 'principal.secret@school.bd',
+      };
+
+      const note = await complaintsService.addInternalNote(
+        TENANT_A,
+        created.id,
+        { note: 'Coordinating with Academic Coordinator', isInternal: true },
+        actorWithEmail,
+      );
+
+      expect(note.authorName).toBe('Principal Rahman');
+      expect(note.authorName).not.toContain('principal.secret@school.bd');
+    });
+
+    it('enforces complaint.manage RBAC on ComplaintsPermissionGuard', () => {
+      const reflector = {
+        getAllAndOverride: vi.fn().mockReturnValue('complaint.manage'),
+      } as any;
+      const guard = new ComplaintsPermissionGuard(reflector);
+
+      const makeCtx = (user: AuthenticatedPrincipal) =>
+        ({
+          getHandler: () => ({}),
+          getClass: () => ({}),
+          switchToHttp: () => ({ getRequest: () => ({ user }) }),
+        }) as any;
+
+      expect(() => guard.canActivate(makeCtx(AUTH_STUDENT_ACTOR))).toThrow(ForbiddenException);
+      expect(() =>
+        guard.canActivate(makeCtx({ userId: 'u-t', tenantId: TENANT_A, role: 'TEACHER' })),
+      ).toThrow(ForbiddenException);
+      expect(guard.canActivate(makeCtx(ADMIN_ACTOR))).toBe(true);
     });
   });
 });

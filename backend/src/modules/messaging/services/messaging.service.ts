@@ -22,6 +22,7 @@ import type {
   CreateConversationDto,
   QueryConversationsDto,
   QueryMessagesDto,
+  QueryModerationQueueDto,
   ReportMessageDto,
   ReviewReportDto,
   SendMessageDto,
@@ -34,6 +35,8 @@ import type {
   MessageDetail,
   MessageReportDetail,
   MessagingConfigDetail,
+  ModerationActorInfo,
+  ModerationQueueResponse,
   ModerationStatus,
   ReportStatus,
 } from '../messaging.types.js';
@@ -729,42 +732,140 @@ export class MessagingService {
   }
 
   /**
-   * Moderation Queue: Lists reported messages for principal / admin review.
+   * Moderation Queue: Lists reported messages for principal / admin review with filtering & pagination.
    */
   async listModerationQueue(
     tenantId: string,
     _principal: AuthenticatedPrincipal,
-  ): Promise<MessageReportDetail[]> {
+    query: QueryModerationQueueDto = {},
+  ): Promise<ModerationQueueResponse> {
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query.limit ?? 20));
+    const statusFilter = query.status && query.status !== 'ALL' ? query.status : undefined;
+    const searchTerm = query.search?.trim().toLowerCase() || '';
+
     return this.tenantDb.run(tenantId, async (tx: Prisma.TransactionClient) => {
-      const reports = await tx.messageReport.findMany({
-        where: { tenantId, status: 'PENDING' },
+      const allTenantReports = await tx.messageReport.findMany({
+        where: { tenantId },
         orderBy: { createdAt: 'desc' },
         include: { message: true },
       });
 
-      return reports.map((r) => {
-        let preview = '[Encrypted Content]';
-        try {
-          preview = this.fieldEncryption.decryptField(r.message.contentEncrypted).slice(0, 100);
-        } catch {
-          preview = '[Decryption Error]';
+      const summary = {
+        pending: 0,
+        reviewed: 0,
+        actionTaken: 0,
+        dismissed: 0,
+        total: allTenantReports.length,
+      };
+      for (const r of allTenantReports) {
+        if (r.status === 'PENDING') summary.pending += 1;
+        else if (r.status === 'REVIEWED') summary.reviewed += 1;
+        else if (r.status === 'ACTION_TAKEN') summary.actionTaken += 1;
+        else if (r.status === 'DISMISSED') summary.dismissed += 1;
+      }
+
+      const filteredByStatus = statusFilter
+        ? allTenantReports.filter((r) => r.status === statusFilter)
+        : allTenantReports;
+
+      const userIds = Array.from(
+        new Set(
+          filteredByStatus
+            .flatMap((r) => [r.reportedByUserId, r.reviewedById, r.message?.senderUserId])
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+
+      const userMap = new Map<string, ModerationActorInfo>();
+      if (userIds.length > 0 && tx.user && typeof tx.user.findMany === 'function') {
+        const users = await tx.user.findMany({
+          where: { tenantId, id: { in: userIds } },
+          select: {
+            id: true,
+            fullName: true,
+            userRoles: { include: { role: true } },
+          },
+        });
+        for (const u of users) {
+          userMap.set(u.id, {
+            id: u.id,
+            fullName: u.fullName,
+            role: u.userRoles[0]?.role?.name ?? 'USER',
+          });
         }
+      }
+
+      const enriched: MessageReportDetail[] = filteredByStatus.map((r) => {
+        let decryptedContent = '[Encrypted Content]';
+        if (r.message?.contentEncrypted) {
+          try {
+            decryptedContent = this.fieldEncryption.decryptField(r.message.contentEncrypted);
+          } catch {
+            decryptedContent = '[Decryption Error]';
+          }
+        }
+
+        const reporter = userMap.get(r.reportedByUserId);
+        const sender = r.message?.senderUserId ? userMap.get(r.message.senderUserId) : undefined;
+        const reviewer = r.reviewedById ? userMap.get(r.reviewedById) : undefined;
 
         return {
           id: r.id,
           messageId: r.messageId,
           conversationId: r.conversationId,
           reportedByUserId: r.reportedByUserId,
+          reporterName: reporter?.fullName,
+          reporter,
           reason: r.reason,
           details: r.details,
           status: r.status as ReportStatus,
           reviewedById: r.reviewedById,
+          reviewer,
           reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
           actionTaken: r.actionTaken,
-          messagePreview: preview,
+          messagePreview: decryptedContent.slice(0, 140),
+          message: r.message
+            ? {
+                id: r.message.id,
+                content: decryptedContent,
+                senderUserId: r.message.senderUserId,
+                moderationStatus: r.message.moderationStatus as ModerationStatus,
+                isAbuseFlagged: Boolean(r.message.isAbuseFlagged),
+                abuseFlags: Array.isArray(r.message.abuseFlags) ? r.message.abuseFlags : [],
+                deletedAt: r.message.deletedAt ? r.message.deletedAt.toISOString() : null,
+                sender,
+              }
+            : undefined,
           createdAt: r.createdAt.toISOString(),
         };
       });
+
+      const searched = searchTerm
+        ? enriched.filter((item) => {
+            const haystack = [
+              item.reason,
+              item.details ?? '',
+              item.message?.content ?? item.messagePreview ?? '',
+              item.reporter?.fullName ?? '',
+              item.message?.sender?.fullName ?? '',
+            ]
+              .join(' ')
+              .toLowerCase();
+            return haystack.includes(searchTerm);
+          })
+        : enriched;
+
+      const total = searched.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const start = (page - 1) * limit;
+      const data = searched.slice(start, start + limit);
+
+      return {
+        data,
+        meta: { page, limit, total, totalPages },
+        summary,
+      };
     });
   }
 
@@ -776,7 +877,7 @@ export class MessagingService {
     reportId: string,
     dto: ReviewReportDto,
     principal: AuthenticatedPrincipal,
-  ): Promise<{ success: boolean; status: string }> {
+  ): Promise<{ success: boolean; status: string; actionTaken: string }> {
     return this.tenantDb.run(tenantId, async (tx: Prisma.TransactionClient) => {
       const report = await tx.messageReport.findUnique({
         where: { tenantId_id: { tenantId, id: reportId } },
@@ -786,20 +887,77 @@ export class MessagingService {
         throw new NotFoundException('Report not found');
       }
 
+      if (report.status === 'ACTION_TAKEN' || report.status === 'DISMISSED') {
+        throw new BadRequestException('This moderation report has already been finalized');
+      }
+
+      const resolvedAction = dto.actionTaken || 'NONE';
+
       await tx.messageReport.update({
         where: { tenantId_id: { tenantId, id: reportId } },
         data: {
           status: dto.status,
-          actionTaken: dto.actionTaken || 'NONE',
+          actionTaken: resolvedAction,
           reviewedById: principal.userId,
           reviewedAt: new Date(),
         },
       });
 
-      if (dto.actionTaken === 'MESSAGE_DELETED') {
+      if (resolvedAction === 'MESSAGE_DELETED') {
         await tx.conversationMessage.update({
           where: { tenantId_id: { tenantId, id: report.messageId } },
           data: { deletedAt: new Date(), moderationStatus: 'BLOCKED' },
+        });
+      } else if (resolvedAction === 'USER_WARNED') {
+        await tx.conversationMessage.update({
+          where: { tenantId_id: { tenantId, id: report.messageId } },
+          data: { moderationStatus: 'BLOCKED' },
+        });
+      } else if (resolvedAction === 'USER_BLOCKED') {
+        const flaggedMessage = await tx.conversationMessage.findUnique({
+          where: { tenantId_id: { tenantId, id: report.messageId } },
+        });
+
+        await tx.conversationMessage.update({
+          where: { tenantId_id: { tenantId, id: report.messageId } },
+          data: { moderationStatus: 'BLOCKED' },
+        });
+
+        await tx.conversation.update({
+          where: { tenantId_id: { tenantId, id: report.conversationId } },
+          data: {
+            isBlocked: true,
+            blockedByUserId: principal.userId,
+            blockedReason: dto.notes?.trim() || 'Blocked during moderation review',
+          },
+        });
+
+        if (flaggedMessage && flaggedMessage.senderUserId !== principal.userId) {
+          const existingBlock = await tx.userBlock.findFirst({
+            where: {
+              tenantId,
+              OR: [
+                { blockerUserId: principal.userId, blockedUserId: flaggedMessage.senderUserId },
+                { blockerUserId: flaggedMessage.senderUserId, blockedUserId: principal.userId },
+              ],
+            },
+          });
+
+          if (!existingBlock) {
+            await tx.userBlock.create({
+              data: {
+                tenantId,
+                blockerUserId: principal.userId,
+                blockedUserId: flaggedMessage.senderUserId,
+                reason: dto.notes?.trim() || `Moderation action: ${report.reason}`,
+              },
+            });
+          }
+        }
+      } else if (dto.status === 'DISMISSED' && resolvedAction === 'NONE') {
+        await tx.conversationMessage.update({
+          where: { tenantId_id: { tenantId, id: report.messageId } },
+          data: { moderationStatus: 'APPROVED' },
         });
       }
 
@@ -810,10 +968,14 @@ export class MessagingService {
         entityType: 'MessageReport',
         entityId: reportId,
         action: 'UPDATE',
-        newValues: { status: dto.status, actionTaken: dto.actionTaken },
+        newValues: {
+          status: dto.status,
+          actionTaken: resolvedAction,
+          notes: dto.notes?.trim() || null,
+        },
       });
 
-      return { success: true, status: dto.status };
+      return { success: true, status: dto.status, actionTaken: resolvedAction };
     });
   }
 

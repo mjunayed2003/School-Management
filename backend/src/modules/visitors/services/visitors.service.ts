@@ -76,8 +76,9 @@ export class VisitorsService {
       }
 
       // 3. Resolve host name if possible
+      const hostUserId = dto.hostUserId || principal.userId;
       const hostUser = await tx.user.findUnique({
-        where: { tenantId_id: { tenantId, id: dto.hostUserId } },
+        where: { tenantId_id: { tenantId, id: hostUserId } },
       });
 
       const hostName = hostUser?.fullName || 'Staff Member';
@@ -92,7 +93,7 @@ export class VisitorsService {
           idNumberEncrypted,
           idNumberBlindIndex,
           purpose: dto.purpose.trim(),
-          hostUserId: dto.hostUserId,
+          hostUserId,
           hostName,
           hostDepartment: dto.hostDepartment ? dto.hostDepartment.trim() : null,
           status: 'PRE_REGISTERED',
@@ -137,6 +138,10 @@ export class VisitorsService {
         throw new NotFoundException('Visitor log not found');
       }
 
+      if (visitor.status === 'CHECKED_OUT' || visitor.status === 'CANCELLED') {
+        throw new BadRequestException(`Cannot check in visitor with status ${visitor.status}`);
+      }
+
       // Check blacklist again at the gate (including NID blind index)
       const blacklisted = await this.checkBlacklistMatch(
         tx,
@@ -174,14 +179,34 @@ export class VisitorsService {
         },
       });
 
-      // Host notification
-      if (this.notificationsService) {
+      // Host notification (only notify when a real host phone or email exists)
+      if (this.notificationsService && updated.hostUserId) {
         try {
-          await this.notificationsService.sendSms(tenantId, {
-            recipient: '01700000000', // Resolved or mocked
-            message: `Smart Campus: Your visitor ${updated.visitorName} has checked in at the campus gate (Badge: ${badgeNumber}).`,
-            isMasking: true,
+          const hostUser = await tx.user.findUnique({
+            where: { tenantId_id: { tenantId, id: updated.hostUserId } },
+            select: { phone: true, email: true },
           });
+          let hostPhone: string | null = null;
+          if (hostUser?.phone) {
+            try {
+              hostPhone = this.fieldEncryption.decryptField(hostUser.phone);
+            } catch {
+              hostPhone = hostUser.phone;
+            }
+          }
+          if (hostPhone) {
+            await this.notificationsService.sendSms(tenantId, {
+              recipient: hostPhone,
+              message: `Smart Campus: Your visitor ${updated.visitorName} has checked in at the campus gate (Badge: ${badgeNumber}).`,
+              isMasking: true,
+            });
+          } else if (hostUser?.email) {
+            await this.notificationsService.sendEmail(tenantId, {
+              recipient: hostUser.email,
+              subject: `Visitor Checked In: ${updated.visitorName}`,
+              body: `Smart Campus: Your visitor ${updated.visitorName} has checked in at the campus gate (Badge: ${badgeNumber}).`,
+            });
+          }
         } catch {
           // notification non-blocking
         }
@@ -219,6 +244,10 @@ export class VisitorsService {
         throw new NotFoundException('Visitor log not found');
       }
 
+      if (visitor.status !== 'CHECKED_IN') {
+        throw new BadRequestException('Only currently checked-in visitors can be checked out');
+      }
+
       const updated = await tx.visitorLog.update({
         where: { tenantId_id: { tenantId, id: visitorId } },
         data: {
@@ -236,6 +265,47 @@ export class VisitorsService {
         entityId: visitorId,
         action: 'UPDATE',
         newValues: { status: 'CHECKED_OUT', checkedOutAt: updated.checkedOutAt },
+      });
+
+      return this.mapVisitorDetail(updated);
+    });
+  }
+
+  /**
+   * Cancels a pre-registered visitor before gate check-in.
+   */
+  async cancelVisitor(
+    tenantId: string,
+    visitorId: string,
+    principal: AuthenticatedPrincipal,
+  ): Promise<VisitorLogDetail> {
+    return this.tenantDb.run(tenantId, async (tx: Prisma.TransactionClient) => {
+      const visitor = await tx.visitorLog.findUnique({
+        where: { tenantId_id: { tenantId, id: visitorId } },
+      });
+
+      if (!visitor || visitor.deletedAt) {
+        throw new NotFoundException('Visitor log not found');
+      }
+
+      if (visitor.status !== 'PRE_REGISTERED') {
+        throw new BadRequestException('Only pre-registered visits can be cancelled');
+      }
+
+      const updated = await tx.visitorLog.update({
+        where: { tenantId_id: { tenantId, id: visitorId } },
+        data: { status: 'CANCELLED' },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role ?? null,
+        entityType: 'VisitorLog',
+        entityId: visitorId,
+        action: 'UPDATE',
+        oldValues: { status: visitor.status },
+        newValues: { status: 'CANCELLED' },
       });
 
       return this.mapVisitorDetail(updated);
@@ -330,6 +400,9 @@ export class VisitorsService {
           { visitorName: { contains: query.search, mode: 'insensitive' } },
           { phone: { contains: query.search } },
           { badgeNumber: { contains: query.search, mode: 'insensitive' } },
+          { purpose: { contains: query.search, mode: 'insensitive' } },
+          { hostName: { contains: query.search, mode: 'insensitive' } },
+          { hostDepartment: { contains: query.search, mode: 'insensitive' } },
         ];
       }
 
@@ -369,16 +442,25 @@ export class VisitorsService {
       const startOfDay = new Date(`${targetDate}T00:00:00.000Z`);
       const endOfDay = new Date(`${targetDate}T23:59:59.999Z`);
 
-      const visitorsToday = await tx.visitorLog.findMany({
-        where: {
-          tenantId,
-          deletedAt: null,
-          createdAt: { gte: startOfDay, lte: endOfDay },
-        },
-      });
+      const [visitorsToday, activeCheckedIn] = await Promise.all([
+        tx.visitorLog.findMany({
+          where: {
+            tenantId,
+            deletedAt: null,
+            createdAt: { gte: startOfDay, lte: endOfDay },
+          },
+        }),
+        tx.visitorLog.findMany({
+          where: {
+            tenantId,
+            deletedAt: null,
+            status: 'CHECKED_IN',
+          },
+        }),
+      ]);
 
       const totalVisitorsToday = visitorsToday.length;
-      const currentlyOnCampus = visitorsToday.filter(
+      const currentlyOnCampus = activeCheckedIn.filter(
         (v) => v.status === 'CHECKED_IN' && !v.checkedOutAt,
       );
       const checkedOutCount = visitorsToday.filter((v) => v.status === 'CHECKED_OUT').length;

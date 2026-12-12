@@ -19,9 +19,11 @@ import type {
 import type {
   ComplaintCategory,
   ComplaintDetail,
+  ComplaintListResponse,
   ComplaintNoteDetail,
   ComplaintPriority,
   ComplaintStatus,
+  ComplaintSummary,
   ComplaintType,
   PublicComplaintStatus,
 } from '../complaints.types.js';
@@ -255,6 +257,22 @@ export class ComplaintsService {
         );
       }
 
+      const userIdsToResolve = [
+        !complaint.isAnonymous && canManage ? complaint.submitterUserId : null,
+        canManage ? complaint.assignedUserId : null,
+      ].filter((id): id is string => Boolean(id));
+
+      const userNameMap = new Map<string, string>();
+      if (userIdsToResolve.length > 0 && tx.user && typeof tx.user.findMany === 'function') {
+        const users = await tx.user.findMany({
+          where: { tenantId, id: { in: Array.from(new Set(userIdsToResolve)) } },
+          select: { id: true, fullName: true },
+        });
+        for (const u of users) {
+          userNameMap.set(u.id, u.fullName);
+        }
+      }
+
       // Internal notes are strictly hidden from the submitter
       const notes: ComplaintNoteDetail[] = canManage
         ? complaint.notes.map((n) => ({
@@ -273,14 +291,22 @@ export class ComplaintsService {
         tenantId: complaint.tenantId,
         trackingCode: complaint.trackingCode,
         isAnonymous: complaint.isAnonymous,
-        submitterUserId: canManage ? complaint.submitterUserId : null,
-        submitterRole: canManage ? complaint.submitterRole : null,
+        submitterUserId: canManage && !complaint.isAnonymous ? complaint.submitterUserId : null,
+        submitterRole: canManage && !complaint.isAnonymous ? complaint.submitterRole : null,
+        submitterName:
+          canManage && !complaint.isAnonymous && complaint.submitterUserId
+            ? (userNameMap.get(complaint.submitterUserId) ?? null)
+            : null,
         category: complaint.category as ComplaintCategory,
         type: complaint.type as ComplaintType,
         priority: complaint.priority as ComplaintPriority,
         status: complaint.status as ComplaintStatus,
         assignedRole: complaint.assignedRole,
         assignedUserId: complaint.assignedUserId,
+        assignedUserName:
+          canManage && complaint.assignedUserId
+            ? (userNameMap.get(complaint.assignedUserId) ?? null)
+            : null,
         title: complaint.title,
         description: complaint.description,
         resolutionSummary: complaint.resolutionSummary,
@@ -310,29 +336,33 @@ export class ComplaintsService {
     tenantId: string,
     query: QueryComplaintsDto,
     principal: AuthenticatedPrincipal,
-  ): Promise<{ data: ComplaintDetail[]; total: number }> {
+  ): Promise<ComplaintListResponse> {
     const role = (principal.role ?? '').toUpperCase();
     const canManage = MANAGE_ROLES.has(role);
 
     const page = query.page && query.page > 0 ? query.page : 1;
-    const limit = Math.min(query.limit && query.limit > 0 ? query.limit : 20, 50);
+    const limit = Math.min(query.limit && query.limit > 0 ? query.limit : 20, 100);
     const skip = (page - 1) * limit;
 
     return this.tenantDb.run(tenantId, async (tx: Prisma.TransactionClient) => {
-      const where: Prisma.ComplaintWhereInput = {
+      const baseScopeWhere: Prisma.ComplaintWhereInput = {
         tenantId,
         deletedAt: null,
       };
 
       if (!canManage) {
         // Non-management submitter sees only their own non-anonymous complaints
-        where.submitterUserId = principal.userId;
-        where.isAnonymous = false;
-      } else {
-        // Management staff filters
-        if (query.status) where.status = query.status;
-        if (query.category) where.category = query.category;
-        if (query.type) where.type = query.type;
+        baseScopeWhere.submitterUserId = principal.userId;
+        baseScopeWhere.isAnonymous = false;
+      }
+
+      const where: Prisma.ComplaintWhereInput = { ...baseScopeWhere };
+
+      if (query.status) where.status = query.status;
+      if (query.category) where.category = query.category;
+      if (query.priority) where.priority = query.priority;
+      if (query.type) where.type = query.type;
+      if (canManage) {
         if (query.assignedRole) where.assignedRole = query.assignedRole;
         if (query.assignedUserId) where.assignedUserId = query.assignedUserId;
       }
@@ -345,7 +375,7 @@ export class ComplaintsService {
         ];
       }
 
-      const [complaints, total] = await Promise.all([
+      const [complaints, total, summaryRows] = await Promise.all([
         tx.complaint.findMany({
           where,
           orderBy: [{ createdAt: 'desc' }],
@@ -357,7 +387,58 @@ export class ComplaintsService {
           },
         }),
         tx.complaint.count({ where }),
+        tx.complaint.findMany({
+          where: baseScopeWhere,
+          select: { status: true, dueDate: true },
+        }),
       ]);
+
+      const now = new Date();
+      const summary: ComplaintSummary = {
+        open: 0,
+        inProgress: 0,
+        resolved: 0,
+        closed: 0,
+        overdue: 0,
+        total: summaryRows.length,
+      };
+      for (const row of summaryRows) {
+        if (row.status === 'OPEN') summary.open += 1;
+        else if (row.status === 'IN_PROGRESS') summary.inProgress += 1;
+        else if (row.status === 'RESOLVED') summary.resolved += 1;
+        else if (row.status === 'CLOSED') summary.closed += 1;
+
+        if (
+          row.dueDate &&
+          row.dueDate < now &&
+          row.status !== 'RESOLVED' &&
+          row.status !== 'CLOSED'
+        ) {
+          summary.overdue += 1;
+        }
+      }
+
+      const userNameMap = new Map<string, string>();
+      if (canManage && tx.user && typeof tx.user.findMany === 'function') {
+        const userIds = Array.from(
+          new Set(
+            complaints
+              .flatMap((c) => [!c.isAnonymous ? c.submitterUserId : null, c.assignedUserId])
+              .filter((id): id is string => Boolean(id)),
+          ),
+        );
+        if (userIds.length > 0) {
+          const users = await tx.user.findMany({
+            where: { tenantId, id: { in: userIds } },
+            select: { id: true, fullName: true },
+          });
+          for (const u of users) {
+            userNameMap.set(u.id, u.fullName);
+          }
+        }
+      }
+
+      const totalPages = Math.max(1, Math.ceil(total / limit));
 
       return {
         data: complaints.map((c) => ({
@@ -365,14 +446,20 @@ export class ComplaintsService {
           tenantId: c.tenantId,
           trackingCode: c.trackingCode,
           isAnonymous: c.isAnonymous,
-          submitterUserId: canManage ? c.submitterUserId : null,
-          submitterRole: canManage ? c.submitterRole : null,
+          submitterUserId: canManage && !c.isAnonymous ? c.submitterUserId : null,
+          submitterRole: canManage && !c.isAnonymous ? c.submitterRole : null,
+          submitterName:
+            canManage && !c.isAnonymous && c.submitterUserId
+              ? (userNameMap.get(c.submitterUserId) ?? null)
+              : null,
           category: c.category as ComplaintCategory,
           type: c.type as ComplaintType,
           priority: c.priority as ComplaintPriority,
           status: c.status as ComplaintStatus,
           assignedRole: c.assignedRole,
           assignedUserId: c.assignedUserId,
+          assignedUserName:
+            canManage && c.assignedUserId ? (userNameMap.get(c.assignedUserId) ?? null) : null,
           title: c.title,
           description: c.description,
           resolutionSummary: c.resolutionSummary,
@@ -401,6 +488,8 @@ export class ComplaintsService {
           updatedAt: c.updatedAt.toISOString(),
         })),
         total,
+        meta: { page, limit, total, totalPages },
+        summary,
       };
     });
   }
@@ -423,6 +512,16 @@ export class ComplaintsService {
         throw new NotFoundException('Complaint not found');
       }
 
+      if (dto.assignedUserId && tx.user && typeof tx.user.findUnique === 'function') {
+        const assignee = await tx.user.findUnique({
+          where: { tenantId_id: { tenantId, id: dto.assignedUserId } },
+          select: { id: true, deletedAt: true },
+        });
+        if (!assignee || assignee.deletedAt) {
+          throw new NotFoundException('Assigned staff member not found in tenant');
+        }
+      }
+
       const isResolving = dto.status === 'RESOLVED' || dto.status === 'CLOSED';
       const resolvedAt = isResolving ? existing.resolvedAt || new Date() : null;
 
@@ -432,6 +531,7 @@ export class ComplaintsService {
           status: dto.status,
           resolutionSummary: dto.resolutionSummary ?? existing.resolutionSummary,
           assignedUserId: dto.assignedUserId ?? existing.assignedUserId,
+          assignedRole: dto.assignedRole ?? existing.assignedRole,
           resolvedAt,
         },
         include: { notes: true, attachments: true },
@@ -446,6 +546,7 @@ export class ComplaintsService {
         action: 'UPDATE',
         newValues: {
           status: updated.status,
+          assignedRole: updated.assignedRole,
           assignedUserId: updated.assignedUserId,
           resolutionSummary: updated.resolutionSummary,
         },
@@ -510,12 +611,23 @@ export class ComplaintsService {
         throw new NotFoundException('Complaint not found');
       }
 
+      let resolvedAuthorName = 'Staff';
+      if (tx.user && typeof tx.user.findUnique === 'function') {
+        const author = await tx.user.findUnique({
+          where: { tenantId_id: { tenantId, id: principal.userId } },
+          select: { fullName: true },
+        });
+        if (author?.fullName) {
+          resolvedAuthorName = author.fullName;
+        }
+      }
+
       const note = await tx.complaintNote.create({
         data: {
           tenantId,
           complaintId,
           authorId: principal.userId,
-          authorName: principal.email || 'Staff',
+          authorName: resolvedAuthorName,
           note: dto.note.trim(),
           isInternal: dto.isInternal ?? true,
         },

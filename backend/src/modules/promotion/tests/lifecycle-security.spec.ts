@@ -9,9 +9,11 @@ import { PromotionService } from '../services/promotion.service.js';
 import { CertificateCounterService } from '../../certificates/services/certificate-counter.service.js';
 import { CertificatePdfService } from '../../certificates/services/certificate-pdf.service.js';
 import { CertificatesService } from '../../certificates/services/certificates.service.js';
+import { Reflector } from '@nestjs/core';
 import { IdCardTokenService } from '../../id-cards/services/id-card-token.service.js';
 import { IdCardPdfService } from '../../id-cards/services/id-card-pdf.service.js';
 import { IdCardsService } from '../../id-cards/services/id-cards.service.js';
+import { IdCardPermissionGuard } from '../../id-cards/guards/id-card-permission.guard.js';
 
 describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workflow Test Suite', () => {
   const TENANT_A = '11111111-1111-4111-a111-111111111111';
@@ -72,7 +74,7 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
   let mockConfigService: ConfigService;
   let mockStudentsPublicService: any;
   let mockFinancePublicApi: any;
-  let mockAcademicStructureApi: any;
+  let _mockAcademicStructureApi: any;
   let mockAttendanceApi: any;
   let mockExamsApi: any;
 
@@ -259,7 +261,7 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
       }),
     };
 
-    mockAcademicStructureApi = {
+    _mockAcademicStructureApi = {
       getSectionById: vi.fn().mockResolvedValue({
         id: SECTION_6A,
         tenantId: TENANT_A,
@@ -574,10 +576,48 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
           const card = {
             id: data.id || `idc-${dbIdCardRecords.length + 1}`,
             tenantId: activeTenantId,
+            createdAt: new Date(),
             ...data,
           };
           dbIdCardRecords.push(card);
           return card;
+        }),
+        count: vi.fn().mockImplementation(async ({ where }: any) => {
+          return dbIdCardRecords.filter(
+            (c) =>
+              c.tenantId === activeTenantId &&
+              (!where?.status || c.status === where.status) &&
+              (!where?.sectionId || c.sectionId === where.sectionId),
+          ).length;
+        }),
+        findMany: vi.fn().mockImplementation(async ({ where, include }: any) => {
+          const rows = dbIdCardRecords.filter(
+            (c) =>
+              c.tenantId === activeTenantId &&
+              (!where?.status || c.status === where.status) &&
+              (!where?.sectionId || c.sectionId === where.sectionId),
+          );
+          return rows.map((card) => {
+            const student = dbStudents.find((s) => s.id === card.studentId);
+            const rawUser = dbUsers.find((u) => u.id === card.userId);
+            let projectedUser: any = rawUser ?? null;
+            if (rawUser && include?.user?.select) {
+              projectedUser = Object.fromEntries(
+                Object.keys(include.user.select)
+                  .filter((k) => include.user.select[k])
+                  .map((k) => [k, rawUser[k]]),
+              );
+            }
+            const tenant = dbTenants.find((t) => t.id === activeTenantId);
+            const section = card.sectionId
+              ? {
+                  id: card.sectionId,
+                  name: 'A',
+                  level: { nameEn: 'Class 6', nameBn: 'ষষ্ঠ শ্রেণি' },
+                }
+              : null;
+            return { ...card, student, user: projectedUser, tenant, section };
+          });
         }),
         findUnique: vi.fn().mockImplementation(async ({ where }: any) => {
           const id = where.tenantId_id?.id || where.id;
@@ -586,7 +626,14 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
           const student = dbStudents.find((s) => s.id === card.studentId);
           const user = dbUsers.find((u) => u.id === card.userId);
           const tenant = dbTenants.find((t) => t.id === activeTenantId);
-          return { ...card, student, user, tenant };
+          const section = card.sectionId
+            ? {
+                id: card.sectionId,
+                name: 'A',
+                level: { nameEn: 'Class 6', nameBn: 'ষষ্ঠ শ্রেণি' },
+              }
+            : null;
+          return { ...card, student, user, tenant, section };
         }),
         findFirst: vi.fn().mockImplementation(async ({ where }: any) => {
           const card = dbIdCardRecords.find(
@@ -1111,5 +1158,134 @@ describe('Lifecycle Modules (Promotion, Certificates, ID Cards) Security & Workf
         PRINCIPAL_ADMIN_B,
       ),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  // =========================================================================
+  // TEST 12: Unissued / Revoked certificate PDF access denied & Student IDOR
+  // =========================================================================
+  it('12. Denies PDF download for unissued or revoked certificates and enforces Student IDOR', async () => {
+    const reqCert = await certificatesService.requestCertificate(
+      TENANT_A,
+      { studentId: STUDENT_1, typeCode: 'BONAFIDE' },
+      PRINCIPAL_ADMIN_A,
+    );
+
+    // Requested (not yet approved/issued) -> BadRequestException
+    await expect(
+      certificatesService.getCertificatePdf(TENANT_A, reqCert.id, PRINCIPAL_ADMIN_A),
+    ).rejects.toThrow(BadRequestException);
+
+    // Other student trying to access Student 1's certificate PDF -> ForbiddenException
+    const OTHER_STUDENT: AuthenticatedPrincipal = {
+      userId: 'stu-other-user-id',
+      tenantId: TENANT_A,
+      role: 'STUDENT',
+    };
+    await expect(
+      certificatesService.getCertificatePdf(TENANT_A, reqCert.id, OTHER_STUDENT),
+    ).rejects.toThrow(ForbiddenException);
+
+    // Approve, issue, verify PDF works, then revoke and verify PDF blocked again
+    await certificatesService.approveCertificate(TENANT_A, reqCert.id, {}, PRINCIPAL_CHECKER_A);
+    await certificatesService.issueCertificate(
+      TENANT_A,
+      reqCert.id,
+      { isDuplicate: false },
+      PRINCIPAL_CHECKER_A,
+    );
+    const pdfBuf = await certificatesService.getCertificatePdf(
+      TENANT_A,
+      reqCert.id,
+      PRINCIPAL_CHECKER_A,
+    );
+    expect(pdfBuf.byteLength).toBeGreaterThan(100);
+
+    await certificatesService.revokeCertificate(
+      TENANT_A,
+      reqCert.id,
+      { reason: 'Testing PDF block after revocation' },
+      PRINCIPAL_CHECKER_A,
+    );
+    await expect(
+      certificatesService.getCertificatePdf(TENANT_A, reqCert.id, PRINCIPAL_CHECKER_A),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  // =========================================================================
+  // TEST 13: ID Cards fail-closed secret & RBAC guard enforcement
+  // =========================================================================
+  it('13. Requires configured secret for ID card tokens and enforces RBAC on ID card endpoints', () => {
+    const emptyConfig = { get: vi.fn().mockReturnValue(undefined) } as unknown as ConfigService;
+    expect(() => new IdCardTokenService(emptyConfig)).toThrow(
+      'JWT_ACCESS_SECRET must be configured for ID card token signing',
+    );
+
+    const reflector = {
+      getAllAndOverride: vi.fn().mockReturnValue('idcard.generate'),
+    } as unknown as Reflector;
+    const guard = new IdCardPermissionGuard(reflector);
+
+    const makeContext = (role: string) =>
+      ({
+        getHandler: () => () => undefined,
+        getClass: () => class DummyController {},
+        switchToHttp: () => ({
+          getRequest: () => ({
+            user: { userId: 'u-1', tenantId: TENANT_A, role },
+          }),
+        }),
+      }) as any;
+
+    expect(guard.canActivate(makeContext('STAFF'))).toBe(true);
+    expect(guard.canActivate(makeContext('PRINCIPAL'))).toBe(true);
+    expect(() => guard.canActivate(makeContext('STUDENT'))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(makeContext('GUARDIAN'))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(makeContext('TEACHER'))).toThrow(ForbiddenException);
+  });
+
+  // =========================================================================
+  // TEST 14: ID Cards list omits user email PII & blocks PDF for deactivated card
+  // =========================================================================
+  it('14. Excludes staff email PII from ID card list, generates CR80 PDF for Bangla/Unicode text, and blocks PDF after deactivation', async () => {
+    const issued = await idCardsService.generateSingleCard(
+      TENANT_A,
+      {
+        holderType: 'STAFF',
+        userId: PRINCIPAL_ADMIN_A.userId,
+        academicYearId: YEAR_2025,
+        validityMonths: 12,
+      },
+      PRINCIPAL_ADMIN_A,
+    );
+
+    const listRes = await idCardsService.listCards(TENANT_A, { status: 'ACTIVE' });
+    expect(listRes.data.length).toBe(1);
+    expect((listRes.data[0]?.user as Record<string, unknown> | null)?.email).toBeUndefined();
+
+    const studentCard = await idCardsService.generateSingleCard(
+      TENANT_A,
+      {
+        holderType: 'STUDENT',
+        studentId: STUDENT_1,
+        sectionId: SECTION_6A,
+        academicYearId: YEAR_2025,
+        validityMonths: 12,
+      },
+      PRINCIPAL_ADMIN_A,
+    );
+
+    const pdfBuffer = await idCardsService.getIdCardPdf(TENANT_A, studentCard.id);
+    expect(pdfBuffer.byteLength).toBeGreaterThan(100);
+
+    await idCardsService.deactivateCard(
+      TENANT_A,
+      issued.id,
+      { reason: 'Lost near campus' },
+      PRINCIPAL_ADMIN_A,
+    );
+
+    await expect(idCardsService.getIdCardPdf(TENANT_A, issued.id)).rejects.toThrow(
+      BadRequestException,
+    );
   });
 });

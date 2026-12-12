@@ -1,5 +1,6 @@
+import 'regenerator-runtime/runtime.js';
 import { Injectable } from '@nestjs/common';
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts, type PDFFont } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import QRCode from 'qrcode';
 import fs from 'node:fs';
@@ -16,6 +17,39 @@ export class IdCardPdfService {
     if (!fs.existsSync(this.fontDir)) {
       this.fontDir = path.resolve(process.cwd(), 'assets', 'fonts');
     }
+    this.patchFontkitGposAnchor();
+  }
+
+  /**
+   * Patches fontkit GPOSProcessor to safely handle null anchor records
+   * permitted by OpenType spec in MarkBasePos tables.
+   */
+  private patchFontkitGposAnchor(): void {
+    try {
+      const sampleBytes = this.getBengaliFontBytes();
+      if (!sampleBytes) return;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sampleFont = (fontkit as any).create(sampleBytes);
+      const gpos = sampleFont?._layoutEngine?.engine?.GPOSProcessor;
+      if (gpos) {
+        const proto = Object.getPrototypeOf(gpos);
+        if (proto && proto.getAnchor && !proto.__safeAnchorPatched) {
+          const original = proto.getAnchor;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          proto.getAnchor = function safeGetAnchor(anchor: any) {
+            if (!anchor) return { x: 0, y: 0 };
+            return original.call(this, anchor);
+          };
+          proto.__safeAnchorPatched = true;
+        }
+      }
+    } catch {
+      // Non-fatal if fontkit is already patched or structured differently
+    }
+  }
+
+  private pickFont(text: string, latinFont: PDFFont, unicodeFont: PDFFont): PDFFont {
+    return /[^\u0020-\u00FF]/.test(text) ? unicodeFont : latinFont;
   }
 
   private getBengaliFontBytes(): Buffer | null {
@@ -99,7 +133,7 @@ export class IdCardPdfService {
         x: 10,
         y: cardHeight - 20,
         size: 8,
-        font: enBoldFont,
+        font: this.pickFont(headerTitle, enBoldFont, bnFont),
         color: rgb(1, 1, 1),
       });
 
@@ -142,12 +176,12 @@ export class IdCardPdfService {
       const textX = 66;
       let curY = cardHeight - 46;
 
-      // English Name
+      // English Name (uses unicode font fallback cleanly if non-Latin chars appear)
       frontPage.drawText(card.holderNameEn, {
         x: textX,
         y: curY,
         size: 9,
-        font: enBoldFont,
+        font: this.pickFont(card.holderNameEn, enBoldFont, bnFont),
         color: rgb(0.1, 0.1, 0.1),
       });
       curY -= 12;
@@ -164,16 +198,14 @@ export class IdCardPdfService {
 
       if (card.cardHolderType === 'STUDENT') {
         if (card.classLevelEn) {
-          frontPage.drawText(
-            `Class: ${card.classLevelEn}${card.sectionName ? ' - ' + card.sectionName : ''}`,
-            {
-              x: textX,
-              y: curY,
-              size: 6.5,
-              font: enFont,
-              color: rgb(0.2, 0.2, 0.2),
-            },
-          );
+          const clsLabel = `Class: ${card.classLevelEn}${card.sectionName ? ' - ' + card.sectionName : ''}`;
+          frontPage.drawText(clsLabel, {
+            x: textX,
+            y: curY,
+            size: 6.5,
+            font: this.pickFont(clsLabel, enFont, bnFont),
+            color: rgb(0.2, 0.2, 0.2),
+          });
           curY -= 10;
         }
 

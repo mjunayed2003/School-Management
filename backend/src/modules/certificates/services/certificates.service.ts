@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import crypto from 'node:crypto';
-import type { Prisma, CertificateTypeCode } from '@prisma/client';
+import type { Prisma, CertificateStatus, CertificateTypeCode } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -178,7 +178,7 @@ export class CertificatesService {
           status: 'REQUESTED',
           verificationCode,
           reason: dto.reason ?? null,
-          customFields: (dto.customFields as any) ?? {},
+          customFields: (dto.customFields as Prisma.InputJsonValue) ?? {},
           requestedById: principal.userId,
           requestedAt: new Date(),
         },
@@ -470,7 +470,7 @@ export class CertificatesService {
         throw new NotFoundException('Certificate not found');
       }
 
-      // IDOR check: Guardians can only view their own child's certificate
+      // IDOR check: Guardians and students can only view linked/own certificates
       const role = (principal.role ?? '').toUpperCase();
       if (role === 'GUARDIAN') {
         const linked = await this.studentsService.getLinkedGuardianIdsForStudent(
@@ -482,6 +482,20 @@ export class CertificatesService {
             'Access denied: You can only view certificates of linked children',
           );
         }
+      } else if (role === 'STUDENT') {
+        const ownsCert =
+          cert.requestedById === principal.userId || cert.student?.userId === principal.userId;
+        if (!ownsCert) {
+          throw new ForbiddenException(
+            'Access denied: Students can only view their own certificates',
+          );
+        }
+      }
+
+      if (cert.status !== 'ISSUED') {
+        throw new BadRequestException(
+          `Certificate PDF is only available for ISSUED certificates (current status: ${cert.status})`,
+        );
       }
 
       const template = await tx.certificateTemplate.findUnique({
@@ -617,7 +631,7 @@ export class CertificatesService {
         tenantId,
       };
 
-      // IDOR restriction for Guardian: only show certificates of linked children
+      // IDOR restriction for Guardian/Student: only show certificates for own/linked records
       const role = (principal.role ?? '').toUpperCase();
       if (role === 'GUARDIAN') {
         const studentLinks = await tx.studentGuardian.findMany({
@@ -626,6 +640,11 @@ export class CertificatesService {
         });
         const allowedIds = studentLinks.map((s) => s.studentId);
         whereClause.studentId = { in: allowedIds };
+      } else if (role === 'STUDENT') {
+        whereClause.OR = [
+          { requestedById: principal.userId },
+          { student: { userId: principal.userId } },
+        ];
       } else if (query.studentId) {
         whereClause.studentId = query.studentId;
       }
@@ -634,7 +653,7 @@ export class CertificatesService {
         whereClause.typeCode = query.typeCode;
       }
       if (query.status) {
-        whereClause.status = query.status as any;
+        whereClause.status = query.status as CertificateStatus;
       }
 
       const [total, data] = await Promise.all([

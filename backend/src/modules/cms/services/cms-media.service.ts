@@ -82,4 +82,38 @@ export class CmsMediaService {
       });
     });
   }
+
+  async deleteAlbum(tenantId: string, albumId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.cmsGalleryAlbum.findFirst({
+        where: { id: albumId, tenantId, deletedAt: null },
+      });
+      if (!existing) {
+        throw new NotFoundException('Gallery album not found');
+      }
+      const deleted = await tx.cmsGalleryAlbum.update({
+        where: { tenantId_id: { tenantId, id: albumId } },
+        data: { deletedAt: new Date(), status: CmsContentStatus.ARCHIVED },
+      });
+      this.cacheService.invalidate(tenantId);
+      return deleted;
+    });
+  }
+
+  async deleteGalleryItem(tenantId: string, itemId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.cmsGalleryItem.findFirst({
+        where: { id: itemId, tenantId, deletedAt: null },
+      });
+      if (!existing) {
+        throw new NotFoundException('Gallery item not found');
+      }
+      const deleted = await tx.cmsGalleryItem.update({
+        where: { tenantId_id: { tenantId, id: itemId } },
+        data: { deletedAt: new Date() },
+      });
+      this.cacheService.invalidate(tenantId);
+      return deleted;
+    });
+  }
 }

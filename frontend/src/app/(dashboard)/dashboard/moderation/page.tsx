@@ -2,320 +2,413 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
-import { Button, Modal, Select, Textarea } from '@/components/ui';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  LockIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  XIcon,
+} from '@/components/ui/icons';
+import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { apiClient } from '@/lib/api-client';
+import { ModerationQueueTab } from './_components/ModerationQueueTab';
+import { ModerationReviewModal } from './_components/ModerationReviewModal';
+import { ModerationSafetySettingsTab } from './_components/ModerationSafetySettingsTab';
+import { ModerationSummaryCards } from './_components/ModerationSummaryCards';
+import {
+  CARD_CLASS,
+  OUTLINE_BTN_CLASS,
+  normalizeQueueResponse,
+  type MessagingSafetyConfig,
+  type ModerationBackendAction,
+  type ModerationQueuePagination,
+  type ModerationQueueSummary,
+  type ModerationReportRecord,
+  type ModerationReportStatus,
+  type ModerationTab,
+} from './_components/types';
 
-interface ModerationReportRecord {
-  id: string;
-  conversationId?: string;
-  messageId?: string;
-  reason: string;
-  details?: string | null;
-  status: 'PENDING' | 'REVIEWED' | 'DISMISSED' | 'ACTION_TAKEN';
-  actionTaken?: string | null;
-  notes?: string | null;
-  createdAt?: string;
-  reporter?: { fullName?: string; role?: string };
-  message?: {
-    content?: string;
-    sender?: { fullName?: string; role?: string };
-  };
-}
-
-type BackendAction = 'NONE' | 'MESSAGE_DELETED' | 'USER_WARNED' | 'USER_BLOCKED';
-
-function unwrapArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const rec = res as Record<string, unknown>;
-    if (Array.isArray(rec.data)) return rec.data as T[];
-    if (Array.isArray(rec.items)) return rec.items as T[];
-  }
-  return [];
-}
-
-export default function ModerationQueueStaffPage() {
+export default function ModerationDashboardPage() {
   const { bi } = useDashboardI18n();
+  const { hasPermission } = useAuth();
+  const canModerate = hasPermission('messaging.moderate');
+
+  const [activeTab, setActiveTab] = useState<ModerationTab>('queue');
 
   const [reports, setReports] = useState<ModerationReportRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<ModerationQueueSummary>({
+    pending: 0,
+    reviewed: 0,
+    actionTaken: 0,
+    dismissed: 0,
+    total: 0,
+  });
+  const [pagination, setPagination] = useState<ModerationQueuePagination>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+  });
+
+  const [statusFilter, setStatusFilter] = useState<ModerationReportStatus | 'ALL'>('PENDING');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [page, setPage] = useState(1);
+
+  const [safetyConfig, setSafetyConfig] = useState<MessagingSafetyConfig | null>(null);
+  const [loadingQueue, setLoadingQueue] = useState(true);
+  const [loadingConfig, setLoadingConfig] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<ModerationReportRecord | null>(null);
 
-  const [activeReport, setActiveReport] = useState<ModerationReportRecord | null>(null);
-  const [actionTaken, setActionTaken] = useState<BackendAction>('NONE');
-  const [moderatorNotes, setModeratorNotes] = useState('');
+  const errMsg = useCallback(
+    (err: unknown, fallback: string) =>
+      err instanceof ApiClientError
+        ? err.userMessage
+        : err instanceof Error
+          ? err.message
+          : fallback,
+    [],
+  );
 
-  const loadQueue = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiClient.get<unknown>('/api/v1/messaging/moderation/queue');
-      setReports(unwrapArray<ModerationReportRecord>(res));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load moderation queue');
-    } finally {
-      setLoading(false);
+  const showMessage = useCallback((type: 'success' | 'error', message: string) => {
+    if (type === 'success') {
+      setFeedback(message);
+      setError(null);
+    } else {
+      setError(message);
+      setFeedback(null);
     }
   }, []);
+
+  const loadQueue = useCallback(async () => {
+    if (!canModerate) {
+      setLoadingQueue(false);
+      return;
+    }
+
+    setLoadingQueue(true);
+    try {
+      const params = new URLSearchParams();
+      params.set('status', statusFilter);
+      params.set('page', String(page));
+      params.set('limit', '20');
+      if (appliedSearch) params.set('search', appliedSearch);
+
+      const res = await apiClient.get<unknown>(
+        `/api/v1/messaging/moderation/queue?${params.toString()}`,
+      );
+      const normalized = normalizeQueueResponse(res);
+      setReports(normalized.items);
+      setPagination(normalized.meta);
+      setSummary(normalized.summary);
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to load moderation queue.', 'মডারেশন কিউ লোড ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setLoadingQueue(false);
+    }
+  }, [appliedSearch, bi, canModerate, errMsg, page, showMessage, statusFilter]);
+
+  const loadConfig = useCallback(async () => {
+    if (!canModerate) {
+      setLoadingConfig(false);
+      return;
+    }
+
+    setLoadingConfig(true);
+    try {
+      const cfg = await apiClient.get<MessagingSafetyConfig>('/api/v1/messaging/config');
+      setSafetyConfig(cfg);
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(
+          err,
+          bi('Failed to load messaging safety policy.', 'সুরক্ষা নীতিমালা লোড ব্যর্থ হয়েছে।'),
+        ),
+      );
+    } finally {
+      setLoadingConfig(false);
+    }
+  }, [bi, canModerate, errMsg, showMessage]);
 
   useEffect(() => {
     void loadQueue();
   }, [loadQueue]);
 
-  const pendingCount = reports.filter((r) => r.status === 'PENDING').length;
-  const resolvedCount = reports.filter((r) => r.status !== 'PENDING').length;
+  useEffect(() => {
+    void loadConfig();
+  }, [loadConfig]);
 
-  const handleApplyResolution = async (e: React.FormEvent) => {
+  const handleStatusFilterChange = (nextStatus: ModerationReportStatus | 'ALL') => {
+    setStatusFilter(nextStatus);
+    setPage(1);
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeReport) return;
+    setPage(1);
+    setAppliedSearch(searchInput.trim());
+  };
+
+  const handleConfirmAction = async (payload: {
+    reportId: string;
+    action: ModerationBackendAction;
+    notes: string;
+  }) => {
     setSubmitting(true);
-    setError(null);
-    setFeedback(null);
     try {
-      const status = actionTaken === 'NONE' ? 'DISMISSED' : 'ACTION_TAKEN';
-      await apiClient.post(
-        `/api/v1/messaging/moderation/reports/${encodeURIComponent(activeReport.id)}/review`,
-        {
-          status,
-          actionTaken,
-          ...(moderatorNotes.trim() ? { notes: moderatorNotes.trim() } : {}),
-        },
-      );
-      setActiveReport(null);
-      setModeratorNotes('');
-      setActionTaken('NONE');
-      setFeedback(
+      await apiClient.post(`/api/v1/messaging/moderation/reports/${payload.reportId}/review`, {
+        status: 'ACTION_TAKEN',
+        actionTaken: payload.action,
+        ...(payload.notes.trim() ? { notes: payload.notes.trim() } : {}),
+      });
+      setReviewTarget(null);
+      showMessage(
+        'success',
         bi(
-          'Moderation decision recorded in the audit log!',
-          'মডারেশন সিদ্ধান্ত অডিট লগে সংরক্ষিত হয়েছে!',
+          'Moderation action recorded and enforced in audit log.',
+          'মডারেশন ব্যবস্থা কার্যকর করা হয়েছে এবং অডিট লগে সংরক্ষিত হয়েছে।',
         ),
       );
       await loadQueue();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to submit moderation review');
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to submit moderation action.', 'মডারেশন ব্যবস্থা গ্রহণ ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDismissReport = async (reportId: string) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/messaging/moderation/reports/${reportId}/review`, {
+        status: 'DISMISSED',
+        actionTaken: 'NONE',
+      });
+      showMessage(
+        'success',
+        bi('Report dismissed and message cleared.', 'রিপোর্টটি খারিজ এবং বার্তাটি অনুমোদন করা হয়েছে।'),
+      );
+      await loadQueue();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to dismiss report.', 'রিপোর্ট খারিজ করতে ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveSafetyConfig = async (payload: MessagingSafetyConfig) => {
+    setSubmitting(true);
+    try {
+      const updated = await apiClient.put<MessagingSafetyConfig>(
+        '/api/v1/messaging/config',
+        payload,
+      );
+      setSafetyConfig(updated);
+      showMessage(
+        'success',
+        bi(
+          'Institutional messaging safety policy updated.',
+          'প্রতিষ্ঠানের মেসেজিং সুরক্ষা নীতিমালা হালনাগাদ করা হয়েছে।',
+        ),
+      );
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to update messaging policy.', 'নীতিমালা হালনাগাদ করতে ব্যর্থ হয়েছে।')),
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          {bi('Message Moderation & Safety Queue', 'মেসেজ মডারেশন ও নিরাপত্তা কিউ')}
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          {bi(
-            'Review reported guardian-teacher messages and uphold institutional discipline.',
-            'রিপোর্টকৃত অভিভাবক-শিক্ষক বার্তা পর্যালোচনা করুন এবং প্রতিষ্ঠানের শৃঙ্খলা বজায় রাখুন।',
-          )}
-        </p>
-      </div>
-
-      {/* Audit Protection Banner */}
-      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between gap-3">
-        <p>
-          ⚠️ <strong>{bi('Privacy & Audit Protection:', 'গোপনীয়তা ও অডিট সুরক্ষা:')}</strong>{' '}
-          {bi(
-            'Administrative access to private guardian-teacher messages is permitted strictly based on specific reports, and every action is permanently recorded in the audit log.',
-            'ব্যক্তিগত অভিভাবক-শিক্ষক বার্তায় প্রশাসনিক প্রবেশাধিকার কেবল নির্দিষ্ট রিপোর্টের ভিত্তিতে অনুমোদিত এবং প্রতিটি পদক্ষেপ অডিট লগে স্থায়ীভাবে রেকর্ড থাকে।',
-          )}
-        </p>
-        <span className="px-2.5 py-1 rounded bg-amber-200 text-amber-950 font-bold text-[11px] whitespace-nowrap">
-          AUDITED ACCESS
-        </span>
-      </div>
-
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
-          ⚠️ {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
-          ✅ {feedback}
-        </div>
-      )}
-
-      {/* KPI Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-semibold uppercase text-slate-500">
-            {bi('Pending Reports', 'অপেক্ষমাণ রিপোর্ট')}
-          </p>
-          <p className="text-2xl font-bold text-rose-600 mt-1">
-            {pendingCount} {bi('items', 'টি')}
-          </p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-semibold uppercase text-slate-500">
-            {bi('Resolved Reports', 'নিষ্পত্তিকৃত রিপোর্ট')}
-          </p>
-          <p className="text-2xl font-bold text-emerald-600 mt-1">
-            {resolvedCount} {bi('items', 'টি')}
-          </p>
-        </div>
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <p className="text-xs font-semibold uppercase text-slate-500">
-            {bi('Automated Filtering', 'স্বয়ংক্রিয় ফিল্টার')}
-          </p>
-          <p className="text-xl font-bold text-indigo-600 mt-1">
-            {bi('Active (Bangla & English)', 'সক্রিয় (বাংলা ও ইংরেজি)')}
-          </p>
-        </div>
-      </div>
-
-      {/* Reports List */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-5 border-b border-slate-100 flex justify-between items-center">
-          <h2 className="text-base font-semibold text-slate-900">
-            {bi('Reported Messages & Profanity Flags', 'রিপোর্টকৃত বার্তা ও অপশব্দ ফ্ল্যাগ')}
+    <Can
+      permission="messaging.moderate"
+      fallback={
+        <div className={`${CARD_CLASS} p-10 text-center space-y-3`}>
+          <div className="w-12 h-12 mx-auto bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500">
+            <LockIcon className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900">
+            {bi('Moderation Access Restricted', 'মডারেশন প্রবেশাধিকার সংরক্ষিত')}
           </h2>
-          <span className="text-xs text-slate-500">
-            {bi(`Total: ${reports.length}`, `মোট: ${reports.length}`)}
-          </span>
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
+            {bi(
+              'You do not have permission (messaging.moderate) to inspect reported messages or update safety settings.',
+              'রিপোর্টকৃত বার্তা পর্যালোচনা বা সুরক্ষা নীতি পরিবর্তন করার অনুমতি আপনার নেই।',
+            )}
+          </p>
+        </div>
+      }
+    >
+      <div className="space-y-6">
+        {/* PeopleDesk Page Header */}
+        <div
+          className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 bg-[#EDF7EE] border border-[#2E7D32]/25 flex items-center justify-center text-[#2E7D32] shrink-0">
+              <ShieldCheckIcon className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">
+                {bi('Message Moderation & Safety Queue', 'বার্তা মডারেশন ও সুরক্ষা কিউ')}
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {bi(
+                  'Review abuse-filtered and user-reported messages with strict audit logging and tenant safety policies.',
+                  'অটো-ফিল্টার ও ব্যবহারকারীর রিপোর্টকৃত বার্তা পর্যালোচনা করুন এবং প্রতিষ্ঠানের মেসেজিং সুরক্ষা নীতি পরিচালনা করুন।',
+                )}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={loadingQueue || loadingConfig}
+            onClick={() => {
+              clearApiCache('/api/v1/messaging');
+              void loadQueue();
+              void loadConfig();
+            }}
+            className={OUTLINE_BTN_CLASS}
+          >
+            {bi('Refresh Queue', 'রিফ্রেশ করুন')}
+          </button>
         </div>
 
-        {loading ? (
-          <div className="p-10 text-center text-sm text-slate-500">
-            {bi('Loading moderation queue...', 'মডারেশন কিউ লোড হচ্ছে...')}
-          </div>
-        ) : reports.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
-            {bi(
-              'No reported messages in the moderation queue. Everything is clean!',
-              'মডারেশন কিউতে কোনো রিপোর্টকৃত বার্তা নেই। সবকিছু নিরাপদ আছে!',
-            )}
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {reports.map((rep) => (
-              <div
-                key={rep.id}
-                className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-2 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span
-                      className={`font-bold px-2.5 py-0.5 rounded-full ${
-                        rep.status === 'PENDING'
-                          ? 'bg-rose-100 text-rose-800'
-                          : 'bg-emerald-100 text-emerald-800'
-                      }`}
-                    >
-                      {rep.status}
-                    </span>
-                    <span className="text-slate-400 font-mono">
-                      {rep.createdAt ? new Date(rep.createdAt).toLocaleString() : ''}
-                    </span>
-                    <span className="text-slate-600">
-                      {bi('Reporter:', 'রিপোর্টকারী:')}{' '}
-                      <strong>
-                        {rep.reporter?.fullName || bi('Automated Filter', 'স্বয়ংক্রিয় ফিল্টার')}
-                      </strong>
-                    </span>
-                  </div>
+        {/* Summary KPI Cards */}
+        <ModerationSummaryCards
+          summary={summary}
+          profanityFilterEnabled={safetyConfig?.profanityFilterEnabled}
+          bi={bi}
+        />
 
-                  <p className="text-sm font-bold text-slate-900">
-                    {bi('Reported Sender:', 'অভিযুক্ত প্রেরক:')}{' '}
-                    {rep.message?.sender?.fullName || bi('User', 'ব্যবহারকারী')}
-                  </p>
-
-                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800">
-                    <strong>{bi('Reason:', 'কারণ:')}</strong> {rep.reason}
-                    {rep.details ? ` — ${rep.details}` : ''}
-                  </div>
-
-                  {rep.message?.content && (
-                    <p className="text-xs italic text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                      {bi('Message:', 'বার্তা:')} &ldquo;{rep.message.content}&rdquo;
-                    </p>
-                  )}
-
-                  {rep.actionTaken && (
-                    <p className="text-xs text-emerald-700 font-medium">
-                      ✅ {bi('Action Taken:', 'গৃহীত ব্যবস্থা:')} {rep.actionTaken}
-                      {rep.notes ? ` (${rep.notes})` : ''}
-                    </p>
-                  )}
-                </div>
-
-                {rep.status === 'PENDING' && (
-                  <Can permission="messaging.moderate">
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => {
-                        setActiveReport(rep);
-                        setActionTaken('NONE');
-                        setModeratorNotes('');
-                      }}
-                    >
-                      {bi('Take Action', 'ব্যবস্থা নিন')}
-                    </Button>
-                  </Can>
-                )}
-              </div>
-            ))}
+        {/* Inline Feedback / Error Alerts */}
+        {feedback && (
+          <div
+            role="status"
+            className="bg-[#EDF7EE] border border-[#2E7D32]/30 px-4 py-3 flex items-center justify-between text-xs font-medium text-[#2E7D32]"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              <span>{feedback}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              aria-label={bi('Dismiss notice', 'বিজ্ঞপ্তি সরান')}
+              className="p-0.5 hover:opacity-75 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
-      </div>
 
-      {/* Resolution Modal */}
-      {activeReport && (
-        <Modal
-          isOpen={!!activeReport}
-          onClose={() => setActiveReport(null)}
-          title={bi('Review Reported Message', 'রিপোর্টকৃত বার্তা পর্যালোচনা')}
-        >
-          <form onSubmit={(e) => void handleApplyResolution(e)} className="space-y-4">
-            <Select
-              label={bi('Moderation Action *', 'মডারেশন পদক্ষেপ *')}
-              value={actionTaken}
-              onChange={(e) => setActionTaken(e.target.value as BackendAction)}
-              options={[
-                {
-                  label: bi('Dismiss Report (No Action)', 'রিপোর্ট খারিজ করুন (NONE)'),
-                  value: 'NONE',
-                },
-                {
-                  label: bi('Delete Offending Message', 'আপত্তিকর বার্তা মুছে ফেলুন'),
-                  value: 'MESSAGE_DELETED',
-                },
-                {
-                  label: bi('Issue Warning to Sender', 'প্রেরককে সতর্কবার্তা দিন'),
-                  value: 'USER_WARNED',
-                },
-                {
-                  label: bi('Block Sender Messaging', 'প্রেরকের মেসেজিং ব্লক করুন'),
-                  value: 'USER_BLOCKED',
-                },
-              ]}
-            />
-            <Textarea
-              label={bi('Moderator Remarks (Audit Log)', 'মডারেটর মন্তব্য (অডিট লগ)')}
-              placeholder={bi('Document reason for this decision...', 'সিদ্ধান্তের কারণ লিখুন...')}
-              value={moderatorNotes}
-              onChange={(e) => setModeratorNotes(e.target.value)}
-              rows={3}
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setActiveReport(null)}>
-                {bi('Cancel', 'বাতিল')}
-              </Button>
-              <Button type="submit" variant="primary" disabled={submitting}>
-                {submitting
-                  ? bi('Applying...', 'সংরক্ষণ হচ্ছে...')
-                  : bi('Confirm Decision', 'সিদ্ধান্ত নিশ্চিত করুন')}
-              </Button>
+        {error && (
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between text-xs font-medium text-rose-800"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
             </div>
-          </form>
-        </Modal>
-      )}
-    </div>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              aria-label={bi('Dismiss error', 'ত্রুটি সরান')}
+              className="p-0.5 hover:opacity-75 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Section Tabs */}
+        <div className="border-b border-slate-200 flex gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('queue')}
+            className={`px-4 py-2.5 text-xs font-semibold rounded-none border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'queue'
+                ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <ShieldCheckIcon className="w-4 h-4" />
+            {bi('Reported Queue', 'রিপোর্ট কিউ')}
+            <span className="px-1.5 py-0.5 text-[10px] font-bold bg-white border border-slate-200 text-slate-700">
+              {summary.pending}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('settings')}
+            className={`px-4 py-2.5 text-xs font-semibold rounded-none border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'settings'
+                ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <SettingsIcon className="w-4 h-4" />
+            {bi('Safety & Quiet Hours', 'সুরক্ষা ও নীরব সময়')}
+          </button>
+        </div>
+
+        {/* Active Tab Content */}
+        {activeTab === 'queue' ? (
+          <ModerationQueueTab
+            reports={reports}
+            loading={loadingQueue}
+            statusFilter={statusFilter}
+            onStatusFilterChange={handleStatusFilterChange}
+            searchInput={searchInput}
+            onSearchInputChange={setSearchInput}
+            onSearchSubmit={handleSearchSubmit}
+            pagination={pagination}
+            onPageChange={setPage}
+            onOpenReview={setReviewTarget}
+            onDismissReport={handleDismissReport}
+            submitting={submitting}
+            bi={bi}
+          />
+        ) : (
+          <ModerationSafetySettingsTab
+            config={safetyConfig}
+            loading={loadingConfig}
+            submitting={submitting}
+            onSave={handleSaveSafetyConfig}
+            bi={bi}
+          />
+        )}
+
+        {/* Action Decision Modal */}
+        <ModerationReviewModal
+          report={reviewTarget}
+          submitting={submitting}
+          onClose={() => setReviewTarget(null)}
+          onConfirm={handleConfirmAction}
+          bi={bi}
+        />
+      </div>
+    </Can>
   );
 }

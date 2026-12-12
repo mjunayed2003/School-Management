@@ -2,59 +2,96 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
-import { Button, Select } from '@/components/ui/index';
-import { apiClient, ApiClientError } from '@/lib/api-client';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  FileTextIcon,
+  LockIcon,
+  ShieldCheckIcon,
+  XIcon,
+} from '@/components/ui/icons';
+import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-
-interface AcademicOption {
-  id: string;
-  name: string;
-  nameBn?: string;
-  levelId?: string;
-}
-
-interface LiveStudentCard {
-  id: string;
-  studentCode: string;
-  nameEn: string;
-  nameBn: string;
-  roll: string | number;
-  className: string;
-  sectionName: string;
-  bloodGroup: string;
-}
-
-function extractArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const obj = res as Record<string, unknown>;
-    if (Array.isArray(obj.data)) return obj.data as T[];
-    if (Array.isArray(obj.items)) return obj.items as T[];
-  }
-  return [];
-}
+import { IdCardsGeneratorTab } from './_components/IdCardsGeneratorTab';
+import { IdCardsRegistryTab } from './_components/IdCardsRegistryTab';
+import { IdCardsSummaryCards } from './_components/IdCardsSummaryCards';
+import {
+  CARD_CLASS,
+  OUTLINE_BTN_CLASS,
+  extractArray,
+  normalizeCardsResponse,
+  type AcademicOption,
+  type CardCodeType,
+  type CardLayoutOrientation,
+  type CardsPaginationMeta,
+  type IdCardsTab,
+  type IssuedIdCardRecord,
+  type LiveStudentCard,
+} from './_components/types';
 
 export default function IdCardsPage() {
   const { bi } = useDashboardI18n();
+  const { hasPermission } = useAuth();
+  const canGenerate = hasPermission('idcard.generate');
+
+  const [activeTab, setActiveTab] = useState<IdCardsTab>('generator');
 
   const [years, setYears] = useState<AcademicOption[]>([]);
   const [levels, setLevels] = useState<AcademicOption[]>([]);
   const [sections, setSections] = useState<AcademicOption[]>([]);
   const [students, setStudents] = useState<LiveStudentCard[]>([]);
+  const [issuedCards, setIssuedCards] = useState<IssuedIdCardRecord[]>([]);
+  const [cardsMeta, setCardsMeta] = useState<CardsPaginationMeta>({
+    page: 1,
+    limit: 20,
+    totalItems: 0,
+    totalPages: 1,
+  });
 
   const [selectedYearId, setSelectedYearId] = useState('');
   const [selectedLevelId, setSelectedLevelId] = useState('');
   const [selectedSectionId, setSelectedSectionId] = useState('');
-  const [cardLayout, setCardLayout] = useState<'PORTRAIT' | 'LANDSCAPE'>('PORTRAIT');
-  const [codeType, setCodeType] = useState<'QR' | 'BARCODE'>('QR');
+  const [cardLayout, setCardLayout] = useState<CardLayoutOrientation>('PORTRAIT');
+  const [codeType, setCodeType] = useState<CardCodeType>('QR');
+
+  const [registryStatus, setRegistryStatus] = useState('ALL');
+  const [registryPage, setRegistryPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
   const [loadingStudents, setLoadingStudents] = useState(false);
-  const [generating, setGenerating] = useState(false);
+  const [loadingCards, setLoadingCards] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [busyStudentId, setBusyStudentId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  const errMsg = useCallback(
+    (err: unknown, fallback: string) =>
+      err instanceof ApiClientError
+        ? err.userMessage
+        : err instanceof Error
+          ? err.message
+          : fallback,
+    [],
+  );
+
+  const showMessage = useCallback((type: 'success' | 'error', msg: string) => {
+    if (type === 'success') {
+      setSuccess(msg);
+      setError(null);
+    } else {
+      setError(msg);
+      setSuccess(null);
+    }
+  }, []);
+
   const loadMetadata = useCallback(async () => {
+    if (!canGenerate) {
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
       const [yRes, lRes, sRes] = await Promise.allSettled([
@@ -74,17 +111,47 @@ export default function IdCardsPage() {
         if (list.length > 0 && !selectedLevelId) setSelectedLevelId(list[0]!.id);
       }
       if (sRes.status === 'fulfilled') {
-        const list = extractArray<AcademicOption>(sRes.value);
-        setSections(list);
+        setSections(extractArray<AcademicOption>(sRes.value));
       }
     } finally {
       setLoading(false);
     }
-  }, [selectedYearId, selectedLevelId]);
+  }, [canGenerate, selectedLevelId, selectedYearId]);
+
+  const loadIssuedCards = useCallback(async () => {
+    if (!canGenerate) {
+      setLoadingCards(false);
+      return;
+    }
+
+    setLoadingCards(true);
+    try {
+      const qs = new URLSearchParams({
+        page: String(registryPage),
+        limit: '20',
+      });
+      if (registryStatus !== 'ALL') qs.set('status', registryStatus);
+      const res = await apiClient.get<unknown>(`/api/v1/id-cards?${qs.toString()}`);
+      const normalized = normalizeCardsResponse(res);
+      setIssuedCards(normalized.items);
+      setCardsMeta(normalized.meta);
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to load issued ID cards.', 'ইস্যুকৃত আইডি কার্ড লোড করতে ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setLoadingCards(false);
+    }
+  }, [bi, canGenerate, errMsg, registryPage, registryStatus, showMessage]);
 
   useEffect(() => {
     void loadMetadata();
   }, [loadMetadata]);
+
+  useEffect(() => {
+    void loadIssuedCards();
+  }, [loadIssuedCards]);
 
   const filteredSections = sections.filter(
     (s) => !selectedLevelId || s.levelId === selectedLevelId,
@@ -96,16 +163,16 @@ export default function IdCardsPage() {
     } else if (filteredSections.length === 0) {
       setSelectedSectionId('');
     }
-  }, [selectedLevelId, filteredSections, selectedSectionId]);
+  }, [filteredSections, selectedSectionId]);
 
-  // Load real students for selected class/section
   useEffect(() => {
-    if (!selectedLevelId) {
+    if (!canGenerate || !selectedLevelId) {
       setStudents([]);
       return;
     }
+
     let active = true;
-    async function loadStudents() {
+    async function fetchStudents() {
       setLoadingStudents(true);
       try {
         const qs = new URLSearchParams({ limit: '100', levelId: selectedLevelId });
@@ -135,240 +202,289 @@ export default function IdCardsPage() {
         if (active) setLoadingStudents(false);
       }
     }
-    void loadStudents();
+    void fetchStudents();
     return () => {
       active = false;
     };
-  }, [selectedLevelId, selectedSectionId, levels, sections]);
+  }, [canGenerate, levels, sections, selectedLevelId, selectedSectionId]);
 
   const handleGenerateBatch = async () => {
     if (!selectedSectionId || !selectedYearId) return;
-    setGenerating(true);
-    setError(null);
-    setSuccess(null);
+    setSubmitting(true);
     try {
       await apiClient.post('/api/v1/id-cards/generate/section', {
         sectionId: selectedSectionId,
         academicYearId: selectedYearId,
       });
-      setSuccess(
+      showMessage(
+        'success',
         bi(
-          'Batch ID cards generated in database! You can now download the print-ready PDF.',
-          'ব্যাচ আইডি কার্ড তৈরি সম্পন্ন হয়েছে! এখন প্রিন্ট-রেডি PDF ডাউনলোড করতে পারবেন।',
+          'Batch ID cards generated! Print-ready batch PDF is ready for download.',
+          'ব্যাচ আইডি কার্ড তৈরি সম্পন্ন হয়েছে! এখন প্রিন্ট-রেডি PDF ডাউনলোড করুন।',
         ),
       );
+      await loadIssuedCards();
     } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to generate batch ID cards.', 'ব্যাচ আইডি কার্ড তৈরি ব্যর্থ হয়েছে।'),
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to generate batch ID cards.', 'ব্যাচ আইডি কার্ড তৈরি ব্যর্থ হয়েছে।')),
       );
     } finally {
-      setGenerating(false);
+      setSubmitting(false);
     }
   };
+
+  const handleGenerateSingleStudent = async (studentId: string) => {
+    setBusyStudentId(studentId);
+    try {
+      await apiClient.post('/api/v1/id-cards/generate/single', {
+        holderType: 'STUDENT',
+        studentId,
+        ...(selectedSectionId ? { sectionId: selectedSectionId } : {}),
+        ...(selectedYearId ? { academicYearId: selectedYearId } : {}),
+        validityMonths: 12,
+      });
+      showMessage(
+        'success',
+        bi(
+          'Student ID card issued with signed verification QR.',
+          'শিক্ষার্থীর আইডি কার্ড ইস্যু সম্পন্ন হয়েছে।',
+        ),
+      );
+      await loadIssuedCards();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to issue single ID card.', 'আইডি কার্ড ইস্যু ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setBusyStudentId(null);
+    }
+  };
+
+  const handleReissueCard = async (cardId: string, reason: string) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/id-cards/${cardId}/reissue`, {
+        previousCardId: cardId,
+        reason,
+        validityMonths: 12,
+      });
+      showMessage(
+        'success',
+        bi(
+          'Replacement ID card issued; previous QR token invalidated.',
+          'নতুন আইডি কার্ড পুনঃইস্যু করা হয়েছে এবং পুরোনো টোকেন বাতিল হয়েছে।',
+        ),
+      );
+      await loadIssuedCards();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to reissue ID card.', 'আইডি কার্ড পুনঃইস্যু ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeactivateCard = async (cardId: string, reason: string) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/id-cards/${cardId}/deactivate`, { reason });
+      showMessage(
+        'success',
+        bi(
+          'ID card deactivated and blacklisted from QR verification.',
+          'আইডি কার্ডটি নিষ্ক্রিয় করা হয়েছে।',
+        ),
+      );
+      await loadIssuedCards();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to deactivate ID card.', 'কার্ড নিষ্ক্রিয় করতে ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const activeYearName = years.find((y) => y.id === selectedYearId)?.name ?? years[0]?.name;
 
   return (
     <Can
       permission="idcard.generate"
       fallback={
-        <div className="p-6 bg-white rounded-2xl border border-slate-200 text-sm text-rose-700">
-          {bi('You do not have permission to generate ID Cards.', 'আইডি কার্ড তৈরির অনুমতি নেই।')}
+        <div className={`${CARD_CLASS} p-10 text-center space-y-3`}>
+          <div className="w-12 h-12 mx-auto bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500">
+            <LockIcon className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900">
+            {bi('ID Cards Access Restricted', 'আইডি কার্ড প্রবেশাধিকার সংরক্ষিত')}
+          </h2>
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
+            {bi(
+              'You do not have permission (idcard.generate) to issue or manage institutional ID cards.',
+              'আইডি কার্ড তৈরি বা পরিচালনার অনুমতি আপনার নেই।',
+            )}
+          </p>
         </div>
       }
     >
       <div className="space-y-6">
-        {/* Header */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-              {bi('Student & Staff ID Card Generator', 'শিক্ষার্থী ও স্টাফ আইডি কার্ড জেনারেটর')}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              {bi(
-                'Generate official ID cards for enrolled students, preview print layout, and export batch PDF.',
-                'নিবন্ধিত শিক্ষার্থীদের আইডি কার্ড তৈরি, প্রিভিউ এবং ব্যাচ পিডিএফ ডাউনলোড করুন।',
-              )}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              isLoading={generating}
-              disabled={!selectedSectionId || !selectedYearId}
-              onClick={() => void handleGenerateBatch()}
-            >
-              {bi('Generate Batch Cards', 'ব্যাচ কার্ড তৈরি করুন')}
-            </Button>
-            {selectedSectionId && selectedYearId && (
-              <a
-                href={`/api/v1/id-cards/section/batch-pdf?sectionId=${encodeURIComponent(selectedSectionId)}&academicYearId=${encodeURIComponent(selectedYearId)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90"
-              >
-                {bi('Download Batch Print PDF', 'ব্যাচ প্রিন্ট PDF ডাউনলোড')}
-              </a>
-            )}
-          </div>
-        </div>
-
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-            {error}
-          </div>
-        )}
-        {success && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-            {success}
-          </div>
-        )}
-
-        {/* Filter & Layout Configuration */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-          <h2 className="text-sm font-bold text-slate-900">
-            {bi('ID Card Filter & Layout Configuration', 'আইডি কার্ড ফিল্টার ও লেআউট সেটিংস')}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <Select
-              label={bi('Academic Year', 'শিক্ষাবর্ষ')}
-              value={selectedYearId}
-              onChange={(e) => setSelectedYearId(e.target.value)}
-              options={
-                years.length === 0
-                  ? [{ label: bi('No years', 'শিক্ষাবর্ষ নেই'), value: '' }]
-                  : years.map((y) => ({ label: y.name, value: y.id }))
-              }
-            />
-            <Select
-              label={bi('Select Class', 'শ্রেণি নির্বাচন করুন')}
-              value={selectedLevelId}
-              onChange={(e) => setSelectedLevelId(e.target.value)}
-              options={
-                levels.length === 0
-                  ? [{ label: bi('No classes', 'কোনো শ্রেণি নেই'), value: '' }]
-                  : levels.map((l) => ({ label: l.name, value: l.id }))
-              }
-            />
-            <Select
-              label={bi('Select Section', 'শাখা নির্বাচন করুন')}
-              value={selectedSectionId}
-              onChange={(e) => setSelectedSectionId(e.target.value)}
-              options={
-                filteredSections.length === 0
-                  ? [{ label: bi('All / None', 'সকল'), value: '' }]
-                  : filteredSections.map((s) => ({ label: s.name, value: s.id }))
-              }
-            />
-            <Select
-              label={bi('Card Orientation', 'কার্ড অরিয়েন্টেশন')}
-              value={cardLayout}
-              onChange={(e) => setCardLayout(e.target.value as 'PORTRAIT' | 'LANDSCAPE')}
-              options={[
-                { label: bi('Portrait', 'লম্বালম্বি (Portrait)'), value: 'PORTRAIT' },
-                { label: bi('Landscape', 'আড়াআড়ি (Landscape)'), value: 'LANDSCAPE' },
-              ]}
-            />
-            <Select
-              label={bi('Barcode / QR Code Type', 'বারকোড / কিউআর কোড')}
-              value={codeType}
-              onChange={(e) => setCodeType(e.target.value as 'QR' | 'BARCODE')}
-              options={[
-                { label: bi('Secure QR Code', 'নিরাপদ কিউআর কোড'), value: 'QR' },
-                { label: bi('Standard Barcode', 'স্ট্যান্ডার্ড বারকোড'), value: 'BARCODE' },
-              ]}
-            />
-          </div>
-        </div>
-
-        {/* Live Print Preview Grid */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-          <div className="flex items-center justify-between">
+        {/* PeopleDesk Page Header */}
+        <div
+          className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 bg-[#EDF7EE] border border-[#2E7D32]/25 flex items-center justify-center text-[#2E7D32] shrink-0">
+              <ShieldCheckIcon className="w-5 h-5" />
+            </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                {bi('Live Print Preview (Preview Grid)', 'লাইভ প্রিন্ট প্রিভিউ')}
-              </h2>
-              <p className="text-xs text-slate-500">
+              <h1 className="text-xl font-bold text-slate-900">
+                {bi('Student & Staff ID Card Generator', 'শিক্ষার্থী ও স্টাফ আইডি কার্ড জেনারেটর')}
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
                 {bi(
-                  'Showing real enrolled students from your database for the selected class/section.',
-                  'নির্বাচিত শ্রেণি ও শাখার ডাটাবেসের আসল শিক্ষার্থীদের আইডি কার্ড প্রিভিউ।',
+                  'Issue batch or individual CR80 PVC ID cards with signed opaque verification QR codes and lifecycle controls.',
+                  'শিক্ষার্থী ও স্টাফদের জন্য নিরাপদ কিউআর কোডযুক্ত আইডি কার্ড তৈরি, প্রিন্ট এবং বাতিল বা পুনঃইস্যু করুন।',
                 )}
               </p>
             </div>
-            <span className="px-3 py-1 rounded-full bg-slate-100 text-xs font-semibold text-slate-700">
-              {bi(`Total Cards: ${students.length}`, `মোট কার্ড: ${students.length}`)}
-            </span>
           </div>
 
-          {loading || loadingStudents ? (
-            <p className="text-xs text-slate-400 py-8 text-center">
-              {bi('Loading students...', 'শিক্ষার্থী লোড হচ্ছে...')}
-            </p>
-          ) : students.length === 0 ? (
-            <p className="text-xs text-slate-500 py-10 text-center border border-dashed border-slate-200 rounded-xl">
-              {bi(
-                'No enrolled students found in the selected class/section.',
-                'নির্বাচিত শ্রেণি ও শাখায় কোনো নিবন্ধিত শিক্ষার্থী নেই।',
-              )}
-            </p>
-          ) : (
-            <div
-              className={`grid gap-4 ${
-                cardLayout === 'LANDSCAPE'
-                  ? 'grid-cols-1 md:grid-cols-2'
-                  : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-              }`}
-            >
-              {students.map((stu) => (
-                <div
-                  key={stu.id}
-                  className="rounded-2xl border border-slate-200 overflow-hidden shadow-xs bg-white flex flex-col justify-between"
-                >
-                  <div className="bg-emerald-600 text-white text-center py-3 px-4">
-                    <p className="text-xs font-bold tracking-wide">
-                      {bi('STUDENT IDENTITY CARD', 'শিক্ষার্থী পরিচয়পত্র')}
-                    </p>
-                  </div>
-                  <div className="p-4 space-y-2 text-center">
-                    <div className="w-14 h-14 mx-auto rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-lg font-bold text-slate-500">
-                      {(stu.nameEn || stu.nameBn || 'S').charAt(0).toUpperCase()}
-                    </div>
-                    <p className="text-sm font-bold text-slate-900">{stu.nameEn || stu.nameBn}</p>
-                    <div className="text-[11px] text-slate-600 space-y-1 text-left pt-2 border-t border-slate-100">
-                      <div className="flex justify-between">
-                        <span>{bi('ID:', 'আইডি:')}</span>
-                        <span className="font-mono font-bold text-slate-900">
-                          {stu.studentCode}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>{bi('Class:', 'শ্রেণি:')}</span>
-                        <span>
-                          {stu.className}
-                          {stu.sectionName ? `, ${stu.sectionName}` : ''}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>{bi('Roll:', 'রোল:')}</span>
-                        <span className="font-semibold text-emerald-700">#{stu.roll}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>{bi('Blood Group:', 'রক্তের গ্রুপ:')}</span>
-                        <span className="font-semibold text-rose-700">{stu.bloodGroup}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="px-4 py-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500 font-mono">
-                    <span>
-                      {codeType}: {stu.studentCode}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <button
+            type="button"
+            disabled={loading || loadingCards}
+            onClick={() => {
+              clearApiCache('/api/v1/id-cards');
+              clearApiCache('/api/v1/academic-structure');
+              clearApiCache('/api/v1/students');
+              void loadMetadata();
+              void loadIssuedCards();
+            }}
+            className={OUTLINE_BTN_CLASS}
+          >
+            {bi('Refresh', 'রিফ্রেশ')}
+          </button>
         </div>
+
+        {/* Summary KPI Cards */}
+        <IdCardsSummaryCards
+          cards={issuedCards}
+          totalCardsInDb={cardsMeta.totalItems}
+          studentsCount={students.length}
+          activeYearName={activeYearName}
+          bi={bi}
+        />
+
+        {/* Alerts */}
+        {error && (
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between text-xs text-rose-800"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button type="button" onClick={() => setError(null)} className="cursor-pointer">
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {success && (
+          <div
+            role="status"
+            className="bg-[#EDF7EE] border border-[#2E7D32]/30 px-4 py-3 flex items-center justify-between text-xs font-medium text-[#2E7D32]"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              <span>{success}</span>
+            </div>
+            <button type="button" onClick={() => setSuccess(null)} className="cursor-pointer">
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Section Tabs */}
+        <div className="border-b border-slate-200 flex overflow-x-auto gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('generator')}
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-none border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'generator'
+                ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <FileTextIcon className="w-4 h-4" />
+            {bi('Generate & Preview', 'তৈরি ও প্রিভিউ')}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('registry')}
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-none border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'registry'
+                ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <ShieldCheckIcon className="w-4 h-4" />
+            {bi(
+              `Issued Registry (${cardsMeta.totalItems})`,
+              `ইস্যুকৃত তালিকা (${cardsMeta.totalItems})`,
+            )}
+          </button>
+        </div>
+
+        {/* Active View */}
+        {activeTab === 'generator' ? (
+          <IdCardsGeneratorTab
+            years={years}
+            levels={levels}
+            filteredSections={filteredSections}
+            selectedYearId={selectedYearId}
+            selectedLevelId={selectedLevelId}
+            selectedSectionId={selectedSectionId}
+            cardLayout={cardLayout}
+            codeType={codeType}
+            students={students}
+            issuedCards={issuedCards}
+            loading={loading}
+            loadingStudents={loadingStudents}
+            generating={submitting}
+            busyStudentId={busyStudentId}
+            onYearChange={setSelectedYearId}
+            onLevelChange={setSelectedLevelId}
+            onSectionChange={setSelectedSectionId}
+            onLayoutChange={setCardLayout}
+            onCodeTypeChange={setCodeType}
+            onGenerateBatch={handleGenerateBatch}
+            onGenerateSingleStudent={handleGenerateSingleStudent}
+            bi={bi}
+          />
+        ) : (
+          <IdCardsRegistryTab
+            cards={issuedCards}
+            meta={cardsMeta}
+            loading={loadingCards}
+            submitting={submitting}
+            statusFilter={registryStatus}
+            onStatusFilterChange={(st) => {
+              setRegistryStatus(st);
+              setRegistryPage(1);
+            }}
+            onPageChange={setRegistryPage}
+            onReissue={handleReissueCard}
+            onDeactivate={handleDeactivateCard}
+            bi={bi}
+          />
+        )}
       </div>
     </Can>
   );

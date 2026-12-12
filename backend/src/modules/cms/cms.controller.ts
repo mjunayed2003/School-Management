@@ -1,6 +1,8 @@
 import {
+  BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -97,6 +99,12 @@ export class CmsController {
     return this.pageService.getPageVersions(req.user.tenantId, id);
   }
 
+  @Delete('pages/:id')
+  @RequireCmsPermission('cms.edit')
+  async deletePage(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.pageService.deletePage(req.user.tenantId, id);
+  }
+
   // =====================
   // CMS NEWS
   // =====================
@@ -133,6 +141,12 @@ export class CmsController {
     return this.newsService.publishNews(req.user.tenantId, id, req.user.userId, dto);
   }
 
+  @Delete('news/:id')
+  @RequireCmsPermission('cms.edit')
+  async deleteNews(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.newsService.deleteNews(req.user.tenantId, id);
+  }
+
   // =====================
   // MEDIA & GALLERY
   // =====================
@@ -142,9 +156,12 @@ export class CmsController {
   @UseInterceptors(FileInterceptor('file'))
   async uploadMedia(
     @Req() req: AuthenticatedRequest,
-    @UploadedFile() file: { buffer: Buffer },
+    @UploadedFile() file: { buffer?: Buffer } | undefined,
     @Query('category') category = 'general',
   ) {
+    if (!file?.buffer) {
+      throw new BadRequestException('Image file is required');
+    }
     return this.mediaService.uploadMedia(file.buffer, req.user.tenantId, category);
   }
 
@@ -164,6 +181,18 @@ export class CmsController {
   @RequireCmsPermission('cms.edit')
   async addGalleryItem(@Req() req: AuthenticatedRequest, @Body() dto: CreateGalleryItemDto) {
     return this.mediaService.addGalleryItem(req.user.tenantId, dto);
+  }
+
+  @Delete('gallery/albums/:id')
+  @RequireCmsPermission('cms.edit')
+  async deleteAlbum(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.mediaService.deleteAlbum(req.user.tenantId, id);
+  }
+
+  @Delete('gallery/items/:id')
+  @RequireCmsPermission('cms.edit')
+  async deleteGalleryItem(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.mediaService.deleteGalleryItem(req.user.tenantId, id);
   }
 
   // =====================
@@ -190,6 +219,12 @@ export class CmsController {
     @Body() dto: UpdateStaffProfileDto,
   ) {
     return this.directoryService.updateProfile(req.user.tenantId, id, dto);
+  }
+
+  @Delete('staff/:id')
+  @RequireCmsPermission('cms.edit')
+  async deleteStaffProfile(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.directoryService.deleteProfile(req.user.tenantId, id);
   }
 
   // =====================
@@ -238,11 +273,13 @@ export class CmsController {
 
   @Post('domains/:id/verify')
   @RequireCmsPermission('cms.publish')
-  async verifyDomain(
-    @Req() req: AuthenticatedRequest,
-    @Param('id') id: string,
-    @Body('mockDnsTxt') mockDnsTxt?: string,
-  ) {
-    return this.domainService.verifyDomainDns(req.user.tenantId, id, mockDnsTxt);
+  async verifyDomain(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.domainService.verifyDomainDns(req.user.tenantId, id);
+  }
+
+  @Delete('domains/:id')
+  @RequireCmsPermission('cms.publish')
+  async deleteDomain(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.domainService.deleteDomain(req.user.tenantId, id);
   }
 }

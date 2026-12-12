@@ -578,5 +578,21 @@ describe('CMS Security and Invariants Test Suite', () => {
         NotFoundException,
       );
     });
+
+    it('soft-deletes pages and prevents cross-tenant deletion', async () => {
+      const page = await pageService.createPage(tenantA, authorId, {
+        slug: 'temp-notice-page',
+        title: 'Temporary Page',
+        content: '<p>To be removed.</p>',
+        status: CmsContentStatus.PUBLISHED,
+      });
+
+      await expect(pageService.deletePage(tenantB, page.id)).rejects.toThrow(NotFoundException);
+
+      await pageService.deletePage(tenantA, page.id);
+      await expect(publicService.getPublicPageBySlug(tenantA, 'temp-notice-page')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
   });
 });

@@ -30,6 +30,7 @@ import {
   CreateConversationDto,
   QueryConversationsDto,
   QueryMessagesDto,
+  QueryModerationQueueDto,
   ReportMessageDto,
   ReviewReportDto,
   SendMessageDto,
@@ -157,9 +158,12 @@ export class MessagingController {
   @Get('moderation/queue')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
   @RequireMessagingPermission('message.moderate')
-  async listModerationQueue(@Req() req: RequestWithPrincipal) {
+  async listModerationQueue(
+    @Query() query: QueryModerationQueueDto,
+    @Req() req: RequestWithPrincipal,
+  ) {
     const principal = req.user!;
-    return this.messagingService.listModerationQueue(principal.tenantId, principal);
+    return this.messagingService.listModerationQueue(principal.tenantId, principal, query);
   }
 
   /**
@@ -227,22 +231,18 @@ export class MessagingController {
    */
   @Get('attachments/:id/download')
   @RateLimit({ max: 60, ttlMs: 60000 })
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, MessagingPermissionGuard)
+  @RequireMessagingPermission('message.read')
   async downloadAttachment(
     @Param('id') attachmentId: string,
-    @Query('tenantId') queryTenantId: string | undefined,
     @Query('exp') exp: string,
     @Query('sig') sig: string,
     @Req() req: RequestWithPrincipal,
     @Res() res: Response,
   ): Promise<void> {
-    const tenantId = req.user?.tenantId || queryTenantId;
-    if (!tenantId) {
-      res.status(HttpStatus.BAD_REQUEST).json({ message: 'Tenant ID required' });
-      return;
-    }
-
+    const principal = req.user!;
     const { fileName, mimeType } = await this.attachmentsService.streamAttachment(
-      tenantId,
+      principal.tenantId,
       attachmentId,
       exp,
       sig,

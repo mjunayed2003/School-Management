@@ -1,57 +1,55 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
-import { Button, Input, Modal, Select } from '@/components/ui';
+import { AlertTriangleIcon, CheckCircleIcon, XIcon } from '@/components/ui/icons';
+import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { apiClient } from '@/lib/api-client';
-
-interface VisitorLogItem {
-  id: string;
-  visitorName: string;
-  phone: string;
-  idType?: string | null;
-  idNumberMasked?: string | null;
-  purpose: string;
-  hostUserId?: string;
-  hostName?: string | null;
-  hostDepartment?: string | null;
-  scheduledArrival?: string | null;
-  checkInTime?: string | null;
-  checkOutTime?: string | null;
-  badgeNumber?: string | null;
-  status: 'PRE_REGISTERED' | 'CHECKED_IN' | 'CHECKED_OUT' | 'CANCELLED' | 'DENIED';
-  hasPhotoConsent?: boolean;
-  notes?: string | null;
-}
-
-interface BlacklistItem {
-  id: string;
-  visitorName: string;
-  phone?: string | null;
-  reason: string;
-  createdAt?: string;
-}
-
-function unwrapArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const rec = res as Record<string, unknown>;
-    if (Array.isArray(rec.data)) return rec.data as T[];
-    if (Array.isArray(rec.items)) return rec.items as T[];
-  }
-  return [];
-}
+import {
+  VisitorBadgeModal,
+  VisitorCheckInModal,
+  VisitorWalkInModal,
+} from './_components/VisitorModals';
+import { VisitorsBlacklistTab } from './_components/VisitorsBlacklistTab';
+import { VisitorsRegisterTab } from './_components/VisitorsRegisterTab';
+import { VisitorsReportsTab } from './_components/VisitorsReportsTab';
+import { VisitorsSummaryCards } from './_components/VisitorsSummaryCards';
+import {
+  extractArray,
+  extractPaginated,
+  OUTLINE_BTN_CLASS,
+  PRIMARY_BTN_CLASS,
+  type BlacklistItem,
+  type DailyVisitorReport,
+  type StaffOption,
+  type VisitorBadgeDetail,
+  type VisitorIdTypeValue,
+  type VisitorLogItem,
+  type VisitorTab,
+} from './_components/types';
 
 export default function VisitorGatePage() {
   const { bi } = useDashboardI18n();
-  const { user } = useAuth();
+  const { hasAnyPermission } = useAuth();
+  const canViewVisitors = hasAnyPermission(['visitor.log', 'visitor.manage']);
+
+  const [activeTab, setActiveTab] = useState<VisitorTab>('register');
 
   const [visitors, setVisitors] = useState<VisitorLogItem[]>([]);
+  const [totalVisitors, setTotalVisitors] = useState(0);
   const [blacklist, setBlacklist] = useState<BlacklistItem[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [dailyReport, setDailyReport] = useState<DailyVisitorReport | null>(null);
+  const [staffList, setStaffList] = useState<StaffOption[]>([]);
+
+  // Filters (applied on server-side API query)
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [dateFilter, setDateFilter] = useState('');
+  const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
+
+  // UI & Modals
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,79 +60,113 @@ export default function VisitorGatePage() {
     reason?: string;
   } | null>(null);
 
-  // New Walk-in / Pre-Register Modal
   const [walkInOpen, setWalkInOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newPhone, setNewPhone] = useState('');
-  const [newIdNumber, setNewIdNumber] = useState('');
-  const [newPurpose, setNewPurpose] = useState('');
-  const [newHostDept, setNewHostDept] = useState('');
-  const [newNotes, setNewNotes] = useState('');
-
-  // Check-In Modal
   const [checkInTarget, setCheckInTarget] = useState<VisitorLogItem | null>(null);
   const [badgeNumberInput, setBadgeNumberInput] = useState('');
   const [photoConsent, setPhotoConsent] = useState(false);
+  const [activeBadge, setActiveBadge] = useState<VisitorBadgeDetail | null>(null);
 
-  // Blacklist Modal
-  const [blacklistModalOpen, setBlacklistModalOpen] = useState(false);
-  const [blName, setBlName] = useState('');
-  const [blPhone, setBlPhone] = useState('');
-  const [blReason, setBlReason] = useState('');
+  const errMsg = useCallback(
+    (err: unknown, fallback: string) =>
+      err instanceof ApiClientError
+        ? err.userMessage
+        : err instanceof Error
+          ? err.message
+          : fallback,
+    [],
+  );
+
+  const showMessage = useCallback((type: 'success' | 'error', msg: string) => {
+    if (type === 'success') {
+      setFeedback(msg);
+      setError(null);
+    } else {
+      setError(msg);
+      setFeedback(null);
+    }
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+
+    const params = new URLSearchParams({ limit: '50' });
+    if (appliedSearchQuery.trim()) params.set('search', appliedSearchQuery.trim());
+    if (statusFilter !== 'ALL') params.set('status', statusFilter);
+    if (dateFilter) params.set('date', dateFilter);
+
     try {
-      const [visRes, blRes] = await Promise.all([
-        apiClient.get<unknown>('/api/v1/visitors?limit=100'),
-        apiClient.get<unknown>('/api/v1/visitors/blacklist').catch(() => []),
+      const [visRes, blRes, repRes, stRes] = await Promise.allSettled([
+        apiClient.get<unknown>(`/api/v1/visitors?${params.toString()}`),
+        apiClient.get<unknown>('/api/v1/visitors/blacklist'),
+        apiClient.get<DailyVisitorReport>(
+          `/api/v1/visitors/reports/daily?date=${encodeURIComponent(reportDate)}`,
+        ),
+        apiClient.get<unknown>('/api/v1/hr/staff?limit=100'),
       ]);
-      setVisitors(unwrapArray<VisitorLogItem>(visRes));
-      setBlacklist(unwrapArray<BlacklistItem>(blRes));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load visitor register');
+
+      if (visRes.status === 'fulfilled') {
+        const parsed = extractPaginated<VisitorLogItem>(visRes.value);
+        setVisitors(parsed.items);
+        setTotalVisitors(parsed.total);
+      } else {
+        setError(
+          errMsg(
+            visRes.reason,
+            bi('Failed to load visitor register.', 'দর্শনার্থী রেজিস্টার লোড ব্যর্থ হয়েছে।'),
+          ),
+        );
+      }
+
+      if (blRes.status === 'fulfilled') {
+        setBlacklist(extractArray<BlacklistItem>(blRes.value));
+      }
+
+      if (
+        repRes.status === 'fulfilled' &&
+        repRes.value &&
+        typeof repRes.value.totalVisitorsToday === 'number'
+      ) {
+        setDailyReport({
+          ...repRes.value,
+          overstayVisitors: Array.isArray(repRes.value.overstayVisitors)
+            ? repRes.value.overstayVisitors
+            : [],
+        });
+      }
+
+      if (stRes.status === 'fulfilled') {
+        setStaffList(extractArray<StaffOption>(stRes.value));
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [appliedSearchQuery, statusFilter, dateFilter, reportDate, errMsg, bi]);
 
   useEffect(() => {
+    if (!canViewVisitors) {
+      setLoading(false);
+      return;
+    }
     void loadData();
-  }, [loadData]);
+  }, [canViewVisitors, loadData]);
 
-  const filteredVisitors = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return visitors.filter((v) => {
-      if (statusFilter !== 'ALL' && v.status !== statusFilter) return false;
-      if (q) {
-        const hay = `${v.visitorName} ${v.phone} ${v.badgeNumber ?? ''} ${v.purpose}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [visitors, statusFilter, searchQuery]);
-
-  const counts = useMemo(
-    () => ({
-      preRegistered: visitors.filter((v) => v.status === 'PRE_REGISTERED').length,
-      checkedIn: visitors.filter((v) => v.status === 'CHECKED_IN').length,
-      checkedOut: visitors.filter((v) => v.status === 'CHECKED_OUT').length,
-      blocked: blacklist.length,
-    }),
-    [visitors, blacklist],
-  );
-
-  const handleRegisterVisitor = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newName.trim() || !newPhone.trim() || !newPurpose.trim()) return;
-
-    const normalizedPhone = newPhone.trim();
-    const matchedBl = blacklist.find((b) => b.phone && b.phone.trim() === normalizedPhone);
+  const handleRegisterVisitor = async (payload: {
+    visitorName: string;
+    phone: string;
+    purpose: string;
+    hostUserId?: string;
+    hostDepartment?: string;
+    idType?: VisitorIdTypeValue;
+    idNumber?: string;
+    scheduledArrival?: string;
+    notes?: string;
+  }) => {
+    const matchedBl = blacklist.find((b) => b.phone && b.phone.trim() === payload.phone.trim());
     if (matchedBl) {
       setBlacklistAlert({
-        name: newName.trim(),
-        phone: normalizedPhone,
+        name: payload.visitorName,
+        phone: payload.phone,
         reason: matchedBl.reason,
       });
       setWalkInOpen(false);
@@ -146,31 +178,20 @@ export default function VisitorGatePage() {
     setFeedback(null);
     setBlacklistAlert(null);
     try {
-      await apiClient.post('/api/v1/visitors/pre-register', {
-        visitorName: newName.trim(),
-        phone: normalizedPhone,
-        purpose: newPurpose.trim(),
-        hostUserId: user?.id || '00000000-0000-4000-8000-000000000001',
-        ...(newIdNumber.trim() ? { idType: 'NID', idNumber: newIdNumber.trim() } : {}),
-        ...(newHostDept.trim() ? { hostDepartment: newHostDept.trim() } : {}),
-        ...(newNotes.trim() ? { notes: newNotes.trim() } : {}),
-      });
+      await apiClient.post('/api/v1/visitors/pre-register', payload);
       setWalkInOpen(false);
-      setNewName('');
-      setNewPhone('');
-      setNewIdNumber('');
-      setNewPurpose('');
-      setNewHostDept('');
-      setNewNotes('');
-      setFeedback(bi('Visitor registered successfully!', 'দর্শনার্থী নিবন্ধন সফলভাবে সম্পন্ন হয়েছে!'));
+      showMessage(
+        'success',
+        bi('Visitor registered successfully!', 'দর্শনার্থী নিবন্ধন সফলভাবে সম্পন্ন হয়েছে!'),
+      );
       await loadData();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to register visitor';
+      const msg = errMsg(err, bi('Failed to register visitor.', 'দর্শনার্থী নিবন্ধন ব্যর্থ হয়েছে।'));
       if (msg.toLowerCase().includes('blacklist')) {
-        setBlacklistAlert({ name: newName.trim(), phone: normalizedPhone, reason: msg });
+        setBlacklistAlert({ name: payload.visitorName, phone: payload.phone, reason: msg });
         setWalkInOpen(false);
       } else {
-        setError(msg);
+        showMessage('error', msg);
       }
     } finally {
       setSubmitting(false);
@@ -191,12 +212,13 @@ export default function VisitorGatePage() {
       setCheckInTarget(null);
       setBadgeNumberInput('');
       setPhotoConsent(false);
-      setFeedback(
+      showMessage(
+        'success',
         bi('Visitor checked in and badge issued!', 'দর্শনার্থী প্রবেশ নিশ্চিত ও ব্যাজ বরাদ্দ হয়েছে!'),
       );
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Check-in failed');
+      showMessage('error', errMsg(err, bi('Check-in failed.', 'প্রবেশ নিশ্চিত ব্যর্থ হয়েছে।')));
     } finally {
       setSubmitting(false);
     }
@@ -204,412 +226,327 @@ export default function VisitorGatePage() {
 
   const handleCheckOut = async (visitorId: string) => {
     setSubmitting(true);
-    setError(null);
-    setFeedback(null);
     try {
       await apiClient.post(`/api/v1/visitors/${encodeURIComponent(visitorId)}/check-out`, {});
-      setFeedback(bi('Visitor checked out successfully.', 'দর্শনার্থী প্রস্থান রেকর্ড হয়েছে।'));
+      showMessage(
+        'success',
+        bi('Visitor checked out successfully.', 'দর্শনার্থী প্রস্থান রেকর্ড হয়েছে।'),
+      );
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Check-out failed');
+      showMessage('error', errMsg(err, bi('Check-out failed.', 'প্রস্থান রেকর্ড ব্যর্থ হয়েছে।')));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleAddBlacklist = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!blName.trim() || !blReason.trim()) return;
+  const handleCancelVisitor = async (visitorId: string) => {
     setSubmitting(true);
-    setError(null);
     try {
-      await apiClient.post('/api/v1/visitors/blacklist', {
-        visitorName: blName.trim(),
-        ...(blPhone.trim() ? { phone: blPhone.trim() } : {}),
-        reason: blReason.trim(),
-      });
-      setBlName('');
-      setBlPhone('');
-      setBlReason('');
-      setFeedback(bi('Added to institutional blacklist.', 'কালোতালিকায় যুক্ত করা হয়েছে।'));
+      await apiClient.post(`/api/v1/visitors/${encodeURIComponent(visitorId)}/cancel`, {});
+      showMessage('success', bi('Visitor pass cancelled.', 'দর্শনার্থী পাস বাতিল হয়েছে।'));
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add to blacklist');
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to cancel visitor pass.', 'পাস বাতিল ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenBadge = async (visitorId: string) => {
+    setSubmitting(true);
+    try {
+      const badge = await apiClient.get<VisitorBadgeDetail>(
+        `/api/v1/visitors/${encodeURIComponent(visitorId)}/badge`,
+      );
+      setActiveBadge(badge);
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to load visitor badge.', 'ব্যাজ লোড ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAddBlacklist = async (payload: {
+    visitorName: string;
+    phone?: string;
+    idNumber?: string;
+    reason: string;
+  }) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/visitors/blacklist', payload);
+      showMessage('success', bi('Added to institutional blacklist.', 'কালোতালিকায় যুক্ত করা হয়েছে।'));
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to add to blacklist.', 'কালোতালিকায় যুক্ত করা ব্যর্থ হয়েছে।')),
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRemoveBlacklist = async (id: string) => {
+    setSubmitting(true);
+    try {
+      await apiClient.delete(`/api/v1/visitors/blacklist/${encodeURIComponent(id)}`);
+      showMessage('success', bi('Removed from blacklist.', 'কালোতালিকা থেকে অপসারণ করা হয়েছে।'));
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to remove from blacklist.', 'অপসারণ ব্যর্থ হয়েছে।')),
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Security Blacklist Alert Banner */}
-      {blacklistAlert && (
-        <div
-          role="alert"
-          className="p-4 rounded-2xl bg-rose-600 text-white shadow-md flex items-center justify-between gap-3"
-        >
-          <div>
-            <p className="font-bold text-sm">
-              🚨{' '}
-              {bi(
-                'Security Alert: Visitor is Blacklisted!',
-                'নিরাপত্তা সতর্কতা: দর্শনার্থী কালোতালিকাভুক্ত (Blacklisted)!',
-              )}
-            </p>
-            <p className="text-xs text-rose-100 mt-0.5">
-              {blacklistAlert.name} ({blacklistAlert.phone})
-              {blacklistAlert.reason ? ` — ${blacklistAlert.reason}` : ''}
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            className="bg-white text-rose-700 border-white"
-            onClick={() => setBlacklistAlert(null)}
+    <Can
+      anyPermissions={['visitor.log', 'visitor.manage']}
+      fallback={
+        <div className="p-6 bg-white rounded-none border border-slate-200 text-sm text-rose-700">
+          {bi(
+            'You do not have permission to access Visitor & Gate Pass Management.',
+            'দর্শনার্থী ও গেট পাস ব্যবস্থাপনা দেখার অনুমতি আপনার নেই।',
+          )}
+        </div>
+      }
+    >
+      <div className="space-y-6">
+        {/* Security Blacklist Alert Banner */}
+        {blacklistAlert && (
+          <div
+            role="alert"
+            className="p-4 rounded-none bg-rose-600 text-white border border-rose-700 flex items-center justify-between gap-3"
           >
-            {bi('Dismiss', 'বন্ধ করুন')}
-          </Button>
-        </div>
-      )}
-
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            {bi('Visitor & Gate Pass Management', 'দর্শনার্থী ও গেট পাস ব্যবস্থাপনা')}
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {bi(
-              'Main gate visitor verification, digital badge issuance, blacklist screening, and entry-exit log.',
-              'মূল ফটকে দর্শনার্থী যাচাই, ডিজিটাল ব্যাজ প্রদান, কালোতালিকা যাচাই এবং প্রবেশ-প্রস্থান লগ।',
-            )}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Can permission="visitor.manage">
-            <Button variant="outline" onClick={() => setBlacklistModalOpen(true)}>
-              {bi(`🚫 Blacklist (${blacklist.length})`, `🚫 কালোতালিকা (${blacklist.length})`)}
-            </Button>
-          </Can>
-          <Button variant="primary" onClick={() => setWalkInOpen(true)}>
-            {bi('+ New Walk-in Visitor', '+ নতুন ওয়াক-ইন দর্শনার্থী')}
-          </Button>
-        </div>
-      </div>
-
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
-          ⚠️ {error}
-        </div>
-      )}
-      {feedback && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
-          ✅ {feedback}
-        </div>
-      )}
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <p className="text-xs text-slate-500">{bi('Pre-Registered', 'পূর্ব-নিবন্ধিত')}</p>
-          <p className="text-xl font-bold text-slate-900 mt-1">
-            {counts.preRegistered} {bi('visitors', 'জন')}
-          </p>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-xs">
-          <p className="text-xs text-emerald-700">{bi('Currently on Campus', 'বর্তমানে ভেতরে')}</p>
-          <p className="text-xl font-bold text-emerald-800 mt-1">
-            {counts.checkedIn} {bi('visitors', 'জন')}
-          </p>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <p className="text-xs text-slate-500">{bi('Checked Out', 'প্রস্থান করেছে')}</p>
-          <p className="text-xl font-bold text-slate-900 mt-1">
-            {counts.checkedOut} {bi('visitors', 'জন')}
-          </p>
-        </div>
-        <div className="bg-white p-4 rounded-2xl border border-rose-200 shadow-xs">
-          <p className="text-xs text-rose-700">{bi('Blacklisted / Blocked', 'কালোতালিকাভুক্ত')}</p>
-          <p className="text-xl font-bold text-rose-800 mt-1">
-            {counts.blocked} {bi('entries', 'জন')}
-          </p>
-        </div>
-      </div>
-
-      {/* Search & Filter */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="flex-1 max-w-md">
-          <Input
-            label={bi('Search Visitor', 'দর্শনার্থী খুঁজুন')}
-            placeholder={bi(
-              'Search by name, phone, or badge number...',
-              'নাম, ফোন বা ব্যাজ নম্বর দিয়ে খুঁজুন...',
-            )}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-        <div className="w-full sm:w-52">
-          <Select
-            label={bi('Status Filter', 'অবস্থা ফিল্টার')}
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            options={[
-              { label: bi('All', 'সকল'), value: 'ALL' },
-              { label: bi('Pre-Registered', 'পূর্ব-নিবন্ধিত'), value: 'PRE_REGISTERED' },
-              { label: bi('Checked In', 'ভেতরে'), value: 'CHECKED_IN' },
-              { label: bi('Checked Out', 'প্রস্থান'), value: 'CHECKED_OUT' },
-            ]}
-          />
-        </div>
-      </div>
-
-      {/* Visitors Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="p-10 text-center text-sm text-slate-500">
-            {bi('Loading visitor register...', 'দর্শনার্থী রেজিস্টার লোড হচ্ছে...')}
-          </div>
-        ) : filteredVisitors.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
-            {bi(
-              'No visitors recorded yet. Click "+ New Walk-in Visitor" to register a visitor.',
-              'এখনো কোনো দর্শনার্থী নিবন্ধিত হয়নি। নতুন দর্শনার্থী যোগ করতে "+ নতুন ওয়াক-ইন দর্শনার্থী" ক্লিক করুন।',
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
-                <tr>
-                  <th className="py-3 px-4">{bi('Visitor Details', 'দর্শনার্থীর তথ্য')}</th>
-                  <th className="py-3 px-4">{bi('Purpose & Department', 'উদ্দেশ্য ও বিভাগ')}</th>
-                  <th className="py-3 px-4">{bi('Status', 'অবস্থা')}</th>
-                  <th className="py-3 px-4">{bi('Badge ID', 'ব্যাজ আইডি')}</th>
-                  <th className="py-3 px-4 text-right">{bi('Actions', 'অ্যাকশন')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredVisitors.map((v) => (
-                  <tr key={v.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4">
-                      <p className="font-bold text-slate-900">{v.visitorName}</p>
-                      <p className="text-xs text-slate-500 font-mono">{v.phone}</p>
-                      {v.idNumberMasked && (
-                        <p className="text-[11px] text-slate-400">ID: {v.idNumberMasked}</p>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <p className="text-xs font-medium text-slate-800">{v.purpose}</p>
-                      {v.hostDepartment && (
-                        <p className="text-[11px] text-slate-500">{v.hostDepartment}</p>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                          v.status === 'CHECKED_IN'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : v.status === 'PRE_REGISTERED'
-                              ? 'bg-amber-100 text-amber-800'
-                              : v.status === 'DENIED'
-                                ? 'bg-rose-100 text-rose-800'
-                                : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {v.status === 'CHECKED_IN'
-                          ? bi('Checked In (Inside)', 'ভেতরে (Checked In)')
-                          : v.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-mono font-bold text-xs text-slate-700">
-                      {v.badgeNumber || bi('Not Issued', 'ইস্যু হয়নি')}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {v.status === 'PRE_REGISTERED' && (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => {
-                            setCheckInTarget(v);
-                            setBadgeNumberInput(`VIS-${Math.floor(100 + Math.random() * 900)}`);
-                          }}
-                        >
-                          {bi('Check In', 'প্রবেশ করান')}
-                        </Button>
-                      )}
-                      {v.status === 'CHECKED_IN' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={submitting}
-                          onClick={() => void handleCheckOut(v.id)}
-                        >
-                          {bi('Check Out', 'প্রস্থান করান')}
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="flex items-start gap-2.5">
+              <AlertTriangleIcon className="w-5 h-5 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold text-sm">
+                  {bi(
+                    'Security Alert: Visitor is Blacklisted!',
+                    'নিরাপত্তা সতর্কতা: দর্শনার্থী কালোতালিকাভুক্ত (Blacklisted)!',
+                  )}
+                </p>
+                <p className="text-xs text-rose-100 mt-0.5">
+                  {blacklistAlert.name} ({blacklistAlert.phone})
+                  {blacklistAlert.reason ? ` — ${blacklistAlert.reason}` : ''}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBlacklistAlert(null)}
+              className="px-3 py-1.5 rounded-none bg-white text-rose-700 text-xs font-semibold cursor-pointer"
+            >
+              {bi('Dismiss', 'বন্ধ করুন')}
+            </button>
           </div>
         )}
-      </div>
 
-      {/* Walk-in / Pre-Register Modal */}
-      {walkInOpen && (
-        <Modal
-          isOpen={walkInOpen}
-          onClose={() => setWalkInOpen(false)}
-          title={bi('Register New Visitor', 'নতুন দর্শনার্থী নিবন্ধন')}
-        >
-          <form onSubmit={(e) => void handleRegisterVisitor(e)} className="space-y-4">
-            <Input
-              label={bi('Visitor Name *', 'দর্শনার্থীর নাম *')}
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              required
-            />
-            <Input
-              label={bi('Mobile Number (11 digits) *', 'মোবাইল নম্বর (১১ ডিজিট) *')}
-              placeholder="017XXXXXXXX"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-              required
-            />
-            <Input
-              label={bi('Purpose of Visit *', 'সাক্ষাতের উদ্দেশ্য *')}
-              value={newPurpose}
-              onChange={(e) => setNewPurpose(e.target.value)}
-              required
-            />
-            <Input
-              label={bi('Host / Department *', 'যার সাথে সাক্ষাৎ করবেন (হোস্ট) *')}
-              placeholder={bi('e.g., Principal Office', 'যেমন: অধ্যক্ষের কার্যালয়')}
-              value={newHostDept}
-              onChange={(e) => setNewHostDept(e.target.value)}
-            />
-            <Input
-              label={bi(
-                'NID / Passport (Optional, Encrypted)',
-                'এনআইডি / পাসপোর্ট (ঐচ্ছিক, এনক্রিপ্টেড)',
-              )}
-              value={newIdNumber}
-              onChange={(e) => setNewIdNumber(e.target.value)}
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setWalkInOpen(false)}>
-                {bi('Cancel', 'বাতিল')}
-              </Button>
-              <Button type="submit" variant="primary" disabled={submitting}>
-                {submitting
-                  ? bi('Registering...', 'নিবন্ধন হচ্ছে...')
-                  : bi('Complete Registration', 'নিবন্ধন সম্পন্ন করুন')}
-              </Button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {/* Gate Check-In Modal */}
-      {checkInTarget && (
-        <Modal
-          isOpen={!!checkInTarget}
-          onClose={() => setCheckInTarget(null)}
-          title={bi('Gate Check-In & Badge Allocation', 'গেটে দর্শনার্থী প্রবেশ ও ব্যাজ বরাদ্দ')}
-        >
-          <form onSubmit={(e) => void handleConfirmCheckIn(e)} className="space-y-4">
-            <p className="text-sm font-semibold text-slate-900">
-              {checkInTarget.visitorName} ({checkInTarget.phone})
-            </p>
-            <Input
-              label={bi('Badge Number', 'ব্যাজ নম্বর')}
-              value={badgeNumberInput}
-              onChange={(e) => setBadgeNumberInput(e.target.value)}
-              required
-            />
-            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={photoConsent}
-                onChange={(e) => setPhotoConsent(e.target.checked)}
-                className="w-4 h-4 rounded"
-              />
+        {/* Header Bar */}
+        <div className="bg-white rounded-none border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">
+              {bi('Visitor & Gate Pass Management', 'দর্শনার্থী ও গেট পাস ব্যবস্থাপনা')}
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
               {bi(
-                'Visitor gave consent for gate photo log',
-                'গেট ফটো লগের জন্য দর্শনার্থী সম্মতি দিয়েছেন',
+                'Main gate visitor verification, digital badge issuance, blacklist screening, and overstay monitoring.',
+                'মূল ফটকে দর্শনার্থী যাচাই, ডিজিটাল ব্যাজ প্রদান, কালোতালিকা যাচাই এবং প্রবেশ-প্রস্থান লগ।',
               )}
-            </label>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="ghost" onClick={() => setCheckInTarget(null)}>
-                {bi('Cancel', 'বাতিল')}
-              </Button>
-              <Button type="submit" variant="primary" disabled={submitting}>
-                {bi('Confirm Check-In', 'প্রবেশ নিশ্চিত করুন')}
-              </Button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {/* Blacklist Management Modal */}
-      {blacklistModalOpen && (
-        <Modal
-          isOpen={blacklistModalOpen}
-          onClose={() => setBlacklistModalOpen(false)}
-          title={bi('Institutional Visitor Blacklist', 'প্রতিষ্ঠানের দর্শনার্থী কালোতালিকা')}
-        >
-          <div className="space-y-4">
-            <form
-              onSubmit={(e) => void handleAddBlacklist(e)}
-              className="space-y-3 border-b border-slate-100 pb-4"
-            >
-              <Input
-                label={bi('Name *', 'নাম *')}
-                value={blName}
-                onChange={(e) => setBlName(e.target.value)}
-                required
-              />
-              <Input
-                label={bi('Phone (Optional)', 'ফোন নম্বর (ঐচ্ছিক)')}
-                placeholder="01XXXXXXXXX"
-                value={blPhone}
-                onChange={(e) => setBlPhone(e.target.value)}
-              />
-              <Input
-                label={bi('Reason for Blacklisting *', 'কালোতালিকাভুক্তির কারণ *')}
-                value={blReason}
-                onChange={(e) => setBlReason(e.target.value)}
-                required
-              />
-              <Button type="submit" variant="danger" size="sm" disabled={submitting}>
-                {bi('Add to Blacklist', 'কালোতালিকায় যুক্ত করুন')}
-              </Button>
-            </form>
-
-            {blacklist.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                {bi('Blacklist is empty.', 'কালোতালিকা খালি।')}
-              </p>
-            ) : (
-              <div className="space-y-2 max-h-60 overflow-y-auto">
-                {blacklist.map((b) => (
-                  <div
-                    key={b.id}
-                    className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs"
-                  >
-                    <p className="font-bold text-rose-900">
-                      {b.visitorName} {b.phone ? `(${b.phone})` : ''}
-                    </p>
-                    <p className="text-rose-700">{b.reason}</p>
-                  </div>
-                ))}
-              </div>
-            )}
+            </p>
           </div>
-        </Modal>
-      )}
-    </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                clearApiCache('/api/v1/visitors');
+                void loadData();
+              }}
+              className={OUTLINE_BTN_CLASS}
+            >
+              {bi('Refresh', 'রিফ্রেশ')}
+            </button>
+            <Can anyPermissions={['visitor.manage']}>
+              <button
+                type="button"
+                onClick={() => setActiveTab('blacklist')}
+                className={OUTLINE_BTN_CLASS}
+              >
+                {bi(`Blacklist (${blacklist.length})`, `কালোতালিকা (${blacklist.length})`)}
+              </button>
+            </Can>
+            <button type="button" onClick={() => setWalkInOpen(true)} className={PRIMARY_BTN_CLASS}>
+              {bi('+ New Walk-in Visitor', '+ নতুন ওয়াক-ইন দর্শনার্থী')}
+            </button>
+          </div>
+        </div>
+
+        {/* Summary KPI Cards */}
+        <VisitorsSummaryCards
+          loading={loading}
+          visitors={visitors}
+          totalVisitors={totalVisitors}
+          blacklist={blacklist}
+          dailyReport={dailyReport}
+          bi={bi}
+        />
+
+        {/* Notifications */}
+        {error && (
+          <div className="bg-rose-50 border border-rose-200 rounded-none p-3.5 flex items-center justify-between gap-2 text-xs text-rose-800">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              {error}
+            </span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="text-rose-700 hover:text-rose-900 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+        {feedback && (
+          <div className="bg-[#EDF7EE] border border-[#2E7D32]/30 rounded-none p-3.5 flex items-center justify-between gap-2 text-xs text-[#2E7D32]">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              {feedback}
+            </span>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-[#2E7D32] hover:opacity-80 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* PeopleDesk Tab Switcher */}
+        <div className="bg-white rounded-none border border-slate-200 px-3 flex overflow-x-auto gap-1">
+          {(
+            [
+              { id: 'register', label: bi('Visitor Gate Register', 'দর্শনার্থী গেট রেজিস্টার') },
+              {
+                id: 'reports',
+                label: bi('Daily Report & Overstays', 'দৈনিক রিপোর্ট ও ওভারস্টে'),
+              },
+              {
+                id: 'blacklist',
+                label: bi(
+                  `Security Blacklist (${blacklist.length})`,
+                  `নিরাপত্তা কালোতালিকা (${blacklist.length})`,
+                ),
+              },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-4 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 rounded-none transition-colors cursor-pointer ${
+                activeTab === tab.id
+                  ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Active Tab Content */}
+        {activeTab === 'register' && (
+          <VisitorsRegisterTab
+            visitors={visitors}
+            loading={loading}
+            submitting={submitting}
+            searchQuery={searchInput}
+            statusFilter={statusFilter}
+            dateFilter={dateFilter}
+            onSearchQueryChange={setSearchInput}
+            onStatusFilterChange={setStatusFilter}
+            onDateFilterChange={setDateFilter}
+            onApplyFilters={() => setAppliedSearchQuery(searchInput)}
+            onResetFilters={() => {
+              setSearchInput('');
+              setAppliedSearchQuery('');
+              setStatusFilter('ALL');
+              setDateFilter('');
+            }}
+            onOpenCheckIn={(v) => {
+              setCheckInTarget(v);
+              setBadgeNumberInput(`VIS-${Math.floor(100 + Math.random() * 900)}`);
+            }}
+            onCheckOut={handleCheckOut}
+            onCancelVisitor={handleCancelVisitor}
+            onOpenBadge={handleOpenBadge}
+            bi={bi}
+          />
+        )}
+
+        {activeTab === 'reports' && (
+          <VisitorsReportsTab
+            reportDate={reportDate}
+            onReportDateChange={setReportDate}
+            onRefreshReport={() => void loadData()}
+            dailyReport={dailyReport}
+            submitting={submitting}
+            onCheckOut={handleCheckOut}
+            bi={bi}
+          />
+        )}
+
+        {activeTab === 'blacklist' && (
+          <VisitorsBlacklistTab
+            blacklist={blacklist}
+            submitting={submitting}
+            onAddBlacklist={handleAddBlacklist}
+            onRemoveBlacklist={handleRemoveBlacklist}
+            bi={bi}
+          />
+        )}
+
+        {/* Modals */}
+        <VisitorWalkInModal
+          isOpen={walkInOpen}
+          submitting={submitting}
+          staffList={staffList}
+          onClose={() => setWalkInOpen(false)}
+          onSubmit={handleRegisterVisitor}
+          bi={bi}
+        />
+
+        <VisitorCheckInModal
+          target={checkInTarget}
+          badgeNumber={badgeNumberInput}
+          photoConsent={photoConsent}
+          submitting={submitting}
+          onBadgeNumberChange={setBadgeNumberInput}
+          onPhotoConsentChange={setPhotoConsent}
+          onClose={() => setCheckInTarget(null)}
+          onSubmit={handleConfirmCheckIn}
+          bi={bi}
+        />
+
+        <VisitorBadgeModal badge={activeBadge} onClose={() => setActiveBadge(null)} bi={bi} />
+      </div>
+    </Can>
   );
 }

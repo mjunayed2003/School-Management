@@ -93,7 +93,7 @@ export class CmsDomainService {
       const expectedToken = domainRecord.verificationToken;
       let matched = false;
 
-      if (mockDnsTxtRecord) {
+      if (mockDnsTxtRecord && process.env.NODE_ENV === 'test') {
         matched = mockDnsTxtRecord.includes(expectedToken);
       } else {
         try {
@@ -182,6 +182,24 @@ export class CmsDomainService {
       return tx.cmsCustomDomain.findMany({
         where: { tenantId, deletedAt: null },
         orderBy: { createdAt: 'desc' },
+      });
+    });
+  }
+
+  /**
+   * Soft-deletes / deactivates a custom domain record.
+   */
+  async deleteDomain(tenantId: string, domainId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.cmsCustomDomain.findFirst({
+        where: { id: domainId, tenantId, deletedAt: null },
+      });
+      if (!existing) {
+        throw new NotFoundException('Custom domain record not found');
+      }
+      return tx.cmsCustomDomain.update({
+        where: { tenantId_id: { tenantId, id: domainId } },
+        data: { deletedAt: new Date(), isActive: false },
       });
     });
   }

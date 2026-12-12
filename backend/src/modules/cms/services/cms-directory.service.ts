@@ -74,4 +74,21 @@ export class CmsDirectoryService {
       });
     });
   }
+
+  async deleteProfile(tenantId: string, profileId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.cmsStaffProfile.findFirst({
+        where: { id: profileId, tenantId, deletedAt: null },
+      });
+      if (!existing) {
+        throw new NotFoundException('Staff profile not found');
+      }
+      const deleted = await tx.cmsStaffProfile.update({
+        where: { tenantId_id: { tenantId, id: profileId } },
+        data: { deletedAt: new Date(), isPublic: false },
+      });
+      this.cacheService.invalidate(tenantId);
+      return deleted;
+    });
+  }
 }

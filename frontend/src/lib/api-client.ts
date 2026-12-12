@@ -6,6 +6,8 @@ export interface ApiClientOptions<T = unknown> {
   signal?: AbortSignal;
   headers?: Record<string, string>;
   skipAuthRefresh?: boolean;
+  bypassCache?: boolean;
+  cacheTtlMs?: number;
 }
 
 export interface ApiErrorResponse {
@@ -146,7 +148,126 @@ async function executeSilentRefresh(): Promise<boolean> {
   return refreshPromise;
 }
 
+// In-memory, session- & host-scoped GET cache (never persisted to localStorage/sessionStorage)
+const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 300;
+const responseCache = new Map<string, { data: unknown; expiresAt: number; url: string }>();
+const inFlightGets = new Map<string, Promise<unknown>>();
+
+const NON_CACHEABLE_URL_SEGMENTS = [
+  '/auth/',
+  '/sessions',
+  '/audit',
+  '/public/',
+  '/pdf',
+  '/download',
+  '/export',
+  '/reveal',
+  'pii',
+  'qr-token',
+];
+
+const RELATED_MUTATION_INVALIDATIONS: Record<string, string[]> = {
+  'academic-structure': ['fee-structure', 'students', 'exams', 'promotion'],
+  certificates: ['students', 'promotion'],
+  branding: ['cms'],
+  inventory: ['assets'],
+  assets: ['inventory'],
+  students: ['fee-structure', 'certificates', 'admissions'],
+};
+
+function getHostScope(): string {
+  if (typeof window === 'undefined') return 'server';
+  return window.location?.host || 'localhost';
+}
+
+function normalizeEndpointPath(url: string): string {
+  return url.split('?')[0] || url;
+}
+
+function isCacheableGet(url: string, options?: ApiClientOptions<unknown>): boolean {
+  if (typeof window === 'undefined') return false;
+  if (options?.bypassCache) return false;
+  if (options?.cacheTtlMs !== undefined && options.cacheTtlMs <= 0) return false;
+  const lower = normalizeEndpointPath(url).toLowerCase();
+  return !NON_CACHEABLE_URL_SEGMENTS.some((seg) => lower.includes(seg));
+}
+
+function buildCacheKey(url: string): string {
+  return `${getHostScope()}::${url}`;
+}
+
+function extractModuleSegment(url: string): string | null {
+  const path = normalizeEndpointPath(url);
+  const match = path.match(/^\/api(?:\/v1)?\/([^/]+)/i);
+  return match?.[1]?.toLowerCase() ?? null;
+}
+
+export function clearApiCache(prefix?: string): void {
+  if (!prefix) {
+    responseCache.clear();
+    inFlightGets.clear();
+    return;
+  }
+
+  const normalizedPrefix = prefix.replace(/^\/api\/v1\//, '/api/').toLowerCase();
+  const v1Prefix = prefix.startsWith('/api/v1/')
+    ? prefix.toLowerCase()
+    : prefix.replace(/^\/api\//, '/api/v1/').toLowerCase();
+
+  for (const [key, entry] of responseCache.entries()) {
+    const entryLower = entry.url.toLowerCase();
+    if (
+      entryLower.startsWith(normalizedPrefix) ||
+      entryLower.startsWith(v1Prefix) ||
+      entryLower.startsWith(prefix.toLowerCase())
+    ) {
+      responseCache.delete(key);
+    }
+  }
+}
+
+export function invalidateApiCacheForMutation(url: string): void {
+  const lower = normalizeEndpointPath(url).toLowerCase();
+  if (
+    lower.includes('/auth/') ||
+    lower.includes('/branches/switch') ||
+    lower.includes('/sessions') ||
+    lower.includes('/users/me')
+  ) {
+    clearApiCache();
+    return;
+  }
+
+  const mod = extractModuleSegment(url);
+  if (!mod) {
+    clearApiCache();
+    return;
+  }
+
+  clearApiCache(`/api/v1/${mod}`);
+  const related = RELATED_MUTATION_INVALIDATIONS[mod] ?? [];
+  for (const dep of related) {
+    clearApiCache(`/api/v1/${dep}`);
+  }
+}
+
+function setCachedResponse(key: string, url: string, data: unknown, ttlMs: number): void {
+  if (responseCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey) {
+      responseCache.delete(oldestKey);
+    }
+  }
+  responseCache.set(key, {
+    data,
+    url,
+    expiresAt: Date.now() + ttlMs,
+  });
+}
+
 export function handleSessionExpired() {
+  clearApiCache();
   if (typeof window !== 'undefined') {
     // Clear non-httpOnly auth indicators and cookies
     document.cookie =
@@ -185,6 +306,61 @@ export function handleSessionExpired() {
  * Core HTTP Request Execution
  */
 async function request<T>(
+  url: string,
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  body?: unknown,
+  options?: ApiClientOptions<T>,
+  isRetry = false,
+): Promise<T> {
+  const cacheEligible =
+    method === 'GET' && isCacheableGet(url, options as ApiClientOptions<unknown>);
+  const cacheKey = cacheEligible ? buildCacheKey(url) : '';
+
+  if (cacheEligible) {
+    const cached = responseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      if (options?.schema) {
+        const parsed = options.schema.safeParse(cached.data);
+        if (parsed.success) return parsed.data;
+      } else {
+        return cached.data as T;
+      }
+    } else if (cached) {
+      responseCache.delete(cacheKey);
+    }
+
+    const pending = inFlightGets.get(cacheKey);
+    if (pending) {
+      return pending as Promise<T>;
+    }
+  }
+
+  const executePromise = executeHttpRequest<T>(url, method, body, options, isRetry).then(
+    (result) => {
+      if (cacheEligible) {
+        setCachedResponse(cacheKey, url, result, options?.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS);
+      } else if (method !== 'GET') {
+        invalidateApiCacheForMutation(url);
+      }
+      return result;
+    },
+  );
+
+  if (cacheEligible) {
+    inFlightGets.set(cacheKey, executePromise);
+    try {
+      return await executePromise;
+    } finally {
+      if (inFlightGets.get(cacheKey) === executePromise) {
+        inFlightGets.delete(cacheKey);
+      }
+    }
+  }
+
+  return executePromise;
+}
+
+async function executeHttpRequest<T>(
   url: string,
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   body?: unknown,
@@ -287,7 +463,7 @@ async function request<T>(
       const refreshed = await executeSilentRefresh();
       if (refreshed) {
         // Retry the original request once
-        return request<T>(url, method, body, options, true);
+        return executeHttpRequest<T>(url, method, body, options, true);
       }
     }
 

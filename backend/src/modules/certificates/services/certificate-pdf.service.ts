@@ -1,3 +1,4 @@
+import 'regenerator-runtime/runtime.js';
 import { Injectable } from '@nestjs/common';
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
@@ -15,6 +16,34 @@ export class CertificatePdfService {
     this.fontDir = path.resolve(process.cwd(), 'backend', 'assets', 'fonts');
     if (!fs.existsSync(this.fontDir)) {
       this.fontDir = path.resolve(process.cwd(), 'assets', 'fonts');
+    }
+    this.patchFontkitGposAnchor();
+  }
+
+  /**
+   * Patches fontkit GPOSProcessor to safely handle null anchor records
+   * permitted by OpenType spec in MarkBasePos tables (e.g. reph/ya-phala in Noto Sans Bengali).
+   */
+  private patchFontkitGposAnchor(): void {
+    try {
+      const sampleBytes = this.getBengaliFontBytes();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sampleFont = (fontkit as any).create(sampleBytes);
+      const gpos = sampleFont?._layoutEngine?.engine?.GPOSProcessor;
+      if (gpos) {
+        const proto = Object.getPrototypeOf(gpos);
+        if (proto && proto.getAnchor && !proto.__safeAnchorPatched) {
+          const original = proto.getAnchor;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          proto.getAnchor = function safeGetAnchor(anchor: any) {
+            if (!anchor) return { x: 0, y: 0 };
+            return original.call(this, anchor);
+          };
+          proto.__safeAnchorPatched = true;
+        }
+      }
+    } catch {
+      // Non-fatal if fontkit is already patched or structured differently
     }
   }
 
@@ -54,7 +83,6 @@ export class CertificatePdfService {
       bnFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
     }
     const enFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
-    const enBoldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
     // Landscape A4 page (841.89 x 595.28 pt)
     const page = pdfDoc.addPage([841.89, 595.28]);
@@ -99,7 +127,7 @@ export class CertificatePdfService {
         x: width - 180,
         y: height - 53,
         size: 11,
-        font: enBoldFont,
+        font: bnFont,
         color: rgb(0.8, 0.1, 0.1),
       });
     }
@@ -136,7 +164,7 @@ export class CertificatePdfService {
       x: margin + 30,
       y: height - 190,
       size: 11,
-      font: enFont,
+      font: bnFont,
       color: rgb(0.3, 0.3, 0.3),
     });
 
@@ -144,7 +172,7 @@ export class CertificatePdfService {
       x: width - margin - 180,
       y: height - 190,
       size: 11,
-      font: enFont,
+      font: bnFont,
       color: rgb(0.3, 0.3, 0.3),
     });
 

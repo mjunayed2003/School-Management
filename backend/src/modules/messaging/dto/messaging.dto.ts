@@ -183,3 +183,27 @@ export class QueryMessagesDto {
   @Type(() => Number)
   limit?: number = 50;
 }
+
+export class QueryModerationQueueDto {
+  @IsOptional()
+  @IsIn(['PENDING', 'REVIEWED', 'DISMISSED', 'ACTION_TAKEN', 'ALL'])
+  status?: 'PENDING' | 'REVIEWED' | 'DISMISSED' | 'ACTION_TAKEN' | 'ALL' = 'PENDING';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  search?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  page?: number = 1;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  @Type(() => Number)
+  limit?: number = 20;
+}

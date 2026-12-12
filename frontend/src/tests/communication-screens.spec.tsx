@@ -547,10 +547,25 @@ describe('Communication, Academics & Security Screens', () => {
   });
 
   describe('6. Visitor Gate Screen & Blacklist Enforcement', () => {
+    it('blocks unauthorized user without visitor permissions from viewing visitor screen', () => {
+      renderWithUser(<VisitorGatePage />, guardianUser);
+      expect(screen.getByText(/দর্শনার্থী ও গেট পাস ব্যবস্থাপনা দেখার অনুমতি আপনার নেই/i)).toBeDefined();
+    });
+
     it('displays pre-registered visitors and allows gate check-in with badge allocation', async () => {
       let checkedIn = false;
       const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
         if (url.startsWith('/api/v1/visitors/blacklist')) return [];
+        if (url.startsWith('/api/v1/visitors/reports/daily')) {
+          return {
+            date: '2026-12-12',
+            totalVisitorsToday: 2,
+            currentlyOnCampusCount: checkedIn ? 2 : 1,
+            checkedOutCount: 0,
+            deniedCount: 0,
+            overstayVisitors: [],
+          };
+        }
         if (url.startsWith('/api/v1/visitors')) {
           return {
             data: [
@@ -648,6 +663,96 @@ describe('Communication, Academics & Security Screens', () => {
         );
       } finally {
         getSpy.mockRestore();
+      }
+    });
+
+    it('loads daily report overstays, opens printable badge, and removes blacklist entry via live API', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/visitors/blacklist')) {
+          return [
+            {
+              id: 'bl-9',
+              visitorName: 'Blocked Person',
+              phone: '01799000000',
+              reason: 'Unauthorized entry',
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/visitors/reports/daily')) {
+          return {
+            date: '2026-12-12',
+            totalVisitorsToday: 5,
+            currentlyOnCampusCount: 1,
+            checkedOutCount: 4,
+            deniedCount: 0,
+            overstayVisitors: [
+              {
+                id: 'vis-over-1',
+                visitorName: 'Overstay Visitor',
+                phone: '01811000222',
+                purpose: 'Contractor repair',
+                badgeNumber: 'VIS-777',
+                status: 'CHECKED_IN',
+                checkedInAt: '2026-12-12T01:00:00Z',
+              },
+            ],
+          };
+        }
+        if (url === '/api/v1/visitors/vis-1/badge') {
+          return {
+            badgeNumber: 'VIS-101',
+            visitorName: 'মো. রফিকুল ইসলাম',
+            purpose: 'Lab inspection',
+            hostName: 'Principal',
+            validDate: '2026-12-12',
+            checkedInAt: '2026-12-12T08:00:00Z',
+            expiresAt: '2026-12-12T18:00:00Z',
+            badgeToken: 'abc123def4567890',
+          };
+        }
+        if (url.startsWith('/api/v1/visitors')) {
+          return {
+            data: [
+              {
+                id: 'vis-1',
+                visitorName: 'মো. রফিকুল ইসলাম',
+                phone: '01712345678',
+                purpose: 'Lab inspection',
+                status: 'CHECKED_IN',
+                badgeNumber: 'VIS-101',
+                maskedIdNumber: '******7890',
+              },
+            ],
+            total: 1,
+          };
+        }
+        return [];
+      });
+      const deleteSpy = vi.spyOn(apiClient, 'delete').mockResolvedValue({ success: true });
+
+      try {
+        renderWithUser(<VisitorGatePage />, staffUser);
+
+        expect(await screen.findByText(/NID|ID: \*\*\*\*\*\*7890/i)).toBeDefined();
+
+        fireEvent.click(screen.getByRole('button', { name: /ব্যাজ/i }));
+        expect(await screen.findByText(/ক্যাম্পাস দর্শনার্থী গেট পাস/i)).toBeDefined();
+        expect(screen.getByText(/TOKEN: abc123def4567890/i)).toBeDefined();
+        fireEvent.click(screen.getByText('বন্ধ করুন'));
+
+        fireEvent.click(screen.getByRole('button', { name: /দৈনিক রিপোর্ট ও ওভারস্টে/i }));
+        expect(await screen.findByText('Overstay Visitor')).toBeDefined();
+
+        fireEvent.click(screen.getByRole('button', { name: /নিরাপত্তা কালোতালিকা/i }));
+        expect(await screen.findByText('Blocked Person')).toBeDefined();
+
+        fireEvent.click(screen.getByRole('button', { name: /^অপসারণ$/i }));
+        await waitFor(() => {
+          expect(deleteSpy).toHaveBeenCalledWith('/api/v1/visitors/blacklist/bl-9');
+        });
+      } finally {
+        getSpy.mockRestore();
+        deleteSpy.mockRestore();
       }
     });
   });

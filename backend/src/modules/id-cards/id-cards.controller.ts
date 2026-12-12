@@ -153,7 +153,8 @@ export class IdCardsController {
    * Lists ID cards with pagination.
    */
   @Get()
-  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, IdCardPermissionGuard)
+  @RequireIdCardPermission('idcard.generate')
   async listCards(
     @Req() req: RequestWithPrincipal,
     @Query('sectionId') sectionId?: string,
@@ -178,7 +179,8 @@ export class IdCardsController {
    * Downloads print-ready PDF for a single card.
    */
   @Get(':id/pdf')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, IdCardPermissionGuard)
+  @RequireIdCardPermission('idcard.generate')
   async downloadSinglePdf(
     @Req() req: RequestWithPrincipal,
     @Param('id') id: string,
@@ -197,7 +199,8 @@ export class IdCardsController {
    * Downloads print-ready batch PDF for an entire section.
    */
   @Get('section/batch-pdf')
-  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, IdCardPermissionGuard)
+  @RequireIdCardPermission('idcard.generate')
   async downloadSectionBatchPdf(
     @Req() req: RequestWithPrincipal,
     @Query('sectionId') sectionId: string,

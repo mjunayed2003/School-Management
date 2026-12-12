@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
 import type { CurrentUser } from './types';
-import { apiClient } from '../api-client';
+import { apiClient, clearApiCache } from '../api-client';
 
 interface AuthContextValue {
   user: CurrentUser | null;
@@ -64,6 +64,7 @@ export function AuthProvider({
 
   useEffect(() => {
     const handleExpired = () => {
+      clearApiCache();
       setRawUser(null);
     };
     window.addEventListener('auth:session-expired', handleExpired);
@@ -75,7 +76,12 @@ export function AuthProvider({
   }, []);
 
   const setUser = useCallback((newUser: CurrentUser | null) => {
-    setRawUser(normalizeUser(newUser));
+    setRawUser((prev) => {
+      if (!newUser || prev?.id !== newUser.id || prev?.activeBranchId !== newUser.activeBranchId) {
+        clearApiCache();
+      }
+      return normalizeUser(newUser);
+    });
   }, []);
 
   const hasPermission = useCallback(

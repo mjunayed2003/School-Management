@@ -59,20 +59,59 @@ export interface MessageDetail {
   createdAt: string;
 }
 
+export interface ModerationActorInfo {
+  id: string;
+  fullName: string;
+  role: string;
+}
+
+export interface ModerationMessageInfo {
+  id: string;
+  content: string;
+  senderUserId: string;
+  moderationStatus: ModerationStatus;
+  isAbuseFlagged: boolean;
+  abuseFlags: string[];
+  deletedAt: string | null;
+  sender?: ModerationActorInfo;
+}
+
 export interface MessageReportDetail {
   id: string;
   messageId: string;
   conversationId: string;
   reportedByUserId: string;
   reporterName?: string;
+  reporter?: ModerationActorInfo;
   reason: string;
   details: string | null;
   status: ReportStatus;
   reviewedById: string | null;
+  reviewer?: ModerationActorInfo;
   reviewedAt: string | null;
   actionTaken: string | null;
   messagePreview?: string;
+  message?: ModerationMessageInfo;
   createdAt: string;
+}
+
+export interface ModerationQueueSummary {
+  pending: number;
+  reviewed: number;
+  actionTaken: number;
+  dismissed: number;
+  total: number;
+}
+
+export interface ModerationQueueResponse {
+  data: MessageReportDetail[];
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  summary: ModerationQueueSummary;
 }
 
 export interface MessagingConfigDetail {

@@ -41,6 +41,30 @@ export class UploadComplaintAttachmentDto {
   fileSizeBytes!: number;
 }
 
+const ALLOWED_CATEGORIES = [
+  'ACADEMIC',
+  'FACILITY',
+  'TRANSPORT',
+  'DISCIPLINE',
+  'FINANCIAL',
+  'BULLYING',
+  'HARASSMENT',
+  'INFRASTRUCTURE',
+  'CANTEEN',
+  'SAFETY',
+  'OTHER',
+] as const;
+
+const ALLOWED_ASSIGNED_ROLES = [
+  'PRINCIPAL',
+  'VICE_PRINCIPAL',
+  'HEADMASTER',
+  'ADMIN',
+  'DISCIPLINE_COMMITTEE',
+  'ACCOUNTANT',
+  'STAFF',
+] as const;
+
 export class CreateComplaintDto {
   @IsString()
   @IsNotEmpty()
@@ -52,16 +76,7 @@ export class CreateComplaintDto {
   @MaxLength(4000)
   description!: string;
 
-  @IsIn([
-    'ACADEMIC',
-    'FACILITY',
-    'TRANSPORT',
-    'DISCIPLINE',
-    'FINANCIAL',
-    'BULLYING',
-    'HARASSMENT',
-    'OTHER',
-  ])
+  @IsIn([...ALLOWED_CATEGORIES])
   category!: ComplaintCategory;
 
   @IsOptional()
@@ -77,8 +92,7 @@ export class CreateComplaintDto {
   isAnonymous?: boolean = false;
 
   @IsOptional()
-  @IsString()
-  @MaxLength(50)
+  @IsIn([...ALLOWED_ASSIGNED_ROLES])
   assignedRole?: string = 'PRINCIPAL';
 
   @IsOptional()
@@ -100,6 +114,10 @@ export class UpdateComplaintStatusDto {
   @IsOptional()
   @IsUUID('4')
   assignedUserId?: string;
+
+  @IsOptional()
+  @IsIn([...ALLOWED_ASSIGNED_ROLES])
+  assignedRole?: string;
 }
 
 export class AddComplaintNoteDto {
@@ -132,17 +150,12 @@ export class QueryComplaintsDto {
   status?: ComplaintStatus;
 
   @IsOptional()
-  @IsIn([
-    'ACADEMIC',
-    'FACILITY',
-    'TRANSPORT',
-    'DISCIPLINE',
-    'FINANCIAL',
-    'BULLYING',
-    'HARASSMENT',
-    'OTHER',
-  ])
+  @IsIn([...ALLOWED_CATEGORIES])
   category?: ComplaintCategory;
+
+  @IsOptional()
+  @IsIn(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
+  priority?: ComplaintPriority;
 
   @IsOptional()
   @IsIn(['COMPLAINT', 'SUGGESTION', 'INQUIRY'])

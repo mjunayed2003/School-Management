@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { AlertTriangleIcon, CheckCircleIcon, XIcon } from '@/components/ui/icons';
-import { apiClient, ApiClientError } from '@/lib/api-client';
+import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { AssetQrModal } from './_components/AssetQrModal';
@@ -709,7 +709,10 @@ export default function AssetsManagementPage() {
           </div>
           <button
             type="button"
-            onClick={() => void loadData()}
+            onClick={() => {
+              clearApiCache('/api/v1/assets');
+              void loadData();
+            }}
             className={`${OUTLINE_BTN_CLASS} self-start sm:self-auto`}
           >
             {bi('Refresh', 'রিফ্রেশ')}

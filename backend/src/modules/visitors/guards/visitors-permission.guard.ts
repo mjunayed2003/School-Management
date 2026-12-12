@@ -10,8 +10,9 @@ import type { Request } from 'express';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 
 export const VISITOR_PERMISSION_KEY = 'VISITOR_PERMISSION';
-export const RequireVisitorPermission = (permission: 'visitor.manage' | 'visitor.log') =>
-  SetMetadata(VISITOR_PERMISSION_KEY, permission);
+export const RequireVisitorPermission = (
+  permission: 'visitor.manage' | 'visitor.log' | 'visitor.register',
+) => SetMetadata(VISITOR_PERMISSION_KEY, permission);
 
 const MANAGE_ROLES = new Set([
   'SUPER_ADMIN',
@@ -73,6 +74,13 @@ export class VisitorsPermissionGuard implements CanActivate {
           throw new ForbiddenException(
             'Access denied: You lack permission to log visitor check-in/out',
           );
+        }
+        return true;
+      }
+
+      case 'visitor.register': {
+        if (!MANAGE_ROLES.has(role) && !LOG_ROLES.has(role)) {
+          throw new ForbiddenException('Access denied: You lack permission to register visitors');
         }
         return true;
       }

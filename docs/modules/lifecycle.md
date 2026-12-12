@@ -160,14 +160,15 @@ Physical card lifecycle tracking for students and staff.
 ### 4.2 Certificates Endpoints (`/api/v1/certificates`)
 
 - `GET /public/verify/:code`: **Public rate-limited endpoint** returning minimal non-PII verification status
-- `POST /templates`: Save/update tenant certificate template (`certificate.approve`)
+- `POST /templates`: Save/update tenant certificate template (`certificate.approve`), managed via `/dashboard/certificates` **Bilingual Templates** tab alongside the Request/Approval Queue and Issued Registry tabs (`_components/`)
 - `GET /templates/:typeCode`: Get certificate template
 - `GET /`: List certificates with server-side pagination and filters (IDOR protected)
 - `POST /requests`: Request a certificate (`certificate.request`, IDOR checks for guardians)
 - `POST /:id/review`: Review a certificate request (`certificate.approve`)
 - `POST /:id/approve`: Approve certificate request (Maker-checker enforced)
-- `POST /:id/issue`: Issue certificate, generate gap-free number, and update TC transfer status (`certificate.issue`)
+- `POST /:id/issue`: Issue certificate, generate gap-free number, update TC transfer status, or issue audited Duplicate Copy (`isDuplicate: true`) (`certificate.issue`)
 - `POST /:id/revoke`: Revoke certificate with reason (`certificate.revoke`)
+- `GET /:id/pdf`: Streams generated certificate PDF strictly when `status === 'ISSUED'` and after enforcing Guardian/Student IDOR ownership checks.
 - `GET /:id/pdf`: Stream landscape A4 print-ready PDF with QR code and duplicate watermark
 
 ### 4.3 ID Cards Endpoints (`/api/v1/id-cards`)
@@ -177,9 +178,11 @@ Physical card lifecycle tracking for students and staff.
 - `POST /generate/single`: Generate single student or staff ID card (`idcard.generate`)
 - `POST /:id/deactivate`: Deactivate lost or damaged card (`idcard.generate`)
 - `POST /:id/reissue`: Reissue replacement card (`idcard.generate`)
-- `GET /`: List cards with pagination and status filters
-- `GET /:id/pdf`: Download single CR80 front/back PDF
-- `GET /section/batch-pdf`: Download duplex batch PDF for entire section
+- `GET /`: List cards with pagination and status filters (`idcard.generate` RBAC; omits staff `email` PII)
+- `GET /:id/pdf`: Download single CR80 front/back PDF (`idcard.generate` RBAC; requires `ACTIVE` status)
+- `GET /section/batch-pdf`: Download duplex batch PDF for entire section (`idcard.generate` RBAC)
+
+> **PDF Runtime & Secret Safety**: `IdCardTokenService` fails closed at startup unless `jwtAccessSecret` is configured (zero hardcoded fallback keys). `IdCardPdfService` bundles `regenerator-runtime`, applies a `@pdf-lib/fontkit` GPOS null-anchor compatibility guard, and automatically selects Unicode/Bengali font faces for non-Latin names/headers so bilingual CR80 cards never crash on glyph encoding.
 
 ---
 
@@ -198,3 +201,4 @@ The test suite in `backend/src/modules/promotion/tests/lifecycle-security.spec.t
 9. **Deactivated ID token rejection**: Scanned opaque token of a lost or deactivated card is immediately rejected.
 10. **IDOR protection**: Guardians cannot request or view certificates belonging to unlinked children.
 11. **Cross-tenant isolation**: Tenant B cannot access, approve, issue, or rollback Tenant A records.
+12. **Fail-closed ID card signing & RBAC**: `IdCardTokenService` rejects missing `jwtAccessSecret`, `IdCardPermissionGuard` denies `STUDENT`/`GUARDIAN`/`TEACHER`, `listCards` excludes staff email PII, and `getIdCardPdf` blocks PDF download for deactivated cards while safely rendering bilingual CR80 PDFs.

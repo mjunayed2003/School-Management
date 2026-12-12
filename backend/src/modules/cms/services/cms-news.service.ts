@@ -145,4 +145,21 @@ export class CmsNewsService {
       });
     });
   }
+
+  async deleteNews(tenantId: string, newsId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.cmsNews.findFirst({
+        where: { id: newsId, tenantId, deletedAt: null },
+      });
+      if (!existing) {
+        throw new NotFoundException('News article not found');
+      }
+      const deleted = await tx.cmsNews.update({
+        where: { tenantId_id: { tenantId, id: newsId } },
+        data: { deletedAt: new Date(), status: CmsContentStatus.ARCHIVED },
+      });
+      this.cacheService.invalidate(tenantId);
+      return deleted;
+    });
+  }
 }

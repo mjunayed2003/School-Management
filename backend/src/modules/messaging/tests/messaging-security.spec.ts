@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { MessagingService } from '../services/messaging.service.js';
+import { MessagingAttachmentsService } from '../services/messaging-attachments.service.js';
+import { MessagingPermissionGuard } from '../guards/messaging-permission.guard.js';
 import { scanForAbuse } from '../utils/abuse-filter.util.js';
 
 describe('Messaging Security Suite: Isolation, Abuse Filter, Privacy & Access Boundaries', () => {
@@ -245,6 +247,10 @@ describe('Messaging Security Suite: Isolation, Abuse Filter, Privacy & Access Bo
             }) || null
           );
         }),
+        findUnique: vi.fn().mockImplementation(({ where }: any) => {
+          const key = where.tenantId_id;
+          return reportsDb.find((r) => r.id === key?.id && r.tenantId === key?.tenantId) || null;
+        }),
         findMany: vi.fn().mockImplementation(({ where }: any) => {
           return reportsDb
             .filter(
@@ -347,6 +353,35 @@ describe('Messaging Security Suite: Isolation, Abuse Filter, Privacy & Access Bo
             };
           }
           return null;
+        }),
+        findMany: vi.fn().mockImplementation(({ where }: any) => {
+          const ids: string[] = where.id?.in ?? [];
+          return ids
+            .map((id) => {
+              if (id === GUARDIAN_USER) {
+                return {
+                  id,
+                  fullName: 'Sultana Razia',
+                  userRoles: [{ role: { name: 'GUARDIAN' } }],
+                };
+              }
+              if (id === ASSIGNED_TEACHER_USER) {
+                return {
+                  id,
+                  fullName: 'Abdullah Sir',
+                  userRoles: [{ role: { name: 'TEACHER' } }],
+                };
+              }
+              if (id === PRINCIPAL_USER) {
+                return {
+                  id,
+                  fullName: 'Principal Rahman',
+                  userRoles: [{ role: { name: 'PRINCIPAL' } }],
+                };
+              }
+              return null;
+            })
+            .filter(Boolean);
         }),
       },
     };
@@ -713,6 +748,174 @@ describe('Messaging Security Suite: Isolation, Abuse Filter, Privacy & Access Bo
       await expect(
         messagingService.getConversationMessages(TENANT_B, convA.id, {}, TENANT_B_ACTOR),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('Moderation Queue, Enforcement Actions & Attachments Secret Hygiene', () => {
+    it('returns filtered, paginated, actor-enriched moderation queue with summary counts', async () => {
+      const conv = await messagingService.getOrCreateConversation(
+        TENANT_A,
+        {
+          recipientUserId: ASSIGNED_TEACHER_USER,
+          studentId: GUARDIAN_CHILD_STUDENT_ID,
+          initialMessage: 'You are an idiot teacher',
+        },
+        GUARDIAN_ACTOR,
+      );
+
+      // Add a second benign message and manually report it, then dismiss it
+      const sent2 = await messagingService.sendMessage(
+        TENANT_A,
+        conv.id,
+        { content: 'Follow-up schedule note' },
+        GUARDIAN_ACTOR,
+      );
+      const rep2 = await messagingService.reportMessage(
+        TENANT_A,
+        conv.id,
+        sent2.id,
+        { reason: 'False positive check' },
+        ASSIGNED_TEACHER_ACTOR,
+      );
+      await messagingService.reviewReport(
+        TENANT_A,
+        rep2.id,
+        { status: 'DISMISSED', actionTaken: 'NONE' },
+        PRINCIPAL_ACTOR,
+      );
+
+      const pendingRes = await messagingService.listModerationQueue(TENANT_A, PRINCIPAL_ACTOR, {
+        status: 'PENDING',
+        page: 1,
+        limit: 10,
+      });
+
+      expect(pendingRes.summary).toEqual({
+        pending: 1,
+        reviewed: 0,
+        actionTaken: 0,
+        dismissed: 1,
+        total: 2,
+      });
+      expect(pendingRes.data).toHaveLength(1);
+      expect(pendingRes.data[0]?.reporter?.fullName).toBe('Sultana Razia');
+      expect(pendingRes.data[0]?.message?.sender?.fullName).toBe('Sultana Razia');
+      expect(pendingRes.data[0]?.message?.content).toBe('You are an idiot teacher');
+
+      const dismissedSearch = await messagingService.listModerationQueue(
+        TENANT_A,
+        PRINCIPAL_ACTOR,
+        { status: 'DISMISSED', search: 'schedule' },
+      );
+      expect(dismissedSearch.data).toHaveLength(1);
+      expect(dismissedSearch.data[0]?.reporter?.fullName).toBe('Abdullah Sir');
+    });
+
+    it('enforces USER_BLOCKED action on conversation + userBlock table and prevents duplicate review', async () => {
+      const conv = await messagingService.getOrCreateConversation(
+        TENANT_A,
+        {
+          recipientUserId: ASSIGNED_TEACHER_USER,
+          studentId: GUARDIAN_CHILD_STUDENT_ID,
+          initialMessage: 'Abusive harassment message',
+        },
+        GUARDIAN_ACTOR,
+      );
+      const msg = messagesDb.find((m) => m.conversationId === conv.id);
+      const rep = await messagingService.reportMessage(
+        TENANT_A,
+        conv.id,
+        msg.id,
+        { reason: 'Repeated harassment' },
+        ASSIGNED_TEACHER_ACTOR,
+      );
+
+      const reviewRes = await messagingService.reviewReport(
+        TENANT_A,
+        rep.id,
+        { status: 'ACTION_TAKEN', actionTaken: 'USER_BLOCKED', notes: 'Persistent abuse' },
+        PRINCIPAL_ACTOR,
+      );
+      expect(reviewRes).toEqual({
+        success: true,
+        status: 'ACTION_TAKEN',
+        actionTaken: 'USER_BLOCKED',
+      });
+
+      expect(conversationsDb[0].isBlocked).toBe(true);
+      expect(blocksDb).toHaveLength(1);
+      expect(blocksDb[0].blockedUserId).toBe(GUARDIAN_USER);
+      expect(messagesDb[0].moderationStatus).toBe('BLOCKED');
+
+      // Negative test: re-reviewing finalized report is rejected
+      await expect(
+        messagingService.reviewReport(
+          TENANT_A,
+          rep.id,
+          { status: 'DISMISSED', actionTaken: 'NONE' },
+          PRINCIPAL_ACTOR,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects Tenant B moderator trying to review Tenant A report (cross-tenant isolation)', async () => {
+      await messagingService.getOrCreateConversation(
+        TENANT_A,
+        {
+          recipientUserId: ASSIGNED_TEACHER_USER,
+          studentId: GUARDIAN_CHILD_STUDENT_ID,
+          initialMessage: 'You are an idiot',
+        },
+        GUARDIAN_ACTOR,
+      );
+      const repId = reportsDb[0].id;
+      const tenantBPrincipal: AuthenticatedPrincipal = {
+        userId: 'user-principal-b',
+        tenantId: TENANT_B,
+        role: 'PRINCIPAL',
+      };
+
+      await expect(
+        messagingService.reviewReport(
+          TENANT_B,
+          repId,
+          { status: 'ACTION_TAKEN', actionTaken: 'MESSAGE_DELETED' },
+          tenantBPrincipal,
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('denies TEACHER or GUARDIAN from message.moderate permission on MessagingPermissionGuard', () => {
+      const reflector = {
+        getAllAndOverride: vi.fn().mockReturnValue('message.moderate'),
+      } as any;
+      const guard = new MessagingPermissionGuard(reflector);
+
+      const makeCtx = (user: AuthenticatedPrincipal) =>
+        ({
+          getHandler: () => ({}),
+          getClass: () => ({}),
+          switchToHttp: () => ({ getRequest: () => ({ user }) }),
+        }) as any;
+
+      expect(() => guard.canActivate(makeCtx(GUARDIAN_ACTOR))).toThrow(ForbiddenException);
+      expect(() => guard.canActivate(makeCtx(ASSIGNED_TEACHER_ACTOR))).toThrow(ForbiddenException);
+      expect(guard.canActivate(makeCtx(PRINCIPAL_ACTOR))).toBe(true);
+    });
+
+    it('requires configured jwtAccessSecret in MessagingAttachmentsService (no hardcoded fallback)', () => {
+      const emptyConfig = { get: vi.fn().mockReturnValue(undefined) } as any;
+      expect(() => new MessagingAttachmentsService(mockTenantDb, emptyConfig)).toThrow(
+        'JWT_ACCESS_SECRET must be configured',
+      );
+
+      const validConfig = {
+        get: vi.fn().mockReturnValue({ unwrap: () => 'test-signing-secret-at-least-32-chars!!' }),
+      } as any;
+      const attSvc = new MessagingAttachmentsService(mockTenantDb, validConfig);
+      const url = attSvc.generateSignedAttachmentUrl(TENANT_A, 'att-1');
+      expect(url).toContain('/api/v1/messaging/attachments/att-1/download?');
+      expect(url).not.toContain('tenantId=');
     });
   });
 });

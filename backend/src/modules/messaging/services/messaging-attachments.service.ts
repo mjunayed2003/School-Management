@@ -34,8 +34,10 @@ export class MessagingAttachmentsService {
     private readonly configService: ConfigService,
   ) {
     const configuredSecret = this.configService.get('jwtAccessSecret')?.unwrap();
-    this.signingSecret =
-      configuredSecret || 'fallback-messaging-attachment-signing-secret-32-chars-min!';
+    if (!configuredSecret) {
+      throw new Error('JWT_ACCESS_SECRET must be configured for attachment URL signing');
+    }
+    this.signingSecret = configuredSecret;
   }
 
   /**

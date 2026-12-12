@@ -1,4 +1,4 @@
-import type { CertificateStatus, CertificateTypeCode } from '@prisma/client';
+import type { CertificateTypeCode } from '@prisma/client';
 
 export interface CertificatePublicVerificationResult {
   isValid: boolean;

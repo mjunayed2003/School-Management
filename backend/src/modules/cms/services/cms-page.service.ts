@@ -210,4 +210,24 @@ export class CmsPageService {
       });
     });
   }
+
+  /**
+   * Soft-deletes a CMS page and invalidates tenant cache.
+   */
+  async deletePage(tenantId: string, pageId: string) {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const existing = await tx.cmsPage.findFirst({
+        where: { id: pageId, tenantId, deletedAt: null },
+      });
+      if (!existing) {
+        throw new NotFoundException('CMS page not found');
+      }
+      const deleted = await tx.cmsPage.update({
+        where: { tenantId_id: { tenantId, id: pageId } },
+        data: { deletedAt: new Date(), status: CmsContentStatus.ARCHIVED },
+      });
+      this.cacheService.invalidate(tenantId);
+      return deleted;
+    });
+  }
 }

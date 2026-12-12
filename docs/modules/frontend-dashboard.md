@@ -9,12 +9,15 @@
 
 The staff dashboard provides an administrative and pedagogical management interface for KG, schools, madrasas, colleges, and polytechnics in Bangladesh. All actions enforce strict server-side authorization while using the `<Can>` authorization component for ergonomic client-side permission gating.
 
+> **Client Data Caching**: `apiClient` (`src/lib/api-client.ts`) caches safe `GET` responses in JS heap memory (host-scoped, 5-minute TTL, in-flight request deduplication) so navigating across dashboard pages does not trigger redundant API calls. Any `POST`/`PUT`/`PATCH`/`DELETE` automatically invalidates the affected module's cache and dependent modules; explicit Refresh buttons call `clearApiCache(...)`; logout, branch switching, and session expiration immediately wipe all cached entries; and auth/audit/PII-reveal/PDF routes are never cached.
+
 ```
 frontend/src/app/(dashboard)/
 ├── layout.tsx                (Responsive sidebar with mobile slide-over drawer and filtered navigation)
 ├── page.tsx                  (Dashboard overview with quick summary metric cards)
 ├── setup/
-│   └── page.tsx              (Academic years, levels, sections, subjects, templates, grading, fees, branding)
+│   ├── page.tsx              (Modular setup coordinator gated by academic/grading/feeconfig/branding permissions)
+│   └── _components/          (SummaryCards, AcademicSetupTab, TemplatesSetupTab, GradingSetupTab, FeesSetupTab, BrandingSetupTab, Modals)
 ├── people/
 │   └── page.tsx              (Students list, PII masked reveal with audit log, teachers, guardians, bulk import)
 ├── admissions/
@@ -27,6 +30,12 @@ frontend/src/app/(dashboard)/
 │   └── page.tsx              (Exam schedules, keyboard-friendly marks grid, publish workflow, amend flow, report cards)
 ├── notifications/
 │   └── page.tsx              (Prepaid SMS wallet balance, top-up records, Unicode/GSM-7 segment calculator, send logs)
+├── certificates/
+│   ├── page.tsx              (Modular certificates coordinator gated by certificate.* permissions)
+│   └── _components/          (CertificatesSummaryCards, CertificatesRequestsTab, CertificatesVerifyTab)
+├── id-cards/
+│   ├── page.tsx              (Modular ID cards coordinator gated by idcard.generate permission)
+│   └── _components/          (IdCardsSummaryCards, IdCardsGeneratorTab, IdCardsRegistryTab)
 ├── users/
 │   └── page.tsx              (User invitation, role assignments, bounded custom role editor, audit trail viewer)
 └── settings/
@@ -40,9 +49,11 @@ frontend/src/app/(dashboard)/
 
 ### 2.1 Academic Setup & Templates (`/dashboard/setup`)
 
-- **Permissions**: `<Can permission="academic.manage">`, `<Can permission="grading.manage">`, `<Can permission="feeconfig.manage">`, `<Can permission="branding.manage">`.
-- **Curriculum Templates**: Pre-configured standard frameworks for General School (NCTB 1-10), Madrasa (Dakhil), College (HSC), and KG.
-- **Safety**: Applying curriculum templates requires explicit confirmation via `<ConfirmDialog>`.
+- **Permissions**: Top-level `<Can anyPermissions={['academic.manage', 'grading.manage', 'feeconfig.manage', 'branding.manage']}>` plus per-tab `<Can>` enforcement; API calls fire only for permitted scopes.
+- **Curriculum Templates**: Live template blueprint previews (`GET /api/v1/academic-structure/templates/preview/:type`) and confirmed application (`POST /api/v1/academic-structure/templates/apply`) for School, Madrasa, College, KG, and Polytechnic.
+- **Live Grading Scales & Policies**: Backed by `/api/v1/grading/scales*` and `/api/v1/grading/policies` with fixed-point integer precision (`minPercentage`, `maxPercentage`, `gradePoint`, `passMarkPercentage` stored in hundredths).
+- **Fee Heads, Class Tuition & Branding**: Minor-unit (poisha) fee plan assignment, fee heads CRUD, and bilingual institution branding/logo management (`/api/v1/fee-structure/*`, `/api/v1/branding*`).
+- **Safety**: Applying curriculum templates, deleting scales, subjects, or fee heads requires explicit confirmation via `<ConfirmDialog>`.
 
 ### 2.2 People & PII Protection (`/dashboard/people`)
 

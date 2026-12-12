@@ -42,9 +42,9 @@ export class PreRegisterVisitorDto {
   @MaxLength(255)
   purpose!: string;
 
+  @IsOptional()
   @IsUUID('4')
-  @IsNotEmpty()
-  hostUserId!: string;
+  hostUserId?: string;
 
   @IsOptional()
   @IsString()

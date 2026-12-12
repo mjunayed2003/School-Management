@@ -2,69 +2,59 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
-import { Button, Input, Modal } from '@/components/ui/index';
-import { apiClient, ApiClientError } from '@/lib/api-client';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  FileTextIcon,
+  LockIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  XIcon,
+} from '@/components/ui/icons';
+import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-
-type CertificateTypeCode =
-  | 'TRANSFER_CERTIFICATE'
-  | 'TESTIMONIAL'
-  | 'CHARACTER_CERTIFICATE'
-  | 'BONAFIDE'
-  | 'STUDY_CERTIFICATE';
-
-interface CertificateRecord {
-  id: string;
-  certificateNumber?: string | null;
-  verificationCode?: string | null;
-  typeCode: string;
-  status: string;
-  reason?: string | null;
-  createdAt?: string;
-  issuedAt?: string | null;
-  student?: { nameEn?: string; nameBn?: string; studentCode?: string } | null;
-  studentId?: string;
-}
-
-interface StudentOption {
-  id: string;
-  nameEn?: string;
-  nameBn?: string;
-  studentCode?: string;
-}
-
-function extractArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const obj = res as Record<string, unknown>;
-    if (Array.isArray(obj.data)) return obj.data as T[];
-    if (Array.isArray(obj.items)) return obj.items as T[];
-  }
-  return [];
-}
+import { CertificateTemplatesTab } from './_components/CertificateTemplatesTab';
+import { CertificatesIssuedTab } from './_components/CertificatesIssuedTab';
+import { CertificatesQueueTab } from './_components/CertificatesQueueTab';
+import { CertificatesSummaryCards } from './_components/CertificatesSummaryCards';
+import {
+  CARD_CLASS,
+  OUTLINE_BTN_CLASS,
+  extractArray,
+  type CertificateRecord,
+  type CertificateTemplateData,
+  type CertificateTypeCode,
+  type CertificatesTab,
+  type StudentOption,
+} from './_components/types';
 
 export default function CertificatesPage() {
   const { bi } = useDashboardI18n();
-  const [activeTab, setActiveTab] = useState<'queue' | 'issued'>('queue');
+  const { user, hasAnyPermission, hasPermission } = useAuth();
+  const canAccess = hasAnyPermission([
+    'certificate.approve',
+    'certificate.issue',
+    'certificate.request',
+  ]);
+  const canApprove = hasPermission('certificate.approve');
+
+  const [activeTab, setActiveTab] = useState<CertificatesTab>('queue');
 
   const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
   const [students, setStudents] = useState<StudentOption[]>([]);
+  const [selectedTemplateType, setSelectedTemplateType] =
+    useState<CertificateTypeCode>('TESTIMONIAL');
+  const [templateData, setTemplateData] = useState<CertificateTemplateData | null>(null);
+
   const [loading, setLoading] = useState(true);
+  const [loadingTemplate, setLoadingTemplate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // New Request Form
-  const [reqStudentId, setReqStudentId] = useState('');
-  const [reqTypeCode, setReqTypeCode] = useState<CertificateTypeCode>('TESTIMONIAL');
-  const [reqReason, setReqReason] = useState('');
-
-  // Revoke Modal
-  const [revokeTarget, setRevokeTarget] = useState<CertificateRecord | null>(null);
-  const [revokeReason, setRevokeReason] = useState('');
-
-  const showMessage = (type: 'success' | 'error', msg: string) => {
+  const showMessage = useCallback((type: 'success' | 'error', msg: string) => {
     if (type === 'success') {
       setSuccess(msg);
       setError(null);
@@ -72,59 +62,96 @@ export default function CertificatesPage() {
       setError(msg);
       setSuccess(null);
     }
-  };
+  }, []);
+
+  const errMsg = useCallback(
+    (err: unknown, fallback: string) =>
+      err instanceof ApiClientError
+        ? err.userMessage
+        : err instanceof Error
+          ? err.message
+          : fallback,
+    [],
+  );
 
   const loadData = useCallback(async () => {
+    if (!canAccess) {
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
-    setError(null);
     try {
       const [cRes, sRes] = await Promise.allSettled([
         apiClient.get<unknown>('/api/v1/certificates?limit=100'),
         apiClient.get<unknown>('/api/v1/students?limit=100'),
       ]);
 
-      if (cRes.status === 'fulfilled') setCertificates(extractArray<CertificateRecord>(cRes.value));
+      if (cRes.status === 'fulfilled') {
+        setCertificates(extractArray<CertificateRecord>(cRes.value));
+      } else {
+        showMessage(
+          'error',
+          errMsg(
+            cRes.reason,
+            bi('Failed to load certificates.', 'সার্টিফিকেট তালিকা লোড করতে ব্যর্থ হয়েছে।'),
+          ),
+        );
+      }
+
       if (sRes.status === 'fulfilled') {
-        const list = extractArray<StudentOption>(sRes.value);
-        setStudents(list);
-        if (list.length > 0 && !reqStudentId) setReqStudentId(list[0]!.id);
+        setStudents(extractArray<StudentOption>(sRes.value));
       }
     } finally {
       setLoading(false);
     }
-  }, [reqStudentId]);
+  }, [bi, canAccess, errMsg, showMessage]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  // 1. Create Certificate Request
-  const handleCreateRequest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reqStudentId) return;
+  useEffect(() => {
+    if (activeTab !== 'templates' || !canApprove) return;
+    let active = true;
+    setLoadingTemplate(true);
+    apiClient
+      .get<CertificateTemplateData | null>(`/api/v1/certificates/templates/${selectedTemplateType}`)
+      .then((res) => {
+        if (active) setTemplateData(res);
+      })
+      .catch(() => {
+        if (active) setTemplateData(null);
+      })
+      .finally(() => {
+        if (active) setLoadingTemplate(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, canApprove, selectedTemplateType]);
+
+  const handleCreateRequest = async (payload: {
+    studentId: string;
+    typeCode: CertificateTypeCode;
+    reason: string;
+  }) => {
     setSubmitting(true);
     try {
       await apiClient.post('/api/v1/certificates/requests', {
-        studentId: reqStudentId,
-        typeCode: reqTypeCode,
-        ...(reqReason.trim() ? { reason: reqReason.trim() } : {}),
+        studentId: payload.studentId,
+        typeCode: payload.typeCode,
+        ...(payload.reason ? { reason: payload.reason } : {}),
       });
-      setReqReason('');
       showMessage('success', bi('Certificate request created.', 'সার্টিফিকেট আবেদন তৈরি হয়েছে।'));
       await loadData();
     } catch (err) {
-      showMessage(
-        'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to create request.', 'আবেদন তৈরি ব্যর্থ হয়েছে।'),
-      );
+      showMessage('error', errMsg(err, bi('Failed to create request.', 'আবেদন তৈরি ব্যর্থ হয়েছে।')));
     } finally {
       setSubmitting(false);
     }
   };
 
-  // 2. Approve Request
   const handleApprove = async (id: string) => {
     setBusyId(id);
     try {
@@ -135,57 +162,62 @@ export default function CertificatesPage() {
       );
       await loadData();
     } catch (err) {
-      showMessage(
-        'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to approve request.', 'অনুমোদন ব্যর্থ হয়েছে।'),
-      );
+      showMessage('error', errMsg(err, bi('Failed to approve request.', 'অনুমোদন ব্যর্থ হয়েছে।')));
     } finally {
       setBusyId(null);
     }
   };
 
-  // 3. Issue Certificate
-  const handleIssue = async (id: string) => {
+  const handleIssue = async (id: string, isDuplicate = false) => {
     setBusyId(id);
     try {
-      await apiClient.post(`/api/v1/certificates/${id}/issue`, { isDuplicate: false });
+      await apiClient.post(`/api/v1/certificates/${id}/issue`, { isDuplicate });
       showMessage(
         'success',
-        bi('Certificate issued with serial number!', 'সার্টিফিকেট ইস্যু সম্পন্ন হয়েছে!'),
+        isDuplicate
+          ? bi('Duplicate certificate copy issued.', 'সার্টিফিকেটের অনুলিপি ইস্যু সম্পন্ন হয়েছে!')
+          : bi('Certificate issued with serial number!', 'সার্টিফিকেট ইস্যু সম্পন্ন হয়েছে!'),
       );
       await loadData();
     } catch (err) {
       showMessage(
         'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to issue certificate.', 'সার্টিফিকেট ইস্যু ব্যর্থ হয়েছে।'),
+        errMsg(err, bi('Failed to issue certificate.', 'সার্টিফিকেট ইস্যু ব্যর্থ হয়েছে।')),
       );
     } finally {
       setBusyId(null);
     }
   };
 
-  // 4. Revoke Certificate
-  const handleRevoke = async () => {
-    if (!revokeTarget || revokeReason.trim().length < 5) return;
+  const handleRevoke = async (id: string, reason: string) => {
     setSubmitting(true);
     try {
-      await apiClient.post(`/api/v1/certificates/${revokeTarget.id}/revoke`, {
-        reason: revokeReason.trim(),
-      });
-      setRevokeTarget(null);
-      setRevokeReason('');
+      await apiClient.post(`/api/v1/certificates/${id}/revoke`, { reason });
       showMessage('success', bi('Certificate revoked.', 'সার্টিফিকেট বাতিল করা হয়েছে।'));
       await loadData();
     } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to revoke certificate.', 'বাতিল ব্যর্থ হয়েছে।')));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveTemplate = async (payload: CertificateTemplateData) => {
+    setSubmitting(true);
+    try {
+      const saved = await apiClient.post<CertificateTemplateData>(
+        '/api/v1/certificates/templates',
+        payload,
+      );
+      setTemplateData(saved);
+      showMessage(
+        'success',
+        bi('Certificate template saved.', 'সার্টিফিকেট টেমপ্লেট সংরক্ষণ করা হয়েছে।'),
+      );
+    } catch (err) {
       showMessage(
         'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to revoke certificate.', 'বাতিল ব্যর্থ হয়েছে।'),
+        errMsg(err, bi('Failed to save template.', 'টেমপ্লেট সংরক্ষণ ব্যর্থ হয়েছে।')),
       );
     } finally {
       setSubmitting(false);
@@ -201,297 +233,179 @@ export default function CertificatesPage() {
     <Can
       anyPermissions={['certificate.approve', 'certificate.issue', 'certificate.request']}
       fallback={
-        <div className="p-6 bg-white rounded-2xl border border-slate-200 text-sm text-rose-700">
-          {bi('You do not have permission to view Certificates.', 'সার্টিফিকেট দেখার অনুমতি নেই।')}
+        <div className={`${CARD_CLASS} p-10 text-center space-y-3`}>
+          <div className="w-12 h-12 mx-auto bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500">
+            <LockIcon className="w-6 h-6" />
+          </div>
+          <h2 className="text-lg font-bold text-slate-900">
+            {bi('Certificates Access Restricted', 'সার্টিফিকেট প্রবেশাধিকার সংরক্ষিত')}
+          </h2>
+          <p className="text-sm text-slate-500 max-w-md mx-auto">
+            {bi(
+              'You do not have permission to view, approve, or issue institutional certificates.',
+              'সার্টিফিকেট দেখা বা ইস্যু করার অনুমতি আপনার নেই।',
+            )}
+          </p>
         </div>
       }
     >
       <div className="space-y-6">
-        {/* Header */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-              {bi('Certificates & Testimonials Management', 'সার্টিফিকেট ও প্রশংসাপত্র ব্যবস্থাপনা')}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              {bi(
-                'Request, approve, issue sequential serial TC/Testimonials/Bonafide certificates, and download signed PDFs.',
-                'টিসি, প্রশংসাপত্র, চরিত্রগত ও প্রত্যয়নপত্র আবেদন, অনুমোদন, ইস্যু এবং পিডিএফ ডাউনলোড করুন।',
-              )}
-            </p>
+        {/* PeopleDesk Page Header */}
+        <div
+          className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 bg-[#EDF7EE] border border-[#2E7D32]/25 flex items-center justify-center text-[#2E7D32] shrink-0">
+              <FileTextIcon className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">
+                {bi('Certificates & Testimonials Management', 'সার্টিফিকেট ও প্রশংসাপত্র ব্যবস্থাপনা')}
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {bi(
+                  'Request, approve (maker-checker), issue sequential gap-free TC/Testimonials/Bonafide PDFs, and manage bilingual templates.',
+                  'টিসি, প্রশংসাপত্র, চরিত্রগত ও প্রত্যয়নপত্র আবেদন, অনুমোদন, ইস্যু এবং টেমপ্লেট পরিচালনা করুন।',
+                )}
+              </p>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <Button
-              variant={activeTab === 'queue' ? 'primary' : 'outline'}
-              size="sm"
-              onClick={() => setActiveTab('queue')}
-            >
-              {bi(
-                `Request & Approval Queue (${queueList.length})`,
-                `আবেদন ও অনুমোদন (${queueList.length})`,
-              )}
-            </Button>
-            <Button
-              variant={activeTab === 'issued' ? 'primary' : 'outline'}
-              size="sm"
-              onClick={() => setActiveTab('issued')}
-            >
-              {bi(
-                `Issued Certificates (${issuedList.length})`,
-                `ইস্যুকৃত সার্টিফিকেট (${issuedList.length})`,
-              )}
-            </Button>
-          </div>
+
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              clearApiCache('/api/v1/certificates');
+              clearApiCache('/api/v1/students');
+              void loadData();
+            }}
+            className={OUTLINE_BTN_CLASS}
+          >
+            {bi('Refresh', 'রিফ্রেশ')}
+          </button>
         </div>
 
+        {/* Summary Cards */}
+        <CertificatesSummaryCards certificates={certificates} bi={bi} />
+
+        {/* Feedback / Error Banners */}
         {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-            {error}
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between text-xs text-rose-800"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button type="button" onClick={() => setError(null)} className="cursor-pointer">
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
+
         {success && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-            {success}
+          <div
+            role="status"
+            className="bg-[#EDF7EE] border border-[#2E7D32]/30 px-4 py-3 flex items-center justify-between text-xs font-medium text-[#2E7D32]"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              <span>{success}</span>
+            </div>
+            <button type="button" onClick={() => setSuccess(null)} className="cursor-pointer">
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
-        {/* New Certificate Request Form */}
-        <form
-          onSubmit={handleCreateRequest}
-          className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
-        >
-          <h2 className="text-sm font-bold text-slate-900">
-            {bi('Create New Certificate Request', 'নতুন সার্টিফিকেট আবেদন তৈরি করুন')}
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                {bi('Select Student *', 'শিক্ষার্থী নির্বাচন করুন *')}
-              </label>
-              <select
-                required
-                value={reqStudentId}
-                onChange={(e) => setReqStudentId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-              >
-                {students.length === 0 ? (
-                  <option value="">{bi('No students found', 'কোনো শিক্ষার্থী নেই')}</option>
-                ) : (
-                  students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.nameEn || s.nameBn} {s.studentCode ? `(${s.studentCode})` : ''}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                {bi('Certificate Type *', 'সার্টিফিকেটের ধরন *')}
-              </label>
-              <select
-                value={reqTypeCode}
-                onChange={(e) => setReqTypeCode(e.target.value as CertificateTypeCode)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-              >
-                <option value="TESTIMONIAL">{bi('Testimonial', 'প্রশংসাপত্র (Testimonial)')}</option>
-                <option value="TRANSFER_CERTIFICATE">
-                  {bi('Transfer Certificate (TC)', 'ছাড়পত্র (Transfer Certificate)')}
-                </option>
-                <option value="CHARACTER_CERTIFICATE">
-                  {bi('Character Certificate', 'চরিত্রগত সনদপত্র')}
-                </option>
-                <option value="BONAFIDE">{bi('Bonafide Certificate', 'বোনাফাইড সনদপত্র')}</option>
-                <option value="STUDY_CERTIFICATE">{bi('Study Certificate', 'অধ্যয়ন সনদপত্র')}</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                {bi('Reason / Purpose (Optional)', 'কারণ / উদ্দেশ্য (ঐচ্ছিক)')}
-              </label>
-              <input
-                type="text"
-                value={reqReason}
-                onChange={(e) => setReqReason(e.target.value)}
-                placeholder={bi('e.g. College admission', 'যেমন: কলেজ ভর্তির জন্য')}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-              />
-            </div>
-          </div>
-          <Button
-            type="submit"
-            variant="primary"
-            size="sm"
-            isLoading={submitting}
-            disabled={!reqStudentId}
+        {/* Section Tabs */}
+        <div className="border-b border-slate-200 flex overflow-x-auto gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('queue')}
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-none border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'queue'
+                ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
           >
-            {bi('+ Submit Request', '+ আবেদন জমা দিন')}
-          </Button>
-        </form>
+            <ShieldCheckIcon className="w-4 h-4" />
+            {bi(
+              `Request & Approval Queue (${queueList.length})`,
+              `আবেদন ও অনুমোদন (${queueList.length})`,
+            )}
+          </button>
 
-        {/* Queue Tab */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('issued')}
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-none border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'issued'
+                ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <FileTextIcon className="w-4 h-4" />
+            {bi(
+              `Issued Registry (${issuedList.length})`,
+              `ইস্যুকৃত সার্টিফিকেট (${issuedList.length})`,
+            )}
+          </button>
+
+          {canApprove && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('templates')}
+              className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-none border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'templates'
+                  ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <SettingsIcon className="w-4 h-4" />
+              {bi('Bilingual Templates', 'সার্টিফিকেট টেমপ্লেট')}
+            </button>
+          )}
+        </div>
+
+        {/* Active View */}
         {activeTab === 'queue' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200">
-            <h2 className="text-sm font-bold text-slate-900 mb-3">
-              {bi('Certificate Request Queue', 'সার্টিফিকেট আবেদন তালিকা')}
-            </h2>
-            {loading ? (
-              <p className="text-xs text-slate-400">{bi('Loading...', 'লোড হচ্ছে...')}</p>
-            ) : queueList.length === 0 ? (
-              <p className="text-xs text-slate-500 py-8 text-center border border-dashed border-slate-200 rounded-xl">
-                {bi(
-                  'No pending certificate requests in the database.',
-                  'ডাটাবেসে কোনো অপেক্ষমাণ আবেদন নেই।',
-                )}
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-600 border-b">
-                    <tr>
-                      <th className="py-2.5 px-3">{bi('Student', 'শিক্ষার্থী')}</th>
-                      <th className="py-2.5 px-3">{bi('Type', 'ধরন')}</th>
-                      <th className="py-2.5 px-3">{bi('Reason', 'কারণ')}</th>
-                      <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
-                      <th className="py-2.5 px-3 text-right">{bi('Action', 'অ্যাকশন')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {queueList.map((c) => (
-                      <tr key={c.id}>
-                        <td className="py-2.5 px-3 font-medium text-slate-900">
-                          {c.student?.nameEn || c.student?.nameBn || c.studentId}
-                        </td>
-                        <td className="py-2.5 px-3">{c.typeCode}</td>
-                        <td className="py-2.5 px-3 text-slate-600">{c.reason || '-'}</td>
-                        <td className="py-2.5 px-3">
-                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
-                            {c.status}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-right space-x-2">
-                          {(c.status === 'REQUESTED' ||
-                            c.status === 'PENDING' ||
-                            c.status === 'REVIEWED') && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              isLoading={busyId === c.id}
-                              onClick={() => void handleApprove(c.id)}
-                            >
-                              {bi('Approve', 'অনুমোদন')}
-                            </Button>
-                          )}
-                          {c.status === 'APPROVED' && (
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              isLoading={busyId === c.id}
-                              onClick={() => void handleIssue(c.id)}
-                            >
-                              {bi('Issue & Print', 'ইস্যু করুন')}
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <CertificatesQueueTab
+            students={students}
+            queueList={queueList}
+            loading={loading}
+            submitting={submitting}
+            busyId={busyId}
+            currentUserId={user?.id}
+            onCreateRequest={handleCreateRequest}
+            onApprove={handleApprove}
+            onIssue={handleIssue}
+            bi={bi}
+          />
         )}
 
-        {/* Issued Tab */}
         {activeTab === 'issued' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200">
-            <h2 className="text-sm font-bold text-slate-900 mb-3">
-              {bi('Issued Certificates Registry', 'ইস্যুকৃত সার্টিফিকেট রেজিস্টার')}
-            </h2>
-            {issuedList.length === 0 ? (
-              <p className="text-xs text-slate-500 py-8 text-center border border-dashed border-slate-200 rounded-xl">
-                {bi('No certificates issued yet.', 'এখনও কোনো সার্টিফিকেট ইস্যু হয়নি।')}
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left">
-                  <thead className="bg-slate-50 text-slate-600 border-b">
-                    <tr>
-                      <th className="py-2.5 px-3">{bi('Serial No', 'ক্রমিক নং')}</th>
-                      <th className="py-2.5 px-3">{bi('Student', 'শিক্ষার্থী')}</th>
-                      <th className="py-2.5 px-3">{bi('Type', 'ধরন')}</th>
-                      <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
-                      <th className="py-2.5 px-3 text-right">{bi('Action', 'অ্যাকশন')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {issuedList.map((c) => (
-                      <tr key={c.id}>
-                        <td className="py-2.5 px-3 font-mono font-semibold">
-                          {c.certificateNumber || c.id.slice(0, 8)}
-                        </td>
-                        <td className="py-2.5 px-3 font-medium text-slate-900">
-                          {c.student?.nameEn || c.student?.nameBn || c.studentId}
-                        </td>
-                        <td className="py-2.5 px-3">{c.typeCode}</td>
-                        <td className="py-2.5 px-3">
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
-                            {c.status}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-right space-x-2">
-                          <a
-                            href={`/api/v1/certificates/${c.id}/pdf`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center px-2.5 py-1 rounded-lg bg-brand-primary text-white text-[11px] font-semibold"
-                          >
-                            {bi('Download PDF', 'PDF ডাউনলোড')}
-                          </a>
-                          {c.status === 'ISSUED' && (
-                            <Button size="sm" variant="outline" onClick={() => setRevokeTarget(c)}>
-                              {bi('Revoke', 'বাতিল')}
-                            </Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <CertificatesIssuedTab
+            issuedList={issuedList}
+            submitting={submitting}
+            busyId={busyId}
+            onIssueDuplicate={(id) => handleIssue(id, true)}
+            onRevoke={handleRevoke}
+            bi={bi}
+          />
         )}
 
-        {/* Revoke Modal */}
-        {revokeTarget && (
-          <Modal
-            isOpen={Boolean(revokeTarget)}
-            onClose={() => setRevokeTarget(null)}
-            title={bi('Revoke Issued Certificate', 'ইস্যুকৃত সার্টিফিকেট বাতিল করুন')}
-          >
-            <div className="space-y-4">
-              <Input
-                label={bi('Reason for Revocation *', 'বাতিলের কারণ *')}
-                value={revokeReason}
-                onChange={(e) => setRevokeReason(e.target.value)}
-                placeholder={bi('Minimum 5 characters...', 'কমপক্ষে ৫ অক্ষর লিখুন...')}
-              />
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setRevokeTarget(null)}>
-                  {bi('Cancel', 'বাতিল')}
-                </Button>
-                <Button
-                  variant="primary"
-                  isLoading={submitting}
-                  disabled={revokeReason.trim().length < 5}
-                  onClick={() => void handleRevoke()}
-                >
-                  {bi('Confirm Revoke', 'বাতিল নিশ্চিত করুন')}
-                </Button>
-              </div>
-            </div>
-          </Modal>
+        {activeTab === 'templates' && canApprove && (
+          <CertificateTemplatesTab
+            selectedType={selectedTemplateType}
+            onSelectType={setSelectedTemplateType}
+            templateData={templateData}
+            loading={loadingTemplate}
+            submitting={submitting}
+            onSaveTemplate={handleSaveTemplate}
+            bi={bi}
+          />
         )}
       </div>
     </Can>

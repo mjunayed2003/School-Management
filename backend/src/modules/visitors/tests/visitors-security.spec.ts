@@ -157,6 +157,7 @@ describe('Visitors Security Suite: Blacklist, Gate Check-in, Masking & Retention
               id,
               tenantId: TENANT_A,
               fullName: 'Mr. Karim Ullah',
+              phone: 'ENC:01710000001',
             };
           }
           return null;
@@ -439,6 +440,34 @@ describe('Visitors Security Suite: Blacklist, Gate Check-in, Masking & Retention
           { badgeNumber: 'V-001' },
           GATE_ACTOR,
         ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('enforces valid state transitions for cancelVisitor, checkIn, and checkOut', async () => {
+      const preReg = await visitorsService.preRegisterVisitor(
+        TENANT_A,
+        {
+          visitorName: 'Scheduled Parent',
+          phone: '01755000111',
+          purpose: 'Progress review',
+        },
+        ADMIN_ACTOR,
+      );
+
+      expect(preReg.hostUserId).toBe(ADMIN_ACTOR.userId);
+
+      // Cannot check out before check-in
+      await expect(
+        visitorsService.checkOutVisitor(TENANT_A, preReg.id, {}, GATE_ACTOR),
+      ).rejects.toThrow(BadRequestException);
+
+      // Cancel pre-registered visit
+      const cancelled = await visitorsService.cancelVisitor(TENANT_A, preReg.id, ADMIN_ACTOR);
+      expect(cancelled.status).toBe('CANCELLED');
+
+      // Cannot check in a cancelled visit
+      await expect(
+        visitorsService.checkInVisitor(TENANT_A, preReg.id, { badgeNumber: 'V-999' }, GATE_ACTOR),
       ).rejects.toThrow(BadRequestException);
     });
   });

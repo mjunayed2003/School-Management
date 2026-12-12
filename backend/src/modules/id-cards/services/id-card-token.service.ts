@@ -8,9 +8,12 @@ export class IdCardTokenService {
   private readonly hmacSecret: string;
 
   constructor(@Inject(ConfigService) private readonly config: ConfigService) {
-    // Derive secret from app config
+    // Derive secret strictly from validated app config (never fallback to a hardcoded literal)
     const configuredSecret = this.config.get('jwtAccessSecret')?.unwrap();
-    this.hmacSecret = configuredSecret || 'smart-campus-idcard-opaque-token-key-2026';
+    if (!configuredSecret) {
+      throw new Error('JWT_ACCESS_SECRET must be configured for ID card token signing');
+    }
+    this.hmacSecret = configuredSecret;
   }
 
   /**

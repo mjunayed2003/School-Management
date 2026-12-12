@@ -44,12 +44,14 @@ export interface ComplaintDetail {
   isAnonymous: boolean;
   submitterUserId: string | null;
   submitterRole: string | null;
+  submitterName?: string | null;
   category: ComplaintCategory;
   type: ComplaintType;
   priority: ComplaintPriority;
   status: ComplaintStatus;
   assignedRole: string;
   assignedUserId: string | null;
+  assignedUserName?: string | null;
   title: string;
   description: string;
   resolutionSummary: string | null;
@@ -59,6 +61,27 @@ export interface ComplaintDetail {
   attachments: ComplaintAttachmentDetail[];
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ComplaintSummary {
+  open: number;
+  inProgress: number;
+  resolved: number;
+  closed: number;
+  overdue: number;
+  total: number;
+}
+
+export interface ComplaintListResponse {
+  data: ComplaintDetail[];
+  total: number;
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  summary: ComplaintSummary;
 }
 
 export interface PublicComplaintStatus {

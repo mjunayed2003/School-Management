@@ -28,8 +28,10 @@ It comprises three core sub-domains:
 
 - **Strict Plain Text**: All HTML tags and scripts are stripped (`/<[^>]*>/g`). Rich HTML is rejected.
 - **Bilingual Abuse Filter**: An automated evaluation engine (`scanForAbuse`) scans incoming content against Bangla (Unicode and Banglish transliteration) and English abusive terms, vulgarities, and threats, including common leetspeak substitutions (`@` -> `a`, `$` -> `s`, `0` -> `o`, `!` -> `i`).
-- **Moderation Queue**: Messages flagged by the abuse engine are flagged (`isAbuseFlagged: true`), given `PENDING_REVIEW` moderation status, and auto-queued in `MessageReport` for Principal review.
-- **Validated Attachments**: Document attachments (PDF, DOCX, XLSX, JPEG, PNG) are validated by content magic bytes and restricted to 10MB. Files are stored in tenant-scoped storage and downloaded via 15-minute HMAC-SHA256 signed URLs.
+- **Moderation Queue**: Messages flagged by the abuse engine (`isAbuseFlagged: true`, `PENDING_REVIEW`) or formally reported by participants are listed via `GET /api/v1/messaging/moderation/queue` with status filtering (`PENDING`, `REVIEWED`, `DISMISSED`, `ACTION_TAKEN`, `ALL`), search, bounded pagination (`limit <= 100`), status summary KPIs, and decrypted reporter/sender context for moderators (`message.moderate`).
+- **Moderation Enforcement & Audit**: Reviewing a report (`POST /api/v1/messaging/moderation/reports/:reportId/review`) records an `AuditService` entry in the same transaction, soft-deletes and blocks messages (`MESSAGE_DELETED`), blocks conversations and records `UserBlock` entries (`USER_BLOCKED`), approves cleared messages (`DISMISSED`), and rejects duplicate re-reviews of finalized reports.
+- **Dashboard Moderation & Policy UI**: `/dashboard/moderation` is gated by `<Can permission="messaging.moderate">` and provides both the Reported Queue tab and the institutional Safety & Quiet Hours tab (`GET/PUT /api/v1/messaging/config`).
+- **Validated Attachments**: Document attachments (PDF, DOCX, XLSX, JPEG, PNG) are validated by content magic bytes and restricted to 10MB. Files are stored in tenant-scoped storage and downloaded via authenticated (`JwtAuthGuard`, `TenantAuthGuard`) 15-minute HMAC-SHA256 signed URLs signed with the configured `JWT_ACCESS_SECRET` (no hardcoded fallback secret).
 
 ### 2.3 Quiet Hours & Privacy
 
@@ -44,10 +46,11 @@ It comprises three core sub-domains:
 
 ### 3.1 Submission Modes & Whistleblower Protection
 
-- **Authenticated Mode**: Students, guardians, and staff can submit complaints or feedback under their authenticated profile.
+- **Authenticated Mode**: Students, guardians, and staff can submit complaints or feedback under their authenticated profile. Non-anonymous `submitterName` and `assignedUserName` are resolved only for authorized `complaint.manage` reviewers.
 - **Anonymous Mode**: Whistleblowers or students can submit complaints anonymously (`isAnonymous: true`). No `userId`, role, or IP address is persisted in the database record or audit log.
 - **Non-PII Public Tracking**: Anonymous submitters receive an unguessable receipt code (`CMP-` + 16 random hex characters, e.g., `CMP-9A3F18BC204D5E7A`) allowing them to track resolution status on a public portal endpoint without authentication.
-- **Internal Investigation Notes**: Staff can attach internal investigation notes (`ComplaintNote` with `isInternal: true`). These notes are strictly stripped from submitter views and public tracking endpoints.
+- **Internal Investigation Notes & Routing**: Staff with `complaint.manage` can attach internal investigation notes (`ComplaintNote` with `isInternal: true`, recording `User.fullName` rather than raw email PII) and route tickets via `assignedRole` or tenant-validated `assignedUserId` inside `PUT /api/v1/complaints/:id/status`. Internal notes are strictly stripped from submitter views and public tracking endpoints.
+- **Inbox Filtering & Summary KPIs**: `GET /api/v1/complaints` returns paginated `{ data, total, meta, summary }` supporting `status`, `category`, `priority`, `type`, and `search` filters; `/dashboard/complaints` gates access with `<Can permission="complaint.manage">`.
 
 ### 3.2 SLA Management
 

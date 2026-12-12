@@ -52,7 +52,7 @@ export class VisitorsController {
    * Checks institutional security blacklist and encrypts sensitive ID numbers.
    */
   @Post('pre-register')
-  @RequireVisitorPermission('visitor.manage')
+  @RequireVisitorPermission('visitor.register')
   @RateLimit({ max: 30, ttlMs: 60000 })
   async preRegisterVisitor(
     @Req() req: RequestWithPrincipal,
@@ -88,6 +88,19 @@ export class VisitorsController {
   ): Promise<VisitorLogDetail> {
     const principal = this.getPrincipal(req);
     return this.visitorsService.checkOutVisitor(principal.tenantId, visitorId, dto, principal);
+  }
+
+  /**
+   * Cancels a pre-registered visitor pass before gate check-in.
+   */
+  @Post(':id/cancel')
+  @RequireVisitorPermission('visitor.register')
+  async cancelVisitor(
+    @Req() req: RequestWithPrincipal,
+    @Param('id') visitorId: string,
+  ): Promise<VisitorLogDetail> {
+    const principal = this.getPrincipal(req);
+    return this.visitorsService.cancelVisitor(principal.tenantId, visitorId, principal);
   }
 
   /**
