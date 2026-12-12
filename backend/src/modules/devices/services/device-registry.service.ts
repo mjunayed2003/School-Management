@@ -9,7 +9,14 @@ import type {
   RevokeDeviceDto,
   RotateDeviceSecretDto,
 } from '../dto/register-device.dto.js';
-import type { Device } from '@prisma/client';
+import type { Device, DeviceStatus, DeviceType } from '@prisma/client';
+
+export interface DevicePaginationResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
 
 export interface DeviceRegistrationResult {
   device: Omit<Device, 'credentialCipher'>;
@@ -203,19 +210,54 @@ export class DeviceRegistryService {
   }
 
   /**
-   * Lists all devices for a tenant.
+   * Lists all devices for a tenant with pagination & search (credentialCipher always omitted).
    */
-  async listDevices(tenantId: string): Promise<Array<Omit<Device, 'credentialCipher'>>> {
-    return this.tenantDb.run(tenantId, async (tx) => {
-      const devices = await tx.device.findMany({
-        where: { tenantId },
-        orderBy: { createdAt: 'desc' },
-      });
+  async listDevices(
+    tenantId: string,
+    query?: {
+      page?: number;
+      limit?: number;
+      q?: string;
+      status?: DeviceStatus;
+      deviceType?: DeviceType;
+    },
+  ): Promise<DevicePaginationResult<Omit<Device, 'credentialCipher'>>> {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const q = query?.q?.trim();
 
-      return devices.map((dev) => {
-        const { credentialCipher: _omitted, ...safeDevice } = dev;
-        return safeDevice;
-      });
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const where: Record<string, unknown> = { tenantId };
+      if (query?.status) where.status = query.status;
+      if (query?.deviceType) where.deviceType = query.deviceType;
+      if (q) {
+        where.OR = [
+          { name: { contains: q, mode: 'insensitive' } },
+          { location: { contains: q, mode: 'insensitive' } },
+          { serialNumber: { contains: q, mode: 'insensitive' } },
+          { ipAddress: { contains: q, mode: 'insensitive' } },
+        ];
+      }
+
+      const [devices, total] = await Promise.all([
+        tx.device.findMany({
+          where,
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        tx.device.count({ where }),
+      ]);
+
+      return {
+        data: devices.map((dev) => {
+          const { credentialCipher: _omitted, ...safeDevice } = dev;
+          return safeDevice;
+        }),
+        total,
+        page,
+        limit,
+      };
     });
   }
 }

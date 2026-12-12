@@ -1,6 +1,11 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import * as crypto from 'crypto';
-import type { CanteenWallet } from '@prisma/client';
+import type {
+  CanteenPaymentMethod,
+  CanteenSaleStatus,
+  CanteenWallet,
+  Prisma,
+} from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -499,6 +504,57 @@ export class CanteenPosService {
       });
 
       return updatedSale;
+    });
+  }
+
+  /**
+   * Lists POS sales receipts with student and purchased items context (paginated).
+   */
+  async listSales(
+    tenantId: string,
+    query?: {
+      q?: string | undefined;
+      status?: CanteenSaleStatus | undefined;
+      paymentMethod?: CanteenPaymentMethod | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const where: Prisma.CanteenSaleWhereInput = {
+        tenantId,
+        ...(query?.status ? { status: query.status } : {}),
+        ...(query?.paymentMethod ? { paymentMethod: query.paymentMethod } : {}),
+      };
+
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { receiptNumber: { contains: search, mode: 'insensitive' } },
+          { student: { nameEn: { contains: search, mode: 'insensitive' } } },
+          { student: { studentCode: { contains: search, mode: 'insensitive' } } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.canteenSale.findMany({
+          where,
+          include: {
+            student: { select: { id: true, nameEn: true, nameBn: true, studentCode: true } },
+            items: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        tx.canteenSale.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

@@ -2,123 +2,103 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
+import { AlertTriangleIcon, CheckCircleIcon, XIcon } from '@/components/ui/icons';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-
-type AssetTab = 'register' | 'transfers' | 'maintenance' | 'bookings';
-
-interface AssetCategory {
-  id: string;
-  code: string;
-  name: string;
-  depreciationMethod?: string;
-}
-
-interface AssetRecord {
-  id: string;
-  assetTag: string;
-  name: string;
-  nameBn?: string | null;
-  category?: { id?: string; name?: string } | null;
-  categoryName?: string;
-  locationDescription?: string | null;
-  department?: string | null;
-  purchaseDate?: string;
-  purchaseCostMinorUnits?: string | number;
-  currentBookValueMinorUnits?: string | number;
-  status: string;
-}
-
-interface TransferRecord {
-  id: string;
-  transferredAt?: string;
-  createdAt?: string;
-  fromLocation?: string | null;
-  toLocation?: string | null;
-  reason?: string | null;
-}
-
-interface MaintenanceReminder {
-  id: string;
-  title: string;
-  nextDueDate?: string;
-  frequencyDays?: number;
-}
-
-interface RoomBookingRecord {
-  id: string;
-  roomId?: string;
-  room?: { name?: string };
-  purpose: string;
-  startTime: string;
-  endTime: string;
-  status: string;
-}
-
-function extractArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const obj = res as Record<string, unknown>;
-    if (Array.isArray(obj.data)) return obj.data as T[];
-    if (Array.isArray(obj.items)) return obj.items as T[];
-  }
-  return [];
-}
-
-function formatBdt(minor: string | number | undefined): string {
-  const num = typeof minor === 'string' ? Number(minor) : minor;
-  const safe = typeof num === 'number' && Number.isFinite(num) ? num : 0;
-  return `৳ ${(safe / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
+import { AssetQrModal } from './_components/AssetQrModal';
+import { AssetsBookingsTab } from './_components/AssetsBookingsTab';
+import { AssetsGovernanceTab } from './_components/AssetsGovernanceTab';
+import { AssetsMaintenanceTab } from './_components/AssetsMaintenanceTab';
+import { AssetsRegisterTab } from './_components/AssetsRegisterTab';
+import { AssetsSummaryCards } from './_components/AssetsSummaryCards';
+import { AssetsTransfersTab } from './_components/AssetsTransfersTab';
+import { AssetsVerificationTab } from './_components/AssetsVerificationTab';
+import {
+  extractArray,
+  extractPaginated,
+  OUTLINE_BTN_CLASS,
+  type AssetCategory,
+  type AssetDisposalRecord,
+  type AssetRecord,
+  type AssetStatusValue,
+  type AssetTab,
+  type DepreciationEntryRecord,
+  type DepreciationMethodValue,
+  type DepreciationRunSummary,
+  type DiscrepancyReport,
+  type DisposalMethodValue,
+  type ExpiringAlerts,
+  type MaintenancePriorityValue,
+  type MaintenanceRequest,
+  type MaintenanceStatusValue,
+  type PreventiveSchedule,
+  type RoomBookingRecord,
+  type StaffOption,
+  type TimetableRoomOption,
+  type TransferRecord,
+  type VerificationConditionValue,
+  type VerificationSessionRecord,
+} from './_components/types';
 
 export default function AssetsManagementPage() {
   const { bi } = useDashboardI18n();
+  const { user, hasAnyPermission } = useAuth();
+  const canViewAssets = hasAnyPermission([
+    'asset.read',
+    'asset.manage',
+    'maintenance.request',
+    'maintenance.manage',
+    'booking.request',
+    'booking.approve',
+  ]);
+
   const [activeTab, setActiveTab] = useState<AssetTab>('register');
 
+  // Master data
   const [categories, setCategories] = useState<AssetCategory[]>([]);
   const [assets, setAssets] = useState<AssetRecord[]>([]);
+  const [totalAssets, setTotalAssets] = useState(0);
+  const [rooms, setRooms] = useState<TimetableRoomOption[]>([]);
+  const [staffList, setStaffList] = useState<StaffOption[]>([]);
+  const [expiringAlerts, setExpiringAlerts] = useState<ExpiringAlerts>({
+    warrantyExpiring: [],
+    insuranceExpiring: [],
+  });
+
+  // Tab-specific data
+  const [selectedAssetId, setSelectedAssetId] = useState('');
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
-  const [reminders, setReminders] = useState<MaintenanceReminder[]>([]);
+
+  const [maintenanceRequests, setMaintenanceRequests] = useState<MaintenanceRequest[]>([]);
+  const [schedules, setSchedules] = useState<PreventiveSchedule[]>([]);
+  const [reminders, setReminders] = useState<PreventiveSchedule[]>([]);
+
+  const [disposals, setDisposals] = useState<AssetDisposalRecord[]>([]);
+  const [selectedDepAssetId, setSelectedDepAssetId] = useState('');
+  const [depreciationHistory, setDepreciationHistory] = useState<DepreciationEntryRecord[]>([]);
+  const [lastDepRun, setLastDepRun] = useState<DepreciationRunSummary | null>(null);
+
+  const [sessions, setSessions] = useState<VerificationSessionRecord[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState('');
+  const [discrepancyReport, setDiscrepancyReport] = useState<DiscrepancyReport | null>(null);
+
   const [bookings, setBookings] = useState<RoomBookingRecord[]>([]);
 
+  // Register filters
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+
+  // UI state
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const [searchQuery, setSearchQuery] = useState('');
   const [qrModalAsset, setQrModalAsset] = useState<AssetRecord | null>(null);
 
-  // Category Form
-  const [catCode, setCatCode] = useState('');
-  const [catName, setCatName] = useState('');
-  const [catDepMethod, setCatDepMethod] = useState<'STRAIGHT_LINE' | 'REDUCING_BALANCE' | 'NONE'>(
-    'STRAIGHT_LINE',
-  );
-
-  // Asset Form
-  const [assetTag, setAssetTag] = useState('');
-  const [assetName, setAssetName] = useState('');
-  const [assetCategoryId, setAssetCategoryId] = useState('');
-  const [purchaseDate, setPurchaseDate] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-01-01',
-  );
-  const [purchaseCostBdt, setPurchaseCostBdt] = useState('');
-  const [locationDesc, setLocationDesc] = useState('');
-  const [department, setDepartment] = useState('');
-
-  // Transfer History selected asset
-  const [selectedAssetId, setSelectedAssetId] = useState('');
-
-  // Maintenance Request Form
-  const [maintAssetId, setMaintAssetId] = useState('');
-  const [maintTitle, setMaintTitle] = useState('');
-  const [maintDesc, setMaintDesc] = useState('');
-  const [maintPriority, setMaintPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>(
-    'MEDIUM',
-  );
-
-  const showMessage = (type: 'success' | 'error', msg: string) => {
+  const showMessage = useCallback((type: 'success' | 'error', msg: string) => {
     if (type === 'success') {
       setSuccess(msg);
       setError(null);
@@ -126,47 +106,115 @@ export default function AssetsManagementPage() {
       setError(msg);
       setSuccess(null);
     }
-  };
+  }, []);
+
+  const errMsg = useCallback(
+    (err: unknown, fallback: string) =>
+      err instanceof ApiClientError ? err.userMessage : fallback,
+    [],
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+
+    const assetParams = new URLSearchParams({ limit: '100' });
+    if (appliedSearchQuery.trim()) assetParams.set('search', appliedSearchQuery.trim());
+    if (categoryFilter) assetParams.set('categoryId', categoryFilter);
+    if (statusFilter) assetParams.set('status', statusFilter);
+
     try {
-      const [cRes, aRes, rRes, bRes] = await Promise.allSettled([
-        apiClient.get<unknown>('/api/v1/assets/categories'),
-        apiClient.get<unknown>('/api/v1/assets?limit=100'),
-        apiClient.get<unknown>('/api/v1/assets/maintenance/preventive-reminders'),
-        apiClient.get<unknown>('/api/v1/assets/bookings/calendar'),
-      ]);
+      const [cRes, aRes, expRes, mReqRes, schedRes, remRes, bRes, dRes, vRes, rmRes, stRes] =
+        await Promise.allSettled([
+          apiClient.get<unknown>('/api/v1/assets/categories'),
+          apiClient.get<unknown>(`/api/v1/assets?${assetParams.toString()}`),
+          apiClient.get<ExpiringAlerts>('/api/v1/assets/alerts/expiring?days=30'),
+          apiClient.get<unknown>('/api/v1/assets/maintenance/requests?limit=50'),
+          apiClient.get<unknown>('/api/v1/assets/maintenance/preventive-schedules'),
+          apiClient.get<unknown>('/api/v1/assets/maintenance/preventive-reminders?days=30'),
+          apiClient.get<unknown>('/api/v1/assets/bookings/calendar?status=ALL'),
+          apiClient.get<unknown>('/api/v1/assets/disposal-requests'),
+          apiClient.get<unknown>('/api/v1/assets/verifications/sessions'),
+          apiClient.get<unknown>('/api/v1/timetable/rooms'),
+          apiClient.get<unknown>('/api/v1/hr/staff?limit=100'),
+        ]);
 
       if (cRes.status === 'fulfilled') {
-        const list = extractArray<AssetCategory>(cRes.value);
-        setCategories(list);
-        if (list.length > 0 && !assetCategoryId) setAssetCategoryId(list[0]!.id);
+        setCategories(extractArray<AssetCategory>(cRes.value));
       }
+
       if (aRes.status === 'fulfilled') {
-        const list = extractArray<AssetRecord>(aRes.value);
-        setAssets(list);
-        if (list.length > 0 && !selectedAssetId) setSelectedAssetId(list[0]!.id);
-        if (list.length > 0 && !maintAssetId) setMaintAssetId(list[0]!.id);
+        const parsed = extractPaginated<AssetRecord>(aRes.value);
+        setAssets(parsed.items);
+        setTotalAssets(parsed.total);
+        if (parsed.items.length > 0) {
+          setSelectedAssetId((prev) => prev || parsed.items[0]!.id);
+          setSelectedDepAssetId((prev) => prev || parsed.items[0]!.id);
+        }
       }
-      if (rRes.status === 'fulfilled') setReminders(extractArray<MaintenanceReminder>(rRes.value));
-      if (bRes.status === 'fulfilled') setBookings(extractArray<RoomBookingRecord>(bRes.value));
+
+      if (expRes.status === 'fulfilled' && expRes.value) {
+        setExpiringAlerts({
+          warrantyExpiring: Array.isArray(expRes.value.warrantyExpiring)
+            ? expRes.value.warrantyExpiring
+            : [],
+          insuranceExpiring: Array.isArray(expRes.value.insuranceExpiring)
+            ? expRes.value.insuranceExpiring
+            : [],
+        });
+      }
+
+      if (mReqRes.status === 'fulfilled') {
+        setMaintenanceRequests(extractArray<MaintenanceRequest>(mReqRes.value));
+      }
+      if (schedRes.status === 'fulfilled') {
+        setSchedules(extractArray<PreventiveSchedule>(schedRes.value));
+      }
+      if (remRes.status === 'fulfilled') {
+        setReminders(extractArray<PreventiveSchedule>(remRes.value));
+      }
+      if (bRes.status === 'fulfilled') {
+        setBookings(extractArray<RoomBookingRecord>(bRes.value));
+      }
+      if (dRes.status === 'fulfilled') {
+        setDisposals(extractArray<AssetDisposalRecord>(dRes.value));
+      }
+      if (vRes.status === 'fulfilled') {
+        const list = extractArray<VerificationSessionRecord>(vRes.value);
+        setSessions(list);
+        if (list.length > 0) {
+          setSelectedSessionId((prev) => prev || list[0]!.id);
+        }
+      }
+      if (rmRes.status === 'fulfilled') {
+        setRooms(extractArray<TimetableRoomOption>(rmRes.value));
+      }
+      if (stRes.status === 'fulfilled') {
+        setStaffList(extractArray<StaffOption>(stRes.value));
+      }
     } finally {
       setLoading(false);
     }
-  }, [assetCategoryId, selectedAssetId, maintAssetId]);
+  }, [appliedSearchQuery, categoryFilter, statusFilter]);
 
   useEffect(() => {
+    if (!canViewAssets) {
+      setLoading(false);
+      return;
+    }
     void loadData();
-  }, [loadData]);
+  }, [canViewAssets, loadData]);
 
+  // Load transfer history for selected asset
+  const effectiveTransferAssetId = selectedAssetId || assets[0]?.id || '';
   useEffect(() => {
-    if (activeTab !== 'transfers' || !selectedAssetId) return;
+    if (!canViewAssets || activeTab !== 'transfers' || !effectiveTransferAssetId) return;
     let active = true;
     async function loadTransfers() {
       try {
-        const res = await apiClient.get<unknown>(`/api/v1/assets/${selectedAssetId}/transfers`);
+        const res = await apiClient.get<unknown>(
+          `/api/v1/assets/${effectiveTransferAssetId}/transfers`,
+        );
         if (active) setTransfers(extractArray<TransferRecord>(res));
       } catch {
         if (active) setTransfers([]);
@@ -176,98 +224,435 @@ export default function AssetsManagementPage() {
     return () => {
       active = false;
     };
-  }, [activeTab, selectedAssetId]);
+  }, [canViewAssets, activeTab, effectiveTransferAssetId]);
 
-  // 1. Create Category
-  const handleCreateCategory = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!catCode.trim() || !catName.trim()) return;
+  // Load depreciation history for selected asset
+  const effectiveDepAssetId = selectedDepAssetId || assets[0]?.id || '';
+  useEffect(() => {
+    if (!canViewAssets || activeTab !== 'governance' || !effectiveDepAssetId) return;
+    let active = true;
+    async function loadDepHistory() {
+      try {
+        const res = await apiClient.get<unknown>(
+          `/api/v1/assets/${effectiveDepAssetId}/depreciation-history`,
+        );
+        if (active) setDepreciationHistory(extractArray<DepreciationEntryRecord>(res));
+      } catch {
+        if (active) setDepreciationHistory([]);
+      }
+    }
+    void loadDepHistory();
+    return () => {
+      active = false;
+    };
+  }, [canViewAssets, activeTab, effectiveDepAssetId]);
+
+  // Load discrepancy report for selected verification session
+  const effectiveSessionId = selectedSessionId || sessions[0]?.id || '';
+  useEffect(() => {
+    if (!canViewAssets || activeTab !== 'verification' || !effectiveSessionId) {
+      setDiscrepancyReport(null);
+      return;
+    }
+    let active = true;
+    async function loadDiscrepancies() {
+      try {
+        const res = await apiClient.get<DiscrepancyReport>(
+          `/api/v1/assets/verifications/sessions/${effectiveSessionId}/discrepancies`,
+        );
+        if (active) setDiscrepancyReport(res ?? null);
+      } catch {
+        if (active) setDiscrepancyReport(null);
+      }
+    }
+    void loadDiscrepancies();
+    return () => {
+      active = false;
+    };
+  }, [canViewAssets, activeTab, effectiveSessionId]);
+
+  // Action handlers
+  const handleCreateCategory = async (payload: {
+    code: string;
+    name: string;
+    nameBn?: string;
+    depreciationMethod: DepreciationMethodValue;
+    defaultUsefulLifeMonths: number;
+    depreciationRateBasisPoints: number;
+  }) => {
     setSubmitting(true);
     try {
-      await apiClient.post('/api/v1/assets/categories', {
-        code: catCode.trim().toUpperCase(),
-        name: catName.trim(),
-        depreciationMethod: catDepMethod,
-      });
-      setCatCode('');
-      setCatName('');
+      await apiClient.post('/api/v1/assets/categories', payload);
       showMessage('success', bi('Asset category created.', 'অ্যাসেট ক্যাটাগরি তৈরি হয়েছে।'));
       await loadData();
+      return true;
     } catch (err) {
       showMessage(
         'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to create category.', 'ক্যাটাগরি তৈরি ব্যর্থ হয়েছে।'),
+        errMsg(err, bi('Failed to create category.', 'ক্যাটাগরি তৈরি ব্যর্থ হয়েছে।')),
       );
+      return false;
     } finally {
       setSubmitting(false);
     }
   };
 
-  // 2. Register Asset
-  const handleCreateAsset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!assetTag.trim() || !assetName.trim() || !assetCategoryId) return;
+  const handleCreateAsset = async (payload: {
+    assetTag: string;
+    name: string;
+    nameBn?: string;
+    categoryId: string;
+    purchaseDate: string;
+    purchaseCostMinorUnits: string;
+    salvageValueMinorUnits: string;
+    locationRoomId?: string;
+    locationDescription?: string;
+    department?: string;
+    serialNumber?: string;
+    supplier?: string;
+  }) => {
     setSubmitting(true);
     try {
-      await apiClient.post('/api/v1/assets', {
-        assetTag: assetTag.trim().toUpperCase(),
-        name: assetName.trim(),
-        categoryId: assetCategoryId,
-        purchaseDate,
-        purchaseCostMinorUnits: String(Math.round((Number(purchaseCostBdt) || 0) * 100)),
-        ...(locationDesc.trim() ? { locationDescription: locationDesc.trim() } : {}),
-        ...(department.trim() ? { department: department.trim() } : {}),
-      });
-      setAssetTag('');
-      setAssetName('');
-      setPurchaseCostBdt('');
-      setLocationDesc('');
-      setDepartment('');
+      await apiClient.post('/api/v1/assets', payload);
       showMessage('success', bi('Asset registered in database.', 'অ্যাসেট ডাটাবেসে সংরক্ষিত হয়েছে।'));
       await loadData();
+      return true;
     } catch (err) {
       showMessage(
         'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to register asset.', 'অ্যাসেট সংরক্ষণ ব্যর্থ হয়েছে।'),
+        errMsg(err, bi('Failed to register asset.', 'অ্যাসেট সংরক্ষণ ব্যর্থ হয়েছে।')),
       );
+      return false;
     } finally {
       setSubmitting(false);
     }
   };
 
-  // 3. Submit Maintenance Request
-  const handleCreateMaintenance = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!maintAssetId || !maintTitle.trim() || !maintDesc.trim()) return;
+  const handleUpdateAssetStatus = async (id: string, status: AssetStatusValue) => {
     setSubmitting(true);
     try {
-      await apiClient.post('/api/v1/assets/maintenance/requests', {
-        assetId: maintAssetId,
-        title: maintTitle.trim(),
-        description: maintDesc.trim(),
-        priority: maintPriority,
-      });
-      setMaintTitle('');
-      setMaintDesc('');
-      showMessage('success', bi('Maintenance request submitted.', 'রক্ষণাবেক্ষণ অনুরোধ জমা হয়েছে।'));
+      await apiClient.put(`/api/v1/assets/${id}`, { status });
+      showMessage('success', bi('Asset status updated.', 'সম্পদের স্ট্যাটাস আপডেট হয়েছে।'));
       await loadData();
     } catch (err) {
       showMessage(
         'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to submit maintenance request.', 'অনুরোধ জমা ব্যর্থ হয়েছে।'),
+        errMsg(err, bi('Failed to update status.', 'স্ট্যাটাস আপডেট ব্যর্থ হয়েছে।')),
       );
     } finally {
       setSubmitting(false);
     }
   };
 
-  // 4. Review Room Booking
+  const handleTransferAsset = async (
+    assetId: string,
+    payload: {
+      toRoomId?: string;
+      toCustodianUserId?: string;
+      toLocationDescription?: string;
+      reason: string;
+    },
+  ) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/assets/${assetId}/transfer`, payload);
+      showMessage('success', bi('Asset transfer recorded.', 'সম্পদ হস্তান্তর সংরক্ষিত হয়েছে।'));
+      await loadData();
+      const tRes = await apiClient.get<unknown>(`/api/v1/assets/${assetId}/transfers`);
+      setTransfers(extractArray<TransferRecord>(tRes));
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to transfer asset.', 'সম্পদ হস্তান্তর ব্যর্থ হয়েছে।')),
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateMaintenance = async (payload: {
+    assetId: string;
+    title: string;
+    description: string;
+    priority: MaintenancePriorityValue;
+  }) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/assets/maintenance/requests', payload);
+      showMessage('success', bi('Maintenance request submitted.', 'রক্ষণাবেক্ষণ অনুরোধ জমা হয়েছে।'));
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to submit maintenance request.', 'অনুরোধ জমা ব্যর্থ হয়েছে।')),
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUpdateWorkOrder = async (
+    id: string,
+    payload: {
+      status: MaintenanceStatusValue;
+      assignedTechnician?: string;
+      costPartsMinorUnits?: string;
+      costLaborMinorUnits?: string;
+      resolutionNotes?: string;
+    },
+  ) => {
+    setSubmitting(true);
+    try {
+      await apiClient.put(`/api/v1/assets/maintenance/work-orders/${id}`, payload);
+      showMessage('success', bi('Work order updated.', 'ওয়ার্ক অর্ডার আপডেট হয়েছে।'));
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to update work order.', 'ওয়ার্ক অর্ডার আপডেট ব্যর্থ হয়েছে।')),
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateSchedule = async (payload: {
+    assetId?: string;
+    categoryId?: string;
+    title: string;
+    frequencyDays: number;
+    nextDueDate: string;
+  }) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/assets/maintenance/preventive-schedules', payload);
+      showMessage(
+        'success',
+        bi('Preventive maintenance schedule saved.', 'নিয়মিত রক্ষণাবেক্ষণ সময়সূচি সংরক্ষিত হয়েছে।'),
+      );
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to save preventive schedule.', 'সময়সূচি সংরক্ষণ ব্যর্থ হয়েছে।')),
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRunDepreciation = async (payload: {
+    periodDate: string;
+    postToAccounting: boolean;
+  }) => {
+    setSubmitting(true);
+    try {
+      const res = await apiClient.post<DepreciationRunSummary>(
+        '/api/v1/assets/depreciation/run',
+        payload,
+      );
+      if (res) setLastDepRun(res);
+      showMessage('success', bi('Depreciation run completed.', 'অবচয় হিসাব সম্পন্ন হয়েছে।'));
+      await loadData();
+      if (effectiveDepAssetId) {
+        const hRes = await apiClient.get<unknown>(
+          `/api/v1/assets/${effectiveDepAssetId}/depreciation-history`,
+        );
+        setDepreciationHistory(extractArray<DepreciationEntryRecord>(hRes));
+      }
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to run depreciation.', 'অবচয় হিসাব ব্যর্থ হয়েছে।')),
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRequestDisposal = async (
+    assetId: string,
+    payload: {
+      disposalMethod: DisposalMethodValue;
+      proceedsMinorUnits: string;
+      reason: string;
+    },
+  ) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/assets/${assetId}/disposal-request`, payload);
+      showMessage(
+        'success',
+        bi('Disposal request submitted for approval.', 'নিষ্পত্তি অনুরোধ অনুমোদনের জন্য জমা হয়েছে।'),
+      );
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to submit disposal request.', 'নিষ্পত্তি অনুরোধ ব্যর্থ হয়েছে।')),
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReviewDisposal = async (
+    requestId: string,
+    status: 'APPROVED' | 'REJECTED',
+    rejectionReason?: string,
+  ) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/assets/disposal-requests/${requestId}/review`, {
+        status,
+        ...(rejectionReason ? { rejectionReason } : {}),
+      });
+      showMessage(
+        'success',
+        status === 'APPROVED'
+          ? bi('Disposal request approved.', 'নিষ্পত্তি অনুরোধ অনুমোদিত হয়েছে।')
+          : bi('Disposal request rejected.', 'নিষ্পত্তি অনুরোধ বাতিল হয়েছে।'),
+      );
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to review disposal request.', 'নিষ্পত্তি পর্যালোচনা ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateVerificationSession = async (payload: {
+    sessionCode: string;
+    title: string;
+    startDate: string;
+    notes?: string;
+  }) => {
+    setSubmitting(true);
+    try {
+      const created = await apiClient.post<VerificationSessionRecord>(
+        '/api/v1/assets/verifications/sessions',
+        payload,
+      );
+      if (created?.id) setSelectedSessionId(created.id);
+      showMessage('success', bi('Verification session created.', 'যাচাই সেশন তৈরি হয়েছে।'));
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to create verification session.', 'সেশন তৈরি ব্যর্থ হয়েছে।')),
+      );
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleScanVerificationAsset = async (
+    sessionId: string,
+    payload: {
+      assetTag: string;
+      scannedLocationRoomId?: string;
+      condition: VerificationConditionValue;
+      notes?: string;
+    },
+  ) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/assets/verifications/sessions/${sessionId}/scan`, payload);
+      showMessage('success', bi('Asset scan recorded.', 'অ্যাসেট স্ক্যান সংরক্ষিত হয়েছে।'));
+      const dRes = await apiClient.get<DiscrepancyReport>(
+        `/api/v1/assets/verifications/sessions/${sessionId}/discrepancies`,
+      );
+      setDiscrepancyReport(dRes ?? null);
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to record scan.', 'স্ক্যান সংরক্ষণ ব্যর্থ হয়েছে।')));
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCompleteVerificationSession = async (sessionId: string) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post(`/api/v1/assets/verifications/sessions/${sessionId}/complete`, {});
+      showMessage('success', bi('Verification session completed.', 'যাচাই সেশন সম্পন্ন হয়েছে।'));
+      const dRes = await apiClient.get<DiscrepancyReport>(
+        `/api/v1/assets/verifications/sessions/${sessionId}/discrepancies`,
+      );
+      setDiscrepancyReport(dRes ?? null);
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to complete verification session.', 'সেশন সম্পন্ন ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateRoom = async (payload: {
+    code: string;
+    name: string;
+    capacity: number;
+    roomType: 'CLASSROOM' | 'LAB' | 'AUDITORIUM' | 'LIBRARY';
+    building?: string;
+    floor?: string;
+  }) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/timetable/rooms', payload);
+      showMessage('success', bi('Campus room created.', 'নতুন কক্ষ সংরক্ষিত হয়েছে।'));
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to create room.', 'কক্ষ তৈরি ব্যর্থ হয়েছে।')));
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateBooking = async (payload: {
+    roomId: string;
+    purpose: string;
+    startTime: string;
+    endTime: string;
+    attendeesCount?: number;
+  }) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/assets/bookings', payload);
+      showMessage('success', bi('Room booking submitted.', 'কক্ষ বুকিং জমা হয়েছে।'));
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to create room booking.', 'বুকিং ব্যর্থ হয়েছে।')));
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleReviewBooking = async (bookingId: string, status: 'APPROVED' | 'REJECTED') => {
     setSubmitting(true);
     try {
@@ -280,67 +665,121 @@ export default function AssetsManagementPage() {
       );
       await loadData();
     } catch (err) {
-      showMessage(
-        'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to update booking.', 'বুকিং আপডেট ব্যর্থ হয়েছে।'),
-      );
+      showMessage('error', errMsg(err, bi('Failed to update booking.', 'বুকিং আপডেট ব্যর্থ হয়েছে।')));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const filteredAssets = assets.filter((a) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      a.assetTag.toLowerCase().includes(q) ||
-      a.name.toLowerCase().includes(q) ||
-      (a.locationDescription ?? '').toLowerCase().includes(q)
-    );
-  });
+  const openMaintenanceCount = maintenanceRequests.filter(
+    (m) => m.status !== 'COMPLETED' && m.status !== 'CANCELLED',
+  ).length;
+  const expiringAlertsCount =
+    expiringAlerts.warrantyExpiring.length + expiringAlerts.insuranceExpiring.length;
 
   return (
-    <div className="space-y-6">
-      {/* Header & Tabs */}
-      <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <Can
+      anyPermissions={[
+        'asset.read',
+        'asset.manage',
+        'maintenance.request',
+        'maintenance.manage',
+        'booking.request',
+        'booking.approve',
+      ]}
+      fallback={
+        <div className="p-6 bg-white rounded-none border border-slate-200 text-sm text-rose-700">
+          {bi('You do not have permission to view Assets.', 'সম্পদ দেখার অনুমতি নেই।')}
+        </div>
+      }
+    >
+      <div className="space-y-6">
+        {/* Header Bar */}
+        <div className="bg-white rounded-none border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-              {bi('Assets & Facility Management', 'সম্পদ ও ফ্যাসিলিটি ব্যবস্থাপনা')}
+            <h1 className="text-xl font-bold text-slate-900">
+              {bi('Assets & Facility Management', 'স্থাবর সম্পদ ও ফ্যাসিলিটি ব্যবস্থাপনা')}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               {bi(
-                'Manage fixed asset categories, QR labels, transfers, maintenance work orders, and room bookings.',
-                'স্থায়ী সম্পদ রেজিস্টার, কিউআর লেবেল, হস্তান্তর, রক্ষণাবেক্ষণ এবং কক্ষ বুকিং পরিচালনা করুন।',
+                'Manage fixed assets, custody transfers, depreciation, stock-take audits, maintenance work orders, and room bookings.',
+                'স্থায়ী সম্পদ রেজিস্টার, হস্তান্তর, অবচয়, স্টক-টেক যাচাই, রক্ষণাবেক্ষণ এবং কক্ষ বুকিং পরিচালনা করুন।',
               )}
             </p>
           </div>
           <button
             type="button"
             onClick={() => void loadData()}
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+            className={`${OUTLINE_BTN_CLASS} self-start sm:self-auto`}
           >
             {bi('Refresh', 'রিফ্রেশ')}
           </button>
         </div>
 
-        <div className="flex overflow-x-auto gap-2 border-b border-slate-200 pt-2">
+        {/* Summary KPI Cards */}
+        <AssetsSummaryCards
+          loading={loading}
+          totalAssets={totalAssets}
+          assets={assets}
+          categoriesCount={categories.length}
+          openMaintenanceCount={openMaintenanceCount}
+          remindersCount={reminders.length}
+          bookings={bookings}
+          expiringAlertsCount={expiringAlertsCount}
+          bi={bi}
+        />
+
+        {/* Notifications */}
+        {error && (
+          <div className="bg-rose-50 border border-rose-200 rounded-none p-3.5 flex items-center justify-between gap-2 text-xs text-rose-800">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              {error}
+            </span>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="text-rose-700 hover:text-rose-900 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+        {success && (
+          <div className="bg-[#EDF7EE] border border-[#2E7D32]/30 rounded-none p-3.5 flex items-center justify-between gap-2 text-xs text-[#2E7D32]">
+            <span className="inline-flex items-center gap-2 font-medium">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              {success}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSuccess(null)}
+              className="text-[#2E7D32] hover:opacity-80 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* PeopleDesk Tab Switcher */}
+        <div className="bg-white rounded-none border border-slate-200 px-3 flex overflow-x-auto gap-1">
           {(
             [
-              { id: 'register', label: bi('1. Asset Register & QR', '১. সম্পদ রেজিস্টার ও QR') },
-              { id: 'transfers', label: bi('2. Transfer & Custody Log', '২. হস্তান্তর ও কাস্টডি লগ') },
-              { id: 'maintenance', label: bi('3. Maintenance & Work Orders', '৩. রক্ষণাবেক্ষণ') },
-              { id: 'bookings', label: bi('4. Room & Facility Bookings', '৪. কক্ষ বুকিং') },
+              { id: 'register', label: bi('Asset Register & QR', 'সম্পদ রেজিস্টার ও QR') },
+              { id: 'transfers', label: bi('Transfers & Custody', 'হস্তান্তর ও কাস্টডি') },
+              { id: 'maintenance', label: bi('Maintenance & Schedules', 'রক্ষণাবেক্ষণ ও সময়সূচি') },
+              { id: 'governance', label: bi('Depreciation & Disposal', 'অবচয় ও নিষ্পত্তি') },
+              { id: 'verification', label: bi('Stock-Take Audit', 'স্টক-টেক যাচাই') },
+              { id: 'bookings', label: bi('Room Bookings', 'কক্ষ বুকিং') },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
+              className={`px-4 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 rounded-none transition-colors cursor-pointer ${
                 activeTab === tab.id
-                  ? 'border-emerald-600 text-emerald-700 font-semibold'
+                  ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -348,519 +787,106 @@ export default function AssetsManagementPage() {
             </button>
           ))}
         </div>
+
+        {/* Tab Views */}
+        {activeTab === 'register' && (
+          <AssetsRegisterTab
+            categories={categories}
+            assets={assets}
+            rooms={rooms}
+            expiringAlerts={expiringAlerts}
+            loading={loading}
+            submitting={submitting}
+            searchQuery={searchInput}
+            categoryFilter={categoryFilter}
+            statusFilter={statusFilter}
+            onSearchQueryChange={setSearchInput}
+            onCategoryFilterChange={setCategoryFilter}
+            onStatusFilterChange={setStatusFilter}
+            onApplyFilters={() => setAppliedSearchQuery(searchInput)}
+            onCreateCategory={handleCreateCategory}
+            onCreateAsset={handleCreateAsset}
+            onUpdateAssetStatus={handleUpdateAssetStatus}
+            onOpenQr={setQrModalAsset}
+            bi={bi}
+          />
+        )}
+
+        {activeTab === 'transfers' && (
+          <AssetsTransfersTab
+            assets={assets}
+            rooms={rooms}
+            staffList={staffList}
+            selectedAssetId={effectiveTransferAssetId}
+            onSelectAssetId={setSelectedAssetId}
+            transfers={transfers}
+            submitting={submitting}
+            onTransferAsset={handleTransferAsset}
+            bi={bi}
+          />
+        )}
+
+        {activeTab === 'maintenance' && (
+          <AssetsMaintenanceTab
+            assets={assets}
+            categories={categories}
+            requests={maintenanceRequests}
+            schedules={schedules}
+            reminders={reminders}
+            submitting={submitting}
+            onCreateRequest={handleCreateMaintenance}
+            onUpdateWorkOrder={handleUpdateWorkOrder}
+            onCreateSchedule={handleCreateSchedule}
+            bi={bi}
+          />
+        )}
+
+        {activeTab === 'governance' && (
+          <AssetsGovernanceTab
+            assets={assets}
+            disposals={disposals}
+            selectedDepAssetId={effectiveDepAssetId}
+            onSelectDepAssetId={setSelectedDepAssetId}
+            depreciationHistory={depreciationHistory}
+            lastDepRun={lastDepRun}
+            currentUserId={user?.id}
+            submitting={submitting}
+            onRunDepreciation={handleRunDepreciation}
+            onRequestDisposal={handleRequestDisposal}
+            onReviewDisposal={handleReviewDisposal}
+            bi={bi}
+          />
+        )}
+
+        {activeTab === 'verification' && (
+          <AssetsVerificationTab
+            sessions={sessions}
+            rooms={rooms}
+            selectedSessionId={effectiveSessionId}
+            onSelectSessionId={setSelectedSessionId}
+            discrepancyReport={discrepancyReport}
+            submitting={submitting}
+            onCreateSession={handleCreateVerificationSession}
+            onScanAsset={handleScanVerificationAsset}
+            onCompleteSession={handleCompleteVerificationSession}
+            bi={bi}
+          />
+        )}
+
+        {activeTab === 'bookings' && (
+          <AssetsBookingsTab
+            rooms={rooms}
+            bookings={bookings}
+            submitting={submitting}
+            onCreateRoom={handleCreateRoom}
+            onCreateBooking={handleCreateBooking}
+            onReviewBooking={handleReviewBooking}
+            bi={bi}
+          />
+        )}
+
+        <AssetQrModal asset={qrModalAsset} onClose={() => setQrModalAsset(null)} bi={bi} />
       </div>
-
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-          {error}
-        </div>
-      )}
-      {success && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-          {success}
-        </div>
-      )}
-
-      {/* TAB 1: ASSET REGISTER */}
-      {activeTab === 'register' && (
-        <Can
-          permission="asset.read"
-          fallback={
-            <div className="p-6 bg-white rounded-2xl border border-slate-200 text-sm text-rose-700">
-              {bi('You do not have permission to view Assets.', 'সম্পদ দেখার অনুমতি নেই।')}
-            </div>
-          }
-        >
-          <div className="space-y-6">
-            {/* Step 1: Create Category */}
-            <Can permission="asset.manage">
-              <form
-                onSubmit={handleCreateCategory}
-                className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
-              >
-                <h2 className="text-sm font-bold text-slate-900">
-                  {bi('Step 1: Create Asset Category', 'ধাপ ১: অ্যাসেট ক্যাটাগরি তৈরি করুন')}
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Category Code *', 'ক্যাটাগরি কোড *')}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={catCode}
-                      onChange={(e) => setCatCode(e.target.value)}
-                      placeholder="IT-EQ"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Category Name *', 'ক্যাটাগরির নাম *')}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={catName}
-                      onChange={(e) => setCatName(e.target.value)}
-                      placeholder={bi(
-                        'e.g. IT & Computer Equipment',
-                        'যেমন: আইটি ও কম্পিউটার সামগ্রী',
-                      )}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Depreciation Method', 'অবচয় পদ্ধতি')}
-                    </label>
-                    <select
-                      value={catDepMethod}
-                      onChange={(e) => setCatDepMethod(e.target.value as typeof catDepMethod)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                    >
-                      <option value="STRAIGHT_LINE">Straight Line</option>
-                      <option value="REDUCING_BALANCE">Reducing Balance</option>
-                      <option value="NONE">None</option>
-                    </select>
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-                >
-                  {bi('+ Save Category', '+ ক্যাটাগরি সংরক্ষণ করুন')}
-                </button>
-              </form>
-
-              {/* Step 2: Register Asset */}
-              <form
-                onSubmit={handleCreateAsset}
-                className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
-              >
-                <h2 className="text-sm font-bold text-slate-900">
-                  {bi('Step 2: Register Fixed Asset', 'ধাপ ২: নতুন স্থায়ী সম্পদ যোগ করুন')}
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Asset Tag *', 'অ্যাসেট ট্যাগ *')}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={assetTag}
-                      onChange={(e) => setAssetTag(e.target.value)}
-                      placeholder="LAB-COMP-001"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Asset Name *', 'সম্পদের নাম *')}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={assetName}
-                      onChange={(e) => setAssetName(e.target.value)}
-                      placeholder={bi(
-                        'e.g. Computer Workstation Core i7',
-                        'যেমন: কম্পিউটার ওয়ার্কস্টেশন',
-                      )}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Category *', 'ক্যাটাগরি *')}
-                    </label>
-                    <select
-                      required
-                      value={assetCategoryId}
-                      onChange={(e) => setAssetCategoryId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                    >
-                      {categories.length === 0 ? (
-                        <option value="">
-                          {bi('Create category above first', 'আগে ক্যাটাগরি তৈরি করুন')}
-                        </option>
-                      ) : (
-                        categories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.code})
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Purchase Date *', 'ক্রয়ের তারিখ *')}
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={purchaseDate}
-                      onChange={(e) => setPurchaseDate(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Purchase Cost (BDT) *', 'ক্রয়মূল্য (টাকা) *')}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      required
-                      value={purchaseCostBdt}
-                      onChange={(e) => setPurchaseCostBdt(e.target.value)}
-                      placeholder="85000"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {bi('Location / Room (Optional)', 'অবস্থান / কক্ষ (ঐচ্ছিক)')}
-                    </label>
-                    <input
-                      type="text"
-                      value={locationDesc}
-                      onChange={(e) => setLocationDesc(e.target.value)}
-                      placeholder="Computer Lab-2"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  disabled={submitting || !assetCategoryId}
-                  className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-                >
-                  {bi('+ Register Asset', '+ সম্পদ সংরক্ষণ করুন')}
-                </button>
-              </form>
-            </Can>
-
-            {/* Assets Table */}
-            <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h2 className="text-sm font-bold text-slate-900">
-                  {bi(
-                    `Registered Assets (${filteredAssets.length})`,
-                    `নিবন্ধিত সম্পদ (${filteredAssets.length})`,
-                  )}
-                </h2>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={bi('Search by tag or name...', 'ট্যাগ বা নাম দিয়ে খুঁজুন...')}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-full sm:w-64"
-                />
-              </div>
-
-              {loading ? (
-                <p className="text-xs text-slate-400">{bi('Loading assets...', 'লোড হচ্ছে...')}</p>
-              ) : filteredAssets.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center border border-dashed border-slate-200 rounded-xl">
-                  {bi(
-                    'No fixed assets registered in the database yet.',
-                    'ডাটাবেসে এখনো কোনো সম্পদ নিবন্ধিত হয়নি।',
-                  )}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 border-b">
-                      <tr>
-                        <th className="py-2.5 px-3">{bi('Asset Tag', 'ট্যাগ')}</th>
-                        <th className="py-2.5 px-3">{bi('Name', 'নাম')}</th>
-                        <th className="py-2.5 px-3">{bi('Location', 'অবস্থান')}</th>
-                        <th className="py-2.5 px-3">{bi('Purchase Cost', 'ক্রয়মূল্য')}</th>
-                        <th className="py-2.5 px-3">{bi('Book Value', 'বর্তমান মূল্য')}</th>
-                        <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
-                        <th className="py-2.5 px-3 text-right">{bi('QR Label', 'QR')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredAssets.map((a) => (
-                        <tr key={a.id}>
-                          <td className="py-2.5 px-3 font-mono font-bold text-emerald-700">
-                            {a.assetTag}
-                          </td>
-                          <td className="py-2.5 px-3 font-medium text-slate-900">{a.name}</td>
-                          <td className="py-2.5 px-3 text-slate-600">
-                            {a.locationDescription || '-'}
-                          </td>
-                          <td className="py-2.5 px-3">{formatBdt(a.purchaseCostMinorUnits)}</td>
-                          <td className="py-2.5 px-3 font-semibold">
-                            {formatBdt(a.currentBookValueMinorUnits ?? a.purchaseCostMinorUnits)}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
-                              {a.status}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setQrModalAsset(a)}
-                              className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold"
-                            >
-                              {bi('View QR', 'QR দেখুন')}
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        </Can>
-      )}
-
-      {/* TAB 2: TRANSFERS */}
-      {activeTab === 'transfers' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="text-sm font-bold text-slate-900">
-              {bi('Asset Transfer & Custody History', 'সম্পদ হস্তান্তর ও কাস্টডি ইতিহাস')}
-            </h2>
-            {assets.length > 0 && (
-              <div className="w-full sm:w-72">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  {bi('Select Asset', 'সম্পদ নির্বাচন করুন')}
-                </label>
-                <select
-                  value={selectedAssetId}
-                  onChange={(e) => setSelectedAssetId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                >
-                  {assets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.assetTag} — {a.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-          {transfers.length === 0 ? (
-            <p className="text-xs text-slate-500">
-              {bi('No transfer records found for this asset.', 'এই সম্পদের কোনো হস্তান্তর রেকর্ড নেই।')}
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100 text-xs">
-              {transfers.map((t) => (
-                <div key={t.id} className="py-3 flex justify-between">
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      {t.fromLocation || '-'} → {t.toLocation || '-'}
-                    </p>
-                    {t.reason && <p className="text-slate-500 mt-0.5">{t.reason}</p>}
-                  </div>
-                  <span className="text-slate-400">
-                    {t.createdAt ? String(t.createdAt).split('T')[0] : ''}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: MAINTENANCE */}
-      {activeTab === 'maintenance' && (
-        <div className="space-y-6">
-          <form
-            onSubmit={handleCreateMaintenance}
-            className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
-          >
-            <h2 className="text-sm font-bold text-slate-900">
-              {bi('Submit Maintenance / Repair Request', 'রক্ষণাবেক্ষণ / মেরামত অনুরোধ জমা দিন')}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  {bi('Select Asset *', 'সম্পদ নির্বাচন করুন *')}
-                </label>
-                <select
-                  required
-                  value={maintAssetId}
-                  onChange={(e) => setMaintAssetId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                >
-                  {assets.length === 0 ? (
-                    <option value="">{bi('Register an asset first', 'আগে সম্পদ যোগ করুন')}</option>
-                  ) : (
-                    assets.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.assetTag} — {a.name}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  {bi('Issue Title *', 'সমস্যার শিরোনাম *')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={maintTitle}
-                  onChange={(e) => setMaintTitle(e.target.value)}
-                  placeholder={bi('e.g. Projector lamp flickering', 'যেমন: প্রজেক্টর ল্যাম্প সমস্যা')}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  {bi('Priority *', 'অগ্রাধিকার *')}
-                </label>
-                <select
-                  value={maintPriority}
-                  onChange={(e) => setMaintPriority(e.target.value as typeof maintPriority)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                >
-                  <option value="LOW">Low</option>
-                  <option value="MEDIUM">Medium</option>
-                  <option value="HIGH">High</option>
-                  <option value="URGENT">Urgent</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                {bi('Description *', 'বিস্তারিত বিবরণ *')}
-              </label>
-              <textarea
-                rows={3}
-                required
-                value={maintDesc}
-                onChange={(e) => setMaintDesc(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={submitting || !maintAssetId}
-              className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-            >
-              {bi('Submit Request', 'অনুরোধ জমা দিন')}
-            </button>
-          </form>
-
-          <div className="bg-white p-6 rounded-2xl border border-slate-200">
-            <h2 className="text-sm font-bold text-slate-900 mb-3">
-              {bi('Upcoming Preventive Maintenance', 'আসন্ন রক্ষণাবেক্ষণ তালিকা')}
-            </h2>
-            {reminders.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                {bi('No upcoming preventive maintenance scheduled.', 'কোনো আসন্ন রক্ষণাবেক্ষণ নেই।')}
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100 text-xs">
-                {reminders.map((r) => (
-                  <div key={r.id} className="py-2.5 flex justify-between">
-                    <span className="font-semibold text-slate-900">{r.title}</span>
-                    <span className="text-slate-500">
-                      {r.nextDueDate ? String(r.nextDueDate).split('T')[0] : '-'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: ROOM BOOKINGS */}
-      {activeTab === 'bookings' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4">
-          <h2 className="text-sm font-bold text-slate-900">
-            {bi('Room & Facility Bookings', 'কক্ষ ও হল বুকিং তালিকা')}
-          </h2>
-          {bookings.length === 0 ? (
-            <p className="text-xs text-slate-500">
-              {bi('No room bookings found in the database.', 'ডাটাবেসে কোনো কক্ষ বুকিং নেই।')}
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {bookings.map((b) => (
-                <div
-                  key={b.id}
-                  className="p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{b.purpose}</p>
-                    <p className="text-xs text-slate-500">
-                      {b.room?.name || b.roomId} • {String(b.startTime).slice(0, 16)} →{' '}
-                      {String(b.endTime).slice(0, 16)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
-                      {b.status}
-                    </span>
-                    {b.status === 'PENDING' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => void handleReviewBooking(b.id, 'APPROVED')}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
-                        >
-                          {bi('Approve', 'অনুমোদন')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleReviewBooking(b.id, 'REJECTED')}
-                          className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold"
-                        >
-                          {bi('Reject', 'বাতিল')}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* QR LABEL MODAL */}
-      {qrModalAsset && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center space-y-3">
-            <h3 className="text-base font-bold text-slate-900">{qrModalAsset.name}</h3>
-            <p className="font-mono text-sm font-bold text-emerald-700">{qrModalAsset.assetTag}</p>
-            <p className="text-xs text-slate-500">{qrModalAsset.locationDescription || '-'}</p>
-            <div className="flex justify-center gap-2 pt-3">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold"
-              >
-                {bi('Print Label', 'প্রিন্ট করুন')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setQrModalAsset(null)}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold"
-              >
-                {bi('Close', 'বন্ধ করুন')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </Can>
   );
 }

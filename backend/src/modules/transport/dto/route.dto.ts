@@ -180,3 +180,21 @@ export class UpdateStopDto {
   @Max(1000)
   geofenceRadiusMeters?: number;
 }
+
+export class ListRoutesQueryDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}

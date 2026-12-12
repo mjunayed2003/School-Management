@@ -124,7 +124,13 @@ const STAFF_NAV_ITEMS: NavItem[] = [
     titleKey: 'বায়োমেট্রিক ও আরএফআইডি ডিভাইস',
     titleEn: 'Biometric & RFID Devices',
     href: '/dashboard/devices',
-    anyPermissions: ['devices.read', 'devices.manage', 'attendance.manage'],
+    anyPermissions: [
+      'device.read',
+      'device.manage',
+      'device.events.review',
+      'devices.read',
+      'devices.manage',
+    ],
   },
   {
     id: 'cms',

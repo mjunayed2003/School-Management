@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { TransportStaff } from '@prisma/client';
+import type { Prisma, TransportStaff, TransportVehicleStatus } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { CipherService } from '../../../core/security/cipher.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
@@ -115,16 +115,41 @@ export class TransportFleetService {
     });
   }
 
-  async listRoutes(tenantId: string) {
+  async listRoutes(
+    tenantId: string,
+    query?: { q?: string | undefined; page?: number | undefined; limit?: number | undefined },
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.transportRoute.findMany({
-        where: { tenantId },
-        include: {
-          stops: { orderBy: { sequence: 'asc' } },
-          _count: { select: { studentAssignments: true, assignedVehicles: true } },
-        },
-        orderBy: { code: 'asc' },
-      });
+      const where: Prisma.TransportRouteWhereInput = { tenantId };
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { code: { contains: search, mode: 'insensitive' } },
+          { name: { contains: search, mode: 'insensitive' } },
+          { startLocation: { contains: search, mode: 'insensitive' } },
+          { endLocation: { contains: search, mode: 'insensitive' } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.transportRoute.findMany({
+          where,
+          include: {
+            stops: { orderBy: { sequence: 'asc' } },
+            _count: { select: { studentAssignments: true, assignedVehicles: true } },
+          },
+          orderBy: { code: 'asc' },
+          skip,
+          take: limit,
+        }),
+        tx.transportRoute.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 
@@ -359,25 +384,54 @@ export class TransportFleetService {
     });
   }
 
-  async listVehicles(tenantId: string) {
+  async listVehicles(
+    tenantId: string,
+    query?: {
+      q?: string | undefined;
+      status?: TransportVehicleStatus | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.transportVehicle.findMany({
-        where: { tenantId },
-        include: {
-          assignedRoute: { select: { id: true, code: true, name: true } },
-          tracker: {
-            select: {
-              id: true,
-              status: true,
-              imei: true,
-              lastPingAt: true,
-              lastLatitude: true,
-              lastLongitude: true,
+      const where: Prisma.TransportVehicleWhereInput = { tenantId };
+      if (query?.status) where.status = query.status;
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { registrationNumber: { contains: search, mode: 'insensitive' } },
+          { assignedRoute: { name: { contains: search, mode: 'insensitive' } } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.transportVehicle.findMany({
+          where,
+          include: {
+            assignedRoute: { select: { id: true, code: true, name: true } },
+            tracker: {
+              select: {
+                id: true,
+                status: true,
+                imei: true,
+                lastPingAt: true,
+                lastLatitude: true,
+                lastLongitude: true,
+              },
             },
           },
-        },
-        orderBy: { registrationNumber: 'asc' },
-      });
+          orderBy: { registrationNumber: 'asc' },
+          skip,
+          take: limit,
+        }),
+        tx.transportVehicle.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 
@@ -583,13 +637,61 @@ export class TransportFleetService {
     });
   }
 
-  async listStaff(tenantId: string, type?: TransportStaffType) {
+  async listStaff(
+    tenantId: string,
+    query?: {
+      type?: TransportStaffType | undefined;
+      q?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+    principal?: AuthenticatedPrincipal,
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
+    const canViewSensitiveDocs =
+      !principal ||
+      principal.role === 'SUPER_ADMIN' ||
+      principal.role === 'OWNER' ||
+      principal.role === 'ADMIN' ||
+      principal.role === 'PRINCIPAL' ||
+      principal.role === 'HEADMASTER' ||
+      principal.permissions?.includes('transport.manage') ||
+      principal.permissions?.includes('*');
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      const list = await tx.transportStaff.findMany({
-        where: { tenantId, ...(type ? { type } : {}) },
-        orderBy: { name: 'asc' },
-      });
-      return list.map((s) => this.mapDecryptedStaff(s));
+      const where: Prisma.TransportStaffWhereInput = {
+        tenantId,
+        ...(query?.type ? { type: query.type } : {}),
+      };
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { name: { contains: search, mode: 'insensitive' } },
+          { nameBn: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search, mode: 'insensitive' } },
+          { licenseNumber: { contains: search, mode: 'insensitive' } },
+        ];
+      }
+
+      const [list, total] = await Promise.all([
+        tx.transportStaff.findMany({
+          where,
+          orderBy: { name: 'asc' },
+          skip,
+          take: limit,
+        }),
+        tx.transportStaff.count({ where }),
+      ]);
+
+      return {
+        data: list.map((s) => this.mapDecryptedStaff(s, Boolean(canViewSensitiveDocs))),
+        total,
+        page,
+        limit,
+      };
     });
   }
 
@@ -605,7 +707,10 @@ export class TransportFleetService {
     });
   }
 
-  private mapDecryptedStaff(staff: TransportStaff): DecryptedTransportStaff {
+  private mapDecryptedStaff(
+    staff: TransportStaff,
+    includeSensitiveDocs = true,
+  ): DecryptedTransportStaff {
     return {
       id: staff.id,
       tenantId: staff.tenantId,
@@ -616,16 +721,22 @@ export class TransportFleetService {
       phone: staff.phone,
       licenseNumber: staff.licenseNumber,
       licenseExpiryDate: staff.licenseExpiryDate,
-      nidNumber: staff.nidCipher ? this.cipherService.decrypt(staff.nidCipher) : null,
-      drivingLicenseNumber: staff.drivingLicenseCipher
-        ? this.cipherService.decrypt(staff.drivingLicenseCipher)
-        : null,
-      policeVerificationRef: staff.policeVerificationCipher
-        ? this.cipherService.decrypt(staff.policeVerificationCipher)
-        : null,
-      medicalCertificateRef: staff.medicalCertificateCipher
-        ? this.cipherService.decrypt(staff.medicalCertificateCipher)
-        : null,
+      nidNumber:
+        includeSensitiveDocs && staff.nidCipher
+          ? this.cipherService.decrypt(staff.nidCipher)
+          : null,
+      drivingLicenseNumber:
+        includeSensitiveDocs && staff.drivingLicenseCipher
+          ? this.cipherService.decrypt(staff.drivingLicenseCipher)
+          : null,
+      policeVerificationRef:
+        includeSensitiveDocs && staff.policeVerificationCipher
+          ? this.cipherService.decrypt(staff.policeVerificationCipher)
+          : null,
+      medicalCertificateRef:
+        includeSensitiveDocs && staff.medicalCertificateCipher
+          ? this.cipherService.decrypt(staff.medicalCertificateCipher)
+          : null,
       isActive: staff.isActive,
       createdAt: staff.createdAt,
       updatedAt: staff.updatedAt,
@@ -712,25 +823,68 @@ export class TransportFleetService {
     });
   }
 
-  async listStudentAssignments(tenantId: string, routeId?: string) {
+  async listStudentAssignments(
+    tenantId: string,
+    query?: {
+      routeId?: string | undefined;
+      q?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+    principal?: AuthenticatedPrincipal,
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.transportStudentAssignment.findMany({
-        where: { tenantId, ...(routeId ? { routeId } : {}) },
-        include: {
-          student: {
-            select: {
-              id: true,
-              studentCode: true,
-              nameEn: true,
-              nameBn: true,
+      const where: Prisma.TransportStudentAssignmentWhereInput = {
+        tenantId,
+        ...(query?.routeId ? { routeId: query.routeId } : {}),
+      };
+
+      // IDOR protection: guardians only view their own linked students' bus assignments
+      if (principal?.role === 'GUARDIAN') {
+        where.student = {
+          guardians: { some: { guardian: { userId: principal.userId } } },
+        };
+      }
+
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { student: { nameEn: { contains: search, mode: 'insensitive' } } },
+          { student: { nameBn: { contains: search, mode: 'insensitive' } } },
+          { student: { studentCode: { contains: search, mode: 'insensitive' } } },
+          { route: { name: { contains: search, mode: 'insensitive' } } },
+          { route: { code: { contains: search, mode: 'insensitive' } } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.transportStudentAssignment.findMany({
+          where,
+          include: {
+            student: {
+              select: {
+                id: true,
+                studentCode: true,
+                nameEn: true,
+                nameBn: true,
+              },
             },
+            route: { select: { id: true, code: true, name: true } },
+            pickupStop: { select: { id: true, name: true, pickupTime: true } },
+            dropStop: { select: { id: true, name: true, dropTime: true } },
           },
-          route: { select: { id: true, code: true, name: true } },
-          pickupStop: { select: { id: true, name: true, pickupTime: true } },
-          dropStop: { select: { id: true, name: true, dropTime: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        tx.transportStudentAssignment.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 

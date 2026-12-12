@@ -86,7 +86,7 @@ export class AssetVerificationService {
     tenantId: string,
     sessionId: string,
     dto: ScanAssetVerificationDto,
-    principal: AuthenticatedPrincipal,
+    _principal: AuthenticatedPrincipal,
   ): Promise<VerificationRecordItem> {
     return this.tenantDb.run(tenantId, async (tx) => {
       const session = await tx.assetVerificationSession.findFirst({
@@ -237,6 +237,52 @@ export class AssetVerificationService {
         discrepanciesCount,
         createdAt: updated.createdAt.toISOString(),
       };
+    });
+  }
+
+  async listSessions(tenantId: string): Promise<VerificationSessionDetail[]> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const sessions = await tx.assetVerificationSession.findMany({
+        where: { tenantId },
+        include: {
+          records: {
+            select: {
+              discrepancyStatus: true,
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      });
+
+      return sessions.map((s) => {
+        const totalScanned = s.records.filter(
+          (r) => r.discrepancyStatus !== AssetDiscrepancy.MISSING,
+        ).length;
+        const matchedCount = s.records.filter(
+          (r) => r.discrepancyStatus === AssetDiscrepancy.MATCHED,
+        ).length;
+        const discrepanciesCount = s.records.filter(
+          (r) => r.discrepancyStatus !== AssetDiscrepancy.MATCHED,
+        ).length;
+
+        return {
+          id: s.id,
+          tenantId: s.tenantId,
+          sessionCode: s.sessionCode,
+          title: s.title,
+          startDate: s.startDate.toISOString().split('T')[0]!,
+          endDate: s.endDate?.toISOString().split('T')[0] ?? null,
+          status: s.status,
+          conductedById: s.conductedById,
+          notes: s.notes,
+          totalExpected: s.records.length,
+          totalScanned,
+          matchedCount,
+          discrepanciesCount,
+          createdAt: s.createdAt.toISOString(),
+        };
+      });
     });
   }
 

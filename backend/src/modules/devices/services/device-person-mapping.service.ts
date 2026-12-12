@@ -9,7 +9,7 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { CreatePersonMappingDto } from '../dto/person-mapping.dto.js';
-import type { DevicePersonMapping } from '@prisma/client';
+import type { DevicePersonMapping, DeviceTargetType } from '@prisma/client';
 
 export interface ResolvedPersonTarget {
   targetType: 'STUDENT' | 'TEACHER';
@@ -174,14 +174,45 @@ export class DevicePersonMappingService {
   }
 
   /**
-   * Lists all mappings in tenant.
+   * Lists mappings in tenant with student/teacher/device details and pagination.
    */
-  async listMappings(tenantId: string): Promise<DevicePersonMapping[]> {
+  async listMappings(
+    tenantId: string,
+    query?: { page?: number; limit?: number; q?: string; targetType?: DeviceTargetType },
+  ): Promise<{ data: DevicePersonMapping[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const q = query?.q?.trim();
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.devicePersonMapping.findMany({
-        where: { tenantId },
-        orderBy: { createdAt: 'desc' },
-      });
+      const where: Record<string, unknown> = { tenantId };
+      if (query?.targetType) where.targetType = query.targetType;
+      if (q) {
+        where.OR = [
+          { personId: { contains: q, mode: 'insensitive' } },
+          { student: { nameEn: { contains: q, mode: 'insensitive' } } },
+          { student: { studentCode: { contains: q, mode: 'insensitive' } } },
+          { teacher: { nameEn: { contains: q, mode: 'insensitive' } } },
+          { device: { name: { contains: q, mode: 'insensitive' } } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.devicePersonMapping.findMany({
+          where,
+          include: {
+            student: { select: { id: true, nameEn: true, nameBn: true, studentCode: true } },
+            teacher: { select: { id: true, nameEn: true, nameBn: true, designation: true } },
+            device: { select: { id: true, name: true, location: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        tx.devicePersonMapping.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

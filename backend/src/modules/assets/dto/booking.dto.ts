@@ -19,6 +19,7 @@ export type ReviewRoomBookingDto = z.infer<typeof reviewRoomBookingSchema>;
 
 export const bookingCalendarQuerySchema = z.object({
   roomId: z.string().uuid().optional(),
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'ALL']).optional(),
   startDate: z.string().datetime().optional(),
   endDate: z.string().datetime().optional(),
 });

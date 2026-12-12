@@ -107,16 +107,46 @@ export class CanteenMenuService {
     });
   }
 
-  async listMenuItems(tenantId: string, category?: CanteenItemCategory, availableOnly?: boolean) {
+  async listMenuItems(
+    tenantId: string,
+    query?: {
+      category?: CanteenItemCategory | undefined;
+      availableOnly?: boolean | undefined;
+      q?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
-      return tx.canteenMenuItem.findMany({
-        where: {
-          tenantId,
-          ...(category ? { category } : {}),
-          ...(availableOnly ? { isAvailable: true } : {}),
-        },
-        orderBy: { name: 'asc' },
-      });
+      const where: Prisma.CanteenMenuItemWhereInput = {
+        tenantId,
+        ...(query?.category ? { category: query.category } : {}),
+        ...(query?.availableOnly ? { isAvailable: true } : {}),
+      };
+      if (query?.q?.trim()) {
+        const search = query.q.trim();
+        where.OR = [
+          { code: { contains: search, mode: 'insensitive' } },
+          { name: { contains: search, mode: 'insensitive' } },
+          { nameBn: { contains: search, mode: 'insensitive' } },
+        ];
+      }
+
+      const [data, total] = await Promise.all([
+        tx.canteenMenuItem.findMany({
+          where,
+          orderBy: { name: 'asc' },
+          skip,
+          take: limit,
+        }),
+        tx.canteenMenuItem.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 

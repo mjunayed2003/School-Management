@@ -1,14 +1,8 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import { RoomBookingStatus } from '@prisma/client';
+import { RoomBookingStatus, type Prisma } from '@prisma/client';
 import type {
   CreateRoomBookingDto,
   ReviewRoomBookingDto,
@@ -97,11 +91,12 @@ export class FacilityBookingService {
           },
           include: { room: true },
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const errObj = err as { message?: string; code?: string };
         if (
-          err.message?.includes('exclude_facility_room_booking_overlap') ||
-          err.code === 'P2002' ||
-          err.code === '23P01'
+          errObj.message?.includes('exclude_facility_room_booking_overlap') ||
+          errObj.code === 'P2002' ||
+          errObj.code === '23P01'
         ) {
           throw new BadRequestException(
             `Room '${room.name}' is already booked during this time range (concurrency overlap detected)`,
@@ -177,9 +172,16 @@ export class FacilityBookingService {
     query: BookingCalendarQueryDto,
   ): Promise<RoomBookingDetail[]> {
     return this.tenantDb.run(tenantId, async (tx) => {
+      const statusFilter =
+        query.status === 'ALL'
+          ? undefined
+          : query.status
+            ? (query.status as RoomBookingStatus)
+            : { in: [RoomBookingStatus.PENDING, RoomBookingStatus.APPROVED] };
+
       const where: Record<string, unknown> = {
         tenantId,
-        status: { in: [RoomBookingStatus.PENDING, RoomBookingStatus.APPROVED] },
+        ...(statusFilter !== undefined ? { status: statusFilter } : {}),
       };
 
       if (query.roomId) where.roomId = query.roomId;
@@ -202,7 +204,9 @@ export class FacilityBookingService {
     });
   }
 
-  private mapBooking(b: any): RoomBookingDetail {
+  private mapBooking(
+    b: Prisma.FacilityRoomBookingGetPayload<{ include: { room: true } }>,
+  ): RoomBookingDetail {
     return {
       id: b.id,
       tenantId: b.tenantId,

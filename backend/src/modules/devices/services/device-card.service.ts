@@ -15,7 +15,7 @@ import type {
   EnrollCardDto,
   ReportLostCardDto,
 } from '../dto/card-enrollment.dto.js';
-import type { DeviceCardEnrollment } from '@prisma/client';
+import type { CardEnrollmentStatus, DeviceCardEnrollment } from '@prisma/client';
 
 export interface CardHashResult {
   cardHash: string;
@@ -204,14 +204,18 @@ export class DeviceCardService {
   }
 
   /**
-   * Reports a card as lost and immediately revokes it.
+   * Reports a card as lost, immediately revokes it, and optionally enrolls a replacement card.
    */
   async reportLostCard(
     tenantId: string,
     cardId: string,
     dto: ReportLostCardDto,
     principal: AuthenticatedPrincipal,
-  ): Promise<DeviceCardEnrollment> {
+  ): Promise<DeviceCardEnrollment & { replacementCard?: DeviceCardEnrollment }> {
+    const replacementHashResult = dto.replacementRawCardUid?.trim()
+      ? this.calculateCardHash(dto.replacementRawCardUid)
+      : null;
+
     return this.tenantDb.run(tenantId, async (tx) => {
       const card = await tx.deviceCardEnrollment.findFirst({
         where: { tenantId, id: cardId },
@@ -219,6 +223,17 @@ export class DeviceCardService {
 
       if (!card) {
         throw new NotFoundException(`Card enrollment ${cardId} not found`);
+      }
+
+      if (replacementHashResult) {
+        const collision = await tx.deviceCardEnrollment.findFirst({
+          where: { tenantId, cardHash: replacementHashResult.cardHash },
+        });
+        if (collision) {
+          throw new ConflictException(
+            `Replacement card ending with ${replacementHashResult.cardLastFour} is already registered in this institution`,
+          );
+        }
       }
 
       const updated = await tx.deviceCardEnrollment.update({
@@ -244,7 +259,38 @@ export class DeviceCardService {
         },
       });
 
-      return updated;
+      if (!replacementHashResult) {
+        return updated;
+      }
+
+      const replacementCard = await tx.deviceCardEnrollment.create({
+        data: {
+          tenantId,
+          cardHash: replacementHashResult.cardHash,
+          cardLastFour: replacementHashResult.cardLastFour,
+          targetType: card.targetType,
+          studentId: card.studentId,
+          teacherId: card.teacherId,
+          status: 'ACTIVE',
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'CARD_ENROLLED',
+        entityType: 'CARD_ENROLLMENT',
+        entityId: replacementCard.id,
+        newValues: {
+          targetType: card.targetType,
+          targetId: card.studentId || card.teacherId,
+          cardLastFour: replacementHashResult.cardLastFour,
+          replacedCardId: cardId,
+        },
+      });
+
+      return { ...updated, replacementCard };
     });
   }
 
@@ -281,22 +327,54 @@ export class DeviceCardService {
   }
 
   /**
-   * Lists cards for a student or teacher or general overview.
+   * Lists cards with student/teacher names, pagination, and search filtering.
    */
   async listCards(
     tenantId: string,
-    query?: { studentId?: string; teacherId?: string; status?: string },
-  ): Promise<DeviceCardEnrollment[]> {
+    query?: {
+      page?: number;
+      limit?: number;
+      q?: string;
+      studentId?: string;
+      teacherId?: string;
+      status?: CardEnrollmentStatus | string;
+    },
+  ): Promise<{ data: DeviceCardEnrollment[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, query?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, query?.limit ?? 50));
+    const q = query?.q?.trim();
+
     return this.tenantDb.run(tenantId, async (tx) => {
       const where: Record<string, unknown> = { tenantId };
       if (query?.studentId) where.studentId = query.studentId;
       if (query?.teacherId) where.teacherId = query.teacherId;
       if (query?.status) where.status = query.status;
+      if (q) {
+        where.OR = [
+          { cardLastFour: { contains: q, mode: 'insensitive' } },
+          { student: { nameEn: { contains: q, mode: 'insensitive' } } },
+          { student: { nameBn: { contains: q, mode: 'insensitive' } } },
+          { student: { studentCode: { contains: q, mode: 'insensitive' } } },
+          { teacher: { nameEn: { contains: q, mode: 'insensitive' } } },
+          { teacher: { nameBn: { contains: q, mode: 'insensitive' } } },
+        ];
+      }
 
-      return tx.deviceCardEnrollment.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-      });
+      const [data, total] = await Promise.all([
+        tx.deviceCardEnrollment.findMany({
+          where,
+          include: {
+            student: { select: { id: true, nameEn: true, nameBn: true, studentCode: true } },
+            teacher: { select: { id: true, nameEn: true, nameBn: true, designation: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        tx.deviceCardEnrollment.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

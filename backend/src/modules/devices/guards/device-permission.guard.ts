@@ -50,10 +50,15 @@ export class DevicePermissionGuard implements CanActivate {
     }
 
     const role = principal.role;
+    const perms = new Set(principal.permissions ?? []);
+    const hasWildcard = role === 'SUPER_ADMIN' || perms.has('*');
+    const hasManagePerm = hasWildcard || perms.has('device.manage') || perms.has('devices.manage');
+    const hasReviewPerm = hasManagePerm || perms.has('device.events.review');
+    const hasReadPerm = hasReviewPerm || perms.has('device.read') || perms.has('devices.read');
 
     switch (action) {
       case 'device.manage':
-        if (!ADMIN_ROLES.has(role)) {
+        if (!ADMIN_ROLES.has(role) && !hasManagePerm) {
           throw new ForbiddenException(
             `Role ${role} is not authorized for device management (${action})`,
           );
@@ -61,7 +66,7 @@ export class DevicePermissionGuard implements CanActivate {
         return true;
 
       case 'device.events.review':
-        if (!MANAGER_ROLES.has(role)) {
+        if (!MANAGER_ROLES.has(role) && !hasReviewPerm) {
           throw new ForbiddenException(
             `Role ${role} is not authorized to review device anomalies (${action})`,
           );
@@ -70,7 +75,7 @@ export class DevicePermissionGuard implements CanActivate {
 
       case 'device.read':
       default:
-        if (!MANAGER_ROLES.has(role)) {
+        if (!MANAGER_ROLES.has(role) && !hasReadPerm) {
           throw new ForbiddenException(
             `Role ${role} is not authorized to access device configuration (${action})`,
           );

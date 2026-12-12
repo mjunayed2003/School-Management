@@ -200,8 +200,12 @@ export class TransportLiveTrackingService {
   ): Promise<FleetVehicleTrackingView[]> {
     if (
       principal.role !== 'SUPER_ADMIN' &&
+      principal.role !== 'OWNER' &&
       principal.role !== 'ADMIN' &&
-      !principal.permissions?.includes('transport.track.fleet')
+      principal.role !== 'PRINCIPAL' &&
+      principal.role !== 'HEADMASTER' &&
+      !principal.permissions?.includes('transport.track.fleet') &&
+      !principal.permissions?.includes('*')
     ) {
       throw new ForbiddenException(
         'Access denied: You do not have permission to view fleet tracking.',

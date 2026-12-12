@@ -3,13 +3,14 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { InventoryPublicServiceImpl } from '../../inventory/inventory.public-api.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import { MaintenanceStatus, MaintenancePriority, AssetStatus } from '@prisma/client';
+import { MaintenanceStatus, MaintenancePriority, AssetStatus, type Prisma } from '@prisma/client';
 import type {
   CreateMaintenanceRequestDto,
   UpdateMaintenanceWorkOrderDto,
   CreatePreventiveScheduleDto,
+  MaintenanceQueryDto,
 } from '../dto/maintenance.dto.js';
-import type { MaintenanceRequestDetail } from '../assets.types.js';
+import type { MaintenanceRequestDetail, PreventiveScheduleSummary } from '../assets.types.js';
 
 @Injectable()
 export class AssetMaintenanceService {
@@ -224,7 +225,73 @@ export class AssetMaintenanceService {
     });
   }
 
-  private mapMaintenance(m: any): MaintenanceRequestDetail {
+  async listMaintenanceRequests(
+    tenantId: string,
+    query: MaintenanceQueryDto,
+  ): Promise<{ data: MaintenanceRequestDetail[]; total: number; page: number; limit: number }> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const where: Record<string, unknown> = { tenantId };
+      if (query.assetId) where.assetId = query.assetId;
+      if (query.status) where.status = query.status;
+      if (query.priority) where.priority = query.priority;
+      if (query.search) {
+        where.OR = [
+          { requestNumber: { contains: query.search, mode: 'insensitive' } },
+          { title: { contains: query.search, mode: 'insensitive' } },
+          { assignedTechnician: { contains: query.search, mode: 'insensitive' } },
+          { asset: { assetTag: { contains: query.search, mode: 'insensitive' } } },
+          { asset: { name: { contains: query.search, mode: 'insensitive' } } },
+        ];
+      }
+
+      const [total, items] = await Promise.all([
+        tx.assetMaintenanceRequest.count({ where }),
+        tx.assetMaintenanceRequest.findMany({
+          where,
+          include: { asset: true },
+          orderBy: { createdAt: 'desc' },
+          skip: (query.page - 1) * query.limit,
+          take: query.limit,
+        }),
+      ]);
+
+      return {
+        data: items.map((item) => this.mapMaintenance(item)),
+        total,
+        page: query.page,
+        limit: query.limit,
+      };
+    });
+  }
+
+  async listPreventiveSchedules(tenantId: string): Promise<PreventiveScheduleSummary[]> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const items = await tx.assetPreventiveSchedule.findMany({
+        where: { tenantId, isActive: true },
+        include: { asset: true, category: true },
+        orderBy: { nextDueDate: 'asc' },
+        take: 100,
+      });
+
+      return items.map((s) => ({
+        id: s.id,
+        assetId: s.assetId,
+        categoryId: s.categoryId,
+        title: s.title,
+        frequencyDays: s.frequencyDays,
+        nextDueDate: s.nextDueDate.toISOString().split('T')[0]!,
+        lastPerformedDate: s.lastPerformedDate?.toISOString().split('T')[0] ?? null,
+        isActive: s.isActive,
+        assetTag: s.asset?.assetTag,
+        assetName: s.asset?.name,
+        categoryName: s.category?.name,
+      }));
+    });
+  }
+
+  private mapMaintenance(
+    m: Prisma.AssetMaintenanceRequestGetPayload<{ include: { asset: true } }>,
+  ): MaintenanceRequestDetail {
     return {
       id: m.id,
       tenantId: m.tenantId,

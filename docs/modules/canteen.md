@@ -181,26 +181,42 @@ To prevent cashier discrepancies:
 
 ### Permissions
 
-- `canteen.sell`: Cashier POS checkout, offline sync, open/close register.
-- `canteen.manage`: Menu item CRUD, refunds, supervisor ledger adjustments, dispute resolution.
+- `canteen.sell` (aliases: `canteen.pos`, `canteen.read`): Cashier POS checkout, menu/sales read, offline sync, open/close register.
+- `canteen.manage`: Menu item CRUD, wallet creation, refunds, supervisor ledger adjustments, dispute resolution.
 - `wallet.topup`: Staff cash top-up or online payment webhooks.
 - `wallet.limits`: Guardian and admin control over daily limits and allergens.
+- `SUPER_ADMIN` and `OWNER` roles (or `*` wildcard permission) bypass individual granular flags after `tenantId` isolation.
 
 ### Endpoints
 
-| Method   | Endpoint                                     | Permission              | Description                                   |
-| :------- | :------------------------------------------- | :---------------------- | :-------------------------------------------- |
-| `GET`    | `/canteen/menu`                              | `canteen.sell` / Public | List active menu items                        |
-| `POST`   | `/canteen/menu`                              | `canteen.manage`        | Create menu item                              |
-| `PUT`    | `/canteen/menu/:id`                          | `canteen.manage`        | Update menu item details or price             |
-| `DELETE` | `/canteen/menu/:id`                          | `canteen.manage`        | Deactivate menu item                          |
-| `POST`   | `/canteen/wallets`                           | `canteen.manage`        | Create student wallet or assign RFID/QR       |
-| `GET`    | `/canteen/wallets/card/:cardIdentifier`      | `canteen.sell`          | Card lookup at POS                            |
-| `GET`    | `/canteen/wallets/student/:studentId`        | `wallet.limits`         | Student wallet summary & guardian limits      |
-| `PUT`    | `/canteen/wallets/student/:studentId/limits` | `wallet.limits`         | Update daily spending & allergen restrictions |
-| `POST`   | `/canteen/wallets/topup`                     | `wallet.topup`          | Credit student wallet (cash/manual)           |
-| `POST`   | `/canteen/pos/checkout`                      | `canteen.sell`          | Real-time POS checkout                        |
-| `POST`   | `/canteen/pos/offline-sync`                  | `canteen.sell`          | Bulk sync offline sales batches               |
-| `POST`   | `/canteen/pos/refund`                        | `canteen.manage`        | Process sale refund & ledger credit           |
-| `POST`   | `/canteen/register/open`                     | `canteen.sell`          | Open daily shift register                     |
-| `POST`   | `/canteen/register/close`                    | `canteen.sell`          | Close daily shift register & reconcile cash   |
+| Method   | Endpoint                                | Permission       | Description                                                                |
+| :------- | :-------------------------------------- | :--------------- | :------------------------------------------------------------------------- |
+| `GET`    | `/canteen/menu`                         | `canteen.sell`   | Paginated & searchable menu items (`q`, `category`, `limit<=100`)          |
+| `POST`   | `/canteen/menu`                         | `canteen.manage` | Create menu item                                                           |
+| `PUT`    | `/canteen/menu/:id`                     | `canteen.manage` | Update menu item details, availability, or price                           |
+| `DELETE` | `/canteen/menu/:id`                     | `canteen.manage` | Deactivate menu item                                                       |
+| `POST`   | `/canteen/wallets`                      | `canteen.manage` | Create student wallet or assign RFID/QR                                    |
+| `GET`    | `/canteen/wallets/card/:cardIdentifier` | `canteen.sell`   | Card lookup at POS                                                         |
+| `GET`    | `/canteen/wallets/student/:studentId`   | `wallet.limits`  | Student wallet summary (`walletId`, `id`, balances, limits)                |
+| `PUT`    | `/canteen/wallets/:walletId/limits`     | `wallet.limits`  | Update daily spending & allergen restrictions                              |
+| `POST`   | `/canteen/wallets/topup`                | `wallet.topup`   | Credit student wallet (cash/manual, idempotent)                            |
+| `GET`    | `/canteen/sales`                        | `canteen.sell`   | Paginated & searchable POS sales receipts (`q`, `status`, `paymentMethod`) |
+| `POST`   | `/canteen/sales`                        | `canteen.sell`   | Real-time POS checkout                                                     |
+| `POST`   | `/canteen/sales/offline-sync`           | `canteen.sell`   | Bulk sync offline sales batches                                            |
+| `POST`   | `/canteen/sales/refund`                 | `canteen.manage` | Process sale refund & ledger credit                                        |
+| `GET`    | `/canteen/register/today`               | `canteen.sell`   | Today's daily shift register summary                                       |
+| `POST`   | `/canteen/register/open`                | `canteen.sell`   | Open daily shift register                                                  |
+| `POST`   | `/canteen/register/:id/close`           | `canteen.sell`   | Close daily shift register & reconcile cash                                |
+
+> All controller responses pass through `serializeCanteenPayload` in [canteen-serializer.ts](file:///media/junayed/Data/Node%20Project/School_Management_System/backend/src/modules/canteen/canteen-serializer.ts) so Prisma `BigInt` minor-unit fields serialize cleanly to JSON without runtime crashes.
+
+## 7. Frontend Architecture
+
+The `/dashboard/canteen` screen is modularized into PeopleDesk-styled sharp-cornered components (`#2E7D32`, `#EDF7EE`, `rounded-none`, 100% SVG icons, English default with `bi(...)` Bangla toggle):
+
+- [page.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/canteen/page.tsx>) — Coordinator, RBAC `<Can>` gate, live API loaders, and tab router.
+- [CanteenSummaryCards.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/canteen/_components/CanteenSummaryCards.tsx>) — Live KPI cards (menu items, net revenue, cash/wallet sales, register status).
+- [CanteenMenuTab.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/canteen/_components/CanteenMenuTab.tsx>) — Menu item creation, search/category filters, availability toggle.
+- [CanteenWalletsTab.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/canteen/_components/CanteenWalletsTab.tsx>) — Student wallet inspection (`walletId`), top-up, and daily spending limit updates.
+- [CanteenPosTab.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/canteen/_components/CanteenPosTab.tsx>) — Quick POS checkout, searchable receipts ledger, and supervisor refunds.
+- [CanteenRegisterTab.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/canteen/_components/CanteenRegisterTab.tsx>) — Daily cash register opening/closing reconciliation.

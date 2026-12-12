@@ -36,7 +36,12 @@ import { DeactivateCardDto, EnrollCardDto, ReportLostCardDto } from './dto/card-
 import { CreatePersonMappingDto } from './dto/person-mapping.dto.js';
 import { ReviewAnomalyDto } from './dto/review-anomaly.dto.js';
 import { IngestDeviceEventsBatchDto } from './dto/ingest-events.dto.js';
-import { DeviceAnomalySeverity, DeviceAnomalyStatus } from './devices.types.js';
+import {
+  ListAnomaliesQueryDto,
+  ListCardsQueryDto,
+  ListDevicesQueryDto,
+  ListMappingsQueryDto,
+} from './dto/list-devices-query.dto.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -83,9 +88,9 @@ export class DevicesController {
   @Get()
   @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.read')
-  async listDevices(@Req() req: RequestWithPrincipal) {
+  async listDevices(@Req() req: RequestWithPrincipal, @Query() query: ListDevicesQueryDto) {
     const principal = req.user!;
-    return this.registryService.listDevices(principal.tenantId);
+    return this.registryService.listDevices(principal.tenantId, query);
   }
 
   @Post(':id/rotate-secret')
@@ -93,7 +98,7 @@ export class DevicesController {
   @RequireDevicePermission('device.manage')
   async rotateSecret(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RotateDeviceSecretDto,
   ) {
     const principal = req.user!;
@@ -105,7 +110,7 @@ export class DevicesController {
   @RequireDevicePermission('device.manage')
   async revokeDevice(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RevokeDeviceDto,
   ) {
     const principal = req.user!;
@@ -129,7 +134,7 @@ export class DevicesController {
   @RequireDevicePermission('device.manage')
   async deactivateCard(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: DeactivateCardDto,
   ) {
     const principal = req.user!;
@@ -141,7 +146,7 @@ export class DevicesController {
   @RequireDevicePermission('device.manage')
   async reportLostCard(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReportLostCardDto,
   ) {
     const principal = req.user!;
@@ -151,18 +156,9 @@ export class DevicesController {
   @Get('cards/list')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.read')
-  async listCards(
-    @Req() req: RequestWithPrincipal,
-    @Query('studentId') studentId?: string,
-    @Query('teacherId') teacherId?: string,
-    @Query('status') status?: string,
-  ) {
+  async listCards(@Req() req: RequestWithPrincipal, @Query() query: ListCardsQueryDto) {
     const principal = req.user!;
-    const filter: { studentId?: string; teacherId?: string; status?: string } = {};
-    if (studentId) filter.studentId = studentId;
-    if (teacherId) filter.teacherId = teacherId;
-    if (status) filter.status = status;
-    return this.cardService.listCards(principal.tenantId, filter);
+    return this.cardService.listCards(principal.tenantId, query);
   }
 
   // ==========================================================================
@@ -180,15 +176,15 @@ export class DevicesController {
   @Get('mappings')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.read')
-  async listMappings(@Req() req: RequestWithPrincipal) {
+  async listMappings(@Req() req: RequestWithPrincipal, @Query() query: ListMappingsQueryDto) {
     const principal = req.user!;
-    return this.mappingService.listMappings(principal.tenantId);
+    return this.mappingService.listMappings(principal.tenantId, query);
   }
 
   @Delete('mappings/:id')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.manage')
-  async deleteMapping(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async deleteMapping(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
     await this.mappingService.deleteMapping(principal.tenantId, id, principal);
     return { success: true };
@@ -201,22 +197,9 @@ export class DevicesController {
   @Get('anomalies')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
   @RequireDevicePermission('device.events.review')
-  async listAnomalies(
-    @Req() req: RequestWithPrincipal,
-    @Query('deviceId') deviceId?: string,
-    @Query('status') status?: DeviceAnomalyStatus,
-    @Query('severity') severity?: DeviceAnomalySeverity,
-  ) {
+  async listAnomalies(@Req() req: RequestWithPrincipal, @Query() query: ListAnomaliesQueryDto) {
     const principal = req.user!;
-    const filter: {
-      deviceId?: string;
-      status?: DeviceAnomalyStatus;
-      severity?: DeviceAnomalySeverity;
-    } = {};
-    if (deviceId) filter.deviceId = deviceId;
-    if (status) filter.status = status;
-    if (severity) filter.severity = severity;
-    return this.anomalyService.listAnomalies(principal.tenantId, filter);
+    return this.anomalyService.listAnomalies(principal.tenantId, query);
   }
 
   @Patch('anomalies/:id/review')

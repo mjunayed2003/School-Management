@@ -42,6 +42,11 @@ export class AssetAssignmentService {
 
       const fromCustodian = asset.custodianUserId;
       const fromRoom = asset.locationRoomId;
+      const fromLocationDescription = asset.locationDescription;
+      const nextLocationDescription =
+        dto.toLocationDescription !== undefined
+          ? dto.toLocationDescription
+          : asset.locationDescription;
 
       // 1. Create append-only history log
       const record = await tx.assetAssignmentHistory.create({
@@ -53,6 +58,8 @@ export class AssetAssignmentService {
           toCustodianUserId: dto.toCustodianUserId,
           fromRoomId: fromRoom,
           toRoomId: dto.toRoomId,
+          fromLocationDescription,
+          toLocationDescription: nextLocationDescription,
           reason: dto.reason,
           authorizedById: principal.userId,
         },
@@ -79,10 +86,15 @@ export class AssetAssignmentService {
         action: 'ASSET_TRANSFERRED',
         entityType: 'Asset',
         entityId: asset.id,
-        oldValues: { custodianUserId: fromCustodian, locationRoomId: fromRoom },
+        oldValues: {
+          custodianUserId: fromCustodian,
+          locationRoomId: fromRoom,
+          locationDescription: fromLocationDescription,
+        },
         newValues: {
           toCustodianUserId: dto.toCustodianUserId,
           toRoomId: dto.toRoomId,
+          toLocationDescription: nextLocationDescription,
           reason: dto.reason,
         },
       });
@@ -96,6 +108,8 @@ export class AssetAssignmentService {
         toCustodianUserId: record.toCustodianUserId,
         fromRoomId: record.fromRoomId,
         toRoomId: record.toRoomId,
+        fromLocationDescription: record.fromLocationDescription,
+        toLocationDescription: record.toLocationDescription,
         reason: record.reason,
         authorizedById: record.authorizedById,
       };
@@ -109,6 +123,39 @@ export class AssetAssignmentService {
         orderBy: { assignedAt: 'desc' },
       });
 
+      const roomIds = Array.from(
+        new Set(
+          records
+            .flatMap((r) => [r.fromRoomId, r.toRoomId])
+            .filter((v): v is string => typeof v === 'string' && v.length > 0),
+        ),
+      );
+      const userIds = Array.from(
+        new Set(
+          records
+            .flatMap((r) => [r.fromCustodianUserId, r.toCustodianUserId, r.authorizedById])
+            .filter((v): v is string => typeof v === 'string' && v.length > 0),
+        ),
+      );
+
+      const [rooms, users] = await Promise.all([
+        roomIds.length > 0
+          ? tx.timetableRoom.findMany({
+              where: { tenantId, id: { in: roomIds } },
+              select: { id: true, name: true, code: true },
+            })
+          : Promise.resolve([]),
+        userIds.length > 0
+          ? tx.user.findMany({
+              where: { tenantId, id: { in: userIds } },
+              select: { id: true, fullName: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+      const roomMap = new Map(rooms.map((rm) => [rm.id, `${rm.name} (${rm.code})`]));
+      const userMap = new Map(users.map((u) => [u.id, u.fullName]));
+
       return records.map((r) => ({
         id: r.id,
         tenantId: r.tenantId,
@@ -116,10 +163,19 @@ export class AssetAssignmentService {
         assignedAt: r.assignedAt.toISOString(),
         fromCustodianUserId: r.fromCustodianUserId,
         toCustodianUserId: r.toCustodianUserId,
+        fromCustodianName: r.fromCustodianUserId
+          ? (userMap.get(r.fromCustodianUserId) ?? null)
+          : null,
+        toCustodianName: r.toCustodianUserId ? (userMap.get(r.toCustodianUserId) ?? null) : null,
         fromRoomId: r.fromRoomId,
         toRoomId: r.toRoomId,
+        fromRoomName: r.fromRoomId ? (roomMap.get(r.fromRoomId) ?? null) : null,
+        toRoomName: r.toRoomId ? (roomMap.get(r.toRoomId) ?? null) : null,
+        fromLocationDescription: r.fromLocationDescription,
+        toLocationDescription: r.toLocationDescription,
         reason: r.reason,
         authorizedById: r.authorizedById,
+        authorizedByName: userMap.get(r.authorizedById) ?? null,
       }));
     });
   }

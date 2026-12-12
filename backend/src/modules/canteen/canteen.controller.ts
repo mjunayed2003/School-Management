@@ -10,12 +10,21 @@ import { CanteenMenuService } from './services/canteen-menu.service.js';
 import { CanteenWalletService } from './services/canteen-wallet.service.js';
 import { CanteenPosService } from './services/canteen-pos.service.js';
 import { CanteenRegisterService } from './services/canteen-register.service.js';
-import { CreateMenuItemDto, UpdateMenuItemDto } from './dto/menu-item.dto.js';
+import {
+  CreateMenuItemDto,
+  ListMenuItemsQueryDto,
+  UpdateMenuItemDto,
+} from './dto/menu-item.dto.js';
 import { CreateWalletDto, TopupWalletDto, UpdateWalletLimitsDto } from './dto/wallet.dto.js';
-import { CreatePosSaleDto, OfflineSyncBatchDto, RefundSaleDto } from './dto/pos-sale.dto.js';
+import {
+  CreatePosSaleDto,
+  ListCanteenSalesQueryDto,
+  OfflineSyncBatchDto,
+  RefundSaleDto,
+} from './dto/pos-sale.dto.js';
 import { CloseRegisterDto, OpenRegisterDto } from './dto/daily-register.dto.js';
+import { serializeCanteenPayload } from './canteen-serializer.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
-import type { CanteenItemCategory } from './canteen.types.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -39,7 +48,9 @@ export class CanteenController {
   @RequireCanteenPermission('canteen.manage')
   async createMenuItem(@Req() req: RequestWithPrincipal, @Body() dto: CreateMenuItemDto) {
     const principal = req.user!;
-    return this.menuService.createMenuItem(principal.tenantId, dto, principal);
+    return serializeCanteenPayload(
+      await this.menuService.createMenuItem(principal.tenantId, dto, principal),
+    );
   }
 
   @Put('menu/:id')
@@ -50,25 +61,23 @@ export class CanteenController {
     @Body() dto: UpdateMenuItemDto,
   ) {
     const principal = req.user!;
-    return this.menuService.updateMenuItem(principal.tenantId, id, dto, principal);
+    return serializeCanteenPayload(
+      await this.menuService.updateMenuItem(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('menu')
   @RequireCanteenPermission('canteen.sell')
-  async listMenuItems(
-    @Req() req: RequestWithPrincipal,
-    @Query('category') category?: CanteenItemCategory,
-    @Query('availableOnly') availableOnly?: boolean,
-  ) {
+  async listMenuItems(@Req() req: RequestWithPrincipal, @Query() query: ListMenuItemsQueryDto) {
     const principal = req.user!;
-    return this.menuService.listMenuItems(principal.tenantId, category, availableOnly);
+    return serializeCanteenPayload(await this.menuService.listMenuItems(principal.tenantId, query));
   }
 
   @Get('menu/:id')
   @RequireCanteenPermission('canteen.sell')
   async getMenuItem(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.menuService.getMenuItem(principal.tenantId, id);
+    return serializeCanteenPayload(await this.menuService.getMenuItem(principal.tenantId, id));
   }
 
   // ==========================================================================
@@ -79,14 +88,18 @@ export class CanteenController {
   @RequireCanteenPermission('canteen.manage')
   async createWallet(@Req() req: RequestWithPrincipal, @Body() dto: CreateWalletDto) {
     const principal = req.user!;
-    return this.walletService.createWallet(principal.tenantId, dto, principal);
+    return serializeCanteenPayload(
+      await this.walletService.createWallet(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('wallets/topup')
   @RequireCanteenPermission('wallet.topup')
   async topupWallet(@Req() req: RequestWithPrincipal, @Body() dto: TopupWalletDto) {
     const principal = req.user!;
-    return this.walletService.topupWallet(principal.tenantId, dto, principal);
+    return serializeCanteenPayload(
+      await this.walletService.topupWallet(principal.tenantId, dto, principal),
+    );
   }
 
   @Put('wallets/:id/limits')
@@ -97,14 +110,18 @@ export class CanteenController {
     @Body() dto: UpdateWalletLimitsDto,
   ) {
     const principal = req.user!;
-    return this.walletService.updateWalletLimits(principal.tenantId, id, dto, principal);
+    return serializeCanteenPayload(
+      await this.walletService.updateWalletLimits(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('wallets/:id')
   @RequireCanteenPermission('wallet.limits')
   async getWalletSummary(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.walletService.getWalletSummary(principal.tenantId, id, principal);
+    return serializeCanteenPayload(
+      await this.walletService.getWalletSummary(principal.tenantId, id, principal),
+    );
   }
 
   @Get('wallets/student/:studentId')
@@ -114,7 +131,9 @@ export class CanteenController {
     @Param('studentId') studentId: string,
   ) {
     const principal = req.user!;
-    return this.walletService.getWalletByStudent(principal.tenantId, studentId, principal);
+    return serializeCanteenPayload(
+      await this.walletService.getWalletByStudent(principal.tenantId, studentId, principal),
+    );
   }
 
   // ==========================================================================
@@ -125,7 +144,16 @@ export class CanteenController {
   @RequireCanteenPermission('canteen.sell')
   async processSale(@Req() req: RequestWithPrincipal, @Body() dto: CreatePosSaleDto) {
     const principal = req.user!;
-    return this.posService.processSale(principal.tenantId, dto, principal);
+    return serializeCanteenPayload(
+      await this.posService.processSale(principal.tenantId, dto, principal),
+    );
+  }
+
+  @Get('sales')
+  @RequireCanteenPermission('canteen.sell')
+  async listSales(@Req() req: RequestWithPrincipal, @Query() query: ListCanteenSalesQueryDto) {
+    const principal = req.user!;
+    return serializeCanteenPayload(await this.posService.listSales(principal.tenantId, query));
   }
 
   @Post('sales/offline-sync')
@@ -139,7 +167,9 @@ export class CanteenController {
   @RequireCanteenPermission('canteen.manage')
   async refundSale(@Req() req: RequestWithPrincipal, @Body() dto: RefundSaleDto) {
     const principal = req.user!;
-    return this.posService.refundSale(principal.tenantId, dto, principal);
+    return serializeCanteenPayload(
+      await this.posService.refundSale(principal.tenantId, dto, principal),
+    );
   }
 
   // ==========================================================================
@@ -150,7 +180,9 @@ export class CanteenController {
   @RequireCanteenPermission('canteen.sell')
   async openRegister(@Req() req: RequestWithPrincipal, @Body() dto: OpenRegisterDto) {
     const principal = req.user!;
-    return this.registerService.openRegister(principal.tenantId, dto, principal);
+    return serializeCanteenPayload(
+      await this.registerService.openRegister(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('register/:id/close')
@@ -161,13 +193,15 @@ export class CanteenController {
     @Body() dto: CloseRegisterDto,
   ) {
     const principal = req.user!;
-    return this.registerService.closeRegister(principal.tenantId, id, dto, principal);
+    return serializeCanteenPayload(
+      await this.registerService.closeRegister(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('register/today')
   @RequireCanteenPermission('canteen.sell')
   async getTodayRegister(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
-    return this.registerService.getTodayRegister(principal.tenantId);
+    return serializeCanteenPayload(await this.registerService.getTodayRegister(principal.tenantId));
   }
 }

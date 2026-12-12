@@ -5,7 +5,10 @@ import {
   IsInt,
   IsNotEmpty,
   IsOptional,
+  IsString,
   IsUUID,
+  Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { TransportTripDirection } from '@prisma/client';
@@ -74,4 +77,26 @@ export class UpdateStudentTransportDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+}
+
+export class ListStudentAssignmentsQueryDto {
+  @IsUUID()
+  @IsOptional()
+  routeId?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

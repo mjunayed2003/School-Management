@@ -9,11 +9,12 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { CanteenPaymentMethod } from '@prisma/client';
+import { CanteenPaymentMethod, CanteenSaleStatus } from '@prisma/client';
 
 export class PosSaleItemDto {
   @IsUUID()
@@ -116,4 +117,30 @@ export class RefundSaleDto {
   @IsNotEmpty()
   @MaxLength(255)
   reason!: string;
+}
+
+export class ListCanteenSalesQueryDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsEnum(CanteenSaleStatus)
+  @IsOptional()
+  status?: CanteenSaleStatus;
+
+  @IsEnum(CanteenPaymentMethod)
+  @IsOptional()
+  paymentMethod?: CanteenPaymentMethod;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

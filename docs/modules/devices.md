@@ -118,9 +118,21 @@ Anomalies are detected dynamically and stored in `DeviceEventAnomaly` for human 
 
 ### 2.6 Permissions
 
-- `device.manage`: Register devices, rotate credentials, revoke devices, enroll RFID cards, map person IDs.
-- `device.read`: View device health, status, card list, and mappings.
-- `device.events.review`: Inspect flagged anomalies and mark them as `RESOLVED`, `FALSE_POSITIVE`, or `IGNORED`.
+- `device.manage` (or `devices.manage`): Register devices, rotate credentials, revoke devices, enroll/deactivate/report-lost RFID cards, map person IDs.
+- `device.read` (or `devices.read`): View paginated device health, status, card list, and person mappings.
+- `device.events.review`: Inspect flagged anomalies and mark them as `RESOLVED`, `DISMISSED`, or `CONFIRMED_ANOMALY`.
+- Management list endpoints (`GET /devices`, `GET /devices/cards/list`, `GET /devices/mappings`, `GET /devices/anomalies`) support allowlisted search `q` and pagination (`limit <= 100`).
+
+### 2.7 Frontend Architecture (`/dashboard/devices`)
+
+The `/dashboard/devices` screen uses modular PeopleDesk-styled sharp-cornered components (`#2E7D32`, `#EDF7EE`, `rounded-none`, 100% SVG icons, English default with `bi(...)` Bangla toggle):
+
+- [page.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/devices/page.tsx>) — RBAC `<Can>` gate (`canViewDevices` guard prevents unauthorized fetches), one-time HMAC secret banner, and tab coordinator.
+- [DevicesSummaryCards.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/devices/_components/DevicesSummaryCards.tsx>) — Live counts for terminals, RFID cards, biometric PIN mappings, and pending anomalies.
+- [DevicesTerminalsTab.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/devices/_components/DevicesTerminalsTab.tsx>) — Device registration, secret rotation, and terminal revocation.
+- [DevicesCardsTab.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/devices/_components/DevicesCardsTab.tsx>) — Keyed-hash RFID card enrollment, masked UID (`****last4`), student/teacher holder lookup, card deactivation, and lost-card reporting with optional replacement UID.
+- [DevicesMappingsTab.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/devices/_components/DevicesMappingsTab.tsx>) — Biometric terminal PIN (`personId`) to student/teacher mapping management.
+- [DevicesAnomaliesTab.tsx](<file:///media/junayed/Data/Node%20Project/School_Management_System/frontend/src/app/(dashboard)/dashboard/devices/_components/DevicesAnomaliesTab.tsx>) — Filtered anomaly feed (`details.reason`, `Asia/Dhaka` timestamps) and staff review workflow (`RESOLVED`, `DISMISSED`, `CONFIRMED_ANOMALY`).
 
 ---
 

@@ -98,10 +98,31 @@ export interface AssetTransferRecord {
   assignedAt: string;
   fromCustodianUserId?: string | null;
   toCustodianUserId?: string | null;
+  fromCustodianName?: string | null;
+  toCustodianName?: string | null;
   fromRoomId?: string | null;
   toRoomId?: string | null;
+  fromRoomName?: string | null;
+  toRoomName?: string | null;
+  fromLocationDescription?: string | null;
+  toLocationDescription?: string | null;
   reason: string;
   authorizedById: string;
+  authorizedByName?: string | null;
+}
+
+export interface PreventiveScheduleSummary {
+  id: string;
+  assetId?: string | null;
+  categoryId?: string | null;
+  title: string;
+  frequencyDays: number;
+  nextDueDate: string;
+  lastPerformedDate?: string | null;
+  isActive: boolean;
+  assetTag?: string;
+  assetName?: string;
+  categoryName?: string;
 }
 
 export interface VerificationSessionDetail {

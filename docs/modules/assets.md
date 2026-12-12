@@ -146,12 +146,21 @@ ALTER TABLE "facility_room_bookings"
 
 ### 8.2 Approval Workflow & Calendar View
 
-- Bookings requiring administrative sign-off start in `PENDING` status.
-- Calendar endpoint returns all scheduled events across rooms or for specific facilities.
+- Bookings requiring administrative sign-off (e.g., requests submitted by `TEACHER`, `STAFF`, or `ACCOUNTANT`) start in `PENDING` status; principal/admin bookings are immediately `APPROVED`.
+- Calendar endpoint returns scheduled events across rooms or for specific facilities (supports optional `status=ALL|PENDING|APPROVED|REJECTED`).
 
 ---
 
-## 9. Permissions Matrix
+## 9. Recent API & Schema Additions
+
+- `asset_assignment_histories`: Added nullable `from_location_description` and `to_location_description` (`VARCHAR(255)`) columns so free-text location transfers preserve full history alongside room/custodian IDs, enriched with resolved room and user names on read.
+- `GET /api/v1/assets/maintenance/requests`: Lists tenant-scoped maintenance requests/work orders with pagination and `status`/`priority`/`assetId`/`search` filters.
+- `GET /api/v1/assets/maintenance/preventive-schedules`: Lists active preventive maintenance schedules.
+- `GET /api/v1/assets/verifications/sessions`: Lists physical stock-take verification sessions with scan and discrepancy counts.
+
+---
+
+## 10. Permissions Matrix
 
 | Permission            | Description                                                                  | Allowed Roles                                     |
 | --------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------- |

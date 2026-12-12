@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -71,4 +72,26 @@ export class UpdateVehicleDto {
   @IsUUID()
   @IsOptional()
   assignedRouteId?: string;
+}
+
+export class ListVehiclesQueryDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsEnum(TransportVehicleStatus)
+  @IsOptional()
+  status?: TransportVehicleStatus;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

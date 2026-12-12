@@ -38,9 +38,10 @@ export class TransportPermissionGuard implements CanActivate {
       throw new ForbiddenException('Authentication required');
     }
 
-    // Platform Super Admin / Tenant Admin has all permissions
+    // Platform Super Admin / Tenant Owner / Admin has all permissions
     if (
       user.role === 'SUPER_ADMIN' ||
+      user.role === 'OWNER' ||
       user.role === 'ADMIN' ||
       user.role === 'PRINCIPAL' ||
       user.role === 'HEADMASTER'
@@ -66,7 +67,7 @@ export class TransportPermissionGuard implements CanActivate {
 
     // Check permissions array if assigned to staff/user
     const userPermissions = user.permissions ?? [];
-    if (userPermissions.includes(requiredPermission)) {
+    if (userPermissions.includes('*') || userPermissions.includes(requiredPermission)) {
       return true;
     }
 

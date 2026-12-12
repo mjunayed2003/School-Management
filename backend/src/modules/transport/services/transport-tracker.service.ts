@@ -119,10 +119,23 @@ export class TransportTrackerService {
     return this.tenantDb.run(tenantId, async (tx) => {
       return tx.transportTracker.findMany({
         where: { tenantId },
-        include: {
+        select: {
+          id: true,
+          tenantId: true,
+          vehicleId: true,
+          imei: true,
+          secretLastFour: true,
+          status: true,
+          lastPingAt: true,
+          lastLatitude: true,
+          lastLongitude: true,
+          lastSpeedKmh: true,
+          createdAt: true,
+          updatedAt: true,
           vehicle: { select: { id: true, registrationNumber: true, vehicleType: true } },
         },
         orderBy: { createdAt: 'desc' },
+        take: 100,
       });
     });
   }

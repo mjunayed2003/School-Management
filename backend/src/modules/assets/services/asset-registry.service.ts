@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import { AssetStatus, DepreciationMethod } from '@prisma/client';
+import { AssetStatus, DepreciationMethod, type Prisma } from '@prisma/client';
 import type {
   CreateAssetDto,
   UpdateAssetDto,
@@ -280,8 +280,10 @@ export class AssetRegistryService {
       if (query.search) {
         where.OR = [
           { name: { contains: query.search, mode: 'insensitive' } },
+          { nameBn: { contains: query.search, mode: 'insensitive' } },
           { assetTag: { contains: query.search, mode: 'insensitive' } },
           { serialNumber: { contains: query.search, mode: 'insensitive' } },
+          { locationDescription: { contains: query.search, mode: 'insensitive' } },
         ];
       }
 
@@ -397,7 +399,9 @@ export class AssetRegistryService {
     });
   }
 
-  private mapAsset(a: any): AssetDetail {
+  private mapAsset(
+    a: Prisma.AssetGetPayload<{ include: { category: true; locationRoom: true; documents: true } }>,
+  ): AssetDetail {
     return {
       id: a.id,
       tenantId: a.tenantId,

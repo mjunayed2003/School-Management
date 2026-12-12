@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -100,4 +101,30 @@ export class UpdateMenuItemDto {
   @IsUUID()
   @IsOptional()
   inventoryItemId?: string;
+}
+
+export class ListMenuItemsQueryDto {
+  @IsEnum(CanteenItemCategory)
+  @IsOptional()
+  category?: CanteenItemCategory;
+
+  @IsBoolean()
+  @IsOptional()
+  availableOnly?: boolean;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

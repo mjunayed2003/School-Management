@@ -1,10 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnauthorizedException,
+  type ExecutionContext,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { TransportLiveTrackingService } from '../services/transport-live-tracking.service.js';
 import { TransportTrackerService } from '../services/transport-tracker.service.js';
 import { TransportRetentionService } from '../services/transport-retention.service.js';
 import { TransportTripService } from '../services/transport-trip.service.js';
+import { TransportFleetService } from '../services/transport-fleet.service.js';
 import { TransportTrackerAuthGuard } from '../guards/transport-tracker-auth.guard.js';
+import { TransportPermissionGuard } from '../guards/transport-permission.guard.js';
+import { serializeTransportPayload } from '../transport-serializer.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { CipherService } from '../../../core/security/cipher.service.js';
 import type { AuditService } from '../../../core/audit/audit.service.js';
@@ -532,6 +541,103 @@ describe('Transport Module Security & Privacy Tests', () => {
       await expect(
         tripService.getTrip(tenantA, 'trip-tenant-b', adminPrincipalA),
       ).rejects.toThrow();
+    });
+  });
+
+  // ==========================================================================
+  // 7. BigInt Serialization, RBAC Escalation & Staff PII Redaction
+  // ==========================================================================
+
+  describe('Transport Serialization, RBAC & PII Controls', () => {
+    it('serializes BigInt fee fields and strips internal ciphertext secrets', () => {
+      const sanitized = serializeTransportPayload({
+        data: [
+          {
+            id: 'rt-1',
+            monthlyFeeMinorUnits: 150000n,
+            secretCipher: 'secret-blob',
+            nidCipher: 'nid-blob',
+          },
+        ],
+        total: 1,
+      });
+
+      expect(() => JSON.stringify(sanitized)).not.toThrow();
+      const row = (sanitized.data as Array<Record<string, unknown>>)[0]!;
+      expect(row.monthlyFeeMinorUnits).toBe(150000);
+      expect(row.secretCipher).toBeUndefined();
+      expect(row.nidCipher).toBeUndefined();
+    });
+
+    it('redacts sensitive driver NID/license documents when queried by non-managers', async () => {
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (_tenantId, fn: any) =>
+          fn({
+            transportStaff: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'st-1',
+                  tenantId: tenantA,
+                  type: 'DRIVER',
+                  name: 'Driver Kamal',
+                  phone: '01700000000',
+                  nidCipher: 'cipher:1990123456',
+                  drivingLicenseCipher: 'cipher:DL-9988',
+                  policeVerificationCipher: 'cipher:PV-11',
+                  medicalCertificateCipher: null,
+                  isActive: true,
+                },
+              ]),
+              count: vi.fn().mockResolvedValue(1),
+            },
+          }),
+        ),
+      };
+
+      const fleetService = new TransportFleetService(
+        mockTenantDb as TenantDbService,
+        mockCipherService as CipherService,
+        mockAuditService as AuditService,
+      );
+
+      const guardianCaller: AuthenticatedPrincipal = {
+        userId: guardianUserA,
+        tenantId: tenantA,
+        role: 'GUARDIAN',
+      };
+
+      const res = await fleetService.listStaff(tenantA, {}, guardianCaller);
+      expect(res.data[0]!.nidNumber).toBeNull();
+      expect(res.data[0]!.drivingLicenseNumber).toBeNull();
+      expect(res.data[0]!.policeVerificationRef).toBeNull();
+    });
+
+    it('blocks TEACHER/GUARDIAN privilege escalation on transport.manage and allows OWNER', () => {
+      const reflector = {
+        getAllAndOverride: vi.fn().mockReturnValue('transport.manage'),
+      } as unknown as Reflector;
+      const guard = new TransportPermissionGuard(reflector);
+
+      const makeCtx = (principal?: Partial<AuthenticatedPrincipal>) =>
+        ({
+          getHandler: () => ({}),
+          getClass: () => ({}),
+          switchToHttp: () => ({
+            getRequest: () => ({ user: principal }),
+          }),
+        }) as unknown as ExecutionContext;
+
+      expect(
+        guard.canActivate(makeCtx({ userId: 'own-1', tenantId: tenantA, role: 'OWNER' })),
+      ).toBe(true);
+
+      expect(() =>
+        guard.canActivate(makeCtx({ userId: guardianUserA, tenantId: tenantA, role: 'GUARDIAN' })),
+      ).toThrow(ForbiddenException);
+
+      expect(() =>
+        guard.canActivate(makeCtx({ userId: 't-1', tenantId: tenantA, role: 'TEACHER' })),
+      ).toThrow(ForbiddenException);
     });
   });
 });

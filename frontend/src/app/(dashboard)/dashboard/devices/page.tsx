@@ -2,66 +2,48 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
+import { AlertTriangleIcon, CheckCircleIcon, ShieldCheckIcon, XIcon } from '@/components/ui/icons';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-
-type DevicesTab = 'terminals' | 'cards' | 'anomalies';
-
-interface AttendanceDevice {
-  id: string;
-  name: string;
-  deviceType?: string;
-  serialNumber?: string | null;
-  location?: string;
-  ipAddress?: string | null;
-  status?: string;
-  lastHeartbeatAt?: string | null;
-}
-
-interface EnrolledCard {
-  id: string;
-  targetType: string;
-  cardUidMasked?: string;
-  status: string;
-  student?: { nameEn?: string; nameBn?: string; studentCode?: string } | null;
-  teacher?: { nameEn?: string; nameBn?: string } | null;
-  createdAt?: string;
-}
-
-interface DeviceAnomaly {
-  id: string;
-  anomalyType?: string;
-  severity?: string;
-  status?: string;
-  description?: string;
-  detectedAt?: string;
-  createdAt?: string;
-}
-
-interface PersonOption {
-  id: string;
-  nameEn?: string;
-  nameBn?: string;
-  studentCode?: string;
-}
-
-function extractArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const obj = res as Record<string, unknown>;
-    if (Array.isArray(obj.data)) return obj.data as T[];
-    if (Array.isArray(obj.items)) return obj.items as T[];
-  }
-  return [];
-}
+import { DevicesAnomaliesTab } from './_components/DevicesAnomaliesTab';
+import { DevicesCardsTab } from './_components/DevicesCardsTab';
+import { DevicesMappingsTab } from './_components/DevicesMappingsTab';
+import { DevicesSummaryCards } from './_components/DevicesSummaryCards';
+import { DevicesTerminalsTab } from './_components/DevicesTerminalsTab';
+import {
+  extractArray,
+  extractPaginated,
+  type AttendanceDevice,
+  type DeviceAnomaly,
+  type DeviceTypeValue,
+  type DevicesTab,
+  type EnrolledCard,
+  type PersonMapping,
+  type PersonOption,
+} from './_components/types';
 
 export default function DevicesDashboardPage() {
   const { bi } = useDashboardI18n();
+  const { hasAnyPermission } = useAuth();
+  const canViewDevices = hasAnyPermission([
+    'device.read',
+    'device.manage',
+    'device.events.review',
+    'devices.read',
+    'devices.manage',
+  ]);
+
   const [activeTab, setActiveTab] = useState<DevicesTab>('terminals');
 
   const [devices, setDevices] = useState<AttendanceDevice[]>([]);
+  const [totalDevices, setTotalDevices] = useState(0);
   const [cards, setCards] = useState<EnrolledCard[]>([]);
+  const [totalCards, setTotalCards] = useState(0);
+  const [mappings, setMappings] = useState<PersonMapping[]>([]);
+  const [totalMappings, setTotalMappings] = useState(0);
   const [anomalies, setAnomalies] = useState<DeviceAnomaly[]>([]);
+  const [totalAnomalies, setTotalAnomalies] = useState(0);
   const [students, setStudents] = useState<PersonOption[]>([]);
   const [teachers, setTeachers] = useState<PersonOption[]>([]);
 
@@ -71,22 +53,29 @@ export default function DevicesDashboardPage() {
   const [newDeviceSecret, setNewDeviceSecret] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Register Device Form (RegisterDeviceDto)
-  const [name, setName] = useState('');
-  const [deviceType, setDeviceType] = useState<
-    'BIOMETRIC' | 'RFID_GATE' | 'CARD_READER' | 'TURNSTILE' | 'FACE_RECOGNITION_TERMINAL'
-  >('BIOMETRIC');
-  const [location, setLocation] = useState('');
-  const [serialNumber, setSerialNumber] = useState('');
-  const [ipAddress, setIpAddress] = useState('');
+  const [busyDeviceId, setBusyDeviceId] = useState<string | null>(null);
+  const [busyCardId, setBusyCardId] = useState<string | null>(null);
+  const [busyMappingId, setBusyMappingId] = useState<string | null>(null);
+  const [busyAnomalyId, setBusyAnomalyId] = useState<string | null>(null);
 
-  // Enroll RFID Card Form (EnrollCardDto)
-  const [rawCardUid, setRawCardUid] = useState('');
-  const [targetType, setTargetType] = useState<'STUDENT' | 'TEACHER'>('STUDENT');
-  const [cardStudentId, setCardStudentId] = useState('');
-  const [cardTeacherId, setCardTeacherId] = useState('');
+  // Filters
+  const [deviceSearchInput, setDeviceSearchInput] = useState('');
+  const [deviceStatusFilter, setDeviceStatusFilter] = useState('');
+  const [appliedDeviceQuery, setAppliedDeviceQuery] = useState('');
 
-  const showMessage = (type: 'success' | 'error', msg: string) => {
+  const [cardSearchInput, setCardSearchInput] = useState('');
+  const [cardStatusFilter, setCardStatusFilter] = useState('');
+  const [appliedCardQuery, setAppliedCardQuery] = useState('');
+
+  const [mappingSearchInput, setMappingSearchInput] = useState('');
+  const [appliedMappingQuery, setAppliedMappingQuery] = useState('');
+
+  const [anomalySearchInput, setAnomalySearchInput] = useState('');
+  const [anomalyStatusFilter, setAnomalyStatusFilter] = useState('');
+  const [anomalySeverityFilter, setAnomalySeverityFilter] = useState('');
+  const [appliedAnomalyQuery, setAppliedAnomalyQuery] = useState('');
+
+  const showMessage = useCallback((type: 'success' | 'error', msg: string) => {
     if (type === 'success') {
       setSuccess(msg);
       setError(null);
@@ -94,63 +83,106 @@ export default function DevicesDashboardPage() {
       setError(msg);
       setSuccess(null);
     }
-  };
+  }, []);
+
+  const errMsg = useCallback(
+    (err: unknown, fallback: string) =>
+      err instanceof ApiClientError ? err.userMessage : fallback,
+    [],
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+
+    const devParams = new URLSearchParams({ limit: '50' });
+    if (appliedDeviceQuery.trim()) devParams.set('q', appliedDeviceQuery.trim());
+    if (deviceStatusFilter) devParams.set('status', deviceStatusFilter);
+
+    const cardParams = new URLSearchParams({ limit: '50' });
+    if (appliedCardQuery.trim()) cardParams.set('q', appliedCardQuery.trim());
+    if (cardStatusFilter) cardParams.set('status', cardStatusFilter);
+
+    const mapParams = new URLSearchParams({ limit: '50' });
+    if (appliedMappingQuery.trim()) mapParams.set('q', appliedMappingQuery.trim());
+
+    const anomParams = new URLSearchParams({ limit: '50' });
+    if (appliedAnomalyQuery.trim()) anomParams.set('q', appliedAnomalyQuery.trim());
+    if (anomalyStatusFilter) anomParams.set('status', anomalyStatusFilter);
+    if (anomalySeverityFilter) anomParams.set('severity', anomalySeverityFilter);
+
     try {
-      const [dRes, cRes, aRes, stRes, tcRes] = await Promise.allSettled([
-        apiClient.get<unknown>('/api/v1/devices'),
-        apiClient.get<unknown>('/api/v1/devices/cards/list'),
-        apiClient.get<unknown>('/api/v1/devices/anomalies'),
+      const [dRes, cRes, mRes, aRes, stRes, tcRes] = await Promise.allSettled([
+        apiClient.get<unknown>(`/api/v1/devices?${devParams.toString()}`),
+        apiClient.get<unknown>(`/api/v1/devices/cards/list?${cardParams.toString()}`),
+        apiClient.get<unknown>(`/api/v1/devices/mappings?${mapParams.toString()}`),
+        apiClient.get<unknown>(`/api/v1/devices/anomalies?${anomParams.toString()}`),
         apiClient.get<unknown>('/api/v1/students?limit=100'),
         apiClient.get<unknown>('/api/v1/teachers?limit=100'),
       ]);
 
-      if (dRes.status === 'fulfilled') setDevices(extractArray<AttendanceDevice>(dRes.value));
-      if (cRes.status === 'fulfilled') setCards(extractArray<EnrolledCard>(cRes.value));
-      if (aRes.status === 'fulfilled') setAnomalies(extractArray<DeviceAnomaly>(aRes.value));
+      if (dRes.status === 'fulfilled') {
+        const parsed = extractPaginated<AttendanceDevice>(dRes.value);
+        setDevices(parsed.items);
+        setTotalDevices(parsed.total);
+      }
+      if (cRes.status === 'fulfilled') {
+        const parsed = extractPaginated<EnrolledCard>(cRes.value);
+        setCards(parsed.items);
+        setTotalCards(parsed.total);
+      }
+      if (mRes.status === 'fulfilled') {
+        const parsed = extractPaginated<PersonMapping>(mRes.value);
+        setMappings(parsed.items);
+        setTotalMappings(parsed.total);
+      }
+      if (aRes.status === 'fulfilled') {
+        const parsed = extractPaginated<DeviceAnomaly>(aRes.value);
+        setAnomalies(parsed.items);
+        setTotalAnomalies(parsed.total);
+      }
       if (stRes.status === 'fulfilled') {
-        const list = extractArray<PersonOption>(stRes.value);
-        setStudents(list);
-        if (list.length > 0 && !cardStudentId) setCardStudentId(list[0]!.id);
+        setStudents(extractArray<PersonOption>(stRes.value));
       }
       if (tcRes.status === 'fulfilled') {
-        const list = extractArray<PersonOption>(tcRes.value);
-        setTeachers(list);
-        if (list.length > 0 && !cardTeacherId) setCardTeacherId(list[0]!.id);
+        setTeachers(extractArray<PersonOption>(tcRes.value));
       }
     } finally {
       setLoading(false);
     }
-  }, [cardStudentId, cardTeacherId]);
+  }, [
+    appliedDeviceQuery,
+    deviceStatusFilter,
+    appliedCardQuery,
+    cardStatusFilter,
+    appliedMappingQuery,
+    appliedAnomalyQuery,
+    anomalyStatusFilter,
+    anomalySeverityFilter,
+  ]);
 
   useEffect(() => {
+    if (!canViewDevices) {
+      setLoading(false);
+      return;
+    }
     void loadData();
-  }, [loadData]);
+  }, [canViewDevices, loadData]);
 
-  // 1. Register Device
-  const handleRegisterDevice = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !location.trim()) return;
+  const handleRegisterDevice = async (payload: {
+    name: string;
+    deviceType: DeviceTypeValue;
+    location: string;
+    serialNumber?: string;
+    ipAddress?: string;
+  }) => {
     setSubmitting(true);
     setNewDeviceSecret(null);
     try {
       const res = await apiClient.post<{ plainSecret?: string; secret?: string }>(
         '/api/v1/devices',
-        {
-          name: name.trim(),
-          deviceType,
-          location: location.trim(),
-          ...(serialNumber.trim() ? { serialNumber: serialNumber.trim() } : {}),
-          ...(ipAddress.trim() ? { ipAddress: ipAddress.trim() } : {}),
-        },
+        payload,
       );
-      setName('');
-      setLocation('');
-      setSerialNumber('');
-      setIpAddress('');
       const secret = res?.plainSecret || res?.secret || null;
       if (secret) setNewDeviceSecret(secret);
       showMessage(
@@ -158,452 +190,382 @@ export default function DevicesDashboardPage() {
         bi('Attendance device registered successfully.', 'ডিভাইস সফলভাবে নিবন্ধিত হয়েছে।'),
       );
       await loadData();
+      return true;
     } catch (err) {
       showMessage(
         'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to register device.', 'ডিভাইস নিবন্ধন ব্যর্থ হয়েছে।'),
+        errMsg(err, bi('Failed to register device.', 'ডিভাইস নিবন্ধন ব্যর্থ হয়েছে।')),
       );
+      return false;
     } finally {
       setSubmitting(false);
     }
   };
 
-  // 2. Enroll RFID Card
-  const handleEnrollCard = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!rawCardUid.trim()) return;
-    setSubmitting(true);
+  const handleRotateSecret = async (deviceId: string) => {
+    setBusyDeviceId(deviceId);
+    setNewDeviceSecret(null);
     try {
-      await apiClient.post('/api/v1/devices/cards/enroll', {
-        rawCardUid: rawCardUid.trim(),
-        targetType,
-        ...(targetType === 'STUDENT' && cardStudentId ? { studentId: cardStudentId } : {}),
-        ...(targetType === 'TEACHER' && cardTeacherId ? { teacherId: cardTeacherId } : {}),
-      });
-      setRawCardUid('');
+      const res = await apiClient.post<{ secret?: string }>(
+        `/api/v1/devices/${deviceId}/rotate-secret`,
+        { reason: 'Manual secret rotation from dashboard' },
+      );
+      if (res?.secret) setNewDeviceSecret(res.secret);
       showMessage(
         'success',
-        bi('RFID card enrolled successfully.', 'আরএফআইডি কার্ড সফলভাবে যুক্ত হয়েছে।'),
+        bi('Device HMAC secret rotated successfully.', 'ডিভাইস HMAC সিক্রেট পরিবর্তন হয়েছে।'),
       );
       await loadData();
     } catch (err) {
       showMessage(
         'error',
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('Failed to enroll RFID card.', 'কার্ড যুক্ত ব্যর্থ হয়েছে।'),
+        errMsg(err, bi('Failed to rotate secret.', 'সিক্রেট পরিবর্তন ব্যর্থ হয়েছে।')),
       );
+    } finally {
+      setBusyDeviceId(null);
+    }
+  };
+
+  const handleRevokeDevice = async (deviceId: string, reason: string) => {
+    setBusyDeviceId(deviceId);
+    try {
+      await apiClient.post(`/api/v1/devices/${deviceId}/revoke`, { reason });
+      showMessage('success', bi('Device credentials revoked.', 'ডিভাইস অ্যাক্সেস বাতিল করা হয়েছে।'));
+      await loadData();
+    } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to revoke device.', 'ডিভাইস বাতিল ব্যর্থ হয়েছে।')));
+    } finally {
+      setBusyDeviceId(null);
+    }
+  };
+
+  const handleEnrollCard = async (payload: {
+    rawCardUid: string;
+    targetType: 'STUDENT' | 'TEACHER';
+    studentId?: string;
+    teacherId?: string;
+  }) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/devices/cards/enroll', payload);
+      showMessage(
+        'success',
+        bi('RFID card enrolled successfully.', 'আরএফআইডি কার্ড সফলভাবে যুক্ত হয়েছে।'),
+      );
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to enroll RFID card.', 'কার্ড যুক্ত ব্যর্থ হয়েছে।')));
+      return false;
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleDeactivateCard = async (cardId: string, reason: string) => {
+    setBusyCardId(cardId);
+    try {
+      await apiClient.post(`/api/v1/devices/cards/${cardId}/deactivate`, { reason });
+      showMessage('success', bi('RFID card deactivated.', 'আরএফআইডি কার্ড নিষ্ক্রিয় করা হয়েছে।'));
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to deactivate card.', 'কার্ড নিষ্ক্রিয় ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setBusyCardId(null);
+    }
+  };
+
+  const handleReportLostCard = async (
+    cardId: string,
+    reason: string,
+    replacementRawCardUid?: string,
+  ) => {
+    setBusyCardId(cardId);
+    try {
+      await apiClient.post(`/api/v1/devices/cards/${cardId}/lost`, {
+        reason,
+        ...(replacementRawCardUid ? { replacementRawCardUid } : {}),
+      });
+      showMessage(
+        'success',
+        replacementRawCardUid
+          ? bi(
+              'Lost card revoked and replacement card enrolled.',
+              'হারানো কার্ড বাতিল করে নতুন কার্ড যুক্ত হয়েছে।',
+            )
+          : bi('Card marked as lost and revoked.', 'কার্ডটি হারানো হিসেবে বাতিল হয়েছে।'),
+      );
+      await loadData();
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to report lost card.', 'হারানো রিপোর্ট ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setBusyCardId(null);
+    }
+  };
+
+  const handleCreateMapping = async (payload: {
+    personId: string;
+    targetType: 'STUDENT' | 'TEACHER';
+    studentId?: string;
+    teacherId?: string;
+    deviceId?: string;
+  }) => {
+    setSubmitting(true);
+    try {
+      await apiClient.post('/api/v1/devices/mappings', payload);
+      showMessage('success', bi('Biometric PIN mapped successfully.', 'পিন ম্যাপিং সংরক্ষিত হয়েছে।'));
+      await loadData();
+      return true;
+    } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to create mapping.', 'ম্যাপিং তৈরি ব্যর্থ হয়েছে।')));
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteMapping = async (mappingId: string) => {
+    setBusyMappingId(mappingId);
+    try {
+      await apiClient.delete(`/api/v1/devices/mappings/${mappingId}`);
+      showMessage('success', bi('Person mapping removed.', 'পিন ম্যাপিং মুছে ফেলা হয়েছে।'));
+      await loadData();
+    } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to delete mapping.', 'ম্যাপিং মুছতে ব্যর্থ হয়েছে।')));
+    } finally {
+      setBusyMappingId(null);
+    }
+  };
+
+  const handleReviewAnomaly = async (
+    anomalyId: string,
+    status: 'DISMISSED' | 'CONFIRMED_ANOMALY' | 'RESOLVED',
+    reviewNotes?: string,
+  ) => {
+    setBusyAnomalyId(anomalyId);
+    try {
+      await apiClient.patch(`/api/v1/devices/anomalies/${anomalyId}/review`, {
+        status,
+        ...(reviewNotes ? { reviewNotes } : {}),
+      });
+      showMessage('success', bi('Anomaly status updated.', 'অ্যানোমালি পর্যালোচনা সম্পন্ন হয়েছে।'));
+      await loadData();
+    } catch (err) {
+      showMessage('error', errMsg(err, bi('Failed to review anomaly.', 'পর্যালোচনা ব্যর্থ হয়েছে।')));
+    } finally {
+      setBusyAnomalyId(null);
+    }
+  };
+
   return (
     <Can
-      anyPermissions={['devices.read', 'devices.manage', 'attendance.manage']}
+      anyPermissions={[
+        'device.read',
+        'device.manage',
+        'device.events.review',
+        'devices.read',
+        'devices.manage',
+      ]}
       fallback={
-        <div className="p-6 bg-white rounded-2xl border border-slate-200 text-sm text-rose-700">
+        <div className="p-6 bg-white rounded-none border border-slate-200 text-sm text-rose-700">
           {bi('You do not have permission to view Devices.', 'ডিভাইস দেখার অনুমতি আপনার নেই।')}
         </div>
       }
     >
       <div className="space-y-6">
-        {/* Header & KPIs */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-                {bi('Biometric & RFID Devices', 'বায়োমেট্রিক ও আরএফআইডি ডিভাইস')}
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                {bi(
-                  'Manage ZKTeco/Hikvision attendance terminals, RFID card enrollments, and punch anomalies.',
-                  'বায়োমেট্রিক ও আরএফআইডি টার্মিনাল, কার্ড এনরোলমেন্ট এবং পাঞ্চ অ্যানোমালি পরিচালনা করুন।',
-                )}
-              </p>
+        {/* Header Bar */}
+        <div className="bg-white rounded-none border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">
+              {bi('Biometric & RFID Devices', 'বায়োমেট্রিক ও আরএফআইডি ডিভাইস')}
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              {bi(
+                'Manage ZKTeco/Hikvision attendance terminals, HMAC credentials, RFID cards, PIN mappings, and punch anomalies.',
+                'বায়োমেট্রিক ও আরএফআইডি টার্মিনাল, সিক্রেট কী, স্মার্ট কার্ড, পিন ম্যাপিং ও পাঞ্চ অ্যানোমালি পরিচালনা করুন।',
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="px-4 py-2 rounded-none border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer self-start sm:self-auto"
+          >
+            {bi('Refresh', 'রিফ্রেশ')}
+          </button>
+        </div>
+
+        {/* Summary KPI Cards */}
+        <DevicesSummaryCards
+          loading={loading}
+          totalDevices={totalDevices}
+          totalCards={totalCards}
+          totalMappings={totalMappings}
+          anomalies={anomalies}
+          totalAnomalies={totalAnomalies}
+          bi={bi}
+        />
+
+        {/* Alerts */}
+        {error && (
+          <div className="p-3.5 rounded-none bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
             </div>
             <button
               type="button"
-              onClick={() => void loadData()}
-              className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+              onClick={() => setError(null)}
+              className="text-rose-700 hover:text-rose-900 cursor-pointer"
             >
-              {bi('Refresh', 'রিফ্রেশ')}
+              <XIcon className="w-3.5 h-3.5" />
             </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="text-xs text-slate-500 font-semibold">
-                {bi('Registered Terminals', 'নিবন্ধিত টার্মিনাল')}
-              </span>
-              <p className="text-2xl font-bold text-slate-900 mt-1">
-                {loading ? '...' : devices.length}
-              </p>
-            </div>
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <span className="text-xs text-slate-500 font-semibold">
-                {bi('Enrolled RFID Cards', 'নিবন্ধিত আরএফআইডি কার্ড')}
-              </span>
-              <p className="text-2xl font-bold text-slate-900 mt-1">
-                {loading ? '...' : cards.length}
-              </p>
-            </div>
-            <div className="p-4 bg-amber-50 rounded-xl border border-amber-200">
-              <span className="text-xs text-amber-800 font-semibold">
-                {bi('Punch Anomalies', 'অস্বাভাবিক পাঞ্চ')}
-              </span>
-              <p className="text-2xl font-bold text-amber-900 mt-1">
-                {loading ? '...' : anomalies.length}
-              </p>
-            </div>
-          </div>
-
-          {/* Tabs */}
-          <div className="flex overflow-x-auto gap-2 border-b border-slate-200 pt-2">
-            {(
-              [
-                { id: 'terminals', label: bi('1. Attendance Terminals', '১. অ্যাটেনডেন্স টার্মিনাল') },
-                { id: 'cards', label: bi('2. RFID Card Enrollment', '২. আরএফআইডি কার্ড') },
-                { id: 'anomalies', label: bi('3. Punch Anomalies', '৩. পাঞ্চ অ্যানোমালি') },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-4 py-2.5 text-xs sm:text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
-                  activeTab === tab.id
-                    ? 'border-emerald-600 text-emerald-700 font-semibold'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800">
-            {error}
           </div>
         )}
         {success && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-            {success}
+          <div className="p-3.5 rounded-none bg-[#EDF7EE] border border-[#2E7D32]/30 text-xs text-[#2E7D32] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              <span>{success}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSuccess(null)}
+              className="text-[#2E7D32] hover:opacity-80 cursor-pointer"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
         {newDeviceSecret && (
-          <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
-            <p className="font-bold">
-              {bi(
-                'Save this Device HMAC Secret now (shown only once):',
-                'এই ডিভাইসের HMAC সিক্রেটটি এখনই সংরক্ষণ করুন (শুধু একবারই দেখা যাবে):',
-              )}
-            </p>
-            <code className="block p-2 rounded bg-white border border-amber-200 font-mono break-all">
+          <div className="p-4 rounded-none bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-bold">
+                <ShieldCheckIcon className="w-4 h-4 shrink-0 text-amber-700" />
+                <span>
+                  {bi(
+                    'Save this Device HMAC Secret now (shown only once):',
+                    'এই ডিভাইসের HMAC সিক্রেটটি এখনই সংরক্ষণ করুন (শুধু একবারই দেখা যাবে):',
+                  )}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewDeviceSecret(null)}
+                className="text-amber-800 hover:text-amber-950 cursor-pointer"
+              >
+                <XIcon className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <code className="block p-2.5 rounded-none bg-white border border-amber-200 font-mono break-all select-all">
               {newDeviceSecret}
             </code>
           </div>
         )}
 
-        {/* TAB 1: TERMINALS */}
+        {/* PeopleDesk Tab Switcher */}
+        <div className="bg-white rounded-none border border-slate-200 px-3 flex overflow-x-auto gap-1">
+          {(
+            [
+              { id: 'terminals', label: bi('Attendance Terminals', 'অ্যাটেনডেন্স টার্মিনাল') },
+              { id: 'cards', label: bi('RFID Smart Cards', 'আরএফআইডি কার্ড') },
+              { id: 'mappings', label: bi('Biometric PIN Mappings', 'বায়োমেট্রিক পিন ম্যাপিং') },
+              { id: 'anomalies', label: bi('Punch Anomalies', 'পাঞ্চ অ্যানোমালি') },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-4 py-3 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 rounded-none transition-colors cursor-pointer ${
+                activeTab === tab.id
+                  ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Active Tab Content */}
         {activeTab === 'terminals' && (
-          <div className="space-y-6">
-            <form
-              onSubmit={handleRegisterDevice}
-              className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
-            >
-              <h2 className="text-sm font-bold text-slate-900">
-                {bi('Register New Attendance Terminal', 'নতুন বায়োমেট্রিক / আরএফআইডি ডিভাইস নিবন্ধন')}
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {bi('Device Name *', 'ডিভাইসের নাম *')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={bi('e.g. Main Gate ZKTeco', 'যেমন: মেইন গেট জেডকেটেকো')}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {bi('Device Type *', 'ডিভাইসের ধরন *')}
-                  </label>
-                  <select
-                    value={deviceType}
-                    onChange={(e) => setDeviceType(e.target.value as typeof deviceType)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                  >
-                    <option value="BIOMETRIC">Biometric (Fingerprint)</option>
-                    <option value="RFID_GATE">RFID Gate</option>
-                    <option value="CARD_READER">Card Reader</option>
-                    <option value="TURNSTILE">Turnstile</option>
-                    <option value="FACE_RECOGNITION_TERMINAL">Face Recognition Terminal</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {bi('Location *', 'অবস্থান *')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder={bi('e.g. Main Gate', 'যেমন: প্রধান ফটক')}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {bi('Serial Number (Optional)', 'সিরিয়াল নম্বর (ঐচ্ছিক)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={serialNumber}
-                    onChange={(e) => setSerialNumber(e.target.value)}
-                    placeholder="ZK-2026-001"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {bi('Local IP Address (Optional)', 'লোকাল আইপি (ঐচ্ছিক)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={ipAddress}
-                    onChange={(e) => setIpAddress(e.target.value)}
-                    placeholder="192.168.1.201"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-              >
-                {submitting
-                  ? bi('Registering...', 'নিবন্ধন হচ্ছে...')
-                  : bi('Register Device', 'ডিভাইস নিবন্ধন করুন')}
-              </button>
-            </form>
-
-            <div className="bg-white p-6 rounded-2xl border border-slate-200">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">
-                {bi('Connected Devices', 'নিবন্ধিত ডিভাইসসমূহ')}
-              </h2>
-              {loading ? (
-                <p className="text-xs text-slate-400">{bi('Loading...', 'লোড হচ্ছে...')}</p>
-              ) : devices.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  {bi('No attendance devices registered yet.', 'এখনও কোনো ডিভাইস নিবন্ধিত হয়নি।')}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 border-b">
-                      <tr>
-                        <th className="py-2.5 px-3">{bi('Name', 'নাম')}</th>
-                        <th className="py-2.5 px-3">{bi('Type', 'ধরন')}</th>
-                        <th className="py-2.5 px-3">{bi('Serial', 'সিরিয়াল')}</th>
-                        <th className="py-2.5 px-3">{bi('Location', 'অবস্থান')}</th>
-                        <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {devices.map((d) => (
-                        <tr key={d.id}>
-                          <td className="py-2.5 px-3 font-medium text-slate-900">{d.name}</td>
-                          <td className="py-2.5 px-3">{d.deviceType || '-'}</td>
-                          <td className="py-2.5 px-3 font-mono text-slate-500">
-                            {d.serialNumber || '-'}
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-600">{d.location || '-'}</td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
-                              {d.status || 'ACTIVE'}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+          <DevicesTerminalsTab
+            devices={devices}
+            loading={loading}
+            submitting={submitting}
+            busyDeviceId={busyDeviceId}
+            searchQuery={deviceSearchInput}
+            statusFilter={deviceStatusFilter}
+            onSearchQueryChange={setDeviceSearchInput}
+            onStatusFilterChange={(val) => setDeviceStatusFilter(val)}
+            onApplyFilters={() => setAppliedDeviceQuery(deviceSearchInput)}
+            onRegisterDevice={handleRegisterDevice}
+            onRotateSecret={handleRotateSecret}
+            onRevokeDevice={handleRevokeDevice}
+            bi={bi}
+          />
         )}
 
-        {/* TAB 2: RFID CARD ENROLLMENT */}
         {activeTab === 'cards' && (
-          <div className="space-y-6">
-            <form
-              onSubmit={handleEnrollCard}
-              className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
-            >
-              <h2 className="text-sm font-bold text-slate-900">
-                {bi('Enroll RFID Smart Card', 'নতুন আরএফআইডি কার্ড নিবন্ধন করুন')}
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {bi('RFID Card UID *', 'আরএফআইডি কার্ড নম্বর (UID) *')}
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={rawCardUid}
-                    onChange={(e) => setRawCardUid(e.target.value)}
-                    placeholder="04A3B2C1D4"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {bi('Card Holder Type *', 'কার্ডধারীর ধরন *')}
-                  </label>
-                  <select
-                    value={targetType}
-                    onChange={(e) => setTargetType(e.target.value as 'STUDENT' | 'TEACHER')}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                  >
-                    <option value="STUDENT">{bi('Student', 'শিক্ষার্থী')}</option>
-                    <option value="TEACHER">{bi('Teacher', 'শিক্ষক')}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    {targetType === 'STUDENT'
-                      ? bi('Select Student *', 'শিক্ষার্থী নির্বাচন করুন *')
-                      : bi('Select Teacher *', 'শিক্ষক নির্বাচন করুন *')}
-                  </label>
-                  {targetType === 'STUDENT' ? (
-                    <select
-                      required
-                      value={cardStudentId}
-                      onChange={(e) => setCardStudentId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                    >
-                      {students.length === 0 ? (
-                        <option value="">{bi('No students found', 'কোনো শিক্ষার্থী নেই')}</option>
-                      ) : (
-                        students.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.nameEn || s.nameBn} {s.studentCode ? `(${s.studentCode})` : ''}
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  ) : (
-                    <select
-                      required
-                      value={cardTeacherId}
-                      onChange={(e) => setCardTeacherId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                    >
-                      {teachers.length === 0 ? (
-                        <option value="">{bi('No teachers found', 'কোনো শিক্ষক নেই')}</option>
-                      ) : (
-                        teachers.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.nameEn || t.nameBn}
-                          </option>
-                        ))
-                      )}
-                    </select>
-                  )}
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="px-4 py-2 rounded-lg bg-brand-primary text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-              >
-                {bi('Enroll Card', 'কার্ড নিবন্ধন করুন')}
-              </button>
-            </form>
-
-            <div className="bg-white p-6 rounded-2xl border border-slate-200">
-              <h2 className="text-sm font-bold text-slate-900 mb-3">
-                {bi('Enrolled RFID Cards', 'নিবন্ধিত আরএফআইডি কার্ড তালিকা')}
-              </h2>
-              {cards.length === 0 ? (
-                <p className="text-xs text-slate-500">
-                  {bi('No RFID cards enrolled yet.', 'এখনও কোনো কার্ড নিবন্ধিত হয়নি।')}
-                </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-600 border-b">
-                      <tr>
-                        <th className="py-2.5 px-3">{bi('Holder', 'কার্ডধারী')}</th>
-                        <th className="py-2.5 px-3">{bi('Type', 'ধরন')}</th>
-                        <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {cards.map((c) => (
-                        <tr key={c.id}>
-                          <td className="py-2.5 px-3 font-medium text-slate-900">
-                            {c.student?.nameEn || c.teacher?.nameEn || c.id.slice(0, 8)}
-                          </td>
-                          <td className="py-2.5 px-3">{c.targetType}</td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
-                              {c.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+          <DevicesCardsTab
+            cards={cards}
+            students={students}
+            teachers={teachers}
+            loading={loading}
+            submitting={submitting}
+            busyCardId={busyCardId}
+            searchQuery={cardSearchInput}
+            statusFilter={cardStatusFilter}
+            onSearchQueryChange={setCardSearchInput}
+            onStatusFilterChange={(val) => setCardStatusFilter(val)}
+            onApplyFilters={() => setAppliedCardQuery(cardSearchInput)}
+            onEnrollCard={handleEnrollCard}
+            onDeactivateCard={handleDeactivateCard}
+            onReportLostCard={handleReportLostCard}
+            bi={bi}
+          />
         )}
 
-        {/* TAB 3: ANOMALIES */}
+        {activeTab === 'mappings' && (
+          <DevicesMappingsTab
+            mappings={mappings}
+            devices={devices}
+            students={students}
+            teachers={teachers}
+            loading={loading}
+            submitting={submitting}
+            busyMappingId={busyMappingId}
+            searchQuery={mappingSearchInput}
+            onSearchQueryChange={setMappingSearchInput}
+            onApplyFilters={() => setAppliedMappingQuery(mappingSearchInput)}
+            onCreateMapping={handleCreateMapping}
+            onDeleteMapping={handleDeleteMapping}
+            bi={bi}
+          />
+        )}
+
         {activeTab === 'anomalies' && (
-          <div className="bg-white p-6 rounded-2xl border border-slate-200">
-            <h2 className="text-sm font-bold text-slate-900 mb-3">
-              {bi('Punch Anomalies & Security Alerts', 'অস্বাভাবিক পাঞ্চ ও নিরাপত্তা সতর্কতা')}
-            </h2>
-            {anomalies.length === 0 ? (
-              <p className="text-xs text-emerald-700">
-                {bi('No punch anomalies detected.', 'কোনো অস্বাভাবিক পাঞ্চ শনাক্ত হয়নি।')}
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {anomalies.map((a) => (
-                  <div
-                    key={a.id}
-                    className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-between text-xs"
-                  >
-                    <div>
-                      <span className="font-semibold text-amber-900">
-                        {a.anomalyType || 'ANOMALY'}
-                      </span>
-                      {a.description && <p className="text-slate-600 mt-0.5">{a.description}</p>}
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-semibold">
-                      {a.severity || a.status || 'OPEN'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          <DevicesAnomaliesTab
+            anomalies={anomalies}
+            loading={loading}
+            busyAnomalyId={busyAnomalyId}
+            searchQuery={anomalySearchInput}
+            statusFilter={anomalyStatusFilter}
+            severityFilter={anomalySeverityFilter}
+            onSearchQueryChange={setAnomalySearchInput}
+            onStatusFilterChange={(val) => setAnomalyStatusFilter(val)}
+            onSeverityFilterChange={(val) => setAnomalySeverityFilter(val)}
+            onApplyFilters={() => setAppliedAnomalyQuery(anomalySearchInput)}
+            onReviewAnomaly={handleReviewAnomaly}
+            bi={bi}
+          />
         )}
       </div>
     </Can>

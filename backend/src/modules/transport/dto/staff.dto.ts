@@ -2,11 +2,14 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { TransportStaffType } from '@prisma/client';
 
@@ -121,4 +124,26 @@ export class UpdateTransportStaffDto {
   @IsBoolean()
   @IsOptional()
   isActive?: boolean;
+}
+
+export class ListTransportStaffQueryDto {
+  @IsEnum(TransportStaffType)
+  @IsOptional()
+  type?: TransportStaffType;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

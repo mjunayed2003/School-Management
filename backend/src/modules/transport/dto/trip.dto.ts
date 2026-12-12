@@ -1,5 +1,21 @@
-import { IsDateString, IsEnum, IsNotEmpty, IsOptional, IsUUID } from 'class-validator';
-import { TransportTripType, TransportAttendanceEvent, TransportScanMethod } from '@prisma/client';
+import {
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
+import {
+  TransportTripStatus,
+  TransportTripType,
+  TransportAttendanceEvent,
+  TransportScanMethod,
+} from '@prisma/client';
 
 export class CreateTripDto {
   @IsUUID()
@@ -47,4 +63,34 @@ export class RecordAttendanceDto {
   @IsEnum(TransportScanMethod)
   @IsOptional()
   scanMethod?: TransportScanMethod = TransportScanMethod.MANUAL;
+}
+
+export class ListTripsQueryDto {
+  @IsUUID()
+  @IsOptional()
+  routeId?: string;
+
+  @IsEnum(TransportTripStatus)
+  @IsOptional()
+  status?: TransportTripStatus;
+
+  @IsDateString()
+  @IsOptional()
+  date?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  q?: string;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  page?: number;
+
+  @IsInt()
+  @IsOptional()
+  @Min(1)
+  @Max(100)
+  limit?: number;
 }

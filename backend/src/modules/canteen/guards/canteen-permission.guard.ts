@@ -40,6 +40,7 @@ export class CanteenPermissionGuard implements CanActivate {
 
     if (
       user.role === 'SUPER_ADMIN' ||
+      user.role === 'OWNER' ||
       user.role === 'ADMIN' ||
       user.role === 'PRINCIPAL' ||
       user.role === 'HEADMASTER'
@@ -53,14 +54,16 @@ export class CanteenPermissionGuard implements CanActivate {
       }
     }
 
-    if (user.role === 'STAFF' || user.role === 'TEACHER') {
-      if (user.permissions?.includes(requiredPermission)) {
-        return true;
-      }
+    const userPermissions = user.permissions ?? [];
+    if (userPermissions.includes('*') || userPermissions.includes(requiredPermission)) {
+      return true;
     }
 
-    const userPermissions = user.permissions ?? [];
-    if (userPermissions.includes(requiredPermission)) {
+    // Map sidebar/UI permission aliases ('canteen.pos', 'canteen.read') cleanly for GET/POS routes
+    if (
+      requiredPermission === 'canteen.sell' &&
+      (userPermissions.includes('canteen.pos') || userPermissions.includes('canteen.read'))
+    ) {
       return true;
     }
 

@@ -39,3 +39,14 @@ export const createPreventiveScheduleSchema = z.object({
 });
 
 export type CreatePreventiveScheduleDto = z.infer<typeof createPreventiveScheduleSchema>;
+
+export const maintenanceQuerySchema = z.object({
+  assetId: z.string().uuid().optional(),
+  status: z.enum(['REQUESTED', 'SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).optional(),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+  search: z.string().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export type MaintenanceQueryDto = z.infer<typeof maintenanceQuerySchema>;

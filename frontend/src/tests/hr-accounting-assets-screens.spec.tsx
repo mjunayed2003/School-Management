@@ -319,7 +319,18 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
   });
 
   describe('3. Assets Management & Stock-Take Verification', () => {
-    it('renders asset register with tags and current book values from live API', async () => {
+    it('blocks unauthorized user without asset permissions from viewing assets screen', () => {
+      const noAssetUser: CurrentUser = {
+        id: 'usr-std-1',
+        name: 'Student User',
+        role: 'STUDENT',
+        permissions: ['student.read'],
+      };
+      renderWithUser(<AssetsManagementPage />, noAssetUser);
+      expect(screen.getByText(/সম্পদ দেখার অনুমতি নেই/i)).toBeDefined();
+    });
+
+    it('renders asset register with tags and current book values from live API and opens QR modal', async () => {
       const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
         if (url.startsWith('/api/v1/assets?')) {
           return {
@@ -334,7 +345,11 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
                 status: 'IN_USE',
               },
             ],
+            total: 1,
           };
+        }
+        if (url.startsWith('/api/v1/assets/alerts/expiring')) {
+          return { warrantyExpiring: [], insuranceExpiring: [] };
         }
         return [];
       });
@@ -347,8 +362,148 @@ describe('HR, Accounting, Assets & Employee Portal Screens (Unit & Integration)'
           expect(screen.getByText(/কম্পিউটার ওয়ার্কস্টেশন/i)).toBeDefined();
           expect(screen.getAllByRole('button', { name: /QR দেখুন/i })[0]).toBeDefined();
         });
+
+        fireEvent.click(screen.getAllByRole('button', { name: /QR দেখুন/i })[0]!);
+        expect(screen.getByText(/অ্যাসেট ট্যাগ ও QR লেবেল/i)).toBeDefined();
       } finally {
         getSpy.mockRestore();
+      }
+    });
+
+    it('loads real transfer history and posts asset transfer to live API', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/assets?')) {
+          return {
+            data: [
+              {
+                id: 'ast-live-1',
+                assetTag: 'LAB-COMP-001',
+                name: 'Workstation Core i7',
+                purchaseCostMinorUnits: '8500000',
+                currentBookValueMinorUnits: '6800000',
+                status: 'IN_USE',
+              },
+            ],
+            total: 1,
+          };
+        }
+        if (url === '/api/v1/assets/ast-live-1/transfers') {
+          return [
+            {
+              id: 'tr-1',
+              assignedAt: '2026-12-01T10:00:00Z',
+              fromLocationDescription: 'Store Room',
+              toLocationDescription: 'Computer Lab-2',
+              reason: 'Initial lab setup',
+              authorizedByName: 'Principal',
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/assets/alerts/expiring')) {
+          return { warrantyExpiring: [], insuranceExpiring: [] };
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({});
+
+      try {
+        renderWithUser(<AssetsManagementPage />, adminUser);
+
+        await waitFor(() => {
+          expect(screen.getByText(/LAB-COMP-001/i)).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /হস্তান্তর ও কাস্টডি/i }));
+
+        await waitFor(() => {
+          expect(screen.getByText(/Initial lab setup/i)).toBeDefined();
+          expect(screen.getByText(/Computer Lab-2/i)).toBeDefined();
+        });
+
+        const reasonInput = screen.getByPlaceholderText(/ব্যবহারিক পরীক্ষার জন্য/i);
+        fireEvent.change(reasonInput, { target: { value: 'Moved to Physics Lab for demo' } });
+        fireEvent.click(screen.getByRole('button', { name: /হস্তান্তর সংরক্ষণ করুন/i }));
+
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith(
+            '/api/v1/assets/ast-live-1/transfer',
+            expect.objectContaining({ reason: 'Moved to Physics Lab for demo' }),
+          );
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
+    });
+
+    it('renders maintenance work orders and approves pending room booking via live API', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/assets/maintenance/requests')) {
+          return {
+            data: [
+              {
+                id: 'mnt-1',
+                assetId: 'ast-1',
+                assetTag: 'PRJ-01',
+                assetName: 'Epson Projector',
+                requestNumber: 'MNT-2026-00001',
+                title: 'Lamp replacement needed',
+                description: 'Dim display',
+                priority: 'HIGH',
+                status: 'REQUESTED',
+                costPartsMinorUnits: '0',
+                costLaborMinorUnits: '0',
+                totalCostMinorUnits: '0',
+                createdAt: '2026-12-01T00:00:00Z',
+              },
+            ],
+            total: 1,
+          };
+        }
+        if (url.startsWith('/api/v1/assets/bookings/calendar')) {
+          return [
+            {
+              id: 'bkg-1',
+              roomId: 'rm-1',
+              roomName: 'Main Auditorium',
+              bookingReference: 'BKG-2026-00001',
+              purpose: 'Annual Science Fair',
+              startTime: '2026-12-20T10:00:00Z',
+              endTime: '2026-12-20T13:00:00Z',
+              status: 'PENDING',
+            },
+          ];
+        }
+        if (url.startsWith('/api/v1/assets/alerts/expiring')) {
+          return { warrantyExpiring: [], insuranceExpiring: [] };
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({});
+
+      try {
+        renderWithUser(<AssetsManagementPage />, adminUser);
+
+        fireEvent.click(screen.getByRole('button', { name: /রক্ষণাবেক্ষণ ও সময়সূচি/i }));
+        await waitFor(() => {
+          expect(screen.getByText(/MNT-2026-00001/i)).toBeDefined();
+          expect(screen.getByText(/Lamp replacement needed/i)).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /কক্ষ বুকিং/i }));
+        await waitFor(() => {
+          expect(screen.getByText(/Annual Science Fair/i)).toBeDefined();
+        });
+
+        fireEvent.click(screen.getByRole('button', { name: /^অনুমোদন$/i }));
+        await waitFor(() => {
+          expect(postSpy).toHaveBeenCalledWith('/api/v1/assets/bookings/bkg-1/review', {
+            status: 'APPROVED',
+          });
+        });
+      } finally {
+        getSpy.mockRestore();
+        postSpy.mockRestore();
       }
     });
   });

@@ -228,27 +228,51 @@ export class DeviceAnomalyService {
   }
 
   /**
-   * Lists anomalies for review.
+   * Lists anomalies for review with device metadata, search, and pagination.
    */
   async listAnomalies(
     tenantId: string,
     filter?: {
+      page?: number;
+      limit?: number;
+      q?: string;
       deviceId?: string;
       status?: DeviceAnomalyStatus;
       severity?: DeviceAnomalySeverity;
     },
-  ): Promise<DeviceEventAnomaly[]> {
+  ): Promise<{ data: DeviceEventAnomaly[]; total: number; page: number; limit: number }> {
+    const page = Math.max(1, filter?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, filter?.limit ?? 50));
+    const q = filter?.q?.trim();
+
     return this.tenantDb.run(tenantId, async (tx) => {
       const where: Record<string, unknown> = { tenantId };
       if (filter?.deviceId) where.deviceId = filter.deviceId;
       if (filter?.status) where.status = filter.status;
       if (filter?.severity) where.severity = filter.severity;
+      if (q) {
+        where.OR = [
+          { personId: { contains: q, mode: 'insensitive' } },
+          { reviewNotes: { contains: q, mode: 'insensitive' } },
+          { device: { name: { contains: q, mode: 'insensitive' } } },
+          { device: { location: { contains: q, mode: 'insensitive' } } },
+        ];
+      }
 
-      return tx.deviceEventAnomaly.findMany({
-        where,
-        orderBy: { eventTime: 'desc' },
-        take: 100,
-      });
+      const [data, total] = await Promise.all([
+        tx.deviceEventAnomaly.findMany({
+          where,
+          include: {
+            device: { select: { id: true, name: true, location: true, deviceType: true } },
+          },
+          orderBy: { eventTime: 'desc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        tx.deviceEventAnomaly.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 }

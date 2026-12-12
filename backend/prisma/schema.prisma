@@ -8144,16 +8144,18 @@ model AssetDocument {
 
 // 258. Append-Only Asset Assignment & Transfer History
 model AssetAssignmentHistory {
-  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId            String   @map("tenant_id") @db.Uuid
-  assetId             String   @map("asset_id") @db.Uuid
-  assignedAt          DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
-  fromCustodianUserId String?  @map("from_custodian_user_id") @db.Uuid
-  toCustodianUserId   String?  @map("to_custodian_user_id") @db.Uuid
-  fromRoomId          String?  @map("from_room_id") @db.Uuid
-  toRoomId            String?  @map("to_room_id") @db.Uuid
-  reason              String   @db.Text
-  authorizedById      String   @map("authorized_by_id") @db.Uuid
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId                String   @map("tenant_id") @db.Uuid
+  assetId                 String   @map("asset_id") @db.Uuid
+  assignedAt              DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  fromCustodianUserId     String?  @map("from_custodian_user_id") @db.Uuid
+  toCustodianUserId       String?  @map("to_custodian_user_id") @db.Uuid
+  fromRoomId              String?  @map("from_room_id") @db.Uuid
+  toRoomId                String?  @map("to_room_id") @db.Uuid
+  fromLocationDescription String?  @map("from_location_description") @db.VarChar(255)
+  toLocationDescription   String?  @map("to_location_description") @db.VarChar(255)
+  reason                  String   @db.Text
+  authorizedById          String   @map("authorized_by_id") @db.Uuid
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   asset  Asset  @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Cascade)

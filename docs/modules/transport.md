@@ -169,3 +169,19 @@ Incoming points undergo strict schema validation:
 | `GET`  | `/transport/tracking/fleet`            | `transport.track.fleet` | Supervisor live fleet map                    |
 | `GET`  | `/transport/tracking/trail/:vehicleId` | `transport.manage`      | Historical trail audit (Staff only)          |
 | `POST` | `/transport/retention/clean`           | `transport.manage`      | Trigger 7-day trail retention cleanup        |
+| `GET`  | `/transport/config`                    | `transport.read`        | Fetch safety speed & notification config     |
+| `PUT`  | `/transport/config`                    | `transport.manage`      | Update safety & guardian notification config |
+
+List endpoints (`/transport/routes`, `/vehicles`, `/staff`, `/assignments`, `/trips`) enforce bounded pagination (`page`, `limit <= 100`, search `q`). All responses pass through `serializeTransportPayload` to convert Prisma `BigInt`/`Decimal` values and strip internal ciphertext fields (`secretCipher`, `nidCipher`, etc.). Non-manager `listStaff` callers receive `null` for decrypted document fields, and `GUARDIAN` assignment queries are strictly scoped to their linked children.
+
+---
+
+## 7. Frontend Architecture (`frontend/src/app/(dashboard)/dashboard/transport`)
+
+- `page.tsx`: Container coordinating live transport APIs, filters, notifications, and PeopleDesk `#2E7D32`/`#EDF7EE` + `rounded-none` tabs.
+- `_components/types.ts`: Shared TypeScript contracts, paginated helpers, and BDT formatting.
+- `_components/TransportSummaryCards.tsx`: Live KPI cards for routes, student riders, fleet vehicles/expiry alerts, transport staff, and active trips.
+- `_components/TransportRoutesTab.tsx`: Route creation, GPS stop creation, searchable route cards with ordered stops and stop removal (`DELETE /transport/stops/:id`).
+- `_components/TransportFleetTab.tsx`: Document expiry alert cards, vehicle registration, searchable vehicles directory, driver/helper registration, and staff directory.
+- `_components/TransportTripsTab.tsx`: Student bus assignment, daily trip scheduler, trip start/complete controls, boarding/alighting attendance recording, and rider table.
+- `_components/TransportSettingsTab.tsx`: Supervisor live fleet GPS table and speed/notification policy settings.

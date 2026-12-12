@@ -1,9 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { AssetRegistryService } from '../services/asset-registry.service.js';
+import { AssetAssignmentService } from '../services/asset-assignment.service.js';
+import { AssetMaintenanceService } from '../services/asset-maintenance.service.js';
+import { AssetVerificationService } from '../services/asset-verification.service.js';
 import { AssetDepreciationService } from '../services/asset-depreciation.service.js';
 import { AssetDisposalService } from '../services/asset-disposal.service.js';
 import { FacilityBookingService } from '../services/facility-booking.service.js';
+import type { InventoryPublicServiceImpl } from '../../inventory/inventory.public-api.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { AuditService } from '../../../core/audit/audit.service.js';
 import type { AccountingPublicService } from '../../accounting/accounting.public-api.js';
@@ -514,6 +518,181 @@ describe('Assets & Facility Booking Security & Governance Tests', () => {
 
       // Unconstrained by custodianUserId
       expect(capturedWhere.custodianUserId).toBeUndefined();
+    });
+  });
+
+  // ==========================================================================
+  // 6. Transfer History Enrichment, Maintenance Listing & Verification Sessions
+  // ==========================================================================
+  describe('Transfers, Maintenance & Verification Queries', () => {
+    it('rejects transferring a DISPOSED asset and preserves location descriptions on active transfer', async () => {
+      const disposedMockDb: Partial<TenantDbService> = {
+        run: vi.fn(async (_tId, fn: any) =>
+          fn({
+            asset: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'ast-disposed',
+                tenantId: tenantA,
+                status: AssetStatus.DISPOSED,
+              }),
+            },
+          }),
+        ),
+      };
+
+      const assignmentService = new AssetAssignmentService(
+        disposedMockDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      await expect(
+        assignmentService.transferAsset(
+          tenantA,
+          'ast-disposed',
+          { toLocationDescription: 'Store B', reason: 'Move to store' },
+          adminPrincipal,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      let capturedHistoryData: any = null;
+      const activeMockDb: Partial<TenantDbService> = {
+        run: vi.fn(async (_tId, fn: any) =>
+          fn({
+            asset: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'ast-1',
+                tenantId: tenantA,
+                status: AssetStatus.IN_USE,
+                custodianUserId: staff1Id,
+                locationRoomId: null,
+                locationDescription: 'Room 101',
+              }),
+              update: vi.fn().mockResolvedValue({}),
+            },
+            assetAssignmentHistory: {
+              create: vi.fn().mockImplementation((args: any) => {
+                capturedHistoryData = args.data;
+                return {
+                  id: 'hist-1',
+                  ...args.data,
+                };
+              }),
+            },
+          }),
+        ),
+      };
+
+      const activeAssignmentService = new AssetAssignmentService(
+        activeMockDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const res = await activeAssignmentService.transferAsset(
+        tenantA,
+        'ast-1',
+        { toLocationDescription: 'Computer Lab-2', reason: 'Moved for lab practicals' },
+        adminPrincipal,
+      );
+
+      expect(capturedHistoryData.fromLocationDescription).toBe('Room 101');
+      expect(capturedHistoryData.toLocationDescription).toBe('Computer Lab-2');
+      expect(res.toLocationDescription).toBe('Computer Lab-2');
+    });
+
+    it('enriches transfer history with room and user names within the tenant', async () => {
+      const mockTenantDb: Partial<TenantDbService> = {
+        run: vi.fn(async (_tId, fn: any) =>
+          fn({
+            assetAssignmentHistory: {
+              findMany: vi.fn().mockResolvedValue([
+                {
+                  id: 'hist-1',
+                  tenantId: tenantA,
+                  assetId: 'ast-1',
+                  assignedAt: new Date('2026-12-01T10:00:00Z'),
+                  fromCustodianUserId: staff1Id,
+                  toCustodianUserId: staff2Id,
+                  fromRoomId: roomId1,
+                  toRoomId: null,
+                  fromLocationDescription: 'Auditorium',
+                  toLocationDescription: 'Lab-2',
+                  reason: 'Semester reallocation',
+                  authorizedById: principalId,
+                },
+              ]),
+            },
+            timetableRoom: {
+              findMany: vi
+                .fn()
+                .mockResolvedValue([{ id: roomId1, name: 'Auditorium', code: 'AUD-1' }]),
+            },
+            user: {
+              findMany: vi.fn().mockResolvedValue([
+                { id: staff1Id, fullName: 'Rahim Mia' },
+                { id: staff2Id, fullName: 'Karim Uddin' },
+                { id: principalId, fullName: 'Principal' },
+              ]),
+            },
+          }),
+        ),
+      };
+
+      const assignmentService = new AssetAssignmentService(
+        mockTenantDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+
+      const history = await assignmentService.getAssetTransferHistory(tenantA, 'ast-1');
+      expect(history).toHaveLength(1);
+      expect(history[0]?.fromRoomName).toBe('Auditorium (AUD-1)');
+      expect(history[0]?.fromCustodianName).toBe('Rahim Mia');
+      expect(history[0]?.toCustodianName).toBe('Karim Uddin');
+      expect(history[0]?.authorizedByName).toBe('Principal');
+    });
+
+    it('scopes maintenance requests and verification sessions to tenantId', async () => {
+      let capturedMaintWhere: any = null;
+      let capturedVerifWhere: any = null;
+
+      const mockMaintDb: Partial<TenantDbService> = {
+        run: vi.fn(async (_tId, fn: any) =>
+          fn({
+            assetMaintenanceRequest: {
+              count: vi.fn().mockResolvedValue(1),
+              findMany: vi.fn().mockImplementation((args: any) => {
+                capturedMaintWhere = args.where;
+                return [];
+              }),
+            },
+            assetVerificationSession: {
+              findMany: vi.fn().mockImplementation((args: any) => {
+                capturedVerifWhere = args.where;
+                return [];
+              }),
+            },
+          }),
+        ),
+      };
+
+      const maintService = new AssetMaintenanceService(
+        mockMaintDb as TenantDbService,
+        mockAuditService as AuditService,
+        {} as InventoryPublicServiceImpl,
+      );
+      await maintService.listMaintenanceRequests(tenantB, {
+        page: 1,
+        limit: 20,
+        status: 'REQUESTED',
+      });
+      expect(capturedMaintWhere.tenantId).toBe(tenantB);
+      expect(capturedMaintWhere.status).toBe('REQUESTED');
+
+      const verifService = new AssetVerificationService(
+        mockMaintDb as TenantDbService,
+        mockAuditService as AuditService,
+      );
+      await verifService.listSessions(tenantB);
+      expect(capturedVerifWhere.tenantId).toBe(tenantB);
     });
   });
 });

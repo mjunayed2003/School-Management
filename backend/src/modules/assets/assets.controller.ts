@@ -40,6 +40,7 @@ import {
   createMaintenanceRequestSchema,
   updateMaintenanceWorkOrderSchema,
   createPreventiveScheduleSchema,
+  maintenanceQuerySchema,
 } from './dto/maintenance.dto.js';
 import {
   createRoomBookingSchema,
@@ -172,6 +173,13 @@ export class AssetsController {
   }
 
   // 4. Physical Verification (Stock-Take)
+  @Get('verifications/sessions')
+  @RequireAssetPermission('asset.read')
+  async listVerificationSessions(@Req() req: RequestWithPrincipal) {
+    const principal = req.user!;
+    return this.verificationService.listSessions(principal.tenantId);
+  }
+
   @Post('verifications/sessions')
   @RequireAssetPermission('asset.manage')
   async createVerificationSession(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
@@ -258,6 +266,14 @@ export class AssetsController {
   }
 
   // 7. Maintenance
+  @Get('maintenance/requests')
+  @RequireAssetPermission('asset.read')
+  async listMaintenanceRequests(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
+    const principal = req.user!;
+    const q = maintenanceQuerySchema.parse(query);
+    return this.maintenanceService.listMaintenanceRequests(principal.tenantId, q);
+  }
+
   @Post('maintenance/requests')
   @RequireAssetPermission('maintenance.request')
   async createMaintenanceRequest(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
@@ -276,6 +292,13 @@ export class AssetsController {
     const principal = req.user!;
     const dto = updateMaintenanceWorkOrderSchema.parse(body);
     return this.maintenanceService.updateWorkOrder(principal.tenantId, id, dto, principal);
+  }
+
+  @Get('maintenance/preventive-schedules')
+  @RequireAssetPermission('asset.read')
+  async listPreventiveSchedules(@Req() req: RequestWithPrincipal) {
+    const principal = req.user!;
+    return this.maintenanceService.listPreventiveSchedules(principal.tenantId);
   }
 
   @Post('maintenance/preventive-schedules')
@@ -300,7 +323,15 @@ export class AssetsController {
   async createBooking(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
     const dto = createRoomBookingSchema.parse(body);
-    return this.bookingService.createBooking(principal.tenantId, dto, principal);
+    const isApprovalRequired = !['SUPER_ADMIN', 'ADMIN', 'PRINCIPAL', 'HEADMASTER'].includes(
+      principal.role,
+    );
+    return this.bookingService.createBooking(
+      principal.tenantId,
+      dto,
+      principal,
+      isApprovalRequired,
+    );
   }
 
   @Get('bookings/calendar')

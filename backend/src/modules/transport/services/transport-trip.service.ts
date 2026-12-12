@@ -187,8 +187,19 @@ export class TransportTripService {
   async listTrips(
     tenantId: string,
     principal: AuthenticatedPrincipal,
-    filter?: { routeId?: string; status?: string; date?: string },
+    filter?: {
+      routeId?: string | undefined;
+      status?: string | undefined;
+      date?: string | undefined;
+      q?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
   ) {
+    const page = Math.max(1, filter?.page ?? 1);
+    const limit = Math.min(100, Math.max(1, filter?.limit ?? 50));
+    const skip = (page - 1) * limit;
+
     return this.tenantDb.run(tenantId, async (tx) => {
       const where: Prisma.TransportTripWhereInput = { tenantId };
 
@@ -196,28 +207,45 @@ export class TransportTripService {
       if (filter?.status) where.status = filter.status as TransportTripStatus;
       if (filter?.date) where.tripDate = new Date(filter.date);
 
+      if (filter?.q?.trim()) {
+        const search = filter.q.trim();
+        where.OR = [
+          { route: { name: { contains: search, mode: 'insensitive' } } },
+          { route: { code: { contains: search, mode: 'insensitive' } } },
+          { vehicle: { registrationNumber: { contains: search, mode: 'insensitive' } } },
+          { driver: { name: { contains: search, mode: 'insensitive' } } },
+        ];
+      }
+
       // Driver privacy: Driver sees only their assigned trips
       if (principal.role === 'DRIVER') {
         const staff = await tx.transportStaff.findFirst({
           where: { tenantId, userId: principal.userId, type: 'DRIVER' },
         });
         if (!staff) {
-          return [];
+          return { data: [], total: 0, page, limit };
         }
         where.driverId = staff.id;
       }
 
-      return tx.transportTrip.findMany({
-        where,
-        include: {
-          route: { select: { id: true, code: true, name: true } },
-          vehicle: { select: { id: true, registrationNumber: true, vehicleType: true } },
-          driver: { select: { id: true, name: true, phone: true } },
-          helper: { select: { id: true, name: true, phone: true } },
-          _count: { select: { attendances: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
+      const [data, total] = await Promise.all([
+        tx.transportTrip.findMany({
+          where,
+          include: {
+            route: { select: { id: true, code: true, name: true } },
+            vehicle: { select: { id: true, registrationNumber: true, vehicleType: true } },
+            driver: { select: { id: true, name: true, phone: true } },
+            helper: { select: { id: true, name: true, phone: true } },
+            _count: { select: { attendances: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          skip,
+          take: limit,
+        }),
+        tx.transportTrip.count({ where }),
+      ]);
+
+      return { data, total, page, limit };
     });
   }
 

@@ -26,15 +26,25 @@ import { TransportTripService } from './services/transport-trip.service.js';
 import { TransportTrackerService } from './services/transport-tracker.service.js';
 import { TransportLiveTrackingService } from './services/transport-live-tracking.service.js';
 import { TransportRetentionService } from './services/transport-retention.service.js';
-import { CreateRouteDto, UpdateRouteDto, CreateStopDto, UpdateStopDto } from './dto/route.dto.js';
-import { CreateVehicleDto, UpdateVehicleDto } from './dto/vehicle.dto.js';
-import { CreateTransportStaffDto, UpdateTransportStaffDto } from './dto/staff.dto.js';
-import { AssignStudentTransportDto } from './dto/assignment.dto.js';
-import { CreateTripDto, RecordAttendanceDto } from './dto/trip.dto.js';
+import {
+  CreateRouteDto,
+  CreateStopDto,
+  ListRoutesQueryDto,
+  UpdateRouteDto,
+  UpdateStopDto,
+} from './dto/route.dto.js';
+import { CreateVehicleDto, ListVehiclesQueryDto, UpdateVehicleDto } from './dto/vehicle.dto.js';
+import {
+  CreateTransportStaffDto,
+  ListTransportStaffQueryDto,
+  UpdateTransportStaffDto,
+} from './dto/staff.dto.js';
+import { AssignStudentTransportDto, ListStudentAssignmentsQueryDto } from './dto/assignment.dto.js';
+import { CreateTripDto, ListTripsQueryDto, RecordAttendanceDto } from './dto/trip.dto.js';
 import { GpsIngestBatchDto, RegisterTrackerDto } from './dto/tracker.dto.js';
 import { UpdateTransportConfigDto } from './dto/config.dto.js';
+import { serializeTransportPayload } from './transport-serializer.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
-import { TransportStaffType } from './transport.types.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -59,7 +69,9 @@ export class TransportController {
   @RequireTransportPermission('transport.manage')
   async createRoute(@Req() req: RequestWithPrincipal, @Body() dto: CreateRouteDto) {
     const principal = req.user!;
-    return this.fleetService.createRoute(principal.tenantId, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.createRoute(principal.tenantId, dto, principal),
+    );
   }
 
   @Put('routes/:id')
@@ -71,15 +83,17 @@ export class TransportController {
     @Body() dto: UpdateRouteDto,
   ) {
     const principal = req.user!;
-    return this.fleetService.updateRoute(principal.tenantId, id, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.updateRoute(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('routes')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
-  async listRoutes(@Req() req: RequestWithPrincipal) {
+  async listRoutes(@Req() req: RequestWithPrincipal, @Query() query: ListRoutesQueryDto) {
     const principal = req.user!;
-    return this.fleetService.listRoutes(principal.tenantId);
+    return serializeTransportPayload(await this.fleetService.listRoutes(principal.tenantId, query));
   }
 
   @Get('routes/:id')
@@ -87,7 +101,7 @@ export class TransportController {
   @RequireTransportPermission('transport.read')
   async getRoute(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.fleetService.getRoute(principal.tenantId, id);
+    return serializeTransportPayload(await this.fleetService.getRoute(principal.tenantId, id));
   }
 
   @Post('routes/:routeId/stops')
@@ -99,7 +113,9 @@ export class TransportController {
     @Body() dto: CreateStopDto,
   ) {
     const principal = req.user!;
-    return this.fleetService.createStop(principal.tenantId, routeId, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.createStop(principal.tenantId, routeId, dto, principal),
+    );
   }
 
   @Put('stops/:id')
@@ -111,7 +127,9 @@ export class TransportController {
     @Body() dto: UpdateStopDto,
   ) {
     const principal = req.user!;
-    return this.fleetService.updateStop(principal.tenantId, id, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.updateStop(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Delete('stops/:id')
@@ -131,7 +149,9 @@ export class TransportController {
   @RequireTransportPermission('transport.manage')
   async createVehicle(@Req() req: RequestWithPrincipal, @Body() dto: CreateVehicleDto) {
     const principal = req.user!;
-    return this.fleetService.createVehicle(principal.tenantId, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.createVehicle(principal.tenantId, dto, principal),
+    );
   }
 
   @Put('vehicles/:id')
@@ -143,15 +163,19 @@ export class TransportController {
     @Body() dto: UpdateVehicleDto,
   ) {
     const principal = req.user!;
-    return this.fleetService.updateVehicle(principal.tenantId, id, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.updateVehicle(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('vehicles')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
-  async listVehicles(@Req() req: RequestWithPrincipal) {
+  async listVehicles(@Req() req: RequestWithPrincipal, @Query() query: ListVehiclesQueryDto) {
     const principal = req.user!;
-    return this.fleetService.listVehicles(principal.tenantId);
+    return serializeTransportPayload(
+      await this.fleetService.listVehicles(principal.tenantId, query),
+    );
   }
 
   @Get('vehicles/alerts/documents')
@@ -159,7 +183,9 @@ export class TransportController {
   @RequireTransportPermission('transport.read')
   async checkDocumentAlerts(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
-    return this.fleetService.checkVehicleDocumentAlerts(principal.tenantId);
+    return serializeTransportPayload(
+      await this.fleetService.checkVehicleDocumentAlerts(principal.tenantId),
+    );
   }
 
   // ==========================================================================
@@ -171,7 +197,9 @@ export class TransportController {
   @RequireTransportPermission('transport.manage')
   async createStaff(@Req() req: RequestWithPrincipal, @Body() dto: CreateTransportStaffDto) {
     const principal = req.user!;
-    return this.fleetService.createStaff(principal.tenantId, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.createStaff(principal.tenantId, dto, principal),
+    );
   }
 
   @Put('staff/:id')
@@ -183,15 +211,19 @@ export class TransportController {
     @Body() dto: UpdateTransportStaffDto,
   ) {
     const principal = req.user!;
-    return this.fleetService.updateStaff(principal.tenantId, id, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.updateStaff(principal.tenantId, id, dto, principal),
+    );
   }
 
   @Get('staff')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
-  async listStaff(@Req() req: RequestWithPrincipal, @Query('type') type?: string) {
+  async listStaff(@Req() req: RequestWithPrincipal, @Query() query: ListTransportStaffQueryDto) {
     const principal = req.user!;
-    return this.fleetService.listStaff(principal.tenantId, type as TransportStaffType | undefined);
+    return serializeTransportPayload(
+      await this.fleetService.listStaff(principal.tenantId, query, principal),
+    );
   }
 
   @Get('staff/:id')
@@ -199,7 +231,7 @@ export class TransportController {
   @RequireTransportPermission('transport.manage')
   async getStaff(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.fleetService.getStaff(principal.tenantId, id);
+    return serializeTransportPayload(await this.fleetService.getStaff(principal.tenantId, id));
   }
 
   // ==========================================================================
@@ -211,15 +243,22 @@ export class TransportController {
   @RequireTransportPermission('transport.manage')
   async assignStudent(@Req() req: RequestWithPrincipal, @Body() dto: AssignStudentTransportDto) {
     const principal = req.user!;
-    return this.fleetService.assignStudent(principal.tenantId, dto, principal);
+    return serializeTransportPayload(
+      await this.fleetService.assignStudent(principal.tenantId, dto, principal),
+    );
   }
 
   @Get('assignments')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
-  async listAssignments(@Req() req: RequestWithPrincipal, @Query('routeId') routeId?: string) {
+  async listAssignments(
+    @Req() req: RequestWithPrincipal,
+    @Query() query: ListStudentAssignmentsQueryDto,
+  ) {
     const principal = req.user!;
-    return this.fleetService.listStudentAssignments(principal.tenantId, routeId);
+    return serializeTransportPayload(
+      await this.fleetService.listStudentAssignments(principal.tenantId, query, principal),
+    );
   }
 
   // ==========================================================================
@@ -231,7 +270,9 @@ export class TransportController {
   @RequireTransportPermission('transport.manage')
   async createTrip(@Req() req: RequestWithPrincipal, @Body() dto: CreateTripDto) {
     const principal = req.user!;
-    return this.tripService.createTrip(principal.tenantId, dto, principal);
+    return serializeTransportPayload(
+      await this.tripService.createTrip(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('trips/:id/start')
@@ -239,7 +280,9 @@ export class TransportController {
   @RequireTransportPermission('transport.trip')
   async startTrip(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.tripService.startTrip(principal.tenantId, id, principal);
+    return serializeTransportPayload(
+      await this.tripService.startTrip(principal.tenantId, id, principal),
+    );
   }
 
   @Post('trips/:id/complete')
@@ -247,24 +290,19 @@ export class TransportController {
   @RequireTransportPermission('transport.trip')
   async completeTrip(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.tripService.completeTrip(principal.tenantId, id, principal);
+    return serializeTransportPayload(
+      await this.tripService.completeTrip(principal.tenantId, id, principal),
+    );
   }
 
   @Get('trips')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, TransportPermissionGuard)
   @RequireTransportPermission('transport.read')
-  async listTrips(
-    @Req() req: RequestWithPrincipal,
-    @Query('routeId') routeId?: string,
-    @Query('status') status?: string,
-    @Query('date') date?: string,
-  ) {
+  async listTrips(@Req() req: RequestWithPrincipal, @Query() query: ListTripsQueryDto) {
     const principal = req.user!;
-    return this.tripService.listTrips(principal.tenantId, principal, {
-      ...(routeId ? { routeId } : {}),
-      ...(status ? { status } : {}),
-      ...(date ? { date } : {}),
-    });
+    return serializeTransportPayload(
+      await this.tripService.listTrips(principal.tenantId, principal, query),
+    );
   }
 
   @Get('trips/:id')
@@ -272,7 +310,9 @@ export class TransportController {
   @RequireTransportPermission('transport.read')
   async getTrip(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
     const principal = req.user!;
-    return this.tripService.getTrip(principal.tenantId, id, principal);
+    return serializeTransportPayload(
+      await this.tripService.getTrip(principal.tenantId, id, principal),
+    );
   }
 
   @Post('attendance')
@@ -280,7 +320,9 @@ export class TransportController {
   @RequireTransportPermission('transport.trip')
   async recordAttendance(@Req() req: RequestWithPrincipal, @Body() dto: RecordAttendanceDto) {
     const principal = req.user!;
-    return this.tripService.recordAttendance(principal.tenantId, dto, principal);
+    return serializeTransportPayload(
+      await this.tripService.recordAttendance(principal.tenantId, dto, principal),
+    );
   }
 
   // ==========================================================================
@@ -303,7 +345,9 @@ export class TransportController {
   @RequireTransportPermission('transport.manage')
   async registerTracker(@Req() req: RequestWithPrincipal, @Body() dto: RegisterTrackerDto) {
     const principal = req.user!;
-    return this.trackerService.registerTracker(principal.tenantId, dto, principal);
+    return serializeTransportPayload(
+      await this.trackerService.registerTracker(principal.tenantId, dto, principal),
+    );
   }
 
   @Post('trackers/:id/rotate-secret')
@@ -319,7 +363,7 @@ export class TransportController {
   @RequireTransportPermission('transport.read')
   async listTrackers(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
-    return this.trackerService.listTrackers(principal.tenantId);
+    return serializeTransportPayload(await this.trackerService.listTrackers(principal.tenantId));
   }
 
   // ==========================================================================
@@ -334,7 +378,9 @@ export class TransportController {
     @Param('studentId') studentId: string,
   ) {
     const principal = req.user!;
-    return this.liveTrackingService.getChildLiveTracking(principal.tenantId, studentId, principal);
+    return serializeTransportPayload(
+      await this.liveTrackingService.getChildLiveTracking(principal.tenantId, studentId, principal),
+    );
   }
 
   @Get('tracking/fleet')
@@ -342,7 +388,9 @@ export class TransportController {
   @RequireTransportPermission('transport.track.fleet')
   async getFleetLiveTracking(@Req() req: RequestWithPrincipal) {
     const principal = req.user!;
-    return this.liveTrackingService.getFleetLiveTracking(principal.tenantId, principal);
+    return serializeTransportPayload(
+      await this.liveTrackingService.getFleetLiveTracking(principal.tenantId, principal),
+    );
   }
 
   @Get('tracking/trail/:vehicleId')
@@ -357,12 +405,14 @@ export class TransportController {
     const principal = req.user!;
     const startTime = new Date(startTimeStr || Date.now() - 3600 * 1000);
     const endTime = new Date(endTimeStr || Date.now());
-    return this.retentionService.getHistoricalTrail(
-      principal.tenantId,
-      vehicleId,
-      startTime,
-      endTime,
-      principal,
+    return serializeTransportPayload(
+      await this.retentionService.getHistoricalTrail(
+        principal.tenantId,
+        vehicleId,
+        startTime,
+        endTime,
+        principal,
+      ),
     );
   }
 
