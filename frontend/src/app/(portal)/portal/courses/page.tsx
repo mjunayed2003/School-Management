@@ -221,7 +221,7 @@ export default function StudentCoursesPage() {
                         href={course.liveSession.meetingUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs shrink-0"
+                        className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-none text-xs font-bold transition-all shadow-xs shrink-0"
                       >
                         যুক্ত হোন
                       </a>
@@ -251,7 +251,7 @@ export default function StudentCoursesPage() {
                   <div className="pt-2">
                     <Link
                       href={`/portal/courses/${course.id}`}
-                      className="w-full block text-center py-2.5 px-4 bg-brand-primary text-white text-xs font-bold rounded-xl hover:bg-brand-primary/90 transition-all shadow-xs"
+                      className="w-full block text-center py-2.5 px-4 bg-brand-primary text-white text-xs font-bold rounded-none hover:bg-brand-primary/90 transition-all shadow-xs"
                     >
                       কোর্স প্লেয়ার ওপেন করুন ➔
                     </Link>

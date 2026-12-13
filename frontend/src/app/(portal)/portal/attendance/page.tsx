@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePortalChild } from '@/lib/portal/portal-child-context';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { getDhakaMonthIso } from '@/lib/i18n/formatters';
 import {
   PeopleDeskAttendanceCalendar,
   type CalendarAttendanceRecord,
@@ -38,7 +39,7 @@ const EMPTY_SUMMARY: CalendarSummaryCounts = {
 
 export default function PortalAttendancePage() {
   const { activeChild, isLoading: isChildLoading } = usePortalChild();
-  const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [selectedMonth, setSelectedMonth] = useState(() => getDhakaMonthIso());
   const [calendarData, setCalendarData] = useState<StudentCalendarApiResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

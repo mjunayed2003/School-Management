@@ -587,7 +587,7 @@ export default function PortalFormFillupPage() {
                   <button
                     type="submit"
                     disabled={paying}
-                    className="w-full py-2 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 shadow-sm disabled:opacity-50"
+                    className="w-full py-2 bg-emerald-600 text-white text-xs font-bold rounded-none hover:bg-emerald-700 shadow-sm disabled:opacity-50"
                   >
                     {paying
                       ? 'পেমেন্ট যাচাই হচ্ছে...'
@@ -649,8 +649,8 @@ export default function PortalFormFillupPage() {
                   <a
                     href={`/api/v1/form-fillup/admit-cards/${encodeURIComponent(admitCard.id)}/pdf`}
                     target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 shadow-sm whitespace-nowrap"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 bg-[#2E7D32] text-white font-bold rounded-none-none hover:bg-[#256628] shadow-sm whitespace-nowrap"
                   >
                     📥 প্রবেশপত্র ডাউনলোড (PDF)
                   </a>

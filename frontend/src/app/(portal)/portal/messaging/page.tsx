@@ -628,7 +628,7 @@ export default function PortalMessagingPage() {
                   <button
                     type="submit"
                     disabled={!inputText.trim() || isSending}
-                    className="px-5 py-2.5 bg-brand-primary text-white rounded-xl text-xs sm:text-sm font-semibold hover:bg-brand-primary/90 disabled:opacity-50 transition-all"
+                    className="px-5 py-2.5 bg-brand-primary text-white rounded-none text-xs sm:text-sm font-semibold hover:bg-brand-primary/90 disabled:opacity-50 transition-all"
                   >
                     {isSending ? 'পাঠানো হচ্ছে...' : 'প্রেরণ'}
                   </button>
@@ -773,7 +773,7 @@ export default function PortalMessagingPage() {
                 <button
                   type="submit"
                   disabled={isReporting || !reportReason.trim()}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                  className="px-4 py-2 bg-red-600 text-white rounded-none text-xs font-semibold disabled:opacity-50"
                 >
                   {isReporting ? 'জমা হচ্ছে...' : 'রিপোর্ট জমা দিন'}
                 </button>

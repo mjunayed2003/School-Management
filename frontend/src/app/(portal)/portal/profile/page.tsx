@@ -9,11 +9,17 @@ import { usePortalChild } from '@/lib/portal/portal-child-context';
 import { apiClient } from '@/lib/api-client';
 import { clearClientCachesAndStorage } from '@/lib/pwa/pwa-utils';
 import { Button } from '@/components/ui/index';
+import { ClockIcon, PhoneIcon, UserIcon } from '@/components/ui/icons';
+
+const PORTAL_LANGUAGES: Array<{ code: 'bn' | 'en'; label: string }> = [
+  { code: 'bn', label: 'বাংলা (Bengali)' },
+  { code: 'en', label: 'English' },
+];
 
 export default function PortalProfilePage() {
   const router = useRouter();
   const { user, setUser } = useAuth();
-  const { locale, setLocale, t } = useI18n();
+  const { locale, setLocale } = useI18n();
   const { activeChild, isGuardian } = usePortalChild();
 
   const handleLogout = async () => {
@@ -38,8 +44,8 @@ export default function PortalProfilePage() {
       {/* User Information Card */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
         <div className="flex items-center space-x-3 rtl:space-x-reverse">
-          <div className="w-12 h-12 rounded-full bg-brand-primary/10 text-brand-primary font-bold flex items-center justify-center text-lg">
-            {user?.name?.charAt(0) || '👤'}
+          <div className="w-12 h-12 rounded-none bg-[#EDF7EE] text-[#2E7D32] font-bold flex items-center justify-center text-lg border border-emerald-200">
+            {user?.name?.charAt(0) || <UserIcon className="w-5 h-5" />}
           </div>
           <div>
             <h2 className="text-sm font-bold text-slate-900">{user?.name || 'ব্যবহারকারী'}</h2>
@@ -71,22 +77,18 @@ export default function PortalProfilePage() {
           আপনার পছন্দের ভাষা নির্বাচন করুন। এটি আপনার ব্রাউজারে সংরক্ষিত থাকবে।
         </p>
 
-        <div className="grid grid-cols-3 gap-2 pt-1">
-          {[
-            { code: 'bn', label: 'বাংলা (Bengali)' },
-            { code: 'en', label: 'English' },
-            { code: 'ar', label: 'العربية (Arabic)' },
-          ].map((lang) => {
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          {PORTAL_LANGUAGES.map((lang) => {
             const isSelected = locale === lang.code;
             return (
               <button
                 key={lang.code}
                 type="button"
-                onClick={() => setLocale(lang.code as any)}
-                className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all min-h-[44px] ${
+                onClick={() => setLocale(lang.code)}
+                className={`py-2 px-3 rounded-none text-xs font-bold border transition-all min-h-[44px] ${
                   isSelected
-                    ? 'border-brand-primary bg-brand-primary text-white shadow-2xs'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    ? 'border-[#2E7D32] bg-[#2E7D32] text-white shadow-2xs'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-[#EDF7EE] hover:text-[#2E7D32]'
                 }`}
               >
                 {lang.label}
@@ -103,16 +105,23 @@ export default function PortalProfilePage() {
           আপনার অ্যাকাউন্টে লগইন থাকা অন্যান্য ফোন বা ব্রাউজার সেশন পর্যালোচনা করুন।
         </p>
         <Link href="/portal/sessions" className="block">
-          <Button type="button" variant="outline" className="w-full justify-between min-h-[44px]">
-            <span>📱 সক্রিয় লগইন সেশন তালিকা</span>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full justify-between min-h-[44px] rounded-none"
+          >
+            <span className="inline-flex items-center gap-2">
+              <PhoneIcon className="w-4 h-4 text-[#2E7D32]" />
+              <span>সক্রিয় লগইন সেশন তালিকা</span>
+            </span>
             <span>→</span>
           </Button>
         </Link>
       </div>
 
       {/* Inactivity Logout Policy Notice */}
-      <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-600 flex items-start space-x-3 rtl:space-x-reverse">
-        <span className="text-xl flex-shrink-0">⏱️</span>
+      <div className="p-4 bg-slate-50 border border-slate-200 rounded-none text-xs text-slate-600 flex items-start space-x-3 rtl:space-x-reverse">
+        <ClockIcon className="w-5 h-5 text-[#2E7D32] flex-shrink-0 mt-0.5" />
         <p className="leading-relaxed">
           নিরাপত্তার স্বার্থে দীর্ঘক্ষণ নিষ্ক্রিয় থাকলে (১৫ মিনিট) আপনার অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে লগআউট হয়ে
           যাবে।

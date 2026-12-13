@@ -210,7 +210,7 @@ export default function StudentOnlineExamsPage() {
                 {exam.status === 'ACTIVE' ? (
                   <Link
                     href={`/portal/online-exams/${exam.id}/take`}
-                    className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs"
+                    className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-none transition-all shadow-xs"
                   >
                     পরীক্ষা শুরু করুন ➔
                   </Link>

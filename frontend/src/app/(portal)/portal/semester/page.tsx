@@ -681,8 +681,8 @@ export default function PortalSemesterPage() {
                           <a
                             href={`/api/v1/semester-system/gradesheets/pdf?studentId=${encodeURIComponent(studentId)}&termCode=${encodeURIComponent(r.termCode)}`}
                             target="_blank"
-                            rel="noreferrer"
-                            className="text-xs font-semibold text-indigo-700 hover:underline"
+                            rel="noopener noreferrer"
+                            className="text-xs font-semibold text-[#2E7D32] hover:underline"
                           >
                             গ্রেডশিট PDF
                           </a>
@@ -733,8 +733,8 @@ export default function PortalSemesterPage() {
                     <a
                       href={`/api/v1/semester-system/transcripts/${encodeURIComponent(issuedTranscriptId)}/pdf`}
                       target="_blank"
-                      rel="noreferrer"
-                      className="inline-block px-3 py-1.5 bg-emerald-600 text-white font-bold rounded hover:bg-emerald-700"
+                      rel="noopener noreferrer"
+                      className="inline-block px-3 py-1.5 bg-[#2E7D32] text-white font-bold rounded-none-none hover:bg-[#256628]"
                     >
                       ট্রান্সক্রিপ্ট PDF ডাউনলোড করুন
                     </a>

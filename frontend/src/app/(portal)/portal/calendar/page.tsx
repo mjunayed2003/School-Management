@@ -251,7 +251,7 @@ export default function PortalCalendarPage() {
           <button
             type="button"
             onClick={handleOpenIcalModal}
-            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary/90 transition-all shadow-2xs"
+            className="px-3 py-1.5 rounded-none text-xs font-semibold bg-brand-primary text-white hover:bg-brand-primary/90 transition-all shadow-2xs"
           >
             📅 iCal সাবস্ক্রাইব
           </button>

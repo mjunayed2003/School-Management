@@ -535,7 +535,7 @@ export default function StudentCoursePlayerPage({ params }: { params: Promise<{ 
             href={liveSession.meetingUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-all shadow-xs shrink-0"
+            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-none transition-all shadow-xs shrink-0"
           >
             সরাসরি ক্লাসে যোগ দিন ➔
           </a>

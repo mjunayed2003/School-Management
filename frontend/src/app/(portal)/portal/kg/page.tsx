@@ -105,6 +105,7 @@ function formatToilet(toilet?: DiaryToilet | null): string {
 function formatDateBn(isoDate: string): string {
   try {
     return new Date(isoDate).toLocaleDateString('bn-BD', {
+      timeZone: 'Asia/Dhaka',
       year: 'numeric',
       month: 'long',
       day: 'numeric',

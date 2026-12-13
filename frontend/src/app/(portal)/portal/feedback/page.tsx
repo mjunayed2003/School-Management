@@ -168,7 +168,7 @@ export default function PortalFeedbackPage() {
           <button
             type="button"
             onClick={handleOpenForm}
-            className="px-4 py-2 bg-brand-primary text-white rounded-xl text-xs font-semibold hover:bg-brand-primary/90 transition-all shadow-xs self-start sm:self-auto"
+            className="px-4 py-2 bg-brand-primary text-white rounded-none text-xs font-semibold hover:bg-brand-primary/90 transition-all shadow-xs self-start sm:self-auto"
           >
             + নতুন মতামত ফর্ম পূরণ করুন
           </button>
@@ -205,7 +205,7 @@ export default function PortalFeedbackPage() {
               <button
                 type="button"
                 onClick={handleOpenForm}
-                className="px-4 py-2 bg-brand-primary text-white rounded-xl text-xs font-semibold hover:bg-brand-primary/90 transition-all shadow-xs"
+                className="px-4 py-2 bg-brand-primary text-white rounded-none text-xs font-semibold hover:bg-brand-primary/90 transition-all shadow-xs"
               >
                 ফর্ম পূরণ করুন
               </button>
@@ -306,7 +306,7 @@ export default function PortalFeedbackPage() {
               <button
                 type="button"
                 onClick={handleCloseForm}
-                className="mt-2 px-4 py-2 bg-emerald-700 text-white rounded-xl text-xs font-semibold"
+                className="mt-2 px-4 py-2 bg-emerald-700 text-white rounded-none text-xs font-semibold"
               >
                 তালিকায় ফিরুন
               </button>
@@ -447,14 +447,14 @@ export default function PortalFeedbackPage() {
                 <button
                   type="button"
                   onClick={handleCloseForm}
-                  className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-600"
+                  className="px-4 py-2 border border-slate-300 rounded-none text-xs font-semibold text-slate-600"
                 >
                   বাতিল
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-6 py-2 bg-brand-primary text-white rounded-lg text-xs font-semibold hover:bg-brand-primary/90 disabled:opacity-50"
+                  className="px-6 py-2 bg-brand-primary text-white rounded-none text-xs font-semibold hover:bg-brand-primary/90 disabled:opacity-50"
                 >
                   {isSubmitting ? 'জমা হচ্ছে...' : 'ফর্ম জমা দিন'}
                 </button>

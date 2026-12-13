@@ -80,6 +80,7 @@ function formatDateTimeBn(iso?: string | null): string {
   if (!iso) return '-';
   try {
     return new Date(iso).toLocaleString('bn-BD', {
+      timeZone: 'Asia/Dhaka',
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -95,6 +96,7 @@ function formatDateBn(iso?: string | null): string {
   if (!iso) return '-';
   try {
     return new Date(iso).toLocaleDateString('bn-BD', {
+      timeZone: 'Asia/Dhaka',
       year: 'numeric',
       month: 'long',
       day: 'numeric',

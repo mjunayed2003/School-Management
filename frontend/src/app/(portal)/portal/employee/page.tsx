@@ -545,7 +545,7 @@ export default function EmployeeSelfServicePortalPage() {
                     <button
                       type="submit"
                       disabled={submittingLeave || leaveTypes.length === 0}
-                      className="px-5 py-2.5 bg-brand-primary text-white text-xs font-bold rounded-lg hover:bg-brand-primary/90 shadow-2xs disabled:opacity-50"
+                      className="px-5 py-2.5 bg-brand-primary text-white text-xs font-bold rounded-none hover:bg-brand-primary/90 shadow-2xs disabled:opacity-50"
                     >
                       {submittingLeave ? 'জমা হচ্ছে...' : 'আবেদন জমা দিন'}
                     </button>
@@ -682,8 +682,8 @@ export default function EmployeeSelfServicePortalPage() {
                           <a
                             href={`/api/v1/payroll/payslips/${encodeURIComponent(pay.id)}/pdf`}
                             target="_blank"
-                            rel="noreferrer"
-                            className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 shadow-2xs"
+                            rel="noopener noreferrer"
+                            className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-none-none text-xs font-semibold hover:bg-slate-50 shadow-2xs"
                           >
                             ডাউনলোড পে-স্লিপ (Logged) 📥
                           </a>

@@ -428,7 +428,7 @@ export default function PortalComplaintsPage() {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-6 py-2.5 bg-brand-primary text-white rounded-xl text-xs sm:text-sm font-semibold hover:bg-brand-primary/90 disabled:opacity-50 transition-all shadow-xs"
+                className="px-6 py-2.5 bg-brand-primary text-white rounded-none text-xs sm:text-sm font-semibold hover:bg-brand-primary/90 disabled:opacity-50 transition-all shadow-xs"
               >
                 {isSubmitting ? 'দাখিল হচ্ছে...' : 'আবেদন দাখিল করুন'}
               </button>
@@ -456,7 +456,7 @@ export default function PortalComplaintsPage() {
                 <button
                   type="submit"
                   disabled={isTracking || !trackCodeInput.trim()}
-                  className="px-5 py-2 bg-slate-900 text-white rounded-xl text-xs sm:text-sm font-semibold hover:bg-slate-800 disabled:opacity-50"
+                  className="px-5 py-2 bg-slate-900 text-white rounded-none text-xs sm:text-sm font-semibold hover:bg-slate-800 disabled:opacity-50"
                 >
                   {isTracking ? 'খোঁজা হচ্ছে...' : 'অনুসন্ধান'}
                 </button>

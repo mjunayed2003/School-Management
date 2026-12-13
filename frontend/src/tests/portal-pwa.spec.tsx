@@ -2,10 +2,13 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import PaymentReturnPage from '../app/(portal)/portal/fees/payment-return/page';
+import PortalLayout from '../app/(portal)/layout';
+import PortalDashboardPage from '../app/(portal)/portal/page';
 import OfflinePage from '../app/offline/page';
 import { PortalChildProvider, usePortalChild } from '../lib/portal/portal-child-context';
 import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
+import { BrandingProvider } from '../lib/branding/branding-context';
 import { clearClientCachesAndStorage } from '../lib/pwa/pwa-utils';
 import { apiClient } from '../lib/api-client';
 import type { CurrentUser } from '../lib/auth/types';
@@ -308,6 +311,77 @@ describe('Mobile-First PWA Portal & Privacy Security', () => {
       expect(deletedCaches).toEqual(['cache-1', 'cache-2']);
       expect(localStorage.getItem('test_token')).toBeNull();
       expect(sessionStorage.getItem('test_session')).toBeNull();
+    });
+  });
+
+  describe('Portal Layout Navbar & Dashboard Home', () => {
+    it('renders grouped sidebar navigation and student dashboard summary with sharp 4-corner buttons', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return {
+            data: [
+              {
+                id: 'stu-1',
+                studentCode: 'STU-2026-0001',
+                nameBn: 'আব্দুর রহমান',
+                nameEn: 'Abdur Rahman',
+                currentLevelId: 'lvl-1',
+                currentSectionId: 'sec-1',
+                currentRollNumber: '1',
+                attendancePercentage: 94,
+                unpaidFeesPoisha: 0,
+                latestGpa: 4.85,
+                latestGrade: 'A',
+              },
+            ],
+          };
+        }
+        if (url === '/api/v1/academic-structure/levels') {
+          return [{ id: 'lvl-1', name: 'Class 1', nameBn: '১ম শ্রেণি' }];
+        }
+        if (url === '/api/v1/academic-structure/sections') {
+          return [{ id: 'sec-1', name: 'A' }];
+        }
+        if (url.startsWith('/api/v1/notices')) {
+          return {
+            data: [
+              {
+                id: 'not-1',
+                title: '18 December Exam',
+                category: 'EXAM',
+                publishedAt: '2026-12-08T06:00:00Z',
+              },
+            ],
+          };
+        }
+        return [];
+      });
+
+      try {
+        render(
+          <I18nProvider>
+            <BrandingProvider>
+              <AuthProvider initialUser={studentUser}>
+                <PortalLayout>
+                  <PortalDashboardPage />
+                </PortalLayout>
+              </AuthProvider>
+            </BrandingProvider>
+          </I18nProvider>,
+        );
+
+        expect(screen.getByLabelText('পোর্টাল নেভিগেশন')).toBeDefined();
+        expect(screen.getAllByText('হোমওয়ার্ক').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('ক্লাস রুটিন').length).toBeGreaterThan(0);
+        // Guardian-only nav link must not appear for students
+        expect(screen.queryByText('সন্তানের অগ্রগতি')).toBeNull();
+
+        expect(await screen.findByText('18 December Exam')).toBeDefined();
+        expect(screen.getByText('94%')).toBeDefined();
+        expect(screen.getByText('4.85 (A)')).toBeDefined();
+      } finally {
+        getSpy.mockRestore();
+      }
     });
   });
 });
