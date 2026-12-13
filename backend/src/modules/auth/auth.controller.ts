@@ -29,10 +29,12 @@ import { TokenService } from './token.service.js';
 import {
   type AcceptInvitationDto,
   acceptInvitationSchema,
+  adminSetTwoFactorSchema,
   type ChangePasswordDto,
   changePasswordSchema,
   type ConfirmTwoFactorDto,
   confirmTwoFactorSchema,
+  createCustomRoleSchema,
   type CreateInvitationDto,
   createInvitationSchema,
   type DisableTwoFactorDto,
@@ -406,6 +408,7 @@ export class AuthController {
       role !== 'PRINCIPAL' &&
       role !== 'HEADMASTER' &&
       role !== 'SUPER_ADMIN' &&
+      role !== 'OWNER' &&
       !perms.includes('security.manage')
     ) {
       throw new ForbiddenException('Only administrators can view tenant users');
@@ -453,6 +456,7 @@ export class AuthController {
       role !== 'PRINCIPAL' &&
       role !== 'HEADMASTER' &&
       role !== 'SUPER_ADMIN' &&
+      role !== 'OWNER' &&
       !perms.includes('security.manage')
     ) {
       throw new ForbiddenException('Only administrators can view tenant roles');
@@ -464,7 +468,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async adminCreateRole(
     @Req() req: RequestWithAuthUser,
-    @Body() body: { name?: string; description?: string; permissionCodes?: string[] },
+    @Body() body: unknown,
     @Ip() ipAddress: string,
   ) {
     const user = req.user!;
@@ -478,22 +482,18 @@ export class AuthController {
       role !== 'PRINCIPAL' &&
       role !== 'HEADMASTER' &&
       role !== 'SUPER_ADMIN' &&
+      role !== 'OWNER' &&
       !perms.includes('security.manage')
     ) {
       throw new ForbiddenException('Only administrators can create custom roles');
     }
+    const validated = createCustomRoleSchema.parse(body);
     return this.authService.createCustomRole(
       user.tenantId,
       user.userId,
       user.role || 'STAFF',
       perms,
-      {
-        name: String(body?.name ?? ''),
-        description: body?.description ? String(body.description) : undefined,
-        permissionCodes: Array.isArray(body?.permissionCodes)
-          ? body.permissionCodes.map((p) => String(p))
-          : [],
-      },
+      validated,
       ipAddress,
     );
   }
@@ -504,8 +504,8 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async adminSetUserTwoFactor(
     @Req() req: RequestWithAuthUser,
-    @Param('userId') targetUserId: string,
-    @Body() body: { enabled?: boolean },
+    @Param('userId', ParseUUIDPipe) targetUserId: string,
+    @Body() body: unknown,
     @Ip() ipAddress: string,
     @Headers('user-agent') userAgent: string | undefined,
   ) {
@@ -521,15 +521,18 @@ export class AuthController {
       role !== 'ADMIN' &&
       role !== 'PRINCIPAL' &&
       role !== 'HEADMASTER' &&
-      role !== 'SUPER_ADMIN'
+      role !== 'SUPER_ADMIN' &&
+      role !== 'OWNER'
     ) {
       throw new ForbiddenException('Only administrators can manage user 2FA settings');
     }
 
+    const validated = adminSetTwoFactorSchema.parse(body);
+
     return this.twoFactorService.adminSetUserTwoFactor(
       user.tenantId,
       targetUserId,
-      Boolean(body?.enabled),
+      validated.enabled,
       user.userId,
       ipAddress,
       userAgent,
@@ -676,7 +679,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async revokeSession(
     @Req() req: RequestWithAuthUser,
-    @Param('id') sessionIdToRevoke: string,
+    @Param('id', ParseUUIDPipe) sessionIdToRevoke: string,
     @Ip() ipAddress: string,
   ) {
     const user = req.user!;

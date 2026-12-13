@@ -104,6 +104,7 @@ describe('Adversarial Review & Regression Suite: Phase 1A Lifecycle & Welfare Mo
     mockConfigService = {
       get: vi.fn().mockImplementation((key: string) => {
         if (key === 'ID_CARD_TOKEN_SECRET') return 'super-secret-token-key-32-chars-long!!';
+        if (key === 'jwtAccessSecret') return wrapSecret('super-secret-token-key-32-chars-long!!');
         return null;
       }),
     };

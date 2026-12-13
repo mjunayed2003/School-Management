@@ -19,12 +19,7 @@ import {
   INTEGRATION_AUDIT_ACTIONS,
   type ApiKeyScope,
 } from '../integrations-api.constants.js';
-import type {
-  CreateApiKeyDto,
-  RevokeApiKeyDto,
-  RotateApiKeyDto,
-  UpdateApiKeyDto,
-} from '../dto/api-key.dto.js';
+import type { CreateApiKeyDto, RevokeApiKeyDto, RotateApiKeyDto } from '../dto/api-key.dto.js';
 import type {
   ApiKeyCreatedResult,
   ApiKeyPrincipal,
@@ -57,7 +52,7 @@ export class ApiKeyAuthService {
     const rawKeySecret = this.config.get('encryptionKey');
     const pepper =
       rawKeySecret && typeof rawKeySecret === 'object' && 'unwrap' in rawKeySecret
-        ? (rawKeySecret as any).unwrap()
+        ? (rawKeySecret as { unwrap(): string }).unwrap()
         : 'smart-campus-api-key-master-pepper-32-chars';
 
     return crypto.createHmac('sha256', pepper).update(rawKey).digest('hex');
@@ -206,12 +201,7 @@ export class ApiKeyAuthService {
   /**
    * Instantly revokes an API key. Revocation takes effect immediately on subsequent calls.
    */
-  async revokeApiKey(
-    tenantId: string,
-    userId: string,
-    apiKeyId: string,
-    dto: RevokeApiKeyDto,
-  ) {
+  async revokeApiKey(tenantId: string, userId: string, apiKeyId: string, dto: RevokeApiKeyDto) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const existing = await tx.apiKey.findUnique({
         where: { id: apiKeyId },
@@ -282,6 +272,7 @@ export class ApiKeyAuthService {
           branchId: true,
         },
         orderBy: { createdAt: 'desc' },
+        take: 200, // hard cap: lists are never unbounded
       });
     });
   }
@@ -299,7 +290,9 @@ export class ApiKeyAuthService {
   async validateApiKey(rawKey: string, clientIp: string): Promise<ApiKeyPrincipal> {
     const trimmed = rawKey.trim();
     if (!trimmed.startsWith('sc_live_') && !trimmed.startsWith('sc_test_')) {
-      throw new UnauthorizedException('Invalid API key format. Expected sc_live_ or sc_test_ prefix.');
+      throw new UnauthorizedException(
+        'Invalid API key format. Expected sc_live_ or sc_test_ prefix.',
+      );
     }
 
     const keyPrefix = trimmed.slice(0, 16);
@@ -411,9 +404,7 @@ export class ApiKeyAuthService {
   }
 
   private ipv4ToBigInt(ip: string): bigint {
-    return ip
-      .split('.')
-      .reduce((acc, octet) => (acc << 8n) + BigInt(parseInt(octet, 10)), 0n);
+    return ip.split('.').reduce((acc, octet) => (acc << 8n) + BigInt(parseInt(octet, 10)), 0n);
   }
 
   /**

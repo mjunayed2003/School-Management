@@ -10,6 +10,8 @@ import {
 } from '../services/sms-wallet.service.js';
 import { NotificationAbuseService } from '../services/notification-abuse.service.js';
 import { NotificationsService } from '../services/notifications.service.js';
+import { NotificationsController } from '../controllers/notifications.controller.js';
+import { optOutSchema } from '../dto/notification.dto.js';
 import { FakeSmsProvider } from '../providers/fake-sms.provider.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 
@@ -624,6 +626,54 @@ describe('Notifications Module Security, Wallet & Segment Test Suite', () => {
       const report = fakeSms.parseDeliveryReport(payload);
       expect(report.providerMessageId).toBe('fake_msg_123');
       expect(report.status).toBe('DELIVERED');
+    });
+  });
+
+  describe('7. Opt-Out Strict Validation & Query Bounds', () => {
+    it('rejects unknown fields (.strict()) and invalid recipients in optOutSchema', () => {
+      expect(() =>
+        optOutSchema.parse({ recipient: '01712345678', tenantId: 'evil-tenant' }),
+      ).toThrow();
+      expect(() => optOutSchema.parse({ recipient: '123' })).toThrow();
+      expect(optOutSchema.parse({ recipient: ' 01712345678 ', reason: 'Requested stop' })).toEqual({
+        recipient: '01712345678',
+        reason: 'Requested stop',
+      });
+    });
+
+    it('clamps non-numeric or negative pagination query params and validates opt-out in controller', async () => {
+      const mockNotifSvc = { listDeliveryLogs: vi.fn().mockResolvedValue([]) };
+      const mockWalletSvc = { getLedgerHistory: vi.fn().mockResolvedValue({ data: [], total: 0 }) };
+      const mockAbuseSvc = { addOptOut: vi.fn().mockResolvedValue(undefined) };
+      const controller = new NotificationsController(
+        mockNotifSvc as any,
+        mockWalletSvc as any,
+        {} as any,
+        mockAbuseSvc as any,
+      );
+      const req = { user: { tenantId: TENANT_A, userId: 'usr-admin-1', role: 'ADMIN' } } as any;
+
+      await controller.listLogs(req, 'not-a-number');
+      expect(mockNotifSvc.listDeliveryLogs).toHaveBeenCalledWith(TENANT_A, 50);
+
+      await controller.getWalletLedger(req, '-5', 'abc');
+      expect(mockWalletSvc.getLedgerHistory).toHaveBeenCalledWith(TENANT_A, {
+        page: 1,
+        limit: 20,
+      });
+
+      await expect(
+        controller.addOptOut(req, { recipient: '01712345678', extraField: 'injected' }),
+      ).rejects.toThrow();
+      expect(mockAbuseSvc.addOptOut).not.toHaveBeenCalled();
+
+      await controller.addOptOut(req, { recipient: '01712345678', reason: 'Guardian request' });
+      expect(mockAbuseSvc.addOptOut).toHaveBeenCalledWith(
+        TENANT_A,
+        '01712345678',
+        'SMS',
+        'Guardian request',
+      );
     });
   });
 });

@@ -163,6 +163,41 @@ frontend/src/app/(dashboard)/
 - **Modular Structure**: Coordinator `page.tsx` plus `_components/types.ts` (RFC-4180 CSV parser), `OnboardingSetupSteps.tsx`, `OnboardingMigrationStep.tsx`, and `OnboardingFinalSteps.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, SVG icons).
 - **Capabilities**: 8-step guided setup (`BRANDING`, `ACADEMIC_TEMPLATE` with live `/api/v1/onboarding/template/preview`, `GRADING_SYSTEM`, `FEE_STRUCTURE`, `DATA_IMPORT` with RFC-4180 CSV upload + interactive header-to-DB column mapper + 5 entity types + dry-run/commit/24h rollback, `SMS_WALLET`, `TEST_NOTIFICATION` SMS/Email channel switch, `GO_LIVE_REVIEW` with `PENDING_APPROVAL` & `REJECTED` reason feedback) and `Refresh` calling `clearApiCache('/api/v1/onboarding')` & `clearApiCache('/api/v1/notifications/wallet')`.
 
+### 2.14 Integration API Keys (`/dashboard/settings/api-keys`)
+
+- **Permissions**: Wrapped in `<Can permission="apikey.manage">` so unauthorized roles see an Access Denied panel and fire zero API requests.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/types.ts`, `ApiKeysTable.tsx`, and `ApiKeyModals.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` timestamps).
+- **Capabilities**: Create keys with allowlisted scopes, RPM limit, optional expiry (`expiresInDays`), sandbox mode, and IP/CIDR allowlist; Show-Once secret dialog that wipes plaintext from state on close; instant Revoke (`DELETE`) and Rotate (`POST /:id/rotate`) with Show-Once replacement secret; cache invalidation via `clearApiCache('/api/v1/integrations/api-keys')` on mutations and `Refresh`.
+
+### 2.15 Webhook Integrations (`/dashboard/settings/webhooks`)
+
+- **Permissions**: Wrapped in `<Can permission="webhook.manage">` so unauthorized roles see an Access Denied panel and fire zero API requests.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/types.ts`, `WebhookEndpointsList.tsx`, `WebhookDeliveriesTable.tsx`, and `WebhookModals.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` timestamps).
+- **Capabilities**: Register public HTTPS endpoints with client pre-validation + server DNS-pinned SSRF protection, Show-Once HMAC-SHA256 signing secret dialog (wiped on close), targeted test event dispatch (`POST /:id/test`), secret rotation (`POST /:id/rotate-secret`), enable/disable toggle (`PUT /:id`, never leaking `secret`), delivery history table (`DELIVERED`/`SUCCESS`/`FAILED`/`DEAD_LETTER`), and `clearApiCache('/api/v1/integrations/webhooks')` on mutations and `Refresh`.
+
+### 2.16 Notifications & SMS Gateway (`/dashboard/notifications`)
+
+- **Permissions**: Wrapped in `<Can permission="notification.read">` with effect guards preventing unauthorized API calls; wallet endpoints and top-up form are gated by `wallet.manage`, and `+ New Template` is gated by `notification.send`.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/types.ts`, `WalletTab.tsx`, `TemplatesTab.tsx`, `DeliveryLogsTab.tsx`, and `CreateTemplateModal.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` timestamps).
+- **Capabilities**: Prepaid SMS wallet balance & idempotent integer-poisha top-up (`bKash`/`Nagad`/`Bank`), immutable ledger table, approved notification templates (`SMS`/`EMAIL`, `bn`/`en`), live Bangla Unicode (UCS-2) / GSM-7 segment calculator, masked-recipient delivery logs, and `clearApiCache('/api/v1/notifications')` on mutations and `Refresh`.
+
+### 2.17 Users, Roles & Security Audit (`/dashboard/users`)
+
+- **Permissions**: Wrapped in `<Can permission="security.manage">` with an effect guard preventing unauthorized users from firing admin users, roles, or audit-log API calls.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/types.ts`, `UsersTableTab.tsx`, `RolesEditorTab.tsx`, `AuditLogTab.tsx`, `InviteUserModal.tsx`, and `user-profile-modal.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` timestamps).
+- **Capabilities**: Staff & pending invitation directory with search, full user profile inspection, admin 2FA toggle (`POST /api/v1/auth/admin/users/:id/2fa` with strict boolean validation + UUID param), staff invitation flow with shareable link, scoped custom role creator (actor-subset permission enforcement), filterable central audit log viewer, and `clearApiCache` on mutations and `Refresh`.
+
+### 2.18 Account Security, 2FA & Active Sessions (`/dashboard/settings/security`)
+
+- **Access**: Available to all authenticated users (shows Authentication Required fallback without firing session fetches when signed out).
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/types.ts`, `ChangePasswordCard.tsx`, `TwoFactorCard.tsx`, and `ActiveSessionsCard.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` timestamps).
+- **Capabilities**: Password update (`POST /api/v1/auth/change-password` with strength meter and automatic other-session revocation), self-service TOTP 2FA enrollment (`POST /api/v1/auth/2fa/enroll` + QR/manual key + 10 one-time recovery codes wiped from state on `POST /api/v1/auth/2fa/confirm`), 2FA disable (`POST /api/v1/auth/2fa/disable`), active session directory (`GET /api/v1/auth/sessions`) with per-session revoke (`DELETE /api/v1/auth/sessions/:id`) and Sign Out All Devices (`POST /api/v1/auth/logout-all`).
+
+### 2.19 Active Sessions (`/dashboard/settings/sessions`)
+
+- **Access**: Authenticated users only (`useSessions(isAuthenticated)` skips fetching when signed out).
+- **Capabilities**: Uses live `/api/v1/auth/sessions` and `DELETE /api/v1/auth/sessions/:id` endpoints with `clearApiCache('/api/v1/auth/sessions')` on `Refresh`, single-session revoke, and revoke-all-other-sessions; PeopleDesk green styling (`#2E7D32`, `#EDF7EE`, `rounded-none`, SVG icons, `Asia/Dhaka` timestamps).
+
 ---
 
 ## 3. Automated Test Coverage

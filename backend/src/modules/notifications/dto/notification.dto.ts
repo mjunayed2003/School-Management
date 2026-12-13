@@ -77,3 +77,12 @@ export const estimateCostSchema = z
   .strict();
 
 export type EstimateCostDto = z.infer<typeof estimateCostSchema>;
+
+export const optOutSchema = z
+  .object({
+    recipient: z.string().trim().min(5).max(120),
+    reason: z.string().trim().max(255).optional(),
+  })
+  .strict();
+
+export type OptOutDto = z.infer<typeof optOutSchema>;

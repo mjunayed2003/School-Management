@@ -1473,6 +1473,7 @@ export class AuthService implements AuthPublicService {
           expiresAt: { gt: new Date() },
         },
         orderBy: { createdAt: 'desc' },
+        take: 50,
       });
 
       return sessions.map((s) => ({

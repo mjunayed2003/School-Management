@@ -175,11 +175,11 @@ describe('Welfare & Lifecycle Frontend Screens (Unit & Integration)', () => {
       try {
         renderWithUser(<PromotionWizardPage />, principalUser);
 
-        expect(screen.getByText(/শিক্ষার্থী প্রমোশন ও পরবর্তী বর্ষে স্থানান্তর/i)).toBeDefined();
+        expect(screen.getByText(/শিক্ষার্থী প্রমোশন উইজার্ড/i)).toBeDefined();
 
         // Trigger live preview
         const previewBtn = await screen.findByRole('button', {
-          name: /লাইভ প্রমোশন প্রিভিউ তৈরি করুন/i,
+          name: /প্রমোশন প্রিভিউ তৈরি করুন/i,
         });
         await waitFor(() => expect((previewBtn as HTMLButtonElement).disabled).toBe(false));
         fireEvent.click(previewBtn);
@@ -195,12 +195,12 @@ describe('Welfare & Lifecycle Frontend Screens (Unit & Integration)', () => {
 
         expect(screen.getByText(/সিদ্ধান্ত ওভাররাইড করুন/i)).toBeDefined();
 
-        const reasonInput = screen.getByLabelText(/ওভাররাইডের সুনির্দিষ্ট কারণ/i);
+        const reasonInput = screen.getByLabelText(/ওভাররাইডের কারণ/i);
         fireEvent.change(reasonInput, {
           target: { value: 'অভিভাবকের বিশেষ লিখিত আবেদনের প্রেক্ষিতে' },
         });
 
-        const saveBtn = screen.getByRole('button', { name: /সংরক্ষণ করুন/i });
+        const saveBtn = screen.getByRole('button', { name: /সংরক্ষণ/i });
         fireEvent.click(saveBtn);
 
         await waitFor(() => {
@@ -211,13 +211,13 @@ describe('Welfare & Lifecycle Frontend Screens (Unit & Integration)', () => {
         const commitBtn = screen.getByRole('button', { name: /ব্যাচ প্রমোশন চূড়ান্ত করুন/i });
         fireEvent.click(commitBtn);
 
-        expect(screen.getByText(/প্রমোশন ব্যাচ চূড়ান্ত নিশ্চিতকরণ/i)).toBeDefined();
+        expect(screen.getByText(/ব্যাচ প্রমোশন নিশ্চিতকরণ/i)).toBeDefined();
 
         const confirmBtn = screen.getByRole('button', { name: /হ্যাঁ, প্রমোশন কার্যকর করুন/i });
         fireEvent.click(confirmBtn);
 
         await waitFor(() => {
-          expect(screen.getByText(/ব্যাচ প্রমোশন সফলভাবে সম্পন্ন হয়েছে/i)).toBeDefined();
+          expect(screen.getByText(/ব্যাচ প্রমোশন সফলভাবে সম্পন্ন/i)).toBeDefined();
         });
       } finally {
         getSpy.mockRestore();

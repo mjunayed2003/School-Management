@@ -94,15 +94,10 @@ export class WebhooksController {
   ) {
     assertCanManageWebhooks(req.user);
     const validated = testWebhookSchema.parse(body || {});
-    const count = await this.webhookService.dispatchEvent(
+    const count = await this.webhookService.sendTestEvent(
       req.user!.tenantId,
-      validated.eventType as WebhookEventType,
-      {
-        testPing: true,
-        endpointId,
-        message: 'This is a test webhook delivery from Smart Campus Management Platform',
-        timestamp: new Date().toISOString(),
-      },
+      endpointId,
+      (validated.eventType ?? 'student.created') as WebhookEventType,
     );
 
     return {

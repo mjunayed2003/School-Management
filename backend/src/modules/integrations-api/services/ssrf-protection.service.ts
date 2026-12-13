@@ -4,10 +4,7 @@ import https from 'node:https';
 import net from 'node:net';
 import { URL } from 'node:url';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import {
-  WEBHOOK_MAX_RESPONSE_BYTES,
-  WEBHOOK_TIMEOUT_MS,
-} from '../integrations-api.constants.js';
+import { WEBHOOK_MAX_RESPONSE_BYTES, WEBHOOK_TIMEOUT_MS } from '../integrations-api.constants.js';
 import type { SsrfValidationResult } from '../integrations-api.types.js';
 
 interface IpRange {
@@ -17,9 +14,7 @@ interface IpRange {
 }
 
 function ipv4ToBigInt(ip: string): bigint {
-  return ip
-    .split('.')
-    .reduce((acc, octet) => (acc << 8n) + BigInt(parseInt(octet, 10)), 0n);
+  return ip.split('.').reduce((acc, octet) => (acc << 8n) + BigInt(parseInt(octet, 10)), 0n);
 }
 
 function parseCidrV4(cidr: string): { start: bigint; end: bigint } {
@@ -58,10 +53,7 @@ export class SsrfProtectionService {
    * 2. Host check: non-empty, no localhost names.
    * 3. DNS resolution and IP range validation.
    */
-  async validateUrl(
-    targetUrl: string,
-    allowHttpForTesting = false,
-  ): Promise<SsrfValidationResult> {
+  async validateUrl(targetUrl: string, allowHttpForTesting = false): Promise<SsrfValidationResult> {
     let parsed: URL;
     try {
       parsed = new URL(targetUrl);
@@ -109,8 +101,9 @@ export class SsrfProtectionService {
           }
         }
         ip = lookupResult[0]!.address;
-      } catch (err: any) {
-        return { isAllowed: false, error: `DNS resolution failed: ${err.message}` };
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        return { isAllowed: false, error: `DNS resolution failed: ${message}` };
       }
     } else {
       const check = this.checkIp(ip);

@@ -1,177 +1,151 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Input, Button } from '@/components/ui/index';
-import {
-  PasswordStrengthMeter,
-  evaluatePasswordStrength,
-} from '@/components/auth/password-strength-meter';
-import { apiClient, ApiClientError } from '@/lib/api-client';
-import { useToast } from '@/components/ui/toast';
+import React, { useCallback, useEffect, useState } from 'react';
+import { LockIcon, ShieldCheckIcon } from '@/components/ui/icons';
+import { apiClient, clearApiCache } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { ActiveSessionsCard } from './_components/ActiveSessionsCard';
+import { ChangePasswordCard } from './_components/ChangePasswordCard';
+import { TwoFactorCard } from './_components/TwoFactorCard';
+import {
+  AUTH_ME_ENDPOINT,
+  CARD_CLASS,
+  LOGOUT_ALL_ENDPOINT,
+  SESSIONS_ENDPOINT,
+  type SessionInfoItem,
+} from './_components/types';
 
 export default function SecuritySettingsPage() {
-  const toast = useToast();
-  const { bi } = useDashboardI18n();
+  const { user, isAuthenticated } = useAuth();
+  const { locale, bi } = useDashboardI18n();
+  const dateLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
 
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [sessions, setSessions] = useState<SessionInfoItem[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(isAuthenticated);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [signingOutAll, setSigningOutAll] = useState(false);
 
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-
-    if (!currentPassword) {
-      setErrorMessage(bi('Please enter your current password.', 'বর্তমান পাসওয়ার্ড প্রদান করুন।'));
+  const loadSecurityState = useCallback(async () => {
+    if (!isAuthenticated) {
+      setIsLoadingSessions(false);
       return;
     }
-
-    const strength = evaluatePasswordStrength(newPassword);
-    if (!strength.isValid) {
-      setErrorMessage(
-        bi(
-          'Your new password must meet all security requirements.',
-          'নতুন পাসওয়ার্ডটি অবশ্যই সকল নিরাপত্তা শর্ত পূরণ করতে হবে।',
-        ),
-      );
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setErrorMessage(bi('Both new passwords must match exactly.', 'উভয় নতুন পাসওয়ার্ড হুবহু এক হতে হবে।'));
-      return;
-    }
-
-    setIsLoading(true);
+    setIsLoadingSessions(true);
     try {
-      await apiClient.post('/api/auth/change-password', {
-        currentPassword,
-        newPassword,
-      });
-
-      toast.success(
-        bi(
-          'Password changed successfully. Other active sessions have been revoked.',
-          'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে। অন্যান্য সেশন বাতিল করা হয়েছে।',
+      const [meRes, sessionsRes] = await Promise.allSettled([
+        apiClient.get<{ user?: { twoFactorEnabled?: boolean }; twoFactorEnabled?: boolean }>(
+          AUTH_ME_ENDPOINT,
         ),
-      );
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage);
-      } else {
-        setErrorMessage(
-          bi(
-            'Failed to change password. Please verify your current password.',
-            'পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে। বর্তমান পাসওয়ার্ড সঠিক কিনা পরীক্ষা করুন।',
-          ),
+        apiClient.get<{ sessions?: SessionInfoItem[] }>(SESSIONS_ENDPOINT),
+      ]);
+
+      if (meRes.status === 'fulfilled') {
+        const enabled = Boolean(
+          meRes.value?.user?.twoFactorEnabled ?? meRes.value?.twoFactorEnabled,
         );
+        setTwoFactorEnabled(enabled);
+      }
+      if (sessionsRes.status === 'fulfilled') {
+        setSessions(Array.isArray(sessionsRes.value?.sessions) ? sessionsRes.value.sessions : []);
+      } else {
+        setSessions([]);
       }
     } finally {
-      setIsLoading(false);
+      setIsLoadingSessions(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    void loadSecurityState();
+  }, [loadSecurityState]);
+
+  const handleRefreshSessions = () => {
+    clearApiCache(SESSIONS_ENDPOINT);
+    clearApiCache(AUTH_ME_ENDPOINT);
+    void loadSecurityState();
+  };
+
+  const handleRevokeSession = async (sessionId: string) => {
+    setRevokingId(sessionId);
+    try {
+      await apiClient.delete(`${SESSIONS_ENDPOINT}/${sessionId}`);
+      clearApiCache(SESSIONS_ENDPOINT);
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+    } finally {
+      setRevokingId(null);
     }
   };
 
-  return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-        <h2 className="text-xl font-bold text-slate-900">
-          {bi('Account Security & Password', 'অ্যাকাউন্ট নিরাপত্তা ও পাসওয়ার্ড')}
-        </h2>
-        <p className="text-xs text-slate-500 mt-1">
+  const handleLogoutAll = async () => {
+    setSigningOutAll(true);
+    try {
+      await apiClient.post(LOGOUT_ALL_ENDPOINT, {});
+      clearApiCache();
+      setSessions([]);
+    } finally {
+      setSigningOutAll(false);
+    }
+  };
+
+  if (!isAuthenticated || !user) {
+    return (
+      <div className={`${CARD_CLASS} p-8 text-center space-y-2 max-w-xl mx-auto`}>
+        <div className="mx-auto w-10 h-10 bg-slate-100 flex items-center justify-center">
+          <LockIcon className="w-5 h-5 text-slate-600" />
+        </div>
+        <h1 className="text-base font-bold text-slate-900">
+          {bi('Authentication Required', 'লগইন প্রয়োজন')}
+        </h1>
+        <p className="text-xs text-slate-500">
           {bi(
-            'Use a strong password regularly to keep your account secure',
-            'আপনার অ্যাকাউন্টের নিরাপত্তা রক্ষা করতে নিয়মিত শক্তিশালী পাসওয়ার্ড ব্যবহার করুন',
+            'Please sign in to manage your password, 2FA, and active sessions.',
+            'পাসওয়ার্ড, ২FA ও সক্রিয় সেশন পরিচালনার জন্য অনুগ্রহ করে সাইন-ইন করুন।',
           )}
         </p>
       </div>
+    );
+  }
 
-      {/* Change Password Card */}
-      <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-5">
-        <h3 className="text-base font-bold text-slate-900 border-b border-slate-100 pb-3">
-          {bi('Change Password', 'পাসওয়ার্ড পরিবর্তন করুন')}
-        </h3>
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center space-x-2 rtl:space-x-reverse"
-          >
-            <svg
-              className="w-5 h-5 text-rose-600 flex-shrink-0"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleChangePassword} className="space-y-4" noValidate>
-          <Input
-            label={bi('Current Password', 'বর্তমান পাসওয়ার্ড')}
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="••••••••••••"
-            required
-            autoComplete="current-password"
-          />
-
-          <div>
-            <Input
-              label={bi('New Password', 'নতুন পাসওয়ার্ড')}
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="••••••••••••"
-              required
-              autoComplete="new-password"
-            />
-            <PasswordStrengthMeter password={newPassword} />
-          </div>
-
-          <Input
-            label={bi('Confirm New Password', 'নতুন পাসওয়ার্ড নিশ্চিত করুন')}
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="••••••••••••"
-            required
-            autoComplete="new-password"
-            error={
-              confirmPassword && newPassword !== confirmPassword
-                ? bi('Passwords do not match', 'পাসওয়ার্ড দুটি মিলছে না')
-                : undefined
-            }
-          />
-
-          <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-800">
+  return (
+    <div className="max-w-4xl mx-auto space-y-5">
+      <div className={`${CARD_CLASS} p-5 flex items-start gap-3`}>
+        <div className="w-9 h-9 bg-[#EDF7EE] border border-[#2E7D32]/20 flex items-center justify-center shrink-0">
+          <ShieldCheckIcon className="w-5 h-5 text-[#2E7D32]" />
+        </div>
+        <div>
+          <h1 className="text-xl font-bold text-slate-900">
+            {bi('Account Security, 2FA & Sessions', 'অ্যাকাউন্ট নিরাপত্তা, ২FA ও সেশন')}
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
             {bi(
-              'ℹ️ For your security, all active sessions on other devices will be automatically signed out after changing your password.',
-              'ℹ️ সুরক্ষার স্বার্থে পাসওয়ার্ড পরিবর্তনের পর অন্যান্য ডিভাইসের সকল সক্রিয় সেশন স্বয়ংক্রিয়ভাবে বন্ধ হয়ে যাবে।',
+              'Manage your password, Two-Factor Authentication, and signed-in devices',
+              'আপনার পাসওয়ার্ড, ২-ফ্যাক্টর অথেন্টিকেশন ও সাইন-ইন করা ডিভাইস পরিচালনা করুন',
             )}
-          </div>
-
-          <div className="pt-2">
-            <Button type="submit" variant="primary" size="md" isLoading={isLoading}>
-              {bi('Update Password', 'পাসওয়ার্ড আপডেট করুন')}
-            </Button>
-          </div>
-        </form>
+          </p>
+        </div>
       </div>
+
+      <ChangePasswordCard bi={bi} onPasswordChanged={handleRefreshSessions} />
+
+      <TwoFactorCard
+        twoFactorEnabled={twoFactorEnabled}
+        bi={bi}
+        onStatusChanged={setTwoFactorEnabled}
+      />
+
+      <ActiveSessionsCard
+        sessions={sessions}
+        isLoading={isLoadingSessions}
+        revokingId={revokingId}
+        signingOutAll={signingOutAll}
+        dateLocale={dateLocale}
+        bi={bi}
+        onRefresh={handleRefreshSessions}
+        onRevokeSession={(id) => void handleRevokeSession(id)}
+        onLogoutAll={() => void handleLogoutAll()}
+      />
     </div>
   );
 }

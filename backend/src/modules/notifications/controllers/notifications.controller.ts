@@ -22,6 +22,8 @@ import {
   createTemplateSchema,
   type EstimateCostDto,
   estimateCostSchema,
+  type OptOutDto,
+  optOutSchema,
   type SendEmailDto,
   sendEmailSchema,
   type SendSmsDto,
@@ -43,6 +45,12 @@ import { estimateSmsCost } from '../utils/sms-segment.util.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
+}
+
+function parsePositiveInt(raw: string | undefined, fallback: number): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
 @Controller('notifications')
@@ -123,7 +131,7 @@ export class NotificationsController {
     const principal = req.user!;
     return this.notificationsService.listDeliveryLogs(
       principal.tenantId,
-      limit ? Number.parseInt(limit, 10) : 50,
+      parsePositiveInt(limit, 50),
     );
   }
 
@@ -172,8 +180,8 @@ export class NotificationsController {
   ) {
     const principal = req.user!;
     return this.walletService.getLedgerHistory(principal.tenantId, {
-      page: page ? Number.parseInt(page, 10) : 1,
-      limit: limit ? Number.parseInt(limit, 10) : 20,
+      page: parsePositiveInt(page, 1),
+      limit: parsePositiveInt(limit, 20),
     });
   }
 
@@ -183,12 +191,11 @@ export class NotificationsController {
 
   @Post('opt-out')
   @HttpCode(HttpStatus.OK)
-  async addOptOut(
-    @Req() req: RequestWithPrincipal,
-    @Body() body: { recipient: string; reason?: string },
-  ) {
+  @RequireNotificationPermission('send')
+  async addOptOut(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
-    await this.abuseService.addOptOut(principal.tenantId, body.recipient, 'SMS', body.reason);
+    const dto = optOutSchema.parse(body) as OptOutDto;
+    await this.abuseService.addOptOut(principal.tenantId, dto.recipient, 'SMS', dto.reason);
     return { success: true, message: 'Recipient registered on opt-out suppression list' };
   }
 

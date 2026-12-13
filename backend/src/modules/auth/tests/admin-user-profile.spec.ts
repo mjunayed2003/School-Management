@@ -5,6 +5,13 @@ import type { TenantDbService } from '../../../core/database/tenant-db.service.j
 import type { FieldEncryptionService } from '../../../core/security/field-encryption/field-encryption.service.js';
 import type { TenantResolverService } from '../../../core/tenancy/tenant-resolver.service.js';
 import { AuthService } from '../auth.service.js';
+import {
+  adminSetTwoFactorSchema,
+  changePasswordSchema,
+  confirmTwoFactorSchema,
+  createCustomRoleSchema,
+  disableTwoFactorSchema,
+} from '../dto/auth.dto.js';
 import type { FakeMailService } from '../fake-mail.service.js';
 import type { LockoutService } from '../lockout.service.js';
 import type { PasswordService } from '../password.service.js';
@@ -177,5 +184,55 @@ describe('AuthService.getTenantUserFullProfile', () => {
         role: 'PRINCIPAL',
       }),
     ).rejects.toThrow(NotFoundException);
+  });
+});
+
+describe('Admin Users, Roles & 2FA Strict Schema Validation', () => {
+  it('rejects unknown fields and short role names in createCustomRoleSchema', () => {
+    expect(() =>
+      createCustomRoleSchema.parse({
+        name: 'Exam Coord',
+        permissionCodes: ['results.read'],
+        tenantId: TENANT_A,
+      }),
+    ).toThrow();
+    expect(() => createCustomRoleSchema.parse({ name: 'A', permissionCodes: [] })).toThrow();
+    expect(
+      createCustomRoleSchema.parse({
+        name: '  Exam Coordinator  ',
+        description: 'Manages exams',
+        permissionCodes: ['results.read'],
+      }),
+    ).toEqual({
+      name: 'Exam Coordinator',
+      description: 'Manages exams',
+      permissionCodes: ['results.read'],
+    });
+  });
+
+  it('rejects non-boolean enabled strings and unknown fields in adminSetTwoFactorSchema', () => {
+    expect(() => adminSetTwoFactorSchema.parse({ enabled: 'false' })).toThrow();
+    expect(() =>
+      adminSetTwoFactorSchema.parse({ enabled: true, targetUserId: TARGET_USER_ID }),
+    ).toThrow();
+    expect(adminSetTwoFactorSchema.parse({ enabled: false })).toEqual({ enabled: false });
+  });
+
+  it('rejects unknown fields (.strict()) in changePassword, confirmTwoFactor, and disableTwoFactor schemas', () => {
+    expect(() =>
+      changePasswordSchema.parse({
+        currentPassword: 'OldPassword1!',
+        newPassword: 'NewStrongPassword1!',
+        userId: TARGET_USER_ID,
+      }),
+    ).toThrow();
+    expect(() => confirmTwoFactorSchema.parse({ code: '123456', bypass: true })).toThrow();
+    expect(() =>
+      disableTwoFactorSchema.parse({
+        currentPassword: 'OldPassword1!',
+        code: '123456',
+        tenantId: TENANT_A,
+      }),
+    ).toThrow();
   });
 });

@@ -195,14 +195,14 @@ describe('Staff Dashboard Screens (Unit & Integration)', () => {
       try {
         renderWithUser(<ExamsPage />, teacherUser);
 
-        const markInputs = (await screen.findAllByPlaceholderText('0-100')) as HTMLInputElement[];
+        const markInputs = (await screen.findAllByPlaceholderText('0–100')) as HTMLInputElement[];
         expect(markInputs.length).toBeGreaterThan(0);
 
         // Attempt to enter 105 (> 100)
         fireEvent.change(markInputs[0]!, { target: { value: '105' } });
 
         const alert = screen.getByRole('alert');
-        expect(alert.textContent).toContain('প্রাপ্ত নম্বর অবশ্যই ০ হতে 100 এর মধ্যে হতে হবে');
+        expect(alert.textContent).toContain('প্রাপ্ত নম্বর অবশ্যই ০ থেকে ১০০ এর মধ্যে হতে হবে');
       } finally {
         getSpy.mockRestore();
       }

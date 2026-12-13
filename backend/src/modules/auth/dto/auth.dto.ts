@@ -93,31 +93,51 @@ export const resetPasswordSchema = z.object({
   newPassword: z.string().min(10, 'New password must be at least 10 characters long'),
 });
 
-export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z.string().min(10, 'New password must be at least 10 characters long'),
-});
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required'),
+    newPassword: z.string().min(10, 'New password must be at least 10 characters long'),
+  })
+  .strict();
 
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().optional(),
 });
 
-export const confirmTwoFactorSchema = z.object({
-  code: z
-    .string()
-    .length(6, 'TOTP code must be exactly 6 digits')
-    .regex(/^\d{6}$/, 'Code must contain only digits'),
-});
+export const confirmTwoFactorSchema = z
+  .object({
+    code: z
+      .string()
+      .length(6, 'TOTP code must be exactly 6 digits')
+      .regex(/^\d{6}$/, 'Code must contain only digits'),
+  })
+  .strict();
 
 export const verifyTwoFactorSchema = z.object({
   twoFactorToken: z.string().min(1, '2FA token is required'),
   code: z.string().min(6, 'Verification code or recovery code must be provided').trim(),
 });
 
-export const disableTwoFactorSchema = z.object({
-  currentPassword: z.string().min(1, 'Current password is required'),
-  code: z.string().min(6, 'Current TOTP code or recovery code is required').trim(),
-});
+export const disableTwoFactorSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required'),
+    code: z.string().min(6, 'Current TOTP code or recovery code is required').trim(),
+  })
+  .strict();
+
+export const createCustomRoleSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Role name must be at least 2 characters').max(80),
+    description: z.string().trim().max(255).optional(),
+    permissionCodes: z.array(z.string().trim().min(1).max(100)).max(200).default([]),
+  })
+  .strict();
+
+export const adminSetTwoFactorSchema = z
+  .object({
+    enabled: z.boolean(),
+  })
+  .strict();
 
 export type LoginDto = z.infer<typeof loginSchema>;
 export type CreateInvitationDto = z.infer<typeof createInvitationSchema>;
@@ -129,3 +149,5 @@ export type RefreshTokenDto = z.infer<typeof refreshTokenSchema>;
 export type ConfirmTwoFactorDto = z.infer<typeof confirmTwoFactorSchema>;
 export type VerifyTwoFactorDto = z.infer<typeof verifyTwoFactorSchema>;
 export type DisableTwoFactorDto = z.infer<typeof disableTwoFactorSchema>;
+export type CreateCustomRoleDto = z.infer<typeof createCustomRoleSchema>;
+export type AdminSetTwoFactorDto = z.infer<typeof adminSetTwoFactorSchema>;

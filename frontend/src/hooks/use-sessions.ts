@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { apiClient } from '../lib/api-client';
+import { apiClient, clearApiCache } from '../lib/api-client';
+
+const SESSIONS_ENDPOINT = '/api/v1/auth/sessions';
 
 export interface ActiveSession {
   id: string;
@@ -24,7 +26,7 @@ interface RawSessionRecord {
   isCurrent?: boolean;
 }
 
-function normalizeSessions(res: unknown): ActiveSession[] {
+export function normalizeSessions(res: unknown): ActiveSession[] {
   let list: RawSessionRecord[] = [];
   if (Array.isArray(res)) {
     list = res as RawSessionRecord[];
@@ -47,39 +49,49 @@ function normalizeSessions(res: unknown): ActiveSession[] {
   }));
 }
 
-export function useSessions() {
+export function useSessions(enabled = true) {
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(enabled);
   const [error, setError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   const fetchSessions = useCallback(async () => {
+    if (!enabled) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
       const data = await apiClient.get<{ sessions?: RawSessionRecord[] } | RawSessionRecord[]>(
-        '/api/auth/sessions',
+        SESSIONS_ENDPOINT,
       );
       setSessions(normalizeSessions(data));
     } catch (err: unknown) {
       setSessions([]);
-      setError((err as Error)?.message || 'সেশন তালিকা লোড করা সম্ভব হয়নি।');
+      setError((err as Error)?.message || 'সেশন তালিকা লোড করা সম্ভব হয়নি।');
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     void fetchSessions();
   }, [fetchSessions]);
 
+  const refresh = useCallback(async () => {
+    clearApiCache(SESSIONS_ENDPOINT);
+    await fetchSessions();
+  }, [fetchSessions]);
+
   const revokeSession = async (sessionId: string) => {
     setActionLoadingId(sessionId);
     try {
-      await apiClient.delete(`/api/auth/sessions/${sessionId}`);
+      await apiClient.delete(`${SESSIONS_ENDPOINT}/${sessionId}`);
+      clearApiCache(SESSIONS_ENDPOINT);
       setSessions((prev) => prev.filter((s) => s.id !== sessionId));
     } catch (err: unknown) {
-      throw new Error((err as Error)?.message || 'সেশন বাতিল করতে ব্যর্থ হয়েছে।');
+      throw new Error((err as Error)?.message || 'সেশন বাতিল করতে ব্যর্থ হয়েছে।');
     } finally {
       setActionLoadingId(null);
     }
@@ -89,10 +101,11 @@ export function useSessions() {
     setActionLoadingId('all-other');
     try {
       const otherIds = sessions.filter((s) => !s.isCurrent).map((s) => s.id);
-      await Promise.all(otherIds.map((id) => apiClient.delete(`/api/auth/sessions/${id}`)));
+      await Promise.all(otherIds.map((id) => apiClient.delete(`${SESSIONS_ENDPOINT}/${id}`)));
+      clearApiCache(SESSIONS_ENDPOINT);
       setSessions((prev) => prev.filter((s) => s.isCurrent));
     } catch (err: unknown) {
-      throw new Error((err as Error)?.message || 'অন্যান্য সেশন বাতিল করতে ব্যর্থ হয়েছে।');
+      throw new Error((err as Error)?.message || 'অন্যান্য সেশন বাতিল করতে ব্যর্থ হয়েছে।');
     } finally {
       setActionLoadingId(null);
     }
@@ -103,7 +116,7 @@ export function useSessions() {
     isLoading,
     error,
     actionLoadingId,
-    refresh: fetchSessions,
+    refresh,
     revokeSession,
     revokeAllOtherSessions,
   };

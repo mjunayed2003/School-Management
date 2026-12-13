@@ -15,7 +15,7 @@ export class IntegrationsApiPublicApi {
   async dispatchWebhookEvent(
     tenantId: string,
     eventType: WebhookEventType,
-    data: Record<string, any>,
+    data: Record<string, unknown>,
   ): Promise<number> {
     return this.dispatcherService.dispatchEvent(tenantId, eventType, data);
   }
@@ -23,11 +23,7 @@ export class IntegrationsApiPublicApi {
   /**
    * Verifies an incoming webhook signature against the replay window and shared secret.
    */
-  verifyWebhookSignature(
-    signatureHeader: string,
-    payloadJson: string,
-    secret: string,
-  ): boolean {
+  verifyWebhookSignature(signatureHeader: string, payloadJson: string, secret: string): boolean {
     return this.dispatcherService.verifySignature(signatureHeader, payloadJson, secret);
   }
 }

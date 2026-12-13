@@ -248,6 +248,21 @@ export class WebhookDispatcherService {
           failureCount: dto.isActive === true ? 0 : endpoint.failureCount,
           disabledAt: dto.isActive === true ? null : endpoint.disabledAt,
         },
+        select: {
+          id: true,
+          url: true,
+          events: true,
+          isActive: true,
+          isSandbox: true,
+          description: true,
+          failureCount: true,
+          disabledAt: true,
+          disabledReason: true,
+          lastSuccessAt: true,
+          lastFailureAt: true,
+          createdAt: true,
+          branchId: true,
+        },
       });
 
       await this.auditService.record(tx, {
@@ -286,6 +301,7 @@ export class WebhookDispatcherService {
           branchId: true,
         },
         orderBy: { createdAt: 'desc' },
+        take: 200, // hard cap: lists are never unbounded
       });
     });
   }
@@ -368,6 +384,63 @@ export class WebhookDispatcherService {
       }
 
       return matchingEndpoints.length;
+    });
+  }
+
+  /**
+   * Dispatches a targeted test event to a single tenant-owned webhook endpoint.
+   */
+  async sendTestEvent(
+    tenantId: string,
+    endpointId: string,
+    eventType: WebhookEventType,
+  ): Promise<number> {
+    const eventId = crypto.randomUUID();
+    const timestampStr = new Date().toISOString();
+    const payload: WebhookDeliveryPayload = {
+      id: eventId,
+      event: eventType,
+      tenantId,
+      timestamp: timestampStr,
+      data: {
+        testPing: true,
+        endpointId,
+        message: 'This is a test webhook delivery from Smart Campus Management Platform',
+        timestamp: timestampStr,
+      },
+    };
+    const payloadJson = JSON.stringify(payload);
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const endpoint = await tx.webhookEndpoint.findUnique({
+        where: { id: endpointId },
+      });
+
+      if (!endpoint || endpoint.tenantId !== tenantId) {
+        throw new NotFoundException('Webhook endpoint not found');
+      }
+
+      if (!endpoint.isActive) {
+        throw new BadRequestException('Cannot send a test event to a disabled webhook endpoint');
+      }
+
+      const delivery = await tx.webhookDelivery.create({
+        data: {
+          tenantId,
+          endpointId: endpoint.id,
+          eventId,
+          eventType,
+          payload: payload as unknown as Prisma.InputJsonValue,
+          attemptNumber: 1,
+          status: WebhookDeliveryStatus.PENDING,
+        },
+      });
+
+      this.executeDelivery(tx, endpoint, delivery.id, payloadJson).catch((err) => {
+        appLogger.error({ err, endpointId: endpoint.id }, 'Async test webhook delivery error');
+      });
+
+      return 1;
     });
   }
 

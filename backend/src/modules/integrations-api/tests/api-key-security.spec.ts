@@ -1,12 +1,12 @@
 import {
   ForbiddenException,
   HttpException,
-  HttpStatus,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiKeyAuthService } from '../services/api-key-auth.service.js';
+import { ApiKeysController } from '../controllers/api-keys.controller.js';
 import { ApiKeyGuard } from '../guards/api-key.guard.js';
 import { RestrictedDataInterceptor } from '../guards/restricted-data.interceptor.js';
 import { of } from 'rxjs';
@@ -34,11 +34,7 @@ describe('API Key Authentication, Scopes & Security Isolation Tests', () => {
       get: vi.fn().mockReturnValue({ unwrap: () => MASTER_PEPPER }),
     };
 
-    authService = new ApiKeyAuthService(
-      mockTenantDb,
-      mockAuditService,
-      mockConfigService,
-    );
+    authService = new ApiKeyAuthService(mockTenantDb, mockAuditService, mockConfigService);
   });
 
   describe('1. Key Generation, Hashing & Display Rules', () => {
@@ -144,7 +140,10 @@ describe('API Key Authentication, Scopes & Security Isolation Tests', () => {
       });
 
       await expect(
-        authService.validateApiKey('sc_live_0123456789abcdef0123456789abcdef0123456789abcdef', '127.0.0.1'),
+        authService.validateApiKey(
+          'sc_live_0123456789abcdef0123456789abcdef0123456789abcdef',
+          '127.0.0.1',
+        ),
       ).rejects.toThrow(UnauthorizedException);
     });
 
@@ -171,9 +170,9 @@ describe('API Key Authentication, Scopes & Security Isolation Tests', () => {
         });
       });
 
-      await expect(
-        authService.validateApiKey(plaintext, '127.0.0.1'),
-      ).rejects.toThrow(UnauthorizedException);
+      await expect(authService.validateApiKey(plaintext, '127.0.0.1')).rejects.toThrow(
+        UnauthorizedException,
+      );
     });
   });
 
@@ -204,9 +203,9 @@ describe('API Key Authentication, Scopes & Security Isolation Tests', () => {
       expect(principal.tenantId).toBe(TENANT_A);
 
       // Unauthorized IP: 203.0.113.99 -> 403 Forbidden
-      await expect(
-        authService.validateApiKey(plaintext, '203.0.113.99'),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(authService.validateApiKey(plaintext, '203.0.113.99')).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('enforces rate limits per key, returning 429 Too Many Requests when RPM is exceeded', async () => {
@@ -235,7 +234,9 @@ describe('API Key Authentication, Scopes & Security Isolation Tests', () => {
       // Request 2: OK
       await expect(authService.validateApiKey(plaintext, '127.0.0.1')).resolves.toBeDefined();
       // Request 3: Exceeded -> 429 Too Many Requests
-      await expect(authService.validateApiKey(plaintext, '127.0.0.1')).rejects.toThrow(HttpException);
+      await expect(authService.validateApiKey(plaintext, '127.0.0.1')).rejects.toThrow(
+        HttpException,
+      );
     });
   });
 
@@ -350,8 +351,57 @@ describe('API Key Authentication, Scopes & Security Isolation Tests', () => {
 
       // Tenant B attempts to revoke Tenant A's key
       await expect(
-        authService.revokeApiKey(TENANT_B, USER_ID, 'key-of-tenant-a', { reason: 'Unauthorized revoke' }),
+        authService.revokeApiKey(TENANT_B, USER_ID, 'key-of-tenant-a', {
+          reason: 'Unauthorized revoke',
+        }),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('5. Controller Authorization, Strict Validation & Bounded Listing', () => {
+    const principal = (role: string, permissions: string[] = []) =>
+      ({ user: { tenantId: TENANT_A, userId: USER_ID, role, permissions } }) as any;
+
+    it('rejects TEACHER without apikey.manage on every endpoint (403)', async () => {
+      const controller = new ApiKeysController(authService);
+      const req = principal('TEACHER');
+      await expect(controller.listApiKeys(req)).rejects.toThrow(ForbiddenException);
+      await expect(
+        controller.createApiKey({ name: 'abc', scopes: ['students:read'] }, req),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(controller.revokeApiKey(USER_ID, {}, req)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects unknown fields and unknown scopes on create (strict allowlist schema)', async () => {
+      const controller = new ApiKeysController(authService);
+      const req = principal('ADMIN');
+      await expect(
+        controller.createApiKey(
+          { name: 'Gate', scopes: ['students:read'], tenantId: TENANT_B },
+          req,
+        ),
+      ).rejects.toThrow();
+      await expect(
+        controller.createApiKey({ name: 'Gate', scopes: ['platform:admin'] }, req),
+      ).rejects.toThrow();
+      expect(mockTenantDb.run).not.toHaveBeenCalled();
+    });
+
+    it('lists keys scoped to the caller tenant, capped, and never selects keyHash', async () => {
+      let findManyArgs: any;
+      const mockTx = {
+        apiKey: {
+          findMany: vi.fn().mockImplementation((args) => {
+            findManyArgs = args;
+            return Promise.resolve([]);
+          }),
+        },
+      };
+      mockTenantDb.run.mockImplementation(async (_t: string, fn: any) => fn(mockTx));
+      await authService.listApiKeys(TENANT_A);
+      expect(findManyArgs.where).toEqual({ tenantId: TENANT_A });
+      expect(findManyArgs.take).toBe(200);
+      expect(findManyArgs.select.keyHash).toBeUndefined();
     });
   });
 });

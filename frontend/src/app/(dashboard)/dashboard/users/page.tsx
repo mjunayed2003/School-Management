@@ -1,100 +1,74 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Can } from '@/components/auth/can';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  LockIcon,
+  ShieldCheckIcon,
+  XIcon,
+} from '@/components/ui/icons';
+import { apiClient, clearApiCache } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
-import { Button, Input, Select, Modal } from '@/components/ui/index';
-import { CheckIcon, LockIcon, XIcon } from '@/components/ui/icons';
-import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { AuditLogTab } from './_components/AuditLogTab';
+import { InviteUserModal, type InviteUserPayload } from './_components/InviteUserModal';
+import { RolesEditorTab, type CreateRolePayload } from './_components/RolesEditorTab';
+import { UsersTableTab } from './_components/UsersTableTab';
 import { UserProfileModal } from './_components/user-profile-modal';
-
-type UserTab = 'users' | 'roles' | 'audit';
-
-interface UserListItem {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-  twoFactorEnrolled: boolean;
-  status: 'ACTIVE' | 'INVITED' | 'SUSPENDED' | 'INACTIVE';
-  isInvitation?: boolean;
-}
-
-interface RoleItem {
-  id: string;
-  name: string;
-  description: string;
-  isSystem: boolean;
-  permissions: string[];
-}
-
-interface AuditLogEntry {
-  id: string;
-  action: string;
-  entityName: string;
-  actorEmail: string;
-  actorRole: string;
-  ipAddress: string;
-  timestamp: string;
-  diffSummary: string;
-}
-
-const DEFAULT_ASSIGNABLE_PERMISSIONS = [
-  'academic.read',
-  'academic.manage',
-  'student.read',
-  'student.create',
-  'student.update',
-  'attendance.read',
-  'attendance.mark',
-  'invoice.read',
-  'payment.collect',
-  'results.read',
-  'results.publish',
-  'notification.read',
-  'security.manage',
-];
+import {
+  ADMIN_ROLES_ENDPOINT,
+  ADMIN_USERS_ENDPOINT,
+  AUDIT_LOGS_ENDPOINT,
+  CARD_CLASS,
+  DEFAULT_ASSIGNABLE_PERMISSIONS,
+  OUTLINE_BTN_CLASS,
+  PRIMARY_BTN_CLASS,
+  REQUIRED_PERMISSION,
+  extractErrorMessage,
+  type AuditLogEntry,
+  type RoleItem,
+  type UserListItem,
+  type UserTab,
+} from './_components/types';
 
 export default function UsersAndRolesPage() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { bi } = useDashboardI18n();
+  const biRef = useRef(bi);
+  biRef.current = bi;
+
+  const canManage = hasPermission(REQUIRED_PERMISSION);
+
   const [activeTab, setActiveTab] = useState<UserTab>('users');
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(canManage);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // 1. User Management State
   const [users, setUsers] = useState<UserListItem[]>([]);
-  const [userSearch, setUserSearch] = useState('');
-  const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
+  const [roles, setRoles] = useState<RoleItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
-  // Invite Modal
+  const [viewingProfileUserId, setViewingProfileUserId] = useState<string | null>(null);
   const [showInviteModal, setShowInviteModal] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [invitePhone, setInvitePhone] = useState('');
-  const [inviteRole, setInviteRole] = useState('TEACHER');
   const [isInviting, setIsInviting] = useState(false);
   const [lastInviteLink, setLastInviteLink] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [isSavingRole, setIsSavingRole] = useState(false);
 
-  // 2. Custom Role Editor State
   const actorPermissions =
     user?.permissions && user.permissions.length > 0
       ? user.permissions
       : DEFAULT_ASSIGNABLE_PERMISSIONS;
-  const [roles, setRoles] = useState<RoleItem[]>([]);
-  const [customRoleName, setCustomRoleName] = useState('');
-  const [customRoleDescription, setCustomRoleDescription] = useState('');
-  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
-  const [isSavingRole, setIsSavingRole] = useState(false);
-
-  // 3. Audit Log Viewer State
-  const [auditFilterAction, setAuditFilterAction] = useState('');
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const loadAllData = useCallback(async () => {
+    if (!canManage) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setErrorMessage(null);
     setErrorRequestId(null);
@@ -115,8 +89,8 @@ export default function UsersAndRolesPage() {
             email: string;
             role: string;
           }>;
-        }>('/api/v1/auth/admin/users'),
-        apiClient.get<RoleItem[]>('/api/v1/auth/admin/roles'),
+        }>(ADMIN_USERS_ENDPOINT),
+        apiClient.get<RoleItem[]>(ADMIN_ROLES_ENDPOINT),
         apiClient.get<
           | Array<{
               id: string;
@@ -146,7 +120,7 @@ export default function UsersAndRolesPage() {
                 summary?: string;
               }>;
             }
-        >('/api/v1/audit-logs?limit=50'),
+        >(AUDIT_LOGS_ENDPOINT),
       ]);
 
       if (usersRes.status === 'fulfilled') {
@@ -156,7 +130,7 @@ export default function UsersAndRolesPage() {
         }));
         const pendingInvites: UserListItem[] = (usersRes.value.invitations ?? []).map((inv) => ({
           id: inv.id,
-          name: bi('Pending Invitation', 'অপেক্ষমান আমন্ত্রণ'),
+          name: biRef.current('Pending Invitation', 'অপেক্ষমান আমন্ত্রণ'),
           email: inv.email,
           role: inv.role,
           twoFactorEnrolled: false,
@@ -166,11 +140,12 @@ export default function UsersAndRolesPage() {
         setUsers([...activeUsers, ...pendingInvites]);
       } else {
         setUsers([]);
-        const err = usersRes.reason;
-        if (err instanceof ApiClientError) {
-          setErrorMessage(err.userMessage || err.message);
-          setErrorRequestId(err.requestId || null);
-        }
+        const parsed = extractErrorMessage(
+          usersRes.reason,
+          biRef.current('Failed to load users.', 'ব্যবহারকারী লোড করতে ব্যর্থ হয়েছে।'),
+        );
+        setErrorMessage(parsed.message);
+        setErrorRequestId(parsed.requestId);
       }
 
       if (rolesRes.status === 'fulfilled') {
@@ -202,11 +177,17 @@ export default function UsersAndRolesPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [bi]);
+  }, [canManage]);
 
   useEffect(() => {
     void loadAllData();
   }, [loadAllData]);
+
+  const reloadFresh = async () => {
+    clearApiCache('/api/v1/auth/admin');
+    clearApiCache('/api/v1/audit-logs');
+    await loadAllData();
+  };
 
   const handleToggleTwoFactor = async (targetUser: UserListItem) => {
     if (targetUser.isInvitation) return;
@@ -222,6 +203,8 @@ export default function UsersAndRolesPage() {
           item.id === targetUser.id ? { ...item, twoFactorEnrolled: newStatus } : item,
         ),
       );
+      clearApiCache('/api/v1/auth/admin');
+      clearApiCache('/api/v1/audit-logs');
       setSuccessMessage(
         bi(
           `2-Factor Authentication has been ${newStatus ? 'enabled' : 'disabled'} for ${targetUser.name}.`,
@@ -229,40 +212,26 @@ export default function UsersAndRolesPage() {
         ),
       );
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage || err.message);
-        setErrorRequestId(err.requestId || null);
-      } else {
-        setErrorMessage(
-          bi(
-            'Unable to update 2-Factor Authentication status',
-            '২-ফ্যাক্টর অথেন্টিকেশন স্ট্যাটাস পরিবর্তন করা সম্ভব হয়নি',
-          ),
-        );
-      }
+      const parsed = extractErrorMessage(
+        err,
+        bi(
+          'Unable to update 2-Factor Authentication status',
+          '২-ফ্যাক্টর অথেন্টিকেশন স্ট্যাটাস পরিবর্তন করা সম্ভব হয়নি',
+        ),
+      );
+      setErrorMessage(parsed.message);
+      setErrorRequestId(parsed.requestId);
     }
   };
 
-  const handleTogglePermission = (perm: string) => {
-    setSelectedPermissions((prev) =>
-      prev.includes(perm) ? prev.filter((p) => p !== perm) : [...prev, perm],
-    );
-  };
-
-  const handleInviteUser = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleInviteUser = async (payload: InviteUserPayload): Promise<boolean> => {
     setIsInviting(true);
     setErrorMessage(null);
     setErrorRequestId(null);
-
     try {
       const res = await apiClient.post<{
         invitation?: { id?: string; email?: string; invitationToken?: string };
-      }>('/api/v1/auth/invitations', {
-        email: inviteEmail.trim(),
-        ...(invitePhone.trim() ? { phone: invitePhone.trim() } : {}),
-        role: inviteRole,
-      });
+      }>('/api/v1/auth/invitations', payload);
 
       const token = res?.invitation?.invitationToken;
       if (token && typeof window !== 'undefined') {
@@ -272,65 +241,52 @@ export default function UsersAndRolesPage() {
 
       setSuccessMessage(
         bi(
-          `Invitation created for "${inviteEmail.trim()}" (${inviteRole})! Share the activation link below.`,
-          `"${inviteEmail.trim()}" (${inviteRole})-এর জন্য আমন্ত্রণপত্র তৈরি হয়েছে! নিচের লিংকটি শেয়ার করুন।`,
+          `Invitation created for "${payload.email}" (${payload.role})! Share the activation link below.`,
+          `"${payload.email}" (${payload.role})-এর জন্য আমন্ত্রণপত্র তৈরি হয়েছে! নিচের লিংকটি শেয়ার করুন।`,
         ),
       );
       setShowInviteModal(false);
-      setInviteEmail('');
-      setInvitePhone('');
-      await loadAllData();
-    } catch (err: unknown) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage || err.message);
-        setErrorRequestId(err.requestId || null);
-      } else {
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : bi('Failed to send invitation.', 'আমন্ত্রণপত্র পাঠাতে ব্যর্থ হয়েছে।'),
-        );
-      }
+      await reloadFresh();
+      return true;
+    } catch (err) {
+      const parsed = extractErrorMessage(
+        err,
+        bi('Failed to send invitation.', 'আমন্ত্রণপত্র পাঠাতে ব্যর্থ হয়েছে।'),
+      );
+      setErrorMessage(parsed.message);
+      setErrorRequestId(parsed.requestId);
+      return false;
     } finally {
       setIsInviting(false);
     }
   };
 
-  const handleSaveCustomRole = async () => {
-    if (!customRoleName.trim()) {
+  const handleSaveCustomRole = async (payload: CreateRolePayload): Promise<boolean> => {
+    if (!payload.name) {
       setErrorMessage(bi('Please enter a custom role name', 'কাস্টম রোলের নাম প্রদান করুন'));
-      return;
+      return false;
     }
     setIsSavingRole(true);
     setErrorMessage(null);
     setErrorRequestId(null);
     try {
-      const created = await apiClient.post<RoleItem>('/api/v1/auth/admin/roles', {
-        name: customRoleName.trim(),
-        ...(customRoleDescription.trim() ? { description: customRoleDescription.trim() } : {}),
-        permissionCodes: selectedPermissions,
-      });
+      const created = await apiClient.post<RoleItem>(ADMIN_ROLES_ENDPOINT, payload);
       setSuccessMessage(
         bi(
           `Custom role "${created.name}" (${created.permissions.length} permissions) saved successfully.`,
-          `কাস্টম রোল "${created.name}" (${created.permissions.length} টি পারমিশন সহ) সফলভাবে সংরক্ষিত হয়েছে।`,
+          `কাস্টম রোল "${created.name}" (${created.permissions.length} টি পারমিশন সহ) সফলভাবে সংরক্ষিত হয়েছে।`,
         ),
       );
-      setCustomRoleName('');
-      setCustomRoleDescription('');
-      setSelectedPermissions([]);
-      await loadAllData();
+      await reloadFresh();
+      return true;
     } catch (err) {
-      if (err instanceof ApiClientError) {
-        setErrorMessage(err.userMessage || err.message);
-        setErrorRequestId(err.requestId || null);
-      } else {
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : bi('Failed to save custom role.', 'কাস্টম রোল সংরক্ষণ করতে ব্যর্থ হয়েছে।'),
-        );
-      }
+      const parsed = extractErrorMessage(
+        err,
+        bi('Failed to save custom role.', 'কাস্টম রোল সংরক্ষণ করতে ব্যর্থ হয়েছে।'),
+      );
+      setErrorMessage(parsed.message);
+      setErrorRequestId(parsed.requestId);
+      return false;
     } finally {
       setIsSavingRole(false);
     }
@@ -338,13 +294,16 @@ export default function UsersAndRolesPage() {
 
   return (
     <Can
-      permission="security.manage"
+      permission={REQUIRED_PERMISSION}
       fallback={
-        <div className="p-8 text-center bg-white rounded-xl border border-slate-200">
-          <p className="text-rose-600 font-bold text-base">
+        <div className={`${CARD_CLASS} p-8 text-center space-y-2`}>
+          <div className="mx-auto w-10 h-10 bg-slate-100 flex items-center justify-center">
+            <LockIcon className="w-5 h-5 text-slate-600" />
+          </div>
+          <h1 className="text-base font-bold text-slate-900">
             {bi('Access Restricted', 'প্রবেশাধিকার সংরক্ষিত')}
-          </p>
-          <p className="text-slate-500 text-xs mt-1">
+          </h1>
+          <p className="text-slate-500 text-xs">
             {bi(
               'Your account does not have permission to view users and security audits.',
               'ব্যবহারকারী ও নিরাপত্তা অডিট দেখার অনুমতি আপনার অ্যাকাউন্টে নেই।',
@@ -353,64 +312,81 @@ export default function UsersAndRolesPage() {
         </div>
       }
     >
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              {bi('Users, Roles & Security Audit', 'ব্যবহারকারী, রোল ও নিরাপত্তা অডিট')}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              {bi(
-                'User invitations, scoped permission role editor, and centralized audit logs',
-                'ব্যবহারকারী আমন্ত্রণ, নিয়ন্ত্রিত পারমিশন রোল এডিটর ও কেন্দ্রীয় অডিট লগ',
-              )}
-            </p>
+      <div className="space-y-5">
+        <div
+          className={`${CARD_CLASS} p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+        >
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 bg-[#EDF7EE] border border-[#2E7D32]/20 flex items-center justify-center shrink-0">
+              <ShieldCheckIcon className="w-5 h-5 text-[#2E7D32]" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">
+                {bi('Users, Roles & Security Audit', 'ব্যবহারকারী, রোল ও নিরাপত্তা অডিট')}
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {bi(
+                  'User invitations, scoped permission role editor, and centralized audit logs',
+                  'ব্যবহারকারী আমন্ত্রণ, নিয়ন্ত্রিত পারমিশন রোল এডিটর ও কেন্দ্রীয় অডিট লগ',
+                )}
+              </p>
+            </div>
           </div>
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void loadAllData()}
+            onClick={() => void reloadFresh()}
             disabled={isLoading}
+            className={OUTLINE_BTN_CLASS}
           >
             {isLoading ? bi('Refreshing...', 'লোড হচ্ছে...') : bi('Refresh', 'রিফ্রেশ')}
-          </Button>
+          </button>
         </div>
 
-        {errorMessage && (
+        {errorMessage ? (
           <div
             role="alert"
-            className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm space-y-1"
+            className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between"
           >
-            <p className="font-semibold">{errorMessage}</p>
-            {errorRequestId && (
-              <p className="text-[11px] font-mono text-rose-600">
-                {bi('Request ID:', 'অনুরোধ আইডি (Request ID):')} {errorRequestId}
-              </p>
-            )}
+            <div className="flex items-start gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">{errorMessage}</p>
+                {errorRequestId ? (
+                  <p className="text-[11px] font-mono text-red-600">
+                    {bi('Request ID:', 'অনুরোধ আইডি:')} {errorRequestId}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <button type="button" onClick={() => setErrorMessage(null)} aria-label="Dismiss">
+              <XIcon className="w-4 h-4" />
+            </button>
           </div>
-        )}
+        ) : null}
 
-        {successMessage && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-medium space-y-2">
+        {successMessage ? (
+          <div className="p-3 bg-[#EDF7EE] border border-[#2E7D32]/30 text-[#2E7D32] text-xs font-medium space-y-2">
             <div className="flex items-center justify-between">
-              <p>{successMessage}</p>
+              <div className="flex items-center gap-2">
+                <CheckCircleIcon className="w-4 h-4 shrink-0" />
+                <p>{successMessage}</p>
+              </div>
               <button
                 type="button"
                 onClick={() => setSuccessMessage(null)}
-                className="text-emerald-600 hover:text-emerald-900 ml-3 inline-flex items-center"
                 aria-label={bi('Dismiss', 'বন্ধ করুন')}
               >
                 <XIcon className="w-4 h-4" />
               </button>
             </div>
-            {lastInviteLink && (
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-emerald-200">
+            {lastInviteLink ? (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-2 border-t border-[#2E7D32]/20">
                 <input
                   type="text"
                   readOnly
                   value={lastInviteLink}
-                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 font-mono text-xs text-slate-800"
+                  data-testid="invite-link-input"
+                  className="flex-1 px-2.5 py-1.5 rounded-none bg-white border border-[#2E7D32]/30 font-mono text-xs text-slate-800"
                 />
                 <div className="flex items-center gap-2 shrink-0">
                   <button
@@ -419,12 +395,12 @@ export default function UsersAndRolesPage() {
                       void navigator.clipboard?.writeText(lastInviteLink);
                       setCopiedInvite(true);
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                    className={PRIMARY_BTN_CLASS}
                   >
                     {copiedInvite ? (
                       <span className="inline-flex items-center gap-1">
                         <CheckIcon className="w-3.5 h-3.5" />
-                        {bi('Copied', 'কপি হয়েছে')}
+                        {bi('Copied', 'কপি হয়েছে')}
                       </span>
                     ) : (
                       bi('Copy Link', 'লিংক কপি করুন')
@@ -434,24 +410,24 @@ export default function UsersAndRolesPage() {
                     href={lastInviteLink}
                     target="_blank"
                     rel="noreferrer"
-                    className="px-3 py-1.5 rounded-lg border border-emerald-400 bg-white hover:bg-emerald-100 text-emerald-900 text-xs font-semibold"
+                    className={OUTLINE_BTN_CLASS}
                   >
                     {bi('Open Link', 'লিংক খুলুন')}
                   </a>
                 </div>
               </div>
-            )}
+            ) : null}
           </div>
-        )}
+        ) : null}
 
         {/* Navigation Tabs */}
-        <div className="flex border-b border-slate-200 overflow-x-auto no-scrollbar space-x-2 rtl:space-x-reverse pb-1">
+        <div className="flex border-b border-slate-200 overflow-x-auto gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('users')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+            className={`px-4 py-2.5 text-xs font-semibold rounded-none transition-colors whitespace-nowrap ${
               activeTab === 'users'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                ? 'bg-[#EDF7EE] text-[#2E7D32] border-b-2 border-[#2E7D32]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -460,9 +436,9 @@ export default function UsersAndRolesPage() {
           <button
             type="button"
             onClick={() => setActiveTab('roles')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+            className={`px-4 py-2.5 text-xs font-semibold rounded-none transition-colors whitespace-nowrap ${
               activeTab === 'roles'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                ? 'bg-[#EDF7EE] text-[#2E7D32] border-b-2 border-[#2E7D32]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -471,9 +447,9 @@ export default function UsersAndRolesPage() {
           <button
             type="button"
             onClick={() => setActiveTab('audit')}
-            className={`px-4 py-2 text-xs sm:text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap min-h-[44px] ${
+            className={`px-4 py-2.5 text-xs font-semibold rounded-none transition-colors whitespace-nowrap ${
               activeTab === 'audit'
-                ? 'border-b-2 border-brand-primary text-brand-primary font-bold bg-white'
+                ? 'bg-[#EDF7EE] text-[#2E7D32] border-b-2 border-[#2E7D32]'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -484,419 +460,37 @@ export default function UsersAndRolesPage() {
           </button>
         </div>
 
-        {/* Tab 1: Staff & Users */}
-        {activeTab === 'users' && (
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="text-base font-bold text-slate-900">
-                {bi('Registered & Invited Users', 'নিবন্ধিত ও আমন্ত্রিত ব্যবহারকারী তালিকা')}
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="search"
-                  value={userSearch}
-                  onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder={bi('Search by name, email or role...', 'নাম, ইমেইল বা রোল খুঁজুন...')}
-                  className="px-3 py-1.5 text-xs border border-slate-300 bg-white text-slate-900 w-56"
-                />
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  onClick={() => setShowInviteModal(true)}
-                >
-                  {bi('+ Invite User', '+ ব্যবহারকারী আমন্ত্রণ জানান')}
-                </Button>
-              </div>
-            </div>
+        {activeTab === 'users' ? (
+          <UsersTableTab
+            users={users}
+            isLoading={isLoading}
+            bi={bi}
+            onOpenInvite={() => setShowInviteModal(true)}
+            onViewProfile={setViewingProfileUserId}
+            onToggleTwoFactor={(u) => void handleToggleTwoFactor(u)}
+          />
+        ) : null}
 
-            <div className="overflow-x-auto">
-              {isLoading ? (
-                <p className="py-8 text-center text-xs text-slate-500">
-                  {bi('Loading users...', 'ব্যবহারকারী লোড হচ্ছে...')}
-                </p>
-              ) : users.length === 0 ? (
-                <p className="py-8 text-center text-xs text-slate-500">
-                  {bi('No staff accounts found.', 'কোনো স্টাফ অ্যাকাউন্ট পাওয়া যায়নি।')}
-                </p>
-              ) : (
-                <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
-                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                    <tr>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('Name & Email', 'নাম ও ইমেইল')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('Assigned Role', 'বরাদ্দকৃত রোল')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold text-center">
-                        {bi('2-Step Verification (2FA)', '২-স্টেপ ভেরিফিকেশন (2FA)')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold">{bi('Status', 'স্ট্যাটাস')}</th>
-                      <th className="py-2.5 px-4 font-semibold text-right">
-                        {bi('Actions', 'অ্যাকশন')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {users
-                      .filter((u) => {
-                        const q = userSearch.trim().toLowerCase();
-                        if (!q) return true;
-                        return [u.name, u.email, u.role, u.status]
-                          .join(' ')
-                          .toLowerCase()
-                          .includes(q);
-                      })
-                      .map((u) => (
-                        <tr key={u.id} className="hover:bg-slate-50/50">
-                          <td className="py-2.5 px-4">
-                            {u.isInvitation ? (
-                              <p className="font-semibold text-slate-900">{u.name}</p>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setViewingProfileUserId(u.id)}
-                                className="font-semibold text-slate-900 hover:text-[#2E7D32] hover:underline text-left cursor-pointer"
-                              >
-                                {u.name}
-                              </button>
-                            )}
-                            <p className="text-xs text-slate-500 font-mono">{u.email}</p>
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <span className="font-mono font-semibold text-brand-primary bg-brand-primary/10 px-2 py-0.5 rounded text-xs">
-                              {u.role}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4 text-center">
-                            <span
-                              className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
-                                u.twoFactorEnrolled
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                  : 'bg-slate-100 text-slate-600 border-slate-200'
-                              }`}
-                            >
-                              {u.twoFactorEnrolled ? (
-                                <span className="inline-flex items-center gap-1">
-                                  <CheckIcon className="w-3 h-3" />
-                                  {bi('Active (On)', 'সক্রিয় (অন)')}
-                                </span>
-                              ) : (
-                                bi('Inactive (Off)', 'নিষ্ক্রিয় (অফ)')
-                              )}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <span
-                              className={`text-[11px] font-bold px-2 py-0.5 rounded ${
-                                u.status === 'ACTIVE'
-                                  ? 'bg-emerald-100 text-emerald-900'
-                                  : 'bg-slate-100 text-slate-800'
-                              }`}
-                            >
-                              {u.status}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4 text-right">
-                            {u.isInvitation ? (
-                              <span className="text-[11px] text-slate-400">
-                                {bi('Awaiting signup', 'নিবন্ধনের অপেক্ষায়')}
-                              </span>
-                            ) : (
-                              <div className="inline-flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setViewingProfileUserId(u.id)}
-                                  className="text-[11px] px-2.5 py-1 font-bold border border-[#2E7D32] text-[#2E7D32] bg-white hover:bg-[#2E7D32] hover:text-white transition-colors cursor-pointer"
-                                >
-                                  {bi('View Profile', 'প্রোফাইল দেখুন')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleToggleTwoFactor(u)}
-                                  className={`text-[11px] px-2.5 py-1 font-bold border transition-colors cursor-pointer ${
-                                    u.twoFactorEnrolled
-                                      ? 'border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100'
-                                      : 'border-emerald-200 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-                                  }`}
-                                >
-                                  {u.twoFactorEnrolled
-                                    ? bi('Disable 2FA', '২FA বন্ধ করুন')
-                                    : bi('Enable 2FA', '২FA চালু করুন')}
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        )}
+        {activeTab === 'roles' ? (
+          <RolesEditorTab
+            roles={roles}
+            actorPermissions={actorPermissions}
+            isSavingRole={isSavingRole}
+            bi={bi}
+            onSaveRole={handleSaveCustomRole}
+          />
+        ) : null}
 
-        {/* Tab 2: Custom Role Editor */}
-        {activeTab === 'roles' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-6">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  {bi(
-                    'Create Custom Role & Permission Matrix',
-                    'কাস্টম রোল তৈরি ও পারমিশন ম্যাট্রিক্স',
-                  )}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                  <LockIcon className="w-3.5 h-3.5 text-[#2E7D32] shrink-0" />
-                  <span>
-                    {bi(
-                      'Security Rule: You can only grant permissions that you possess yourself.',
-                      'নিরাপত্তা নিয়ম: আপনি শুধুমাত্র নিজের অর্জিত পারমিশনসমূহ অন্য কাস্টম রোলে বরাদ্দ করতে পারেন।',
-                    )}
-                  </span>
-                </p>
-              </div>
+        {activeTab === 'audit' ? <AuditLogTab auditLogs={auditLogs} bi={bi} /> : null}
 
-              <div className="space-y-4">
-                <Input
-                  label={bi('Custom Role Name', 'কাস্টম রোলের নাম')}
-                  value={customRoleName}
-                  onChange={(e) => setCustomRoleName(e.target.value)}
-                  placeholder={bi(
-                    'e.g., Senior Math Teacher & Exam Assistant',
-                    'যেমন: সিনিয়র গণিত শিক্ষক ও পরীক্ষা সহকারী',
-                  )}
-                  required
-                />
-                <Input
-                  label={bi('Role Description', 'রোলের বিবরণ')}
-                  value={customRoleDescription}
-                  onChange={(e) => setCustomRoleDescription(e.target.value)}
-                  placeholder={bi(
-                    'Briefly describe responsibilities and scope...',
-                    'দায়িত্ব ও পরিধি সংক্ষেপে লিখুন...',
-                  )}
-                />
-
-                <div className="space-y-2 pt-2">
-                  <span className="text-xs font-bold text-slate-700 block">
-                    {bi(
-                      `Assignable Permissions (${actorPermissions.length} permissions available):`,
-                      `বরাদ্দযোগ্য পারমিশন তালিকা (${actorPermissions.length} টি পারমিশন উপলব্ধ):`,
-                    )}
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-4 rounded-xl border border-slate-200 max-h-64 overflow-y-auto">
-                    {actorPermissions.map((perm) => (
-                      <label
-                        key={perm}
-                        className="flex items-center space-x-2 rtl:space-x-reverse text-xs cursor-pointer p-1.5 hover:bg-slate-100 rounded"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedPermissions.includes(perm)}
-                          onChange={() => handleTogglePermission(perm)}
-                          className="rounded text-brand-primary focus:ring-brand-primary"
-                        />
-                        <span className="font-mono text-slate-800">{perm}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="primary"
-                  isLoading={isSavingRole}
-                  onClick={() => void handleSaveCustomRole()}
-                >
-                  {bi('Save Custom Role', 'কাস্টম রোল সংরক্ষণ করুন')}
-                </Button>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-4">
-              <h2 className="text-base font-bold text-slate-900">
-                {bi('Existing Institution Roles', 'বিদ্যমান প্রাতিষ্ঠানিক রোলসমূহ')}
-              </h2>
-              {roles.length === 0 ? (
-                <p className="text-xs text-slate-500 py-6 text-center">
-                  {bi('No roles found.', 'কোনো রোল পাওয়া যায়নি।')}
-                </p>
-              ) : (
-                <div className="space-y-3 max-h-[420px] overflow-y-auto">
-                  {roles.map((r) => (
-                    <div
-                      key={r.id}
-                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-xs text-slate-900 font-mono">{r.name}</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-slate-200 text-slate-700">
-                          {r.isSystem ? bi('System', 'সিস্টেম') : bi('Custom', 'কাস্টম')}
-                        </span>
-                      </div>
-                      {r.description && <p className="text-xs text-slate-600">{r.description}</p>}
-                      <div className="flex flex-wrap gap-1">
-                        {r.permissions.slice(0, 8).map((p) => (
-                          <span
-                            key={p}
-                            className="text-[10px] font-mono bg-white border border-slate-200 px-1.5 py-0.5 rounded text-slate-600"
-                          >
-                            {p}
-                          </span>
-                        ))}
-                        {r.permissions.length > 8 && (
-                          <span className="text-[10px] text-slate-400">
-                            +{r.permissions.length - 8} more
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Tab 3: Security Audit Log Viewer */}
-        {activeTab === 'audit' && (
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  {bi('Central Audit Trail (Audit Logs)', 'সেন্ট্রাল অডিট ট্রেইল (Audit Logs)')}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {bi(
-                    'Every sensitive change and PII reveal is preserved via a tamper-evident hash chain',
-                    'প্রতিটি সংবেদনশীল পরিবর্তন ও পিআইআই উন্মোচন হ্যাশ-চেইন দ্বারা সংরক্ষিত',
-                  )}
-                </p>
-              </div>
-              <div className="w-full sm:w-64">
-                <Input
-                  label={bi('Filter by Action', 'অ্যাকশন দিয়ে ফিল্টার করুন')}
-                  value={auditFilterAction}
-                  onChange={(e) => setAuditFilterAction(e.target.value)}
-                  placeholder="e.g. LOGIN, PII_REVEAL..."
-                />
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              {auditLogs.length === 0 ? (
-                <p className="py-8 text-center text-xs text-slate-500">
-                  {bi('No audit log records found yet.', 'এখনো কোনো অডিট লগ রেকর্ড পাওয়া যায়নি।')}
-                </p>
-              ) : (
-                <table className="w-full text-xs sm:text-sm text-left rtl:text-right">
-                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                    <tr>
-                      <th className="py-2.5 px-4 font-semibold">{bi('Timestamp', 'টাইমস্ট্যাম্প')}</th>
-                      <th className="py-2.5 px-4 font-semibold">{bi('Action', 'অ্যাকশন')}</th>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('Target Entity', 'লক্ষ্য এনটিটি')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('User & Role', 'ব্যবহারকারী ও রোল')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('IP Address', 'আইপি ঠিকানা')}
-                      </th>
-                      <th className="py-2.5 px-4 font-semibold">
-                        {bi('Description / Details', 'বিবরণ / ডিটেইলস')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {auditLogs
-                      .filter(
-                        (a) =>
-                          !auditFilterAction.trim() ||
-                          a.action.toLowerCase().includes(auditFilterAction.trim().toLowerCase()),
-                      )
-                      .map((log) => (
-                        <tr key={log.id} className="hover:bg-slate-50/50">
-                          <td className="py-2.5 px-4 font-mono text-slate-500">{log.timestamp}</td>
-                          <td className="py-2.5 px-4">
-                            <span className="font-mono font-bold text-xs bg-slate-100 text-slate-900 px-2 py-0.5 rounded">
-                              {log.action}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4 font-medium text-slate-800">
-                            {log.entityName}
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <p className="font-medium text-slate-900">{log.actorEmail}</p>
-                            <p className="text-[10px] text-slate-500 font-mono">{log.actorRole}</p>
-                          </td>
-                          <td className="py-2.5 px-4 font-mono text-slate-600">{log.ipAddress}</td>
-                          <td className="py-2.5 px-4 text-xs text-slate-700 max-w-xs">
-                            {log.diffSummary}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Invite User Modal */}
-        <Modal
+        <InviteUserModal
           isOpen={showInviteModal}
+          isInviting={isInviting}
+          bi={bi}
           onClose={() => setShowInviteModal(false)}
-          title={bi('Invite New Staff or Teacher', 'নতুন স্টাফ বা শিক্ষককে আমন্ত্রণ জানান')}
-          size="md"
-        >
-          <form onSubmit={(e) => void handleInviteUser(e)} className="space-y-4">
-            <Input
-              label={bi('Email Address', 'ইমেইল ঠিকানা')}
-              type="email"
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-              placeholder="staff@school.edu.bd"
-              required
-            />
-            <Input
-              label={bi('Mobile Number (Optional)', 'মোবাইল নম্বর (ঐচ্ছিক)')}
-              type="tel"
-              value={invitePhone}
-              onChange={(e) => setInvitePhone(e.target.value)}
-              placeholder="017XXXXXXXX"
-            />
-            <Select
-              label={bi('Assigned Role', 'বরাদ্দকৃত ভূমিকা (Role)')}
-              value={inviteRole}
-              onChange={(e) => setInviteRole(e.target.value)}
-              options={[
-                { value: 'TEACHER', label: bi('Teacher', 'শিক্ষক (Teacher)') },
-                {
-                  value: 'CLASS_TEACHER',
-                  label: bi('Class Teacher', 'শ্রেণি শিক্ষক (Class Teacher)'),
-                },
-                {
-                  value: 'ACCOUNTANT',
-                  label: bi('Accountant (Mandatory 2FA)', 'হিসাবরক্ষক (Accountant - Mandatory 2FA)'),
-                },
-                { value: 'LIBRARIAN', label: bi('Librarian', 'গ্রন্থাগারিক (Librarian)') },
-              ]}
-            />
-            <div className="flex justify-end space-x-2 rtl:space-x-reverse pt-2">
-              <Button type="button" variant="outline" onClick={() => setShowInviteModal(false)}>
-                {bi('Cancel', 'বাতিল')}
-              </Button>
-              <Button type="submit" variant="primary" isLoading={isInviting}>
-                {bi('Send Invitation', 'আমন্ত্রণপত্র পাঠান')}
-              </Button>
-            </div>
-          </form>
-        </Modal>
-        {/* Full User Profile Modal */}
+          onSubmit={handleInviteUser}
+        />
+
         <UserProfileModal
           userId={viewingProfileUserId}
           onClose={() => setViewingProfileUserId(null)}

@@ -9,16 +9,12 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
-import {
-  INTEGRATION_HEADERS,
-  type ApiKeyScope,
-} from '../integrations-api.constants.js';
+import { INTEGRATION_HEADERS, type ApiKeyScope } from '../integrations-api.constants.js';
 import type { ApiKeyPrincipal } from '../integrations-api.types.js';
 import { ApiKeyAuthService } from '../services/api-key-auth.service.js';
 
 export const API_KEY_SCOPE_KEY = 'api_key_scope';
-export const RequireApiKeyScope = (scope: ApiKeyScope) =>
-  SetMetadata(API_KEY_SCOPE_KEY, scope);
+export const RequireApiKeyScope = (scope: ApiKeyScope) => SetMetadata(API_KEY_SCOPE_KEY, scope);
 
 interface RequestWithApiKey extends Request {
   user?: ApiKeyPrincipal;
@@ -76,10 +72,10 @@ export class ApiKeyGuard implements CanActivate {
     request.user = principal;
 
     // Check required scope
-    const requiredScope = this.reflector.getAllAndOverride<ApiKeyScope>(
-      API_KEY_SCOPE_KEY,
-      [context.getHandler(), context.getClass()],
-    );
+    const requiredScope = this.reflector.getAllAndOverride<ApiKeyScope>(API_KEY_SCOPE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
 
     if (requiredScope) {
       if (!principal.scopes.includes(requiredScope)) {

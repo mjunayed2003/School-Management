@@ -1,5 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { WebhooksController } from '../controllers/webhooks.controller.js';
 import { SsrfProtectionService } from '../services/ssrf-protection.service.js';
 import { WebhookDispatcherService } from '../services/webhook-dispatcher.service.js';
 import { WebhookDeliveryStatus } from '@prisma/client';
@@ -23,11 +24,7 @@ describe('Webhook SSRF Protections, HMAC-SHA256 & Delivery Resilience Tests', ()
     mockAuditService = {
       record: vi.fn().mockResolvedValue(undefined),
     };
-    dispatcherService = new WebhookDispatcherService(
-      mockTenantDb,
-      mockAuditService,
-      ssrfService,
-    );
+    dispatcherService = new WebhookDispatcherService(mockTenantDb, mockAuditService, ssrfService);
   });
 
   describe('1. SSRF Protection Engine & Internal Range Blocking', () => {
@@ -77,7 +74,10 @@ describe('Webhook SSRF Protections, HMAC-SHA256 & Delivery Resilience Tests', ()
     });
 
     it('blocks insecure HTTP protocol when allowHttpForTesting is false', async () => {
-      const res = await ssrfService.validateUrl('http://public-api.smartcampus.edu.bd/webhook', false);
+      const res = await ssrfService.validateUrl(
+        'http://public-api.smartcampus.edu.bd/webhook',
+        false,
+      );
       expect(res.isAllowed).toBe(false);
       expect(res.error).toContain('Insecure protocol');
     });
@@ -103,11 +103,21 @@ describe('Webhook SSRF Protections, HMAC-SHA256 & Delivery Resilience Tests', ()
 
     it('rejects signature if payload is tampered with', () => {
       const originalPayload = JSON.stringify({ event: 'student.created', studentId: 'stu-1' });
-      const { headerValue } = dispatcherService.generateSignatureHeader(originalPayload, SHARED_SECRET);
+      const { headerValue } = dispatcherService.generateSignatureHeader(
+        originalPayload,
+        SHARED_SECRET,
+      );
 
-      const tamperedPayload = JSON.stringify({ event: 'student.created', studentId: 'stu-TAMPERED-99' });
+      const tamperedPayload = JSON.stringify({
+        event: 'student.created',
+        studentId: 'stu-TAMPERED-99',
+      });
 
-      const isValid = dispatcherService.verifySignature(headerValue, tamperedPayload, SHARED_SECRET);
+      const isValid = dispatcherService.verifySignature(
+        headerValue,
+        tamperedPayload,
+        SHARED_SECRET,
+      );
       expect(isValid).toBe(false);
     });
 
@@ -115,7 +125,11 @@ describe('Webhook SSRF Protections, HMAC-SHA256 & Delivery Resilience Tests', ()
       const payload = JSON.stringify({ event: 'student.created', studentId: 'stu-1' });
       const { headerValue } = dispatcherService.generateSignatureHeader(payload, SHARED_SECRET);
 
-      const isValid = dispatcherService.verifySignature(headerValue, payload, 'whsec_WRONG_SECRET_HERE');
+      const isValid = dispatcherService.verifySignature(
+        headerValue,
+        payload,
+        'whsec_WRONG_SECRET_HERE',
+      );
       expect(isValid).toBe(false);
     });
 
@@ -148,11 +162,7 @@ describe('Webhook SSRF Protections, HMAC-SHA256 & Delivery Resilience Tests', ()
 
       // Short / truncated signature (< 64 chars)
       expect(
-        dispatcherService.verifySignature(
-          `t=${now},v1=abcd1234`,
-          payload,
-          SHARED_SECRET,
-        ),
+        dispatcherService.verifySignature(`t=${now},v1=abcd1234`, payload, SHARED_SECRET),
       ).toBe(false);
 
       // Empty or missing components
@@ -261,6 +271,114 @@ describe('Webhook SSRF Protections, HMAC-SHA256 & Delivery Resilience Tests', ()
           }),
         }),
       );
+    });
+  });
+
+  describe('5. Controller RBAC, Strict DTOs, Secret Redaction & Targeted Test Delivery', () => {
+    const TENANT_B = '22222222-2222-2222-2222-222222222222';
+    const principal = (role: string, permissions: string[] = []) =>
+      ({ user: { tenantId: TENANT_A, userId: USER_ID, role, permissions } }) as any;
+
+    it('rejects TEACHER without webhook.manage on all controller endpoints (403)', async () => {
+      const controller = new WebhooksController(dispatcherService);
+      const req = principal('TEACHER');
+      await expect(controller.listEndpoints(req)).rejects.toThrow(ForbiddenException);
+      await expect(controller.listDeliveries(req)).rejects.toThrow(ForbiddenException);
+      await expect(
+        controller.createEndpoint(
+          { url: 'https://example.com/hook', events: ['student.created'] },
+          req,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(controller.rotateSecret(USER_ID, req)).rejects.toThrow(ForbiddenException);
+      await expect(controller.testEndpoint(USER_ID, {}, req)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects unknown fields (.strict()) and invalid event types on create and update', async () => {
+      const controller = new WebhooksController(dispatcherService);
+      const req = principal('ADMIN');
+      await expect(
+        controller.createEndpoint(
+          { url: 'https://example.com/hook', events: ['student.created'], tenantId: TENANT_B },
+          req,
+        ),
+      ).rejects.toThrow();
+      await expect(
+        controller.createEndpoint(
+          { url: 'https://example.com/hook', events: ['system.drop_all'] },
+          req,
+        ),
+      ).rejects.toThrow();
+      await expect(
+        controller.updateEndpoint(USER_ID, { isActive: true, secret: 'whsec_override' }, req),
+      ).rejects.toThrow();
+      expect(mockTenantDb.run).not.toHaveBeenCalled();
+    });
+
+    it('never selects secret in updateEndpoint or listEndpoints and caps listEndpoints at 200', async () => {
+      let updateArgs: any;
+      let findManyArgs: any;
+      const mockTx = {
+        webhookEndpoint: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: 'ep-1',
+            tenantId: TENANT_A,
+            url: 'https://example.com/hook',
+            events: ['student.created'],
+            isActive: true,
+            failureCount: 0,
+            disabledAt: null,
+            description: null,
+          }),
+          update: vi.fn().mockImplementation((args) => {
+            updateArgs = args;
+            return Promise.resolve({
+              id: 'ep-1',
+              url: 'https://example.com/hook',
+              isActive: false,
+            });
+          }),
+          findMany: vi.fn().mockImplementation((args) => {
+            findManyArgs = args;
+            return Promise.resolve([]);
+          }),
+        },
+      };
+      mockTenantDb.run.mockImplementation(async (_t: string, fn: any) => fn(mockTx));
+
+      await dispatcherService.updateEndpoint(TENANT_A, USER_ID, 'ep-1', { isActive: false });
+      expect(updateArgs.select.secret).toBeUndefined();
+
+      await dispatcherService.listEndpoints(TENANT_A);
+      expect(findManyArgs.where).toEqual({ tenantId: TENANT_A });
+      expect(findManyArgs.take).toBe(200);
+      expect(findManyArgs.select.secret).toBeUndefined();
+    });
+
+    it('sendTestEvent rejects cross-tenant endpoint IDs (404) and disabled endpoints (400)', async () => {
+      const mockTxForeign = {
+        webhookEndpoint: {
+          findUnique: vi.fn().mockResolvedValue({ id: 'ep-b', tenantId: TENANT_B, isActive: true }),
+        },
+      };
+      mockTenantDb.run.mockImplementationOnce(async (_t: string, fn: any) => fn(mockTxForeign));
+
+      await expect(
+        dispatcherService.sendTestEvent(TENANT_A, 'ep-b', 'student.created'),
+      ).rejects.toThrow(NotFoundException);
+
+      const mockTxDisabled = {
+        webhookEndpoint: {
+          findUnique: vi
+            .fn()
+            .mockResolvedValue({ id: 'ep-a', tenantId: TENANT_A, isActive: false }),
+        },
+      };
+      mockTenantDb.run.mockImplementationOnce(async (_t: string, fn: any) => fn(mockTxDisabled));
+
+      await expect(
+        dispatcherService.sendTestEvent(TENANT_A, 'ep-a', 'student.created'),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

@@ -19,6 +19,15 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mockSearchParams,
 }));
 
+vi.mock('@/lib/image-compress', () => ({
+  compressFileForUpload: vi.fn(async (file: File) => ({
+    fileName: file.name,
+    compressedSize: file.size,
+    base64: 'AAAA',
+    mimeType: file.type,
+  })),
+}));
+
 function renderWithBranding(ui: React.ReactElement, brandingOverride?: any) {
   return render(<BrandingProvider initialBranding={brandingOverride}>{ui}</BrandingProvider>);
 }
