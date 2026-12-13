@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { CheckIcon } from '@/components/ui/icons';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 const ALL_WEEKDAYS = [
   { key: 'SUNDAY', shortEn: 'Sun', bn: 'রবি' },
@@ -87,8 +88,8 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
   const [holidayYear, setHolidayYear] = useState(() => new Date().getFullYear());
   const [holidays, setHolidays] = useState<HolidayRow[]>([]);
   const [holName, setHolName] = useState('');
-  const [holStart, setHolStart] = useState(() => new Date().toISOString().slice(0, 10));
-  const [holEnd, setHolEnd] = useState(() => new Date().toISOString().slice(0, 10));
+  const [holStart, setHolStart] = useState(() => getDhakaDateIso());
+  const [holEnd, setHolEnd] = useState(() => getDhakaDateIso());
   const [holDesc, setHolDesc] = useState('');
   const [holRecurring, setHolRecurring] = useState(false);
   const [savingHoliday, setSavingHoliday] = useState(false);

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Can } from '@/components/auth/can';
 import { AlertTriangleIcon, CheckCircleIcon, XIcon } from '@/components/ui/icons';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { formatDigits } from '@/lib/i18n/formatters';
+import { formatDigits, getDhakaDateIso } from '@/lib/i18n/formatters';
 import { apiClient } from '@/lib/api-client';
 import { SetupTab } from './_components/setup-tab';
 import { TeachingLoadsTab } from './_components/loads-tab';
@@ -133,7 +133,7 @@ export default function TimetableDashboardPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newYearId, setNewYearId] = useState('');
   const [newShiftId, setNewShiftId] = useState('');
-  const [effectiveFrom, setEffectiveFrom] = useState(() => new Date().toISOString().split('T')[0]!);
+  const [effectiveFrom, setEffectiveFrom] = useState(() => getDhakaDateIso());
 
   // Add Manual Slot Modal
   const [slotModalOpen, setSlotModalOpen] = useState(false);
@@ -150,7 +150,7 @@ export default function TimetableDashboardPage() {
   const [genReport, setGenReport] = useState<GeneratorReportState | null>(null);
 
   // Substitute assignment state
-  const [subDate, setSubDate] = useState(() => new Date().toISOString().split('T')[0]!);
+  const [subDate, setSubDate] = useState(() => getDhakaDateIso());
   const [subSlotId, setSubSlotId] = useState('');
   const [subReason, setSubReason] = useState('Teacher leave / substitute coverage');
   const [suggestedSubs, setSuggestedSubs] = useState<SuggestedSubstituteItem[]>([]);

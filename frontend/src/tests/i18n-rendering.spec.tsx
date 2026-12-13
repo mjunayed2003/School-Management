@@ -5,6 +5,8 @@ import {
   toBengaliDigits,
   toArabicDigits,
   formatDhakaDate,
+  getDhakaDateIso,
+  getDhakaMonthIso,
   formatBDT,
   isRtlLocale,
 } from '../lib/i18n/formatters';
@@ -63,6 +65,13 @@ describe('i18n and RTL Rendering', () => {
       );
       expect(formattedEn).toContain('17');
       expect(formattedEn).toContain('2026');
+    });
+
+    it('returns Asia/Dhaka YYYY-MM-DD and YYYY-MM across UTC midnight boundary', () => {
+      // 2026-12-13 20:00 UTC = 2026-12-14 02:00 Asia/Dhaka (next day)
+      expect(getDhakaDateIso('2026-12-13T20:00:00Z')).toBe('2026-12-14');
+      expect(getDhakaMonthIso('2026-12-31T20:00:00Z')).toBe('2027-01');
+      expect(getDhakaDateIso('invalid-date')).toBe('');
     });
 
     it('formats integer minor units as Bangladeshi Taka', () => {

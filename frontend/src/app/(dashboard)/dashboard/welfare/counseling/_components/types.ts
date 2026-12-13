@@ -1,3 +1,4 @@
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 export type CounselingSessionType =
   'ACADEMIC' | 'BEHAVIORAL' | 'TRAUMA' | 'CRISIS' | 'INDIVIDUAL' | 'CAREER' | 'FAMILY';
 
@@ -107,7 +108,7 @@ export function todayInDhakaIso(): string {
       day: '2-digit',
     }).format(new Date());
   } catch {
-    return new Date().toISOString().slice(0, 10);
+    return getDhakaDateIso();
   }
 }
 

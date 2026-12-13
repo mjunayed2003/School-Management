@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { formatDigits } from '@/lib/i18n/formatters';
+import { formatDigits, getDhakaMonthIso } from '@/lib/i18n/formatters';
 import {
   PeopleDeskAttendanceCalendar,
   type CalendarAttendanceRecord,
@@ -40,7 +40,7 @@ interface StudentCalendarResponse {
 
 export function StudentCalendarPanel() {
   const { bi, locale } = useDashboardI18n();
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => getDhakaMonthIso());
   const [students, setStudents] = useState<StudentOption[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');

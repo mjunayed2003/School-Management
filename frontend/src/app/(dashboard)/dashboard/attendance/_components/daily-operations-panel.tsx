@@ -7,7 +7,7 @@ import { Button, Modal, Select } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { formatDigits } from '@/lib/i18n/formatters';
+import { formatDigits, getDhakaDateIso } from '@/lib/i18n/formatters';
 
 export type DailyOpsSubTab = 'marking' | 'id-scan' | 'qr' | 'leave' | 'reports';
 type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'LEAVE';
@@ -112,7 +112,7 @@ export function DailyOperationsPanel({
   const [sections, setSections] = useState<AcademicSectionOption[]>([]);
   const [selectedLevel, setSelectedLevel] = useState('CLS-10');
   const [selectedSection, setSelectedSection] = useState('SEC-A');
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedDate, setSelectedDate] = useState(() => getDhakaDateIso());
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [allSubjectsFallback, setAllSubjectsFallback] = useState<
     Array<{ id: string; name: string; nameBn?: string | null; code?: string }>

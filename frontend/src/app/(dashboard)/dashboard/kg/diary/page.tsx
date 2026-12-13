@@ -6,6 +6,7 @@ import { Button, Input, Select, Textarea } from '@/components/ui/index';
 import { Can } from '@/components/auth/can';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { apiClient } from '@/lib/api-client';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface SectionOption {
   id: string;
@@ -47,7 +48,7 @@ function unwrapArray<T>(res: unknown): T[] {
 
 export default function KgDiaryPage() {
   const { bi } = useDashboardI18n();
-  const today = new Date().toISOString().split('T')[0] ?? '';
+  const today = getDhakaDateIso();
 
   const [selectedDate, setSelectedDate] = useState(today);
   const [sections, setSections] = useState<SectionOption[]>([]);

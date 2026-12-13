@@ -13,6 +13,7 @@ import {
   type MaintenanceStatusValue,
   type PreventiveSchedule,
 } from './types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface AssetsMaintenanceTabProps {
   assets: AssetRecord[];
@@ -77,9 +78,7 @@ export function AssetsMaintenanceTab({
   const [schedAssetId, setSchedAssetId] = useState('');
   const [schedCategoryId, setSchedCategoryId] = useState('');
   const [schedFreqDays, setSchedFreqDays] = useState('90');
-  const [schedNextDueDate, setSchedNextDueDate] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-01-01',
-  );
+  const [schedNextDueDate, setSchedNextDueDate] = useState(getDhakaDateIso());
 
   const effectiveAssetId = maintAssetId || assets[0]?.id || '';
 

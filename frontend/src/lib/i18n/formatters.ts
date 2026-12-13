@@ -65,6 +65,36 @@ export function formatDhakaDate(
 }
 
 /**
+ * Returns `YYYY-MM-DD` for the given instant in the `Asia/Dhaka` time zone.
+ * Avoids the UTC-6h midnight drift of `new Date().toISOString().slice(0, 10)`.
+ */
+export function getDhakaDateIso(date: Date | string | number = new Date()): string {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(d);
+
+  const year = parts.find((p) => p.type === 'year')?.value ?? '';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '';
+  if (!year || !month || !day) return '';
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Returns `YYYY-MM` for the given instant in the `Asia/Dhaka` time zone.
+ */
+export function getDhakaMonthIso(date: Date | string | number = new Date()): string {
+  const iso = getDhakaDateIso(date);
+  return iso ? iso.slice(0, 7) : '';
+}
+
+/**
  * Formats a date using the Islamic (Hijri) calendar.
  */
 export function formatHijriDate(date: Date | string | number, locale: Locale = 'bn'): string {

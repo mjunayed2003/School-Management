@@ -12,6 +12,7 @@ import {
 import { Input, Modal, Select, Textarea } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { apiClient, ApiClientError } from '@/lib/api-client';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface PerformanceCycle {
   id: string;
@@ -132,7 +133,7 @@ export default function EvaluationsDashboardPage() {
   const [cycleType, setCycleType] = useState<'ANNUAL' | 'MID_YEAR' | 'PROBATION' | 'SPECIAL'>(
     'ANNUAL',
   );
-  const today = new Date().toISOString().split('T')[0] ?? '2026-01-01';
+  const today = getDhakaDateIso();
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(() => {
     const d = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);

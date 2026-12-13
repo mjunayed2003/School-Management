@@ -26,6 +26,7 @@ import {
   type TeacherOption,
 } from './_components/types';
 import { RunDetailsModal } from './_components/run-details-modal';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 const RUN_STATUS_BADGE: Record<string, string> = {
   DRAFT: 'bg-slate-100 text-slate-700 border-slate-300',
@@ -68,9 +69,7 @@ export default function PayrollDashboardPage() {
   const [assignTeacherId, setAssignTeacherId] = useState('');
   const [assignStructureId, setAssignStructureId] = useState('');
   const [assignBaseBdt, setAssignBaseBdt] = useState('');
-  const [assignEffectiveFrom, setAssignEffectiveFrom] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-01-01',
-  );
+  const [assignEffectiveFrom, setAssignEffectiveFrom] = useState(getDhakaDateIso());
   const [assignPaymentMethod, setAssignPaymentMethod] = useState<
     'BANK_TRANSFER' | 'BKASH' | 'NAGAD' | 'ROCKET' | 'CASH'
   >('BANK_TRANSFER');

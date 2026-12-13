@@ -15,6 +15,7 @@ import type {
   ReviewRecord,
   StaffMember,
 } from './types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 /* ============================================================================
  * TAB 4: LEAVE APPROVAL & LEAVE TYPES
@@ -368,7 +369,7 @@ export function PerformanceReviewsSection({
   const [cycleForm, setCycleForm] = useState({
     title: '',
     cycleType: 'ANNUAL' as 'ANNUAL' | 'MID_YEAR' | 'PROBATION' | 'SPECIAL',
-    startDate: new Date().toISOString().split('T')[0] ?? '2026-01-01',
+    startDate: getDhakaDateIso(),
     endDate: '2026-12-31',
   });
   const [assignForm, setAssignForm] = useState({
@@ -387,7 +388,7 @@ export function PerformanceReviewsSection({
       setCycleForm({
         title: '',
         cycleType: 'ANNUAL',
-        startDate: new Date().toISOString().split('T')[0] ?? '2026-01-01',
+        startDate: getDhakaDateIso(),
         endDate: '2026-12-31',
       });
     } finally {
@@ -790,7 +791,7 @@ export function RecruitmentSection({
   const [hireForm, setHireForm] = useState({
     employeeId: '',
     employmentType: 'PROBATION' as HrEmploymentType,
-    joiningDate: new Date().toISOString().split('T')[0] ?? '2026-01-01',
+    joiningDate: getDhakaDateIso(),
     isTeacher: true,
   });
 
@@ -1021,8 +1022,7 @@ export function RecruitmentSection({
                                 setHireForm({
                                   employeeId: `EMP-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 899)}`,
                                   employmentType: 'PROBATION',
-                                  joiningDate:
-                                    new Date().toISOString().split('T')[0] ?? '2026-01-01',
+                                  joiningDate: getDhakaDateIso(),
                                   isTeacher: true,
                                 });
                                 setHireTarget(app);

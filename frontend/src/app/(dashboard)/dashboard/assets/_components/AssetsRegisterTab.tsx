@@ -15,6 +15,7 @@ import {
   type ExpiringAlerts,
   type TimetableRoomOption,
 } from './types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface AssetsRegisterTabProps {
   categories: AssetCategory[];
@@ -105,9 +106,7 @@ export function AssetsRegisterTab({
   const [assetName, setAssetName] = useState('');
   const [assetNameBn, setAssetNameBn] = useState('');
   const [assetCategoryId, setAssetCategoryId] = useState('');
-  const [purchaseDate, setPurchaseDate] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-01-01',
-  );
+  const [purchaseDate, setPurchaseDate] = useState(getDhakaDateIso());
   const [purchaseCostBdt, setPurchaseCostBdt] = useState('');
   const [salvageBdt, setSalvageBdt] = useState('0');
   const [locationRoomId, setLocationRoomId] = useState('');

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { formatDigits } from '@/lib/i18n/formatters';
+import { formatDigits, getDhakaDateIso, getDhakaMonthIso } from '@/lib/i18n/formatters';
 import {
   PeopleDeskAttendanceCalendar,
   type CalendarAttendanceRecord,
@@ -82,7 +82,7 @@ export function DashboardAttendanceHub({ initialTab }: { initialTab?: HubTab } =
   const defaultTab: HubTab =
     initialTab ?? (isPrincipal ? 'TEACHER' : isTeacher ? 'STUDENT' : 'SELF');
   const [activeTab, setActiveTab] = useState<HubTab>(defaultTab);
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [month, setMonth] = useState(() => getDhakaMonthIso());
 
   useEffect(() => {
     if (
@@ -115,7 +115,7 @@ export function DashboardAttendanceHub({ initialTab }: { initialTab?: HubTab } =
     setIsLoadingRoster(true);
     setErrorMsg(null);
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getDhakaDateIso();
       const res = await apiClient.get<{ staff?: RosterMember[] }>(
         `/api/v1/attendance/staff/roster?date=${encodeURIComponent(today)}&role=${activeTab}`,
       );

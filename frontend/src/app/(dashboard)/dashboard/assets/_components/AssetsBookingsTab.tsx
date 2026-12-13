@@ -9,6 +9,7 @@ import {
   type RoomBookingRecord,
   type TimetableRoomOption,
 } from './types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface AssetsBookingsTabProps {
   rooms: TimetableRoomOption[];
@@ -44,7 +45,7 @@ export function AssetsBookingsTab({
 }: AssetsBookingsTabProps) {
   const [roomId, setRoomId] = useState('');
   const [purpose, setPurpose] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0] ?? '2026-12-15');
+  const [date, setDate] = useState(getDhakaDateIso());
   const [startHour, setStartHour] = useState('10:00');
   const [endHour, setEndHour] = useState('12:00');
   const [attendees, setAttendees] = useState('');

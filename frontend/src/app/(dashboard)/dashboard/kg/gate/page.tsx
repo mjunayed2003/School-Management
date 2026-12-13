@@ -23,6 +23,7 @@ interface AuthorizedPickupPerson {
 }
 
 interface VerifyResponse {
+  success?: boolean;
   status?: string;
   allowed?: boolean;
   message?: string;
@@ -54,13 +55,13 @@ export default function KgGatePickupPage() {
       const res = await apiClient.get<unknown>('/api/v1/students?limit=100');
       const list = unwrapArray<StudentOption>(res);
       setStudents(list);
-      if (list.length > 0 && !selectedStudentId) {
-        setSelectedStudentId(list[0]!.id);
+      if (list.length > 0) {
+        setSelectedStudentId((prev) => prev || list[0]!.id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load students');
     }
-  }, [selectedStudentId]);
+  }, []);
 
   const loadAuthorized = useCallback(async (stuId: string) => {
     if (!stuId) return;
@@ -151,13 +152,33 @@ export default function KgGatePickupPage() {
         </div>
       )}
 
-      {verifyResult && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
-          ✅{' '}
-          {verifyResult.message ||
-            bi('Pickup verified and logged.', 'পিকআপ যাচাই ও লগ সম্পন্ন হয়েছে।')}
-        </div>
-      )}
+      {verifyResult &&
+        (() => {
+          const isDenied =
+            verifyResult.allowed === false ||
+            verifyResult.success === false ||
+            verifyResult.status === 'BLOCKED_REFUSED' ||
+            verifyResult.status === 'FAILED_UNAUTHORIZED';
+          return isDenied ? (
+            <div
+              role="alert"
+              className="p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-sm font-semibold"
+            >
+              🚫{' '}
+              {verifyResult.message ||
+                bi(
+                  'Pickup denied. Do not release the student.',
+                  'পিকআপ অনুমোদিত নয়। শিক্ষার্থীকে হস্তান্তর করবেন না।',
+                )}
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
+              ✅{' '}
+              {verifyResult.message ||
+                bi('Pickup verified and logged.', 'পিকআপ যাচাই ও লগ সম্পন্ন হয়েছে।')}
+            </div>
+          );
+        })()}
 
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
         <Select

@@ -34,6 +34,7 @@ import {
   PerformanceReviewsSection,
   RecruitmentSection,
 } from './_components/hr-operations-sections';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 export default function HrManagementPage() {
   useAuth();
@@ -83,7 +84,7 @@ export default function HrManagementPage() {
   const [newServiceForm, setNewServiceForm] = useState({
     recordType: 'PROMOTION' as
       'JOINING' | 'PROMOTION' | 'TRANSFER' | 'INCREMENT' | 'DESIGNATION_CHANGE' | 'CONFIRMATION',
-    effectiveDate: new Date().toISOString().split('T')[0] ?? '2026-01-01',
+    effectiveDate: getDhakaDateIso(),
     previousDesignation: '',
     newDesignation: '',
     reason: '',
@@ -506,7 +507,7 @@ export default function HrManagementPage() {
       setIsAddServiceOpen(false);
       setNewServiceForm({
         recordType: 'PROMOTION',
-        effectiveDate: new Date().toISOString().split('T')[0] ?? '2026-01-01',
+        effectiveDate: getDhakaDateIso(),
         previousDesignation: '',
         newDesignation: '',
         reason: '',

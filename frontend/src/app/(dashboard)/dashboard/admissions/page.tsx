@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/icons';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { formatDigits } from '@/lib/i18n/formatters';
+import { formatDigits, getDhakaDateIso } from '@/lib/i18n/formatters';
 
 type AdmissionTab = 'applications' | 'cycles' | 'merit';
 
@@ -696,7 +696,7 @@ export default function AdmissionsPage() {
       academicYearId: academicYears[0]?.id || '',
       levelId: levels[0]?.id || '',
       levelIds: levels.map((lvl) => lvl.id),
-      openDate: new Date().toISOString().split('T')[0]!,
+      openDate: getDhakaDateIso(),
       closeDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]!,
       seatCount: 60,
       applicationFee: 500,

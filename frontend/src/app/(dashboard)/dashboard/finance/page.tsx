@@ -29,6 +29,7 @@ import {
   type StudentOption,
   type UnpaidInvoiceItem,
 } from './_components/types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 export default function FinancePage() {
   const { locale, bi } = useDashboardI18n();
@@ -48,7 +49,7 @@ export default function FinancePage() {
   const [isLoadingStudentInvoices, setIsLoadingStudentInvoices] = useState(false);
 
   const [paymentMethod, setPaymentMethod] = useState<BackendPaymentMethod>('CASH');
-  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paymentDate, setPaymentDate] = useState(() => getDhakaDateIso());
   const [paymentReference, setPaymentReference] = useState('');
   const [paymentNotes, setPaymentNotes] = useState('');
   const [collectAmountBDT, setCollectAmountBDT] = useState('');
@@ -85,7 +86,7 @@ export default function FinancePage() {
     ];
     return `${months[now.getMonth()]}-${now.getFullYear()}`;
   });
-  const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [issueDate, setIssueDate] = useState(() => getDhakaDateIso());
   const [dueDate, setDueDate] = useState(() =>
     new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
   );
@@ -117,7 +118,7 @@ export default function FinancePage() {
   const [isRunningLateFines, setIsRunningLateFines] = useState(false);
 
   // 5. Cash-Book Closing State
-  const [cashBookDate, setCashBookDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [cashBookDate, setCashBookDate] = useState(() => getDhakaDateIso());
   const [cashBookNotes, setCashBookNotes] = useState('');
   const [cashBookSummary, setCashBookSummary] = useState<CashBookSummaryData | null>(null);
   const [isLoadingCashBook, setIsLoadingCashBook] = useState(false);
@@ -545,7 +546,7 @@ export default function FinancePage() {
         studentName: locale === 'bn' ? selectedStudent.nameBn : selectedStudent.nameEn,
         amountPoisha,
         method: paymentMethod,
-        date: paymentDate || new Date().toISOString().slice(0, 10),
+        date: paymentDate || getDhakaDateIso(),
       });
       setSuccessMessage(
         bi(

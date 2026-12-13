@@ -12,6 +12,7 @@ import { HijriDateToggle, getTabularHijriDate } from '../components/madrasa/hijr
 import { OutpassApprovalModal } from '../components/madrasa/outpass-approval-modal';
 import GuardianKgPortalPage from '../app/(portal)/portal/kg/page';
 import GuardianMadrasaPortalPage from '../app/(portal)/portal/madrasa/page';
+import KgGatePickupPage from '../app/(dashboard)/dashboard/kg/gate/page';
 
 import { I18nProvider } from '../lib/i18n/i18n-context';
 import { AuthProvider } from '../lib/auth/auth-context';
@@ -582,6 +583,43 @@ describe('KG & Madrasa Frontend Screens & Security Controls', () => {
         });
       } finally {
         confirmSpy.mockRestore();
+        getSpy.mockRestore();
+        postSpy.mockRestore();
+      }
+    });
+  });
+
+  // ==========================================================================
+  // 7. Staff KG Gate Page (/dashboard/kg/gate) Denies vs Allows Pickup
+  // ==========================================================================
+  describe('7. Staff KG Gate Page (/dashboard/kg/gate)', () => {
+    it('renders refusal alert (not green success) when backend returns allowed: false', async () => {
+      const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+        if (url.startsWith('/api/v1/students')) {
+          return {
+            data: [
+              { id: 'stu-kg-1', studentCode: 'KG-01', nameEn: 'Afrin Jahan', nameBn: 'আফরিন' },
+            ],
+          };
+        }
+        return [];
+      });
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+        allowed: false,
+        status: 'BLOCKED_REFUSED',
+        message: 'Pickup denied by court order',
+      });
+
+      try {
+        renderWithUser(<KgGatePickupPage />, guardianUser);
+        const otpInput = await screen.findByPlaceholderText(/অভিভাবকের ৬-সংখ্যার ওটিপি লিখুন/i);
+        fireEvent.change(otpInput, { target: { value: '999999' } });
+        fireEvent.click(screen.getByRole('button', { name: /ওটিপি যাচাই করুন/i }));
+
+        const alert = await screen.findByRole('alert');
+        expect(alert.textContent).toContain('Pickup denied by court order');
+        expect(alert.textContent).not.toContain('✅');
+      } finally {
         getSpy.mockRestore();
         postSpy.mockRestore();
       }

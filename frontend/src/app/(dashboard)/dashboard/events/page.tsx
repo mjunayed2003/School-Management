@@ -5,6 +5,7 @@ import { Can } from '@/components/auth/can';
 import { Button, Input, Modal, Select, Textarea } from '@/components/ui';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { apiClient } from '@/lib/api-client';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 type EventType =
   | 'ACADEMIC'
@@ -77,8 +78,8 @@ export default function EventsCalendarStaffPage() {
   const [weeklyOffDays, setWeeklyOffDays] = useState<string[]>(['FRIDAY', 'SATURDAY']);
   const [enableAbsentSms, setEnableAbsentSms] = useState<boolean>(true);
   const [holidayName, setHolidayName] = useState('');
-  const [holidayStart, setHolidayStart] = useState(new Date().toISOString().split('T')[0]!);
-  const [holidayEnd, setHolidayEnd] = useState(new Date().toISOString().split('T')[0]!);
+  const [holidayStart, setHolidayStart] = useState(getDhakaDateIso());
+  const [holidayEnd, setHolidayEnd] = useState(getDhakaDateIso());
   const [holidayDesc, setHolidayDesc] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -89,7 +90,7 @@ export default function EventsCalendarStaffPage() {
 
   // Create Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const todayStr = new Date().toISOString().split('T')[0]!;
+  const todayStr = getDhakaDateIso();
   const [newTitle, setNewTitle] = useState('');
   const [newEventType, setNewEventType] = useState<EventType>('ACADEMIC');
   const [newStartDate, setNewStartDate] = useState(todayStr);

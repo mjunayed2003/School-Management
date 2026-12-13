@@ -11,6 +11,7 @@ import {
   type VerificationConditionValue,
   type VerificationSessionRecord,
 } from './types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface AssetsVerificationTabProps {
   sessions: VerificationSessionRecord[];
@@ -52,9 +53,7 @@ export function AssetsVerificationTab({
 }: AssetsVerificationTabProps) {
   const [sessionCode, setSessionCode] = useState('');
   const [title, setTitle] = useState('');
-  const [startDate, setStartDate] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-12-01',
-  );
+  const [startDate, setStartDate] = useState(getDhakaDateIso());
   const [notes, setNotes] = useState('');
 
   const [scanTag, setScanTag] = useState('');

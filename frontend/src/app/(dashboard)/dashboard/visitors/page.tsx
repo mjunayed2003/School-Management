@@ -28,6 +28,7 @@ import {
   type VisitorLogItem,
   type VisitorTab,
 } from './_components/types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 export default function VisitorGatePage() {
   const { bi } = useDashboardI18n();
@@ -47,7 +48,7 @@ export default function VisitorGatePage() {
   const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [dateFilter, setDateFilter] = useState('');
-  const [reportDate, setReportDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reportDate, setReportDate] = useState(getDhakaDateIso());
 
   // UI & Modals
   const [loading, setLoading] = useState(true);

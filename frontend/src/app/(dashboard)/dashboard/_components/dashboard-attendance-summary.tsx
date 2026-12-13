@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { apiClient } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { formatDigits } from '@/lib/i18n/formatters';
+import { formatDigits, getDhakaDateIso, getDhakaMonthIso } from '@/lib/i18n/formatters';
 
 interface AttendanceGroupOverview {
   totalMarked: number;
@@ -199,8 +199,8 @@ function AttendanceGroupCard({
 export function DashboardAttendanceSummary() {
   const { bi } = useDashboardI18n();
   const [scope, setScope] = useState<'today' | 'month'>('month');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [date, setDate] = useState(() => getDhakaDateIso());
+  const [month, setMonth] = useState(() => getDhakaMonthIso());
   const [data, setData] = useState<InstitutionAttendanceOverviewResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 

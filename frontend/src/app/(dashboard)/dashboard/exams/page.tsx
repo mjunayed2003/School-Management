@@ -5,7 +5,7 @@ import { Can } from '@/components/auth/can';
 import { CheckCircleIcon, FileTextIcon, InfoIcon, XIcon } from '@/components/ui/icons';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { formatDigits } from '@/lib/i18n/formatters';
+import { formatDigits, getDhakaDateIso } from '@/lib/i18n/formatters';
 
 type ExamTab = 'marks' | 'schedules' | 'publish' | 'report-cards';
 type PresetKey = 'GPA_5' | 'CGPA_4' | 'PERCENTAGE';
@@ -139,19 +139,13 @@ export default function ExamsPage() {
   const [examType, setExamType] = useState<'CLASS_TEST' | 'TERM' | 'FINAL' | 'BOARD_STYLE'>('TERM');
   const [examYearId, setExamYearId] = useState('');
   const [examPolicyId, setExamPolicyId] = useState('');
-  const [examStartDate, setExamStartDate] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-01-01',
-  );
-  const [examEndDate, setExamEndDate] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-01-15',
-  );
+  const [examStartDate, setExamStartDate] = useState(getDhakaDateIso());
+  const [examEndDate, setExamEndDate] = useState(getDhakaDateIso());
 
   // Create Schedule Form
   const [schedLevelId, setSchedLevelId] = useState('');
   const [schedSubjectId, setSchedSubjectId] = useState('');
-  const [schedDate, setSchedDate] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-01-05',
-  );
+  const [schedDate, setSchedDate] = useState(getDhakaDateIso());
   const [schedStartTime, setSchedStartTime] = useState('10:00');
   const [schedEndTime, setSchedEndTime] = useState('13:00');
   const [schedMaxMarks, setSchedMaxMarks] = useState('100');

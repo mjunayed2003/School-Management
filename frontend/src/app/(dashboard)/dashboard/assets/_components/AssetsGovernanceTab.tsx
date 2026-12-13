@@ -12,6 +12,7 @@ import {
   type DepreciationRunSummary,
   type DisposalMethodValue,
 } from './types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface AssetsGovernanceTabProps {
   assets: AssetRecord[];
@@ -56,9 +57,7 @@ export function AssetsGovernanceTab({
   onReviewDisposal,
   bi,
 }: AssetsGovernanceTabProps) {
-  const [periodDate, setPeriodDate] = useState(
-    new Date().toISOString().split('T')[0] ?? '2026-12-31',
-  );
+  const [periodDate, setPeriodDate] = useState(getDhakaDateIso());
   const [postToAccounting, setPostToAccounting] = useState(true);
 
   const [dispAssetId, setDispAssetId] = useState('');

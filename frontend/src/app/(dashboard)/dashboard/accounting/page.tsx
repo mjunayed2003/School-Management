@@ -26,6 +26,7 @@ import {
 } from './_components/shared';
 import { OperationsTabs } from './_components/OperationsTabs';
 import { FundTabs } from './_components/FundTabs';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface VoucherLineForm {
   id: string;
@@ -39,7 +40,7 @@ export default function AccountingDashboardPage() {
   const { user } = useAuth();
   const { locale, bi } = useDashboardI18n();
   const numberLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
-  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayIso = useMemo(() => getDhakaDateIso(), []);
 
   const [activeTab, setActiveTab] = useState<AccountingTab>('voucher');
   const [isLoading, setIsLoading] = useState(true);

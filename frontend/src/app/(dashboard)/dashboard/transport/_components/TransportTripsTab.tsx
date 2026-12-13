@@ -15,6 +15,7 @@ import {
   type TripDirectionValue,
   type TripTypeValue,
 } from './types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface TransportTripsTabProps {
   routes: TransportRoute[];
@@ -88,7 +89,7 @@ export function TransportTripsTab({
 }: TransportTripsTabProps) {
   const drivers = staff.filter((s) => s.type === 'DRIVER');
   const helpers = staff.filter((s) => s.type === 'HELPER');
-  const todayIso = new Date().toISOString().split('T')[0] ?? '2026-12-12';
+  const todayIso = getDhakaDateIso();
 
   // Assignment State
   const [studentId, setStudentId] = useState('');

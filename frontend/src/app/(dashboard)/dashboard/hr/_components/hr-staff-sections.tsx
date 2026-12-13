@@ -12,6 +12,7 @@ import type {
   StaffDocument,
   StaffMember,
 } from './types';
+import { getDhakaDateIso } from '@/lib/i18n/formatters';
 
 interface StaffDirectoryTabProps {
   staffList: StaffMember[];
@@ -657,8 +658,7 @@ export function StaffFormModal({
     department: initialStaff?.department ?? '',
     designation: initialStaff?.designation ?? '',
     employmentType: (initialStaff?.employmentType ?? 'PERMANENT') as HrEmploymentType,
-    joiningDate:
-      initialStaff?.joiningDate ?? new Date().toISOString().split('T')[0] ?? '2026-01-01',
+    joiningDate: initialStaff?.joiningDate ?? getDhakaDateIso(),
     status: (initialStaff?.status ?? 'ACTIVE') as HrStaffStatus,
     workEmail: initialStaff?.workEmail ?? '',
     workPhone: initialStaff?.workPhone ?? '',
