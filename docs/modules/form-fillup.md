@@ -73,3 +73,12 @@ stateDiagram-v2
 - `FinancePublicApi`: Verifies dues clearance (`currentBalancePoisha <= 0n`).
 - `AttendancePublicService`: Verifies minimum attendance requirement (`attendancePercentage >= minAttendancePercentage`).
 - `ExamsPublicApi`: Verifies prior examination pass requirements.
+
+---
+
+## 6. Hardening & Audit Updates
+
+- **Fail-Closed Encryption & IDOR Guards**: `BoardRegistrationService` requires `FieldEncryptionService` / configured blind-index key with no hardcoded fallback key, and enforces student/guardian/staff access checks on `GET /api/v1/form-fillup/board-registrations/:studentId`. `listFormFillups`, `getFormFillupById`, and `recordPayment` enforce guardian child-linkage checks, staff role allowlists, and a max page limit (`take <= 100`).
+- **State Machine & Audit Trail**: `reviewFormFillup` blocks modifying `PAID` or `ADMIT_ISSUED` records, `recordPayment` blocks duplicate or rejected-form payments, and window creation, subject combinations, review decisions, payments, admit card issuance, and reissues record `AuditLog` entries inside the same tenant transaction.
+- **Unicode Admit Card PDF**: `AdmitCardPdfService` embeds `NotoSansBengali` via `@pdf-lib/fontkit` (with `regenerator-runtime` + `patchFontkitGposAnchor`) and selects Unicode/Latin fonts dynamically per string so bilingual titles and student names render cleanly.
+- **Route & DTO Validation**: UUID params are validated with `ParseUUIDPipe`, and `ReviewFormFillupDto.decision` is restricted to `'APPROVE' | 'REJECT'`.

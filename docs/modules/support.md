@@ -5,6 +5,7 @@
 The **Support Tickets** module (`backend/src/modules/support-tickets`) provides a platform-wide support desk enabling educational institutions (tenants) to raise, track, and resolve operational and technical issues with platform support engineers. It combines strict multi-tenant data boundaries for customers with a global cross-tenant triage queue for platform support agents.
 
 ### Core Security & Architectural Principles
+
 1. **Deny-by-Default Tenant Isolation**:
    - Tickets (`support_tickets`) and conversation messages (`support_ticket_messages`) are strictly tenant-owned tables with enforced Row Level Security (RLS).
    - Tenant users can only view tickets belonging to their own `tenant_id`. Any cross-tenant access attempt yields `NotFoundException` / zero rows.
@@ -30,20 +31,20 @@ The **Support Tickets** module (`backend/src/modules/support-tickets`) provides 
 
 ## 2. Plan-Tier SLA Policies
 
-| Plan Tier | Priority | First Response SLA | Resolution SLA |
-| :--- | :--- | :--- | :--- |
-| **PREMIUM** | URGENT | 1 Hour | 6 Hours |
-| **PREMIUM** | HIGH | 2 Hours | 12 Hours |
-| **PREMIUM** | MEDIUM | 4 Hours | 24 Hours |
-| **PREMIUM** | LOW | 8 Hours | 48 Hours |
-| **STANDARD** | URGENT | 2 Hours | 12 Hours |
-| **STANDARD** | HIGH | 4 Hours | 24 Hours |
-| **STANDARD** | MEDIUM | 8 Hours | 48 Hours |
-| **STANDARD** | LOW | 24 Hours | 72 Hours |
-| **BASIC** | URGENT | 4 Hours | 24 Hours |
-| **BASIC** | HIGH | 8 Hours | 48 Hours |
-| **BASIC** | MEDIUM | 24 Hours | 72 Hours |
-| **BASIC** | LOW | 48 Hours | 120 Hours |
+| Plan Tier    | Priority | First Response SLA | Resolution SLA |
+| :----------- | :------- | :----------------- | :------------- |
+| **PREMIUM**  | URGENT   | 1 Hour             | 6 Hours        |
+| **PREMIUM**  | HIGH     | 2 Hours            | 12 Hours       |
+| **PREMIUM**  | MEDIUM   | 4 Hours            | 24 Hours       |
+| **PREMIUM**  | LOW      | 8 Hours            | 48 Hours       |
+| **STANDARD** | URGENT   | 2 Hours            | 12 Hours       |
+| **STANDARD** | HIGH     | 4 Hours            | 24 Hours       |
+| **STANDARD** | MEDIUM   | 8 Hours            | 48 Hours       |
+| **STANDARD** | LOW      | 24 Hours           | 72 Hours       |
+| **BASIC**    | URGENT   | 4 Hours            | 24 Hours       |
+| **BASIC**    | HIGH     | 8 Hours            | 48 Hours       |
+| **BASIC**    | MEDIUM   | 24 Hours           | 72 Hours       |
+| **BASIC**    | LOW      | 48 Hours           | 120 Hours      |
 
 ---
 
@@ -70,6 +71,7 @@ The **Support Tickets** module (`backend/src/modules/support-tickets`) provides 
 ## 4. API Endpoints
 
 ### Tenant Support Endpoints (`/api/v1/support/tickets`)
+
 - `POST /` - Create a new support ticket (`support.create`).
 - `GET /` - List tenant's own tickets with status and category filters (`support.read`).
 - `GET /:id` - Retrieve ticket details and conversation thread (internal notes excluded) (`support.read`).
@@ -77,6 +79,7 @@ The **Support Tickets** module (`backend/src/modules/support-tickets`) provides 
 - `POST /:id/rate` - Submit customer satisfaction rating (1-5 stars) upon resolution (`support.read`).
 
 ### Platform Support Endpoints (`/platform/support`)
+
 - `GET /tickets` - Global triage queue across all tenants with SLA breach indicators (`platform.support.agent`).
 - `GET /tickets/:id` - Full ticket details including internal notes and tenant plan metadata (`platform.support.agent`).
 - `POST /tickets/:id/messages` - Post public response or internal note (`platform.support.agent`).
@@ -88,3 +91,10 @@ The **Support Tickets** module (`backend/src/modules/support-tickets`) provides 
 - `POST /canned-replies` - Create canned reply template (`platform.support.manage`).
 - `PUT /canned-replies/:id` - Update canned reply template (`platform.support.manage`).
 - `DELETE /canned-replies/:id` - Remove canned reply template (`platform.support.manage`).
+
+---
+
+## 5. Hardening & Validation Notes
+
+- `TenantSupportController` enforces `TenantAuthGuard` alongside `JwtAuthGuard` and `SupportPermissionGuard`, validates request bodies (`createTicketSchema`, `tenantCreateTicketMessageSchema`, `submitSatisfactionRatingSchema`) and `GET /` filters (`listTicketsQuerySchema`) with strict `.strict()` Zod schemas returning `400 BadRequestException` on unknown fields or invalid enums.
+- `tenantCreateTicketMessageSchema` omits `isInternalNote` at the schema boundary so tenant replies can never attempt passing internal note flags.

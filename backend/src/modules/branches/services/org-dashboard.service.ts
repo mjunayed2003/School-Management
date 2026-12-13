@@ -1,8 +1,4 @@
-import {
-  ForbiddenException,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { BranchStatus } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
@@ -72,50 +68,55 @@ export class OrgDashboardService {
         });
 
         // 2. Fetch aggregated operational totals per branch
-        const [
-          allStudents,
-          allSections,
-          allTeachers,
-          allAssignments,
-          invoices,
-        ] = await Promise.all([
-          tx.student.findMany({
-            where: { tenantId, deletedAt: null },
-            select: { id: true, branchId: true },
-          }),
-          tx.section.findMany({
-            where: { tenantId, deletedAt: null },
-            select: { id: true, branchId: true },
-          }),
-          tx.teacher.findMany({
-            where: { tenantId, deletedAt: null },
-            select: { id: true, branchId: true },
-          }),
-          tx.teacherBranchAssignment.findMany({
-            where: { tenantId },
-            select: { teacherId: true, branchId: true },
-          }),
-          tx.invoice?.findMany?.({
-            where: { tenantId },
-            select: { totalNetAmount: true, paidAmount: true, student: { select: { branchId: true } } },
-          }) ?? Promise.resolve([]),
-        ]);
+        const [allStudents, allSections, allTeachers, allAssignments, invoices] = await Promise.all(
+          [
+            tx.student.findMany({
+              where: { tenantId, deletedAt: null },
+              select: { id: true, branchId: true },
+            }),
+            tx.section.findMany({
+              where: { tenantId, deletedAt: null },
+              select: { id: true, branchId: true },
+            }),
+            tx.teacher.findMany({
+              where: { tenantId, deletedAt: null },
+              select: { id: true, branchId: true },
+            }),
+            tx.teacherBranchAssignment.findMany({
+              where: { tenantId },
+              select: { teacherId: true, branchId: true },
+            }),
+            tx.invoice?.findMany?.({
+              where: { tenantId },
+              select: {
+                totalNetAmount: true,
+                paidAmount: true,
+                student: { select: { branchId: true } },
+              },
+            }) ?? Promise.resolve([]),
+          ],
+        );
 
         // Aggregate per branch
+        const invoiceRows = invoices as Array<{
+          totalNetAmount?: unknown;
+          paidAmount?: unknown;
+          student?: { branchId?: string | null } | null;
+        }>;
         const branchBreakdown: BranchMetricsSummary[] = branches.map((b) => {
-          const studentCount = allStudents.filter((s: any) => s.branchId === b.id).length;
-          const sectionCount = allSections.filter((sec: any) => sec.branchId === b.id).length;
+          const studentCount = allStudents.filter((s) => s.branchId === b.id).length;
+          const sectionCount = allSections.filter((sec) => sec.branchId === b.id).length;
 
           // Teachers assigned to this branch either as primary or via teacherBranchAssignment
-          const primaryTeachers = allTeachers.filter((t: any) => t.branchId === b.id);
+          const primaryTeachers = allTeachers.filter((t) => t.branchId === b.id);
           const assignedTeacherIds = new Set(
-            allAssignments.filter((a: any) => a.branchId === b.id).map((a: any) => a.teacherId),
+            allAssignments.filter((a) => a.branchId === b.id).map((a) => a.teacherId),
           );
-          primaryTeachers.forEach((t: any) => assignedTeacherIds.add(t.id));
+          primaryTeachers.forEach((t) => assignedTeacherIds.add(t.id));
 
           let invoicedMinor = 0;
           let collectedMinor = 0;
-          for (const inv of invoices as any[]) {
+          for (const inv of invoiceRows) {
             if (inv.student?.branchId === b.id) {
               invoicedMinor += Number(inv.totalNetAmount ?? 0);
               collectedMinor += Number(inv.paidAmount ?? 0);
@@ -176,7 +177,10 @@ export class OrgDashboardService {
     if (principal.role === 'SUPER_ADMIN' || principal.role === 'ADMIN') {
       return;
     }
-    if (principal.isOrgWide && principal.permissions?.includes(BRANCH_PERMISSIONS.ORG_DASHBOARD_READ)) {
+    if (
+      principal.isOrgWide &&
+      principal.permissions?.includes(BRANCH_PERMISSIONS.ORG_DASHBOARD_READ)
+    ) {
       return;
     }
     if (principal.permissions?.includes(BRANCH_PERMISSIONS.ORG_DASHBOARD_READ)) {

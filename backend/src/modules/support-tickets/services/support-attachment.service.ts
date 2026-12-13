@@ -42,7 +42,9 @@ export class SupportAttachmentService {
       input.originalName.includes('/') ||
       input.originalName.includes('\\')
     ) {
-      throw new BadRequestException('Invalid attachment filename: path traversal characters detected');
+      throw new BadRequestException(
+        'Invalid attachment filename: path traversal characters detected',
+      );
     }
     const baseName = path.basename(input.originalName).trim();
 
@@ -57,13 +59,15 @@ export class SupportAttachmentService {
     // 4. Forbidden extension block
     for (const forbidden of ATTACHMENT_SECURITY.FORBIDDEN_EXTENSIONS) {
       if (baseName.toLowerCase().endsWith(forbidden)) {
-        throw new BadRequestException(`Forbidden executable or script file extension: '${forbidden}'`);
+        throw new BadRequestException(
+          `Forbidden executable or script file extension: '${forbidden}'`,
+        );
       }
     }
 
     // 5. MIME type validation
     const mime = input.mimeType.toLowerCase().trim();
-    if (!(ATTACHMENT_SECURITY.ALLOWED_MIME_TYPES as readonly string[]).includes(mime as any)) {
+    if (!(ATTACHMENT_SECURITY.ALLOWED_MIME_TYPES as readonly string[]).includes(mime)) {
       throw new BadRequestException(
         `MIME type '${input.mimeType}' is not allowed for support attachments`,
       );

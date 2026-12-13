@@ -1,7 +1,6 @@
 import type {
   MigrationBatchStatusType,
   MigrationEntityTypeEnum,
-  OffboardingStatusType,
   OnboardingStatusType,
   OnboardingStepType,
 } from './onboarding.constants.js';
@@ -11,7 +10,7 @@ export interface OnboardingStepState {
   titleEn: string;
   titleBn: string;
   isCompleted: boolean;
-  data: Record<string, any>;
+  data: Record<string, unknown>;
   completedAt?: string | null;
 }
 
@@ -21,7 +20,7 @@ export interface OnboardingChecklistSummary {
   currentStep: OnboardingStepType;
   status: OnboardingStatusType;
   completedSteps: OnboardingStepType[];
-  stepData: Record<string, any>;
+  stepData: Record<string, unknown>;
   progressPercentage: number;
   submittedForReviewAt?: Date | null;
   reviewedByUserId?: string | null;
@@ -51,7 +50,7 @@ export interface LegacyTemplateDefinition {
 export interface LegacyValidationError {
   rowNumber: number;
   field: string;
-  value: any;
+  value: unknown;
   messageEn: string;
   messageBn: string;
   code: string;
@@ -65,7 +64,7 @@ export interface LegacyDryRunResult {
   validRows: number;
   errorRows: number;
   errors: LegacyValidationError[];
-  preview: Record<string, any>[];
+  preview: Record<string, unknown>[];
   passed: boolean;
 }
 

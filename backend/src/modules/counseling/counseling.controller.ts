@@ -24,6 +24,7 @@ import { CounselingService } from './services/counseling.service.js';
 import {
   breakGlassRequestSchema,
   createCounselingSessionSchema,
+  getCounselingSessionQuerySchema,
   queryCounselingSessionsSchema,
   updateCounselingSessionSchema,
 } from './dto/counseling.dto.js';
@@ -61,7 +62,10 @@ export class CounselingController {
     const principal = req.user!;
     const tenantId = principal.tenantId;
     const validatedQuery = queryCounselingSessionsSchema.parse(query);
-    return this.counselingService.listSessions(tenantId, validatedQuery, principal);
+    return this.counselingService.listSessions(tenantId, validatedQuery, principal, {
+      ipAddress: req.ip || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+    });
   }
 
   /**
@@ -98,15 +102,16 @@ export class CounselingController {
   async getSessionById(
     @Req() req: RequestWithPrincipal,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query('reasonCode') reasonCode?: string,
+    @Query() query: unknown,
   ) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
+    const { reasonCode } = getCounselingSessionQuerySchema.parse(query);
     const ip = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
 
     return this.counselingService.getSessionById(tenantId, id, principal, {
-      reasonCode: reasonCode || 'CARE',
+      reasonCode,
       ipAddress: ip,
       userAgent,
     });

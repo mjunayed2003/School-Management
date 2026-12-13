@@ -1,64 +1,35 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { Can } from '@/components/auth/can';
-import { Button } from '@/components/ui/button';
-import { Select } from '@/components/ui/select';
-import { Input } from '@/components/ui/input';
+import { AlertTriangleIcon, LockIcon, ShieldCheckIcon, XIcon } from '@/components/ui/icons';
+import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { apiClient } from '@/lib/api-client';
-
-interface RiskFactor {
-  factor: string;
-  explanation?: string;
-  descriptionBn?: string;
-  descriptionEn?: string;
-  score?: number;
-  impactScore?: number;
-  weight?: number;
-}
-
-interface RiskSnapshot {
-  studentId: string;
-  riskLevel: 'LOW' | 'MEDIUM' | 'HIGH';
-  overallScore?: number;
-  score?: number;
-  factors: RiskFactor[];
-  calculatedAt?: string;
-  lastCalculatedAt?: string;
-}
-
-interface StudentDirectoryItem {
-  id: string;
-  studentCode?: string;
-  nameEn?: string;
-  nameBn?: string;
-  currentLevelId?: string | null;
-  currentSectionId?: string | null;
-}
-
-interface LevelOption {
-  id: string;
-  name: string;
-  sections?: { id: string; name: string }[];
-}
-
-function unwrapArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const rec = res as Record<string, unknown>;
-    if (Array.isArray(rec.data)) return rec.data as T[];
-    if (Array.isArray(rec.items)) return rec.items as T[];
-  }
-  return [];
-}
+import { RiskStudentCard } from './_components/RiskStudentCard';
+import { RiskSummaryCards } from './_components/RiskSummaryCards';
+import {
+  CARD_CLASS,
+  INPUT_CLASS,
+  OUTLINE_BTN_CLASS,
+  extractArray,
+  type ClassAnalyticsSummary,
+  type LevelOption,
+  type RiskSnapshot,
+  type SectionOption,
+  type StudentDirectoryItem,
+} from './_components/types';
 
 export default function StudentRiskInsightsPage() {
   const { locale, bi } = useDashboardI18n();
+  const { hasPermission } = useAuth();
+  const canRead = hasPermission('insights.read');
+
   const [levels, setLevels] = useState<LevelOption[]>([]);
+  const [sections, setSections] = useState<SectionOption[]>([]);
   const [students, setStudents] = useState<StudentDirectoryItem[]>([]);
   const [snapshots, setSnapshots] = useState<Record<string, RiskSnapshot>>({});
+  const [classAnalytics, setClassAnalytics] = useState<ClassAnalyticsSummary | null>(null);
 
   const [selectedLevelId, setSelectedLevelId] = useState('');
   const [selectedSectionId, setSelectedSectionId] = useState('');
@@ -69,17 +40,34 @@ export default function StudentRiskInsightsPage() {
   const [busyStudentId, setBusyStudentId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const errMsg = useCallback(
+    (err: unknown, fallback: string) =>
+      err instanceof ApiClientError
+        ? err.userMessage
+        : err instanceof Error
+          ? err.message
+          : fallback,
+    [],
+  );
+
   const loadBase = useCallback(async () => {
+    if (!canRead) {
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const [stuRes, lvlRes] = await Promise.all([
+      const [stuRes, lvlRes, secRes] = await Promise.all([
         apiClient.get<unknown>('/api/v1/students?limit=100'),
         apiClient.get<unknown>('/api/v1/academic-structure/levels').catch(() => []),
+        apiClient.get<unknown>('/api/v1/academic-structure/sections').catch(() => []),
       ]);
-      const stuList = unwrapArray<StudentDirectoryItem>(stuRes);
+      const stuList = extractArray<StudentDirectoryItem>(stuRes);
       setStudents(stuList);
-      setLevels(unwrapArray<LevelOption>(lvlRes));
+      setLevels(extractArray<LevelOption>(lvlRes));
+      setSections(extractArray<SectionOption>(secRes));
 
       // Preload existing risk snapshots for the first 5 students (non-blocking)
       const initial = stuList.slice(0, 5);
@@ -96,20 +84,46 @@ export default function StudentRiskInsightsPage() {
       });
       setSnapshots((prev) => ({ ...prev, ...loaded }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load students');
+      setError(errMsg(err, bi('Failed to load students', 'শিক্ষার্থী তালিকা লোড ব্যর্থ হয়েছে')));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [bi, canRead, errMsg]);
 
   useEffect(() => {
     void loadBase();
   }, [loadBase]);
 
+  useEffect(() => {
+    if (!canRead || !selectedLevelId) {
+      setClassAnalytics(null);
+      return;
+    }
+    let active = true;
+    const qs = selectedSectionId ? `?sectionId=${encodeURIComponent(selectedSectionId)}` : '';
+    apiClient
+      .get<ClassAnalyticsSummary>(
+        `/api/v1/ai/insights/class/${encodeURIComponent(selectedLevelId)}${qs}`,
+      )
+      .then((res) => {
+        if (active) setClassAnalytics(res);
+      })
+      .catch(() => {
+        if (active) setClassAnalytics(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canRead, selectedLevelId, selectedSectionId]);
+
   const availableSections = useMemo(() => {
+    const matchedFromSections = sections.filter(
+      (s) => !selectedLevelId || !s.levelId || s.levelId === selectedLevelId,
+    );
+    if (matchedFromSections.length > 0) return matchedFromSections;
     const lvl = levels.find((l) => l.id === selectedLevelId);
     return lvl?.sections ?? [];
-  }, [levels, selectedLevelId]);
+  }, [levels, sections, selectedLevelId]);
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -128,24 +142,19 @@ export default function StudentRiskInsightsPage() {
     });
   }, [students, selectedLevelId, selectedSectionId, riskFilter, searchQuery, snapshots]);
 
-  const handleLoadOrCompute = async (studentId: string, mode: 'get' | 'compute') => {
+  const handleRecalculate = async (studentId: string) => {
     setBusyStudentId(studentId);
     setError(null);
     try {
-      const snap =
-        mode === 'compute'
-          ? await apiClient.post<RiskSnapshot>(
-              `/api/v1/ai/insights/risk/compute/${encodeURIComponent(studentId)}`,
-              {},
-            )
-          : await apiClient.get<RiskSnapshot>(
-              `/api/v1/ai/insights/risk/${encodeURIComponent(studentId)}`,
-            );
+      const snap = await apiClient.post<RiskSnapshot>(
+        `/api/v1/ai/insights/risk/compute/${encodeURIComponent(studentId)}`,
+        {},
+      );
       if (snap) {
         setSnapshots((prev) => ({ ...prev, [studentId]: snap }));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to compute/load risk snapshot');
+      setError(errMsg(err, bi('Unable to compute risk snapshot', 'ঝুঁকি স্ন্যাপশট হিসাব করা যায়নি')));
     } finally {
       setBusyStudentId(null);
     }
@@ -155,38 +164,65 @@ export default function StudentRiskInsightsPage() {
     <Can
       permission="insights.read"
       fallback={
-        <div className="p-6 text-rose-600">
-          {bi(
-            'Access denied. Risk insights are strictly restricted to authorized teachers, counselors, and leadership.',
-            'অননুমোদিত অ্যাক্সেস। শিক্ষার্থী ঝুঁকি সূচক শুধুমাত্র অনুমোদিত শিক্ষক, কাউন্সেলর ও প্রশাসনের জন্য সংরক্ষিত।',
-          )}
+        <div className={`${CARD_CLASS} p-8 text-center space-y-2`}>
+          <LockIcon className="w-8 h-8 text-slate-400 mx-auto" />
+          <h2 className="text-base font-bold text-slate-900">
+            {bi('Risk Insights Access Restricted', 'ঝুঁকি সূচক অ্যাক্সেস সংরক্ষিত')}
+          </h2>
+          <p className="text-xs text-rose-700">
+            {bi(
+              'Access denied. Risk insights are strictly restricted to authorized teachers, counselors, and leadership.',
+              'অননুমোদিত অ্যাক্সেস। শিক্ষার্থী ঝুঁকি সূচক শুধুমাত্র অনুমোদিত শিক্ষক, কাউন্সেলর ও প্রশাসনের জন্য সংরক্ষিত।',
+            )}
+          </p>
         </div>
       }
     >
       <div className="space-y-6">
         {/* Header + Mandatory Advisory Banner */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+        <div className={`${CARD_CLASS} p-5 space-y-4`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">
-                {bi(
-                  'Student Progress & Risk Insights',
-                  'শিক্ষার্থী অগ্রগতি ও ঝুঁকি সূচক (Student Risk Insights)',
-                )}
-              </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                {bi(
-                  'Rule-based statistical early-warning dashboard for class teachers and counselors.',
-                  'শ্রেণি শিক্ষক ও কাউন্সেলরদের জন্য নিয়মভিত্তিক আর্লি-ওয়ার্নিং ড্যাশবোর্ড।',
-                )}
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 bg-[#EDF7EE] border border-[#2E7D32]/25 flex items-center justify-center text-[#2E7D32] shrink-0">
+                <ShieldCheckIcon className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-slate-900">
+                  {bi(
+                    'Student Progress & Risk Insights',
+                    'শিক্ষার্থী অগ্রগতি ও ঝুঁকি সূচক (Student Risk Insights)',
+                  )}
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {bi(
+                    'Rule-based statistical early-warning dashboard for class teachers and counselors.',
+                    'শ্রেণি শিক্ষক ও কাউন্সেলরদের জন্য নিয়মভিত্তিক আর্লি-ওয়ার্নিং ড্যাশবোর্ড।',
+                  )}
+                </p>
+              </div>
             </div>
-            <span className="px-3 py-1.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold whitespace-nowrap">
-              {bi('⚠️ Advisory Indicator (Advisory Only)', '⚠️ উপদেষ্টা নির্দেশক (Advisory Only)')}
-            </span>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-1.5 rounded-none bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold whitespace-nowrap">
+                {bi('⚠️ Advisory Indicator (Advisory Only)', '⚠️ উপদেষ্টা নির্দেশক (Advisory Only)')}
+              </span>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  clearApiCache('/api/v1/ai');
+                  clearApiCache('/api/v1/students');
+                  clearApiCache('/api/v1/academic-structure');
+                  void loadBase();
+                }}
+                className={OUTLINE_BTN_CLASS}
+              >
+                {bi('Refresh', 'রিফ্রেশ')}
+              </button>
+            </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
+          <div className="p-3 bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
             <p className="font-bold text-slate-900">
               {bi(
                 'Usage Policy & Data Protection Guidelines:',
@@ -217,61 +253,133 @@ export default function StudentRiskInsightsPage() {
           </div>
         </div>
 
+        <RiskSummaryCards
+          totalStudents={filteredStudents.length}
+          snapshots={snapshots}
+          classAnalytics={classAnalytics}
+          bi={bi}
+        />
+
         {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
-            ⚠️ {error}
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between text-xs text-rose-800"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button type="button" onClick={() => setError(null)} className="cursor-pointer">
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
         {/* Filter Bar */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Select
-            label={bi('Class / Level', 'শ্রেণি')}
-            value={selectedLevelId}
-            onChange={(e) => {
-              setSelectedLevelId(e.target.value);
-              setSelectedSectionId('');
-            }}
-            options={[
-              { label: bi('All Classes', 'সকল শ্রেণি'), value: '' },
-              ...levels.map((l) => ({ value: l.id, label: l.name })),
-            ]}
-          />
-          <Select
-            label={bi('Section', 'সেকশন')}
-            value={selectedSectionId}
-            onChange={(e) => setSelectedSectionId(e.target.value)}
-            options={[
-              { label: bi('All Sections', 'সকল সেকশন'), value: '' },
-              ...availableSections.map((s) => ({ value: s.id, label: s.name })),
-            ]}
-          />
-          <Select
-            label={bi('Risk Level', 'ঝুঁকির মাত্রা')}
-            value={riskFilter}
-            onChange={(e) => setRiskFilter(e.target.value as 'ALL' | 'HIGH' | 'MEDIUM' | 'LOW')}
-            options={[
-              { label: bi('All Students', 'সকল শিক্ষার্থী'), value: 'ALL' },
-              { label: bi('High Risk (HIGH)', 'উচ্চ ঝুঁকি (HIGH)'), value: 'HIGH' },
-              { label: bi('Medium Risk (MEDIUM)', 'মাঝারি ঝুঁকি (MEDIUM)'), value: 'MEDIUM' },
-              { label: bi('Low Risk (LOW)', 'কম ঝুঁকি (LOW)'), value: 'LOW' },
-            ]}
-          />
-          <Input
-            label={bi('Search Student', 'শিক্ষার্থী খুঁজুন')}
-            placeholder={bi('Search by student name or ID...', 'নাম বা আইডি দিয়ে খুঁজুন...')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+        <div className={`${CARD_CLASS} p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3`}>
+          <div>
+            <label htmlFor="risk-level" className="block text-xs font-semibold text-slate-700 mb-1">
+              {bi('Class / Level', 'শ্রেণি')}
+            </label>
+            <select
+              id="risk-level"
+              value={selectedLevelId}
+              onChange={(e) => {
+                setSelectedLevelId(e.target.value);
+                setSelectedSectionId('');
+              }}
+              className={INPUT_CLASS}
+            >
+              <option value="">{bi('All Classes', 'সকল শ্রেণি')}</option>
+              {levels.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nameBn || l.nameEn || l.name || l.id}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="risk-section"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
+              {bi('Section', 'সেকশন')}
+            </label>
+            <select
+              id="risk-section"
+              value={selectedSectionId}
+              onChange={(e) => setSelectedSectionId(e.target.value)}
+              className={INPUT_CLASS}
+            >
+              <option value="">{bi('All Sections', 'সকল সেকশন')}</option>
+              {availableSections.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="risk-tier" className="block text-xs font-semibold text-slate-700 mb-1">
+              {bi('Risk Level', 'ঝুঁকির মাত্রা')}
+            </label>
+            <select
+              id="risk-tier"
+              value={riskFilter}
+              onChange={(e) => setRiskFilter(e.target.value as 'ALL' | 'HIGH' | 'MEDIUM' | 'LOW')}
+              className={INPUT_CLASS}
+            >
+              <option value="ALL">{bi('All Students', 'সকল শিক্ষার্থী')}</option>
+              <option value="HIGH">{bi('High Risk (HIGH)', 'উচ্চ ঝুঁকি (HIGH)')}</option>
+              <option value="MEDIUM">{bi('Medium Risk (MEDIUM)', 'মাঝারি ঝুঁকি (MEDIUM)')}</option>
+              <option value="LOW">{bi('Low Risk (LOW)', 'কম ঝুঁকি (LOW)')}</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="risk-search"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
+              {bi('Search Student', 'শিক্ষার্থী খুঁজুন')}
+            </label>
+            <input
+              id="risk-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={bi('Search by student name or ID...', 'নাম বা আইডি দিয়ে খুঁজুন...')}
+              className={INPUT_CLASS}
+            />
+          </div>
         </div>
+
+        {/* Weak Topics Advisory Strip from Class Analytics */}
+        {classAnalytics && (classAnalytics.weakTopics?.length ?? 0) > 0 && (
+          <div className={`${CARD_CLASS} p-4 space-y-2`}>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              {bi('Class Weak Topics Insights (SQL Analytics)', 'শ্রেণির দুর্বল বিষয় পর্যবেক্ষণ')}
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+              {classAnalytics.weakTopics!.map((wt) => (
+                <div key={wt.topic} className="p-2.5 bg-slate-50 border border-slate-200">
+                  <span className="font-bold text-[#2E7D32]">{wt.topic}</span> ·{' '}
+                  <span className="text-slate-600">{wt.recommendation}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Student Risk Cards */}
         {loading ? (
-          <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+          <div className={`${CARD_CLASS} p-10 text-center text-sm text-slate-500`}>
             {bi('Loading students and risk snapshots...', 'শিক্ষার্থী ও ঝুঁকি তথ্য লোড হচ্ছে...')}
           </div>
         ) : filteredStudents.length === 0 ? (
-          <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
+          <div className={`${CARD_CLASS} p-10 text-center text-sm text-slate-500 border-dashed`}>
             {bi(
               'No students match the selected filters.',
               'নির্বাচিত ফিল্টারে কোনো শিক্ষার্থী পাওয়া যায়নি।',
@@ -279,122 +387,17 @@ export default function StudentRiskInsightsPage() {
           </div>
         ) : (
           <div className="space-y-4">
-            {filteredStudents.map((stu) => {
-              const snap = snapshots[stu.id];
-              const displayName =
-                locale === 'bn'
-                  ? stu.nameBn || stu.nameEn || 'Student'
-                  : stu.nameEn || stu.nameBn || 'Student';
-              const score = snap?.overallScore ?? snap?.score ?? 0;
-
-              return (
-                <div
-                  key={stu.id}
-                  className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-base font-bold text-slate-900">{displayName}</h3>
-                        {stu.studentCode && (
-                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                            {stu.studentCode}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      {snap ? (
-                        <>
-                          <div className="text-right">
-                            <p className="text-[11px] text-slate-500">
-                              {bi('Risk Score', 'ঝুঁকি স্কোর')}
-                            </p>
-                            <p className="text-lg font-bold text-slate-900">
-                              {Math.round(score)}/100
-                            </p>
-                          </div>
-                          <span
-                            className={`text-xs font-bold px-3 py-1 rounded-full ${
-                              snap.riskLevel === 'HIGH'
-                                ? 'bg-rose-100 text-rose-800'
-                                : snap.riskLevel === 'MEDIUM'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-emerald-100 text-emerald-800'
-                            }`}
-                          >
-                            {snap.riskLevel}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-xs text-slate-400">
-                          {bi('Not calculated yet', 'এখনো হিসাব করা হয়নি')}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {snap && (snap.factors?.length ?? 0) > 0 && (
-                    <div className="space-y-2">
-                      <p className="text-xs font-bold text-slate-700">
-                        {bi('Detected Factors (Explainable Factors):', 'সনাক্তকৃত কারণসমূহ:')}
-                      </p>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                        {snap.factors.map((f, idx) => (
-                          <div
-                            key={`${stu.id}-${idx}`}
-                            className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs"
-                          >
-                            <p className="font-semibold text-slate-900">
-                              •{' '}
-                              {locale === 'bn'
-                                ? f.descriptionBn || f.explanation || f.factor
-                                : f.descriptionEn || f.explanation || f.factor}
-                            </p>
-                            <p className="text-slate-500 mt-0.5">
-                              {bi('Score impact:', 'প্রভাব স্কোর:')} +
-                              {Math.round(f.impactScore ?? f.score ?? 0)} {bi('points', 'পয়েন্ট')}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
-                    <span className="text-xs text-slate-400">
-                      {snap?.calculatedAt || snap?.lastCalculatedAt
-                        ? `${bi('Last calculated:', 'সর্বশেষ হিসাব:')} ${new Date(
-                            snap.calculatedAt || snap.lastCalculatedAt!,
-                          ).toLocaleDateString()}`
-                        : bi(
-                            'Click Recalculate to run in-process risk check.',
-                            'হিসাব করতে Recalculate ক্লিক করুন।',
-                          )}
-                    </span>
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busyStudentId === stu.id}
-                        onClick={() => void handleLoadOrCompute(stu.id, 'compute')}
-                      >
-                        {busyStudentId === stu.id
-                          ? bi('Calculating...', 'হিসাব হচ্ছে...')
-                          : bi('Recalculate Risk', 'ঝুঁকি পুনঃগণনা করুন')}
-                      </Button>
-                      <Link
-                        href="/dashboard/welfare/counseling"
-                        className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition"
-                      >
-                        {bi('Counseling Notes →', 'কাউন্সেলিং নোট →')}
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {filteredStudents.map((stu) => (
+              <RiskStudentCard
+                key={stu.id}
+                student={stu}
+                snapshot={snapshots[stu.id]}
+                locale={locale}
+                busy={busyStudentId === stu.id}
+                onRecalculate={handleRecalculate}
+                bi={bi}
+              />
+            ))}
           </div>
         )}
       </div>

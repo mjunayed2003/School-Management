@@ -4,5 +4,4 @@ export const BRANCH_PERMISSIONS = {
   ORG_DASHBOARD_READ: 'org.dashboard.read',
 } as const;
 
-export type BranchPermission =
-  (typeof BRANCH_PERMISSIONS)[keyof typeof BRANCH_PERMISSIONS];
+export type BranchPermission = (typeof BRANCH_PERMISSIONS)[keyof typeof BRANCH_PERMISSIONS];

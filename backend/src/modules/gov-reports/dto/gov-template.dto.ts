@@ -7,24 +7,33 @@ export const GovReportTypeSchema = z.enum([
   'INSTITUTION_PROFILE',
 ]);
 
-export const CreateGovTemplateSchema = z.object({
-  templateType: GovReportTypeSchema,
-  name: z.string().min(1).max(255),
-  targetAuthority: z.string().min(1).max(100),
-  fieldMappings: z.record(z.string(), z.string()), // targetColumn -> sourceField
-  headerConfig: z.record(z.string(), z.any()).optional(),
-  isActive: z.boolean().optional().default(true),
-});
+export const CreateGovTemplateSchema = z
+  .object({
+    templateType: GovReportTypeSchema,
+    name: z.string().trim().min(1).max(255),
+    targetAuthority: z.string().trim().min(1).max(100),
+    fieldMappings: z.record(z.string().trim().min(1).max(100), z.string().trim().min(1).max(100)),
+    headerConfig: z.record(z.string(), z.unknown()).optional(),
+    isActive: z.boolean().optional().default(true),
+  })
+  .strict();
 
-export const UpdateGovTemplateSchema = CreateGovTemplateSchema.partial();
+export const UpdateGovTemplateSchema = CreateGovTemplateSchema.partial().strict();
 
-export const PreviewGovReportSchema = z.object({
-  templateId: z.string().uuid().optional(),
-  templateType: GovReportTypeSchema,
-  fieldMappings: z.record(z.string(), z.string()).optional(),
-  branchId: z.string().uuid().optional(),
-});
+export const PreviewGovReportSchema = z
+  .object({
+    templateId: z.string().uuid().optional(),
+    templateType: GovReportTypeSchema,
+    fieldMappings: z
+      .record(z.string().trim().min(1).max(100), z.string().trim().min(1).max(100))
+      .optional(),
+    branchId: z.string().uuid().optional(),
+  })
+  .strict();
+
+export const ExportGovReportSchema = PreviewGovReportSchema;
 
 export type CreateGovTemplateDto = z.input<typeof CreateGovTemplateSchema>;
 export type UpdateGovTemplateDto = z.input<typeof UpdateGovTemplateSchema>;
 export type PreviewGovReportDto = z.input<typeof PreviewGovReportSchema>;
+export type ExportGovReportDto = z.input<typeof ExportGovReportSchema>;

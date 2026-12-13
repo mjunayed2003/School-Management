@@ -21,6 +21,8 @@ import {
 } from './guards/health-permission.guard.js';
 import { HealthRecordsService } from './services/health-records.service.js';
 import {
+  getHealthRecordQuerySchema,
+  listHealthRequestsQuerySchema,
   requestHealthUpdateSchema,
   reviewHealthUpdateSchema,
   upsertHealthRecordSchema,
@@ -43,15 +45,11 @@ export class HealthRecordsController {
    */
   @Get('requests')
   @RequireHealthPermission('health.write')
-  async listUpdateRequests(
-    @Req() req: RequestWithPrincipal,
-    @Query('status') status?: string,
-    @Query('limit') limit?: string,
-  ) {
+  async listUpdateRequests(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
-    const parsedLimit = Math.min(100, Math.max(1, Number(limit) || 50));
-    return this.healthService.listUpdateRequests(tenantId, status, parsedLimit);
+    const { status, limit } = listHealthRequestsQuerySchema.parse(query);
+    return this.healthService.listUpdateRequests(tenantId, status, limit);
   }
 
   /**
@@ -62,10 +60,11 @@ export class HealthRecordsController {
   async getHealthRecord(
     @Req() req: RequestWithPrincipal,
     @Param('studentId', ParseUUIDPipe) studentId: string,
-    @Query('reasonCode') reasonCode?: string,
+    @Query() query: unknown,
   ) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
+    const { reasonCode } = getHealthRecordQuerySchema.parse(query);
     const ip = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
 
@@ -73,7 +72,7 @@ export class HealthRecordsController {
       tenantId,
       studentId,
       principal,
-      reasonCode || 'CARE',
+      reasonCode,
       ip,
       userAgent,
     );

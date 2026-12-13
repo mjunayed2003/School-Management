@@ -1,13 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { OffboardingStatus, TenantStatus } from '@prisma/client';
 import { AuditService } from '../../../core/audit/audit.service.js';
@@ -46,10 +40,7 @@ export class TenantOffboardingService {
    * Generates a full, encrypted, tenant-scoped data export archive.
    * Guarantees strict tenant isolation: no foreign tenant rows are included.
    */
-  async exportTenantData(
-    adminUserId: string,
-    dto: RequestExportDto,
-  ): Promise<TenantExportSummary> {
+  async exportTenantData(adminUserId: string, dto: RequestExportDto): Promise<TenantExportSummary> {
     const tenantId = dto.tenantId;
 
     return this.tenantDb.runPlatform(
@@ -157,7 +148,7 @@ export class TenantOffboardingService {
         const rawKey = this.config.get('encryptionKey');
         const secretString =
           rawKey && typeof rawKey === 'object' && 'unwrap' in rawKey
-            ? (rawKey as any).unwrap()
+            ? (rawKey as { unwrap(): string }).unwrap()
             : 'default-export-secret-key-32-chars-long!';
 
         const key = crypto.createHash('sha256').update(secretString).digest();
@@ -436,7 +427,7 @@ export class TenantOffboardingService {
         const rawKey = this.config.get('encryptionKey');
         const secretString =
           rawKey && typeof rawKey === 'object' && 'unwrap' in rawKey
-            ? (rawKey as any).unwrap()
+            ? (rawKey as { unwrap(): string }).unwrap()
             : 'default-export-secret-key-32-chars-long!';
 
         const auditSignatureSha256 = crypto

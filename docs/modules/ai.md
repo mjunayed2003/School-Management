@@ -23,11 +23,11 @@ In strict compliance with `AGENTS.md`:
 
 ## 2. Permission Matrix
 
-| Permission | Allowed Roles | Description |
-| :--- | :--- | :--- |
-| `ai.use` | `PRINCIPAL`, `HEADMASTER`, `TEACHER` | Request AI question generation and lesson plan drafts. |
-| `ai.review` | `PRINCIPAL`, `HEADMASTER`, `TEACHER` | Review, edit, approve, or reject AI-generated drafts. |
-| `ai.admin` | `PRINCIPAL`, `HEADMASTER`, `ADMIN` | Manage AI tenant settings, enable/disable features, set monthly cost caps and rate limits. |
+| Permission      | Allowed Roles                                     | Description                                                                                                                  |
+| :-------------- | :------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------- |
+| `ai.use`        | `PRINCIPAL`, `HEADMASTER`, `TEACHER`              | Request AI question generation and lesson plan drafts.                                                                       |
+| `ai.review`     | `PRINCIPAL`, `HEADMASTER`, `TEACHER`              | Review, edit, approve, or reject AI-generated drafts.                                                                        |
+| `ai.admin`      | `PRINCIPAL`, `HEADMASTER`, `ADMIN`                | Manage AI tenant settings, enable/disable features, set monthly cost caps and rate limits.                                   |
 | `insights.read` | `PRINCIPAL`, `HEADMASTER`, `TEACHER`, `COUNSELOR` | Access student performance risk indicators and class analytics summaries. **Students and guardians are strictly forbidden.** |
 
 ---
@@ -35,18 +35,22 @@ In strict compliance with `AGENTS.md`:
 ## 3. Data Model & Architecture
 
 ### 3.1 AI Tenant Settings (`ai_tenant_settings`)
+
 - Tracks institution-level opt-in (`is_ai_enabled`), risk indicator flag (`is_risk_indicator_enabled`), monthly cost cap in USD cents (`monthly_cost_cap_usd_cents`), and rate limit per minute (`rate_limit_per_minute`).
 
 ### 3.2 AI Usage (`ai_usage`)
+
 - Append-only token accounting table.
 - Stores `prompt_tokens`, `completion_tokens`, `total_tokens`, `cost_usd_cents`, `duration_ms`, `status`, and sanitized curriculum metadata.
 - **Strictly excludes prompts with personal data.**
 
 ### 3.3 AI Drafts (`ai_drafts`)
+
 - Stores curriculum drafts (`QUESTION`, `LESSON_PLAN`) with status (`PENDING_REVIEW`, `APPROVED`, `REJECTED`).
 - Stores validated JSON content, teacher review metadata, and audit tracking.
 
 ### 3.4 Student Risk Snapshots (`risk_snapshots`)
+
 - Stores in-process explainable risk evaluations (`overall_risk_score`, `risk_level`, `factors` JSONB, `attendance_score`, `academic_score`, `fees_due_score`, `assignment_score`, `is_advisory_only`).
 - Indexed by `[tenant_id, student_id]` and `[tenant_id, risk_level]`.
 
@@ -98,6 +102,8 @@ The security test suite (`backend/src/modules/ai/tests/ai-security.spec.ts`) cov
 5. **Cost Cap & Rate Limiting**: Exceeding monthly USD caps or requests/min limits blocks further AI generation.
 6. **Tenant Disablement**: When AI is disabled by the tenant, all AI requests are rejected with 403 Forbidden.
 7. **Transparent Risk Indicators**: Rule-based score and factual explanations match test fixtures; sensitive categories (religion, health, marital status) are excluded.
-8. **Risk Confidentiality**: Students, guardians, and unassigned teachers cannot access student risk indicators (403 Forbidden).
-9. **Cross-Tenant Boundary Isolation**: Tenant B cannot access Tenant A's drafts, settings, usage, or risk data.
-10. **Zero PII in Usage Logs**: Verifies that no personal identifiers or raw user prompts are written to `ai_usage`.
+8. **Strict Query/Review Validation & Lesson Plan Approval**: Unknown fields rejected by `.strict()` Zod schemas across review/query/settings/risk endpoints, UUID validation enforced on path params (`ParseUUIDPipe`), and `POST /api/v1/ai/drafts/:id/approve` supports both `QUESTION` and `LESSON_PLAN` drafts cleanly.
+9. **Audited Risk Computation & Non-Mock Analytics**: `RiskIndicatorService.computeStudentRisk` writes an immutable `AI_RISK_SNAPSHOT_COMPUTED` audit log entry in the same RLS transaction, and `AnalyticsSummaryService` derives cohort percentages strictly from live `RiskSnapshot` metrics (zero hardcoded mock constants).
+10. **Risk Confidentiality**: Students, guardians, and unassigned teachers cannot access student risk indicators (403 Forbidden).
+11. **Cross-Tenant Boundary Isolation**: Tenant B cannot access Tenant A's drafts, settings, usage, or risk data.
+12. **Zero PII in Usage Logs**: Verifies that no personal identifiers or raw user prompts are written to `ai_usage`.

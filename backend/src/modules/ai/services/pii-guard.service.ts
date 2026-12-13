@@ -15,10 +15,12 @@ export class PiiGuardService {
   private readonly EMAIL_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 
   // 4. Student Codes & Institutional IDs (e.g., STD-2026-001, ROLL-42)
-  private readonly STUDENT_CODE_REGEX = /\b(?:STD|STU|EMP|STAFF|TEACHER|ROLL|ID)[-_][A-Za-z0-9-]+\b/gi;
+  private readonly STUDENT_CODE_REGEX =
+    /\b(?:STD|STU|EMP|STAFF|TEACHER|ROLL|ID)[-_][A-Za-z0-9-]+\b/gi;
 
   // 5. Planted Personal Identifiers / Name Labels
-  private readonly LABELED_NAME_REGEX = /\b(?:Student(?:\s+Name)?|Guardian|Father|Mother|Teacher)\s*:\s*([A-Za-z\u0980-\u09FF\s]{2,40})/gi;
+  private readonly LABELED_NAME_REGEX =
+    /\b(?:Student(?:\s+Name)?|Guardian|Father|Mother|Teacher)\s*:\s*([A-Za-z\u0980-\u09FF\s]{2,40})/gi;
 
   // Known test / planted names for adversarial testing
   private readonly KNOWN_PLANTED_NAMES = [

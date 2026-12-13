@@ -43,7 +43,11 @@ export class FormFillupService {
   // Windows
   // ==========================================================================
 
-  async createWindow(tenantId: string, dto: CreateFormFillupWindowDto) {
+  async createWindow(
+    tenantId: string,
+    dto: CreateFormFillupWindowDto,
+    principal?: AuthenticatedPrincipal,
+  ) {
     return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
       const start = new Date(dto.startDate);
       const end = new Date(dto.endDate);
@@ -57,7 +61,7 @@ export class FormFillupService {
         }
       }
 
-      return tx.formFillupWindow.create({
+      const created = await tx.formFillupWindow.create({
         data: {
           tenantId,
           title: dto.title,
@@ -74,6 +78,24 @@ export class FormFillupService {
           isPublished: dto.isPublished ?? false,
         },
       });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: principal?.userId ?? null,
+          actorRole: principal?.role ?? null,
+          action: 'FORM_FILLUP_WINDOW_CREATED',
+          entityType: 'FormFillupWindow',
+          entityId: created.id,
+          newValues: {
+            title: created.title,
+            examType: created.examType,
+            isPublished: created.isPublished,
+          },
+        },
+      });
+
+      return created;
     });
   }
 
@@ -377,7 +399,18 @@ export class FormFillupService {
         throw new NotFoundException(`Exam form fill-up '${formId}' not found`);
       }
 
-      if (dto.decision === 'REJECT' && !dto.rejectionReason) {
+      if (form.status === 'PAID' || form.status === 'ADMIT_ISSUED') {
+        throw new BadRequestException(
+          `Cannot review a form fill-up that is already in '${form.status}' status`,
+        );
+      }
+
+      if (dto.decision !== 'APPROVE' && dto.decision !== 'REJECT') {
+        throw new BadRequestException("Invalid review decision; expected 'APPROVE' or 'REJECT'");
+      }
+
+      const trimmedReason = dto.rejectionReason?.trim();
+      if (dto.decision === 'REJECT' && !trimmedReason) {
         throw new BadRequestException(
           'A rejectionReason must be provided when rejecting a form fill-up',
         );
@@ -385,15 +418,33 @@ export class FormFillupService {
 
       const nextStatus = dto.decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
 
-      return tx.examFormFillup.update({
+      const updated = await tx.examFormFillup.update({
         where: { tenantId_id: { tenantId, id: formId } },
         data: {
           status: nextStatus,
           reviewedById: principal.userId,
           reviewedAt: new Date(),
-          rejectionReason: dto.decision === 'REJECT' ? (dto.rejectionReason ?? null) : null,
+          rejectionReason: dto.decision === 'REJECT' ? (trimmedReason ?? null) : null,
         },
       });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'FORM_FILLUP_REVIEWED',
+          entityType: 'ExamFormFillup',
+          entityId: formId,
+          oldValues: { status: form.status },
+          newValues: {
+            status: nextStatus,
+            rejectionReason: dto.decision === 'REJECT' ? (trimmedReason ?? null) : null,
+          },
+        },
+      });
+
+      return updated;
     });
   }
 
@@ -401,7 +452,7 @@ export class FormFillupService {
     tenantId: string,
     formId: string,
     dto: RecordFormFillupPaymentDto,
-    _principal: AuthenticatedPrincipal,
+    principal: AuthenticatedPrincipal,
   ) {
     return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
       const form = await tx.examFormFillup.findFirst({
@@ -411,20 +462,105 @@ export class FormFillupService {
         throw new NotFoundException(`Exam form fill-up '${formId}' not found`);
       }
 
+      await this.assertFormWriteOrPayAccess(tenantId, form.studentId, principal);
+
       if (form.status === 'REJECTED') {
         throw new BadRequestException('Cannot pay for a rejected exam form fill-up');
       }
+      if (
+        form.paymentStatus === 'PAID' ||
+        form.status === 'PAID' ||
+        form.status === 'ADMIT_ISSUED'
+      ) {
+        throw new BadRequestException('Payment has already been recorded for this form fill-up');
+      }
 
-      return tx.examFormFillup.update({
+      const updated = await tx.examFormFillup.update({
         where: { tenantId_id: { tenantId, id: formId } },
         data: {
           paymentStatus: 'PAID',
-          paymentReference: dto.paymentReference,
+          paymentReference: dto.paymentReference.trim(),
           paidAt: new Date(),
           status: 'PAID',
         },
       });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'FORM_FILLUP_PAYMENT_RECORDED',
+          entityType: 'ExamFormFillup',
+          entityId: formId,
+          oldValues: { status: form.status, paymentStatus: form.paymentStatus },
+          newValues: {
+            status: 'PAID',
+            paymentStatus: 'PAID',
+            paymentReference: dto.paymentReference,
+          },
+        },
+      });
+
+      return updated;
     });
+  }
+
+  private async resolveStudentProfileId(tenantId: string, userId: string): Promise<string> {
+    if (this.studentsService && typeof this.studentsService.getStudentByUserId === 'function') {
+      const profile = await this.studentsService.getStudentByUserId(tenantId, userId);
+      if (profile?.id) return profile.id;
+    }
+    return userId;
+  }
+
+  private async assertFormWriteOrPayAccess(
+    tenantId: string,
+    studentId: string,
+    principal: AuthenticatedPrincipal,
+  ): Promise<void> {
+    const role = (principal.role ?? '').toUpperCase();
+    if (role === 'STUDENT') {
+      const ownStudentId = await this.resolveStudentProfileId(tenantId, principal.userId);
+      if (ownStudentId !== studentId) {
+        throw new ForbiddenException('Students can only pay for their own form fill-up');
+      }
+      return;
+    }
+
+    if (role === 'GUARDIAN') {
+      if (
+        this.studentsService &&
+        typeof this.studentsService.getLinkedGuardianIdsForStudent === 'function'
+      ) {
+        const linked = await this.studentsService.getLinkedGuardianIdsForStudent(
+          tenantId,
+          studentId,
+        );
+        if (!linked.includes(principal.userId)) {
+          throw new ForbiddenException(
+            'Guardians can only pay for form fill-up of their linked children',
+          );
+        }
+        return;
+      }
+      throw new ForbiddenException('Guardian linkage verification unavailable');
+    }
+
+    const allowedStaff = new Set([
+      'SUPER_ADMIN',
+      'OWNER',
+      'PRINCIPAL',
+      'VICE_PRINCIPAL',
+      'HEADMASTER',
+      'ADMIN',
+      'ACCOUNTANT',
+      'STAFF',
+      'EXAM_CONTROLLER',
+    ]);
+    if (!allowedStaff.has(role)) {
+      throw new ForbiddenException('You do not have permission to record form fill-up payment');
+    }
   }
 
   async getFormFillupById(tenantId: string, id: string, principal: AuthenticatedPrincipal) {
@@ -445,11 +581,18 @@ export class FormFillupService {
 
       // Authorization / IDOR Protection
       const role = (principal.role ?? '').toUpperCase();
-      if (role === 'STUDENT' && form.studentId !== principal.userId) {
-        throw new ForbiddenException('Students can only view their own form fill-up');
-      }
-
-      if (role === 'GUARDIAN' && this.studentsService) {
+      if (role === 'STUDENT') {
+        const ownStudentId = await this.resolveStudentProfileId(tenantId, principal.userId);
+        if (form.studentId !== ownStudentId) {
+          throw new ForbiddenException('Students can only view their own form fill-up');
+        }
+      } else if (role === 'GUARDIAN') {
+        if (
+          !this.studentsService ||
+          typeof this.studentsService.getLinkedGuardianIdsForStudent !== 'function'
+        ) {
+          throw new ForbiddenException('Guardian linkage verification unavailable');
+        }
         const linked = await this.studentsService.getLinkedGuardianIdsForStudent(
           tenantId,
           form.studentId,
@@ -458,6 +601,22 @@ export class FormFillupService {
           throw new ForbiddenException(
             'Guardians can only view form fill-up for their linked children',
           );
+        }
+      } else {
+        const allowedStaff = new Set([
+          'SUPER_ADMIN',
+          'OWNER',
+          'PRINCIPAL',
+          'VICE_PRINCIPAL',
+          'HEADMASTER',
+          'ADMIN',
+          'ACCOUNTANT',
+          'TEACHER',
+          'STAFF',
+          'EXAM_CONTROLLER',
+        ]);
+        if (!allowedStaff.has(role)) {
+          throw new ForbiddenException('You do not have permission to view this form fill-up');
         }
       }
 
@@ -470,6 +629,7 @@ export class FormFillupService {
     windowId?: string,
     studentId?: string,
     principal?: AuthenticatedPrincipal,
+    limit?: number,
   ) {
     return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
       let filterStudentId = studentId;
@@ -477,9 +637,47 @@ export class FormFillupService {
       if (principal) {
         const role = (principal.role ?? '').toUpperCase();
         if (role === 'STUDENT') {
-          filterStudentId = principal.userId;
+          filterStudentId = await this.resolveStudentProfileId(tenantId, principal.userId);
+        } else if (role === 'GUARDIAN') {
+          if (!studentId) {
+            throw new ForbiddenException('studentId filter is required for guardian queries');
+          }
+          if (
+            !this.studentsService ||
+            typeof this.studentsService.getLinkedGuardianIdsForStudent !== 'function'
+          ) {
+            throw new ForbiddenException('Guardian linkage verification unavailable');
+          }
+          const linked = await this.studentsService.getLinkedGuardianIdsForStudent(
+            tenantId,
+            studentId,
+          );
+          if (!linked.includes(principal.userId)) {
+            throw new ForbiddenException(
+              'Guardians can only view form fill-ups for their linked children',
+            );
+          }
+          filterStudentId = studentId;
+        } else {
+          const allowedStaff = new Set([
+            'SUPER_ADMIN',
+            'OWNER',
+            'PRINCIPAL',
+            'VICE_PRINCIPAL',
+            'HEADMASTER',
+            'ADMIN',
+            'ACCOUNTANT',
+            'TEACHER',
+            'STAFF',
+            'EXAM_CONTROLLER',
+          ]);
+          if (!allowedStaff.has(role)) {
+            throw new ForbiddenException('You do not have permission to list form fill-ups');
+          }
         }
       }
+
+      const safeTake = Math.min(Math.max(1, limit ?? 100), 100);
 
       return tx.examFormFillup.findMany({
         where: {
@@ -493,6 +691,7 @@ export class FormFillupService {
           admitCard: true,
         },
         orderBy: { createdAt: 'desc' },
+        take: safeTake,
       });
     });
   }

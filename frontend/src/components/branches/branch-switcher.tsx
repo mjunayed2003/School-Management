@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
-import { apiClient, ApiClientError } from '@/lib/api-client';
+import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 
 export interface BranchOption {
@@ -35,7 +35,7 @@ export function BranchSwitcher() {
         if (isMounted) {
           setBranches(Array.isArray(data) ? data : []);
         }
-      } catch (err: unknown) {
+      } catch {
         // Fallback to user.branches if already loaded in session
         if (isMounted && user?.branches) {
           setBranches(user.branches as BranchOption[]);
@@ -50,7 +50,8 @@ export function BranchSwitcher() {
     }
   }, [user]);
 
-  const activeBranchId = user?.activeBranchId || branches.find((b) => b.isDefault)?.id || branches[0]?.id;
+  const activeBranchId =
+    user?.activeBranchId || branches.find((b) => b.isDefault)?.id || branches[0]?.id;
 
   const handleBranchChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const targetBranchId = e.target.value;
@@ -65,6 +66,8 @@ export function BranchSwitcher() {
         '/api/v1/branches/switch',
         { targetBranchId },
       );
+
+      clearApiCache();
 
       if (user) {
         setUser({
@@ -154,7 +157,7 @@ export function BranchSwitcher() {
         >
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
-              {(locale === 'bn' ? b.nameBn || b.nameEn : b.nameEn || b.nameBn)} ({b.code}){' '}
+              {locale === 'bn' ? b.nameBn || b.nameEn : b.nameEn || b.nameBn} ({b.code}){' '}
               {b.isDefault ? '★' : ''}
             </option>
           ))}

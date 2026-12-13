@@ -1,12 +1,22 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { FormFillupService } from '../services/form-fillup.service.js';
 import { AdmitCardService } from '../services/admit-card.service.js';
+import { AdmitCardPdfService } from '../services/admit-card-pdf.service.js';
+import { BoardRegistrationService } from '../services/board-registration.service.js';
 import {
   BoardExportService,
   sanitizeForFormulaInjection,
 } from '../services/board-export.service.js';
 import { SubjectCombinationsService } from '../services/subject-combinations.service.js';
+import { ReviewFormFillupDto } from '../dto/form-fillup.dto.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 
 describe('Exam Form Fill-Up & Subject Combination Security Test Suite', () => {
@@ -73,6 +83,9 @@ describe('Exam Form Fill-Up & Subject Combination Security Test Suite', () => {
         create: vi.fn(),
       },
       formFillupExportLog: {
+        create: vi.fn(),
+      },
+      auditLog: {
         create: vi.fn(),
       },
       $queryRaw: vi.fn(),
@@ -723,6 +736,169 @@ describe('Exam Form Fill-Up & Subject Combination Security Test Suite', () => {
       await expect(
         formFillupService.getFormFillupById(tenantB, 'ff-tenant-a', principalB),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  // ==========================================================================
+  // 10. Hardened Security, State Machine, IDOR & Bangla Admit Card PDF
+  // ==========================================================================
+
+  describe('Hardened Validation, State Transitions & Bangla PDF', () => {
+    it('generates valid Bangla + English Admit Card PDF buffer without WinAnsi crash', async () => {
+      const pdfService = new AdmitCardPdfService();
+      const buffer = await pdfService.generateAdmitCardPdf({
+        admitCardNumber: 'ADM-2026-000123',
+        verificationToken: 'verify-token-bangla-123',
+        verificationUrl:
+          'https://smartcampus.edu.bd/verify/admit-card?token=verify-token-bangla-123',
+        studentCode: 'STU-2026-009',
+        studentNameEn: 'Tahsina Rahman',
+        studentNameBn: 'তাহসিনা রহমান',
+        rollNumber: '104521',
+        registrationNumber: 'REG-2024-9988',
+        examType: 'HSC',
+        session: '2024-2025',
+        stream: 'SCIENCE',
+        centerName: 'ঢাকা কলেজ কেন্দ্র',
+        centerCode: 'DHK-101',
+        subjects: [
+          { code: 'BAN-101', nameEn: 'বাংলা প্রথম পত্র / Bangla 1st', type: 'COMPULSORY' },
+          { code: 'PHY-101', nameEn: 'Physics 1st Paper', type: 'ELECTIVE' },
+        ],
+        institutionNameEn: 'Smart Campus Academy',
+        institutionNameBn: 'স্মার্ট ক্যাম্পাস একাডেমি',
+        reissueCount: 1,
+      });
+
+      expect(Buffer.isBuffer(buffer)).toBe(true);
+      expect(buffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+      expect(buffer.length).toBeGreaterThan(1000);
+    });
+
+    it('rejects invalid review decision DTO values (e.g. non-APPROVE/REJECT)', async () => {
+      const dto = plainToInstance(ReviewFormFillupDto, {
+        decision: 'MAYBE',
+      });
+      const errors = await validate(dto);
+      expect(errors.length).toBeGreaterThan(0);
+    });
+
+    it('prevents reviewing a form fill-up that is already PAID or ADMIT_ISSUED', async () => {
+      mockDb.examFormFillup.findFirst.mockResolvedValue({
+        id: 'ff-paid-1',
+        tenantId: tenantA,
+        studentId: studentA,
+        status: 'PAID',
+        paymentStatus: 'PAID',
+      });
+
+      await expect(
+        formFillupService.reviewFormFillup(
+          tenantA,
+          'ff-paid-1',
+          { decision: 'REJECT', rejectionReason: 'Too late' },
+          { userId: staffAdmin, tenantId: tenantA, role: 'ADMIN' },
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('blocks duplicate payment recording and cross-student payment IDOR', async () => {
+      mockDb.examFormFillup.findFirst.mockResolvedValue({
+        id: 'ff-app-1',
+        tenantId: tenantA,
+        studentId: studentB,
+        status: 'APPROVED',
+        paymentStatus: 'UNPAID',
+      });
+
+      // Student A attempts to record payment for Student B's form
+      await expect(
+        formFillupService.recordPayment(
+          tenantA,
+          'ff-app-1',
+          { paymentReference: 'FAKE-TX-1' },
+          { userId: studentA, tenantId: tenantA, role: 'STUDENT' },
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      // Already paid form cannot be paid twice
+      mockDb.examFormFillup.findFirst.mockResolvedValue({
+        id: 'ff-paid-2',
+        tenantId: tenantA,
+        studentId: studentA,
+        status: 'PAID',
+        paymentStatus: 'PAID',
+      });
+
+      await expect(
+        formFillupService.recordPayment(
+          tenantA,
+          'ff-paid-2',
+          { paymentReference: 'DUP-TX-2' },
+          { userId: staffAdmin, tenantId: tenantA, role: 'ADMIN' },
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('blocks GUARDIAN from listing unlinked student form fill-ups and caps query limit at 100', async () => {
+      mockStudentsService.getLinkedGuardianIdsForStudent.mockResolvedValue([guardianA]);
+
+      await expect(
+        formFillupService.listFormFillups(tenantA, windowId, undefined, {
+          userId: guardianA,
+          tenantId: tenantA,
+          role: 'GUARDIAN',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockStudentsService.getLinkedGuardianIdsForStudent.mockResolvedValue(['other-guardian']);
+      await expect(
+        formFillupService.listFormFillups(tenantA, windowId, studentB, {
+          userId: guardianA,
+          tenantId: tenantA,
+          role: 'GUARDIAN',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockDb.examFormFillup.findMany.mockResolvedValue([]);
+      await formFillupService.listFormFillups(
+        tenantA,
+        windowId,
+        undefined,
+        { userId: staffAdmin, tenantId: tenantA, role: 'ADMIN' },
+        500,
+      );
+      expect(mockDb.examFormFillup.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          take: 100,
+        }),
+      );
+    });
+
+    it('blocks cross-student board registration lookup and fails closed without FieldEncryptionService', async () => {
+      const regService = new BoardRegistrationService(mockTenantDb, undefined, mockStudentsService);
+
+      await expect(
+        regService.getRegistration(tenantA, studentB, 'HSC', {
+          userId: studentA,
+          tenantId: tenantA,
+          role: 'STUDENT',
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(
+        regService.upsertRegistration(
+          tenantA,
+          {
+            studentId: studentA,
+            boardName: 'DHAKA',
+            examType: 'HSC',
+            session: '2024-2025',
+            registrationNumber: '1234567890',
+          },
+          staffAdmin,
+        ),
+      ).rejects.toThrow(InternalServerErrorException);
     });
   });
 });

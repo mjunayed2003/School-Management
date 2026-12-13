@@ -23,6 +23,7 @@ import {
 import { DisciplineService } from './services/discipline.service.js';
 import {
   createDisciplineIncidentSchema,
+  getDisciplineDetailQuerySchema,
   queryDisciplineIncidentsSchema,
   updateDisciplineIncidentSchema,
 } from './dto/discipline.dto.js';
@@ -71,10 +72,11 @@ export class DisciplineController {
   async getIncidentById(
     @Req() req: RequestWithPrincipal,
     @Param('id', ParseUUIDPipe) id: string,
-    @Query('reasonCode') reasonCode?: string,
+    @Query() query: unknown,
   ) {
     const principal = req.user!;
     const tenantId = principal.tenantId;
+    const { reasonCode } = getDisciplineDetailQuerySchema.parse(query);
     const ip = req.ip || req.socket.remoteAddress;
     const userAgent = req.headers['user-agent'];
 
@@ -82,7 +84,7 @@ export class DisciplineController {
       tenantId,
       id,
       principal,
-      reasonCode || 'CARE',
+      reasonCode,
       ip,
       userAgent,
     );

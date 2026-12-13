@@ -25,7 +25,11 @@ export class SubjectCombinationsService {
     private readonly studentsService?: StudentsPublicService,
   ) {}
 
-  async createCombination(tenantId: string, dto: CreateSubjectCombinationDto) {
+  async createCombination(
+    tenantId: string,
+    dto: CreateSubjectCombinationDto,
+    principal?: AuthenticatedPrincipal,
+  ) {
     return this.tenantDb.run(tenantId, async (tx: TenantTx) => {
       const existing = await tx.subjectCombination.findFirst({
         where: { tenantId, code: dto.code },
@@ -38,7 +42,7 @@ export class SubjectCombinationsService {
         throw new BadRequestException('minElectives cannot exceed maxElectives');
       }
 
-      return tx.subjectCombination.create({
+      const created = await tx.subjectCombination.create({
         data: {
           tenantId,
           code: dto.code,
@@ -55,6 +59,20 @@ export class SubjectCombinationsService {
           isActive: true,
         },
       });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: principal?.userId ?? null,
+          actorRole: principal?.role ?? null,
+          action: 'SUBJECT_COMBINATION_CREATED',
+          entityType: 'SubjectCombination',
+          entityId: created.id,
+          newValues: { code: created.code, stream: created.stream },
+        },
+      });
+
+      return created;
     });
   }
 
@@ -218,7 +236,7 @@ export class SubjectCombinationsService {
         throw new NotFoundException(`Student subject choice '${choiceId}' not found`);
       }
 
-      return tx.studentSubjectChoice.update({
+      const updated = await tx.studentSubjectChoice.update({
         where: { tenantId_id: { tenantId, id: choiceId } },
         data: {
           isApproved: true,
@@ -226,6 +244,19 @@ export class SubjectCombinationsService {
           approvedAt: new Date(),
         },
       });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: approvedById,
+          action: 'SUBJECT_CHOICE_APPROVED',
+          entityType: 'StudentSubjectChoice',
+          entityId: choiceId,
+          newValues: { studentId: choice.studentId, combinationId: choice.combinationId },
+        },
+      });
+
+      return updated;
     });
   }
 

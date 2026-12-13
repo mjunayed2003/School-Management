@@ -6,15 +6,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BranchStatus } from '@prisma/client';
+import { BranchStatus, type Prisma } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
-import type {
-  CreateBranchDto,
-  SwitchBranchDto,
-  UpdateBranchDto,
-} from '../dto/branch.dto.js';
+import type { CreateBranchDto, SwitchBranchDto, UpdateBranchDto } from '../dto/branch.dto.js';
 import { BRANCH_PERMISSIONS } from '../branches.constants.js';
 
 @Injectable()
@@ -27,11 +23,7 @@ export class BranchesService {
   /**
    * Creates a new campus branch within the tenant boundary.
    */
-  async createBranch(
-    tenantId: string,
-    dto: CreateBranchDto,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async createBranch(tenantId: string, dto: CreateBranchDto, principal: AuthenticatedPrincipal) {
     this.assertCanManageBranches(principal);
 
     const codeUpper = dto.code.toUpperCase();
@@ -42,7 +34,9 @@ export class BranchesService {
         where: { tenantId, code: codeUpper, deletedAt: null },
       });
       if (existing) {
-        throw new ConflictException(`Branch code '${codeUpper}' already exists in this institution`);
+        throw new ConflictException(
+          `Branch code '${codeUpper}' already exists in this institution`,
+        );
       }
 
       // 2. Validate head user if provided
@@ -62,7 +56,7 @@ export class BranchesService {
           nameBn: dto.nameBn,
           nameEn: dto.nameEn,
           code: codeUpper,
-          address: dto.address as any,
+          address: dto.address as Prisma.InputJsonValue,
           status: dto.status ?? BranchStatus.ACTIVE,
           isDefault: false,
           headUserId: dto.headUserId ?? null,
@@ -105,6 +99,7 @@ export class BranchesService {
         let list = await tx.branch.findMany({
           where: { tenantId, deletedAt: null },
           orderBy: [{ isDefault: 'desc' }, { code: 'asc' }],
+          take: 100,
         });
 
         if (list.length === 0) {
@@ -125,7 +120,8 @@ export class BranchesService {
         return list;
       }
 
-      const allowedIds = principal.allowedBranchIds ?? (principal.activeBranchId ? [principal.activeBranchId] : []);
+      const allowedIds =
+        principal.allowedBranchIds ?? (principal.activeBranchId ? [principal.activeBranchId] : []);
       if (allowedIds.length === 0) {
         const defaultBranch = await tx.branch.findFirst({
           where: { tenantId, isDefault: true, deletedAt: null },
@@ -147,11 +143,7 @@ export class BranchesService {
   /**
    * Retrieves a single branch by ID with authorization checks.
    */
-  async getBranchById(
-    tenantId: string,
-    branchId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async getBranchById(tenantId: string, branchId: string, principal: AuthenticatedPrincipal) {
     this.assertCanAccessBranch(principal, branchId);
 
     return this.tenantDb.run(this.getTenantContext(tenantId, principal), async (tx) => {
@@ -191,6 +183,15 @@ export class BranchesService {
         throw new NotFoundException('Branch not found');
       }
 
+      if (dto.headUserId) {
+        const headUser = await tx.user.findFirst({
+          where: { tenantId, id: dto.headUserId, deletedAt: null },
+        });
+        if (!headUser) {
+          throw new NotFoundException('Branch head user not found in this institution');
+        }
+      }
+
       if (dto.code && dto.code.toUpperCase() !== branch.code) {
         const codeUpper = dto.code.toUpperCase();
         const existing = await tx.branch.findFirst({
@@ -207,7 +208,7 @@ export class BranchesService {
           ...(dto.nameBn && { nameBn: dto.nameBn }),
           ...(dto.nameEn && { nameEn: dto.nameEn }),
           ...(dto.code && { code: dto.code.toUpperCase() }),
-          ...(dto.address !== undefined && { address: dto.address as any }),
+          ...(dto.address !== undefined && { address: dto.address as Prisma.InputJsonValue }),
           ...(dto.status && { status: dto.status }),
           ...(dto.headUserId !== undefined && { headUserId: dto.headUserId }),
         },
@@ -230,11 +231,7 @@ export class BranchesService {
   /**
    * Soft deletes a branch. Default branch cannot be deleted.
    */
-  async deleteBranch(
-    tenantId: string,
-    branchId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async deleteBranch(tenantId: string, branchId: string, principal: AuthenticatedPrincipal) {
     this.assertCanManageBranches(principal);
 
     return this.tenantDb.run(this.getTenantContext(tenantId, principal), async (tx) => {
@@ -261,7 +258,7 @@ export class BranchesService {
         );
       }
 
-      const deleted = await tx.branch.update({
+      await tx.branch.update({
         where: { tenantId_id: { tenantId, id: branchId } },
         data: {
           deletedAt: new Date(),
@@ -284,11 +281,7 @@ export class BranchesService {
   /**
    * Switches active branch context for a multi-branch user.
    */
-  async switchBranch(
-    tenantId: string,
-    principal: AuthenticatedPrincipal,
-    dto: SwitchBranchDto,
-  ) {
+  async switchBranch(tenantId: string, principal: AuthenticatedPrincipal, dto: SwitchBranchDto) {
     const targetBranchId = dto.targetBranchId;
     this.assertCanAccessBranch(principal, targetBranchId);
 
@@ -357,10 +350,7 @@ export class BranchesService {
     );
   }
 
-  private assertCanAccessBranch(
-    principal: AuthenticatedPrincipal,
-    branchId: string,
-  ): void {
+  private assertCanAccessBranch(principal: AuthenticatedPrincipal, branchId: string): void {
     if (
       principal.isOrgWide ||
       principal.role === 'SUPER_ADMIN' ||
@@ -371,7 +361,8 @@ export class BranchesService {
       return;
     }
 
-    const allowed = principal.allowedBranchIds ?? (principal.activeBranchId ? [principal.activeBranchId] : []);
+    const allowed =
+      principal.allowedBranchIds ?? (principal.activeBranchId ? [principal.activeBranchId] : []);
     if (!allowed.includes(branchId)) {
       throw new ForbiddenException(
         'Access denied: You do not have authorization to access this campus branch',

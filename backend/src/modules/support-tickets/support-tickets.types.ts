@@ -1,10 +1,5 @@
 import type { Request } from 'express';
-import type {
-  TicketCategory,
-  TicketPriority,
-  TicketSenderType,
-  TicketStatus,
-} from '@prisma/client';
+import type { TicketCategory, TicketPriority, TicketStatus } from '@prisma/client';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 
 export interface RequestWithPrincipal extends Request {

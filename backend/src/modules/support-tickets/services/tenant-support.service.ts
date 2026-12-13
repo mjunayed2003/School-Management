@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import {
   BadRequestException,
-  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -9,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { PlanTier, TicketSenderType, TicketStatus } from '@prisma/client';
+import { PlanTier, TicketCategory, TicketSenderType, TicketStatus } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { SupportEventBusService } from '../events/support-event-bus.service.js';
@@ -51,8 +50,7 @@ export class TenantSupportService {
   private generateTicketNumber(): string {
     const now = new Date();
     const yearMonth =
-      now.getUTCFullYear().toString() +
-      String(now.getUTCMonth() + 1).padStart(2, '0');
+      now.getUTCFullYear().toString() + String(now.getUTCMonth() + 1).padStart(2, '0');
     const randomHex = crypto.randomBytes(3).toString('hex').toUpperCase();
     return `TCK-${yearMonth}-${randomHex}`;
   }
@@ -60,11 +58,7 @@ export class TenantSupportService {
   /**
    * Tenant user creates a new platform support ticket.
    */
-  async createTicket(
-    tenantId: string,
-    dto: CreateTicketDto,
-    creatorUserId: string,
-  ) {
+  async createTicket(tenantId: string, dto: CreateTicketDto, creatorUserId: string) {
     const ticketId = crypto.randomUUID();
     const ticketNumber = this.generateTicketNumber();
 
@@ -188,7 +182,7 @@ export class TenantSupportService {
       const where: Prisma.SupportTicketWhereInput = {
         tenantId,
         ...(filters?.status ? { status: filters.status } : {}),
-        ...(filters?.category ? { category: filters.category as any } : {}),
+        ...(filters?.category ? { category: filters.category as TicketCategory } : {}),
       };
 
       const [total, items] = await Promise.all([
@@ -340,13 +334,7 @@ export class TenantSupportService {
 
       // 4. Emit domain event
       await this.eventBus.emit(
-        new SupportTicketMessagePostedEvent(
-          message.id,
-          ticketId,
-          tenantId,
-          false,
-          senderUserId,
-        ),
+        new SupportTicketMessagePostedEvent(message.id, ticketId, tenantId, false, senderUserId),
       );
 
       return message;
@@ -383,7 +371,9 @@ export class TenantSupportService {
       }
 
       if (ticket.satisfactionRating !== null) {
-        throw new BadRequestException('A satisfaction rating has already been submitted for this ticket');
+        throw new BadRequestException(
+          'A satisfaction rating has already been submitted for this ticket',
+        );
       }
 
       const updated = await tx.supportTicket.update({

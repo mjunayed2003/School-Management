@@ -1,11 +1,12 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { AiDraftStatus, AiDraftType, QuestionDifficulty, QuestionLanguage, QuestionType } from '@prisma/client';
+  AiDraftStatus,
+  AiDraftType,
+  QuestionDifficulty,
+  QuestionLanguage,
+  QuestionType,
+  type Prisma,
+} from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -65,7 +66,7 @@ export class QuestionGeneratorService {
       );
 
       // 3. Request LLM generation via AI Gateway (PII scanning, rate-limits, and cost cap enforced)
-      let generated: { data: AiGeneratedQuestionsResponseDto; usage: any };
+      let generated: { data: AiGeneratedQuestionsResponseDto; usage: unknown };
       try {
         generated = await this.aiGateway.executeJsonGeneration(
           tenantId,
@@ -82,7 +83,11 @@ export class QuestionGeneratorService {
           aiGeneratedQuestionsResponseSchema,
           principal,
         );
-      } catch (firstAttemptError: any) {
+      } catch (firstAttemptError: unknown) {
+        const msg =
+          firstAttemptError instanceof Error
+            ? firstAttemptError.message
+            : String(firstAttemptError);
         // Retry once on schema/json errors
         try {
           generated = await this.aiGateway.executeJsonGeneration(
@@ -101,9 +106,7 @@ export class QuestionGeneratorService {
             principal,
           );
         } catch {
-          throw new BadRequestException(
-            `Question generation failed validation: ${firstAttemptError.message}`,
-          );
+          throw new BadRequestException(`Question generation failed validation: ${msg}`);
         }
       }
 
@@ -137,8 +140,8 @@ export class QuestionGeneratorService {
             requestedCount: dto.count,
             generatedCount: cleanQuestions.length,
             label: 'AI-generated',
-            tokenUsage: generated.usage,
-          } as any,
+            tokenUsage: generated.usage as Prisma.InputJsonValue,
+          } as Prisma.InputJsonValue,
         },
       });
 
@@ -163,7 +166,7 @@ export class QuestionGeneratorService {
     tenantId: string,
     draftId: string,
     principal: AuthenticatedPrincipal,
-    editedContent?: { questions: any[] },
+    editedContent?: AiGeneratedQuestionsResponseDto,
   ) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const draft = await tx.aiDraft.findFirst({
@@ -182,18 +185,21 @@ export class QuestionGeneratorService {
         throw new BadRequestException(`Draft cannot be approved from status ${draft.status}`);
       }
 
-      const questionsToPersist =
-        editedContent?.questions || (draft.content as any)?.questions || [];
+      const rawDraftContent = draft.content as {
+        questions?: AiGeneratedQuestionsResponseDto['questions'];
+      } | null;
+      const questionsToPersist = editedContent?.questions ?? rawDraftContent?.questions ?? [];
 
       if (!Array.isArray(questionsToPersist) || questionsToPersist.length === 0) {
         throw new BadRequestException('No questions found in draft to approve');
       }
 
       const persistedQuestionIds: string[] = [];
+      const draftMeta = draft.metadata as { language?: string } | null;
 
       for (const q of questionsToPersist) {
         const cleanQuestionText = sanitizeOnlineExamHtml(q.questionText);
-        const cleanOptions = q.options?.map((opt: any) => ({
+        const cleanOptions = q.options?.map((opt) => ({
           id: opt.id,
           text: sanitizeOnlineExamHtml(opt.text),
         }));
@@ -206,10 +212,12 @@ export class QuestionGeneratorService {
             levelId: draft.levelId!,
             type: q.type as QuestionType,
             difficulty: q.difficulty as QuestionDifficulty,
-            language: (draft.metadata as any)?.language === 'BANGLA' ? QuestionLanguage.BN : QuestionLanguage.EN,
+            language: draftMeta?.language === 'BANGLA' ? QuestionLanguage.BN : QuestionLanguage.EN,
             tags: Array.from(new Set([...(q.tags || []), 'ai-generated'])),
             questionText: cleanQuestionText,
-            optionsJson: cleanOptions ? (cleanOptions as any) : undefined,
+            ...(cleanOptions
+              ? { optionsJson: cleanOptions as unknown as Prisma.InputJsonValue }
+              : {}),
             defaultPoints: q.points || 1.0,
             version: 1,
             isActive: true,
@@ -307,20 +315,45 @@ export class QuestionGeneratorService {
   }
 
   /**
-   * Lists AI drafts with pagination and status filter.
+   * Resolves draft type for unified draft review routing without bypassing tenant isolation.
+   */
+  async getDraftType(tenantId: string, draftId: string): Promise<AiDraftType> {
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const draft = await tx.aiDraft.findFirst({
+        where: { tenantId, id: draftId },
+        select: { type: true },
+      });
+      if (!draft) {
+        throw new NotFoundException('AI Draft not found');
+      }
+      return draft.type;
+    });
+  }
+
+  /**
+   * Lists AI drafts with pagination, search, and status filter.
    */
   async listDrafts(
     tenantId: string,
-    query: { type?: AiDraftType; status?: AiDraftStatus; page?: number; limit?: number },
+    query: {
+      type?: AiDraftType | undefined;
+      status?: AiDraftStatus | undefined;
+      search?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
   ) {
     return this.tenantDb.run(tenantId, async (tx) => {
-      const page = query.page || 1;
-      const limit = query.limit || 20;
+      const page = Math.max(1, query.page || 1);
+      const limit = Math.min(100, Math.max(1, query.limit || 20));
       const skip = (page - 1) * limit;
 
       const where: Record<string, unknown> = { tenantId };
       if (query.type) where.type = query.type;
       if (query.status) where.status = query.status;
+      if (query.search) {
+        where.title = { contains: query.search, mode: 'insensitive' };
+      }
 
       const [items, total] = await Promise.all([
         tx.aiDraft.findMany({
@@ -336,9 +369,10 @@ export class QuestionGeneratorService {
         items,
         meta: {
           total,
+          totalItems: total,
           page,
           limit,
-          totalPages: Math.ceil(total / limit),
+          totalPages: Math.max(1, Math.ceil(total / limit)),
         },
       };
     });

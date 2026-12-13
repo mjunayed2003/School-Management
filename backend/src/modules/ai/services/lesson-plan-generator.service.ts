@@ -1,10 +1,5 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { AiDraftStatus, AiDraftType } from '@prisma/client';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { AiDraftStatus, AiDraftType, type Prisma } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -102,14 +97,14 @@ export class LessonPlanGeneratorService {
           subjectId: dto.subjectId,
           levelId: dto.levelId,
           title: cleanPlan.title,
-          content: cleanPlan as any,
+          content: cleanPlan as unknown as Prisma.InputJsonValue,
           metadata: {
             topic: dto.topic,
             durationMinutes: dto.durationMinutes,
             language: dto.language,
             label: 'AI-generated',
             tokenUsage: generated.usage,
-          } as any,
+          } as unknown as Prisma.InputJsonValue,
         },
       });
 
@@ -129,11 +124,7 @@ export class LessonPlanGeneratorService {
   /**
    * Approves an AI lesson plan draft after human teacher review.
    */
-  async approveLessonPlan(
-    tenantId: string,
-    draftId: string,
-    principal: AuthenticatedPrincipal,
-  ) {
+  async approveLessonPlan(tenantId: string, draftId: string, principal: AuthenticatedPrincipal) {
     return this.tenantDb.run(tenantId, async (tx) => {
       const draft = await tx.aiDraft.findFirst({
         where: { tenantId, id: draftId },

@@ -2,118 +2,104 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Can } from '@/components/auth/can';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  FileTextIcon,
+  LockIcon,
+  ShieldCheckIcon,
+  XIcon,
+} from '@/components/ui/icons';
+import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { apiClient } from '@/lib/api-client';
-
-interface AiDraftRecord {
-  id: string;
-  type: 'QUESTION' | 'LESSON_PLAN' | string;
-  status: 'DRAFT' | 'APPROVED' | 'REJECTED';
-  content: Record<string, unknown>;
-  rejectionReason?: string | null;
-  createdAt: string;
-}
-
-interface LevelOption {
-  id: string;
-  name: string;
-}
-
-interface SubjectOption {
-  id: string;
-  name?: string;
-  nameEn?: string;
-  nameBn?: string;
-}
-
-function unwrapArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const rec = res as Record<string, unknown>;
-    if (Array.isArray(rec.data)) return rec.data as T[];
-    if (Array.isArray(rec.items)) return rec.items as T[];
-  }
-  return [];
-}
-
-function containsPii(text: string): boolean {
-  const bdPhone = /(?:\+?88)?01[3-9]\d{8}/;
-  const email = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
-  const nidOrBrn = /\b\d{10,17}\b/;
-  return bdPhone.test(text) || email.test(text) || nidOrBrn.test(text);
-}
+import { AiGovernanceTab } from './_components/AiGovernanceTab';
+import { AiLessonsTab } from './_components/AiLessonsTab';
+import { AiQuestionsTab } from './_components/AiQuestionsTab';
+import { AiSummaryCards } from './_components/AiSummaryCards';
+import {
+  CARD_CLASS,
+  OUTLINE_BTN_CLASS,
+  containsPii,
+  extractArray,
+  normalizeDraftsResponse,
+  type AiDraftRecord,
+  type AiLanguage,
+  type AiQuestionType,
+  type AiTab,
+  type AiTenantSettings,
+  type AiUsageSummary,
+  type LevelOption,
+  type QuestionDifficulty,
+  type SubjectOption,
+} from './_components/types';
 
 export default function AiGeneratorDashboardPage() {
   const { locale, bi } = useDashboardI18n();
-  const [activeTab, setActiveTab] = useState<'questions' | 'lessons'>('questions');
+  const { hasPermission } = useAuth();
+  const canUse = hasPermission('ai.use');
+  const canAdmin = hasPermission('ai.admin');
+
+  const defaultLanguage: AiLanguage = locale === 'bn' ? 'BANGLA' : 'ENGLISH';
+  const [activeTab, setActiveTab] = useState<AiTab>('questions');
 
   const [levels, setLevels] = useState<LevelOption[]>([]);
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
   const [drafts, setDrafts] = useState<AiDraftRecord[]>([]);
+  const [usage, setUsage] = useState<AiUsageSummary | null>(null);
+  const [settings, setSettings] = useState<AiTenantSettings | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+
   const [piiAlert, setPiiAlert] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  // Question Form State
-  const [qSubjectId, setQSubjectId] = useState('');
-  const [qLevelId, setQLevelId] = useState('');
-  const [qTopic, setQTopic] = useState('');
-  const [qDifficulty, setQDifficulty] = useState<'EASY' | 'MEDIUM' | 'HARD'>('MEDIUM');
-  const [qLanguage, setQLanguage] = useState<'BANGLA' | 'ENGLISH'>(
-    locale === 'bn' ? 'BANGLA' : 'ENGLISH',
+  const errMsg = useCallback(
+    (err: unknown, fallback: string) =>
+      err instanceof ApiClientError
+        ? err.userMessage
+        : err instanceof Error
+          ? err.message
+          : fallback,
+    [],
   );
-  const [qType, setQType] = useState<'MCQ' | 'MULTI_SELECT' | 'TRUE_FALSE' | 'SHORT_ANSWER'>('MCQ');
-  const [qCount, setQCount] = useState('5');
-  const [qSyllabus, setQSyllabus] = useState('');
-
-  // Lesson Plan Form State
-  const [lSubjectId, setLSubjectId] = useState('');
-  const [lLevelId, setLLevelId] = useState('');
-  const [lTopic, setLTopic] = useState('');
-  const [lObjectivesText, setLObjectivesText] = useState('');
-  const [lDuration, setLDuration] = useState('45');
-  const [lLanguage, setLLanguage] = useState<'BANGLA' | 'ENGLISH'>(
-    locale === 'bn' ? 'BANGLA' : 'ENGLISH',
-  );
-  const [lSyllabus, setLSyllabus] = useState('');
 
   const loadData = useCallback(async () => {
+    if (!canUse) {
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const [draftsRes, levelsRes, subjectsRes] = await Promise.all([
+      const [draftsRes, levelsRes, subjectsRes, usageRes, settingsRes] = await Promise.all([
         apiClient.get<unknown>('/api/v1/ai/drafts?limit=50'),
         apiClient.get<unknown>('/api/v1/academic-structure/levels').catch(() => []),
         apiClient.get<unknown>('/api/v1/academic-structure/subjects').catch(() => []),
+        canAdmin
+          ? apiClient.get<AiUsageSummary>('/api/v1/ai/usage').catch(() => null)
+          : Promise.resolve(null),
+        canAdmin
+          ? apiClient.get<AiTenantSettings>('/api/v1/ai/settings').catch(() => null)
+          : Promise.resolve(null),
       ]);
 
-      setDrafts(unwrapArray<AiDraftRecord>(draftsRes));
-      const lvlList = unwrapArray<LevelOption>(levelsRes);
-      const subList = unwrapArray<SubjectOption>(subjectsRes);
-      setLevels(lvlList);
-      setSubjects(subList);
-
-      if (lvlList.length > 0) {
-        if (!qLevelId) setQLevelId(lvlList[0]!.id);
-        if (!lLevelId) setLLevelId(lvlList[0]!.id);
-      }
-      if (subList.length > 0) {
-        if (!qSubjectId) setQSubjectId(subList[0]!.id);
-        if (!lSubjectId) setLSubjectId(subList[0]!.id);
-      }
+      setDrafts(normalizeDraftsResponse(draftsRes, 50).items);
+      setLevels(extractArray<LevelOption>(levelsRes));
+      setSubjects(extractArray<SubjectOption>(subjectsRes));
+      setUsage(usageRes);
+      setSettings(settingsRes);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load AI drafts');
+      setError(errMsg(err, bi('Failed to load AI drafts', 'এআই খসড়া লোড ব্যর্থ হয়েছে')));
     } finally {
       setLoading(false);
     }
-  }, [qLevelId, lLevelId, qSubjectId, lSubjectId]);
+  }, [bi, canAdmin, canUse, errMsg]);
 
   useEffect(() => {
     void loadData();
@@ -122,13 +108,21 @@ export default function AiGeneratorDashboardPage() {
   const questionDrafts = drafts.filter((d) => d.type !== 'LESSON_PLAN');
   const lessonDrafts = drafts.filter((d) => d.type === 'LESSON_PLAN');
 
-  const handleGenerateQuestions = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGenerateQuestions = async (payload: {
+    subjectId: string;
+    levelId: string;
+    topic: string;
+    difficulty: QuestionDifficulty;
+    count: number;
+    language: AiLanguage;
+    type: AiQuestionType;
+    syllabusExcerpt?: string;
+  }) => {
     setPiiAlert(null);
     setError(null);
     setFeedback(null);
 
-    if (containsPii(`${qTopic} ${qSyllabus}`)) {
+    if (containsPii(`${payload.topic} ${payload.syllabusExcerpt ?? ''}`)) {
       setPiiAlert(
         bi(
           'Warning: Personal data (phone number, email, or NID) detected in prompt. Generation blocked by PiiGuard.',
@@ -138,7 +132,7 @@ export default function AiGeneratorDashboardPage() {
       return;
     }
 
-    if (!qSubjectId || !qLevelId || !qTopic.trim()) {
+    if (!payload.subjectId || !payload.levelId || !payload.topic.trim()) {
       setError(
         bi('Please select class, subject, and enter topic.', 'শ্রেণি, বিষয় ও অধ্যায়ের নাম দিন।'),
       );
@@ -148,14 +142,8 @@ export default function AiGeneratorDashboardPage() {
     setIsGenerating(true);
     try {
       await apiClient.post('/api/v1/ai/questions/generate', {
-        subjectId: qSubjectId,
-        levelId: qLevelId,
-        topic: qTopic.trim(),
-        difficulty: qDifficulty,
-        count: Math.min(20, Math.max(1, Number(qCount) || 5)),
-        language: qLanguage,
-        type: qType,
-        ...(qSyllabus.trim() ? { syllabusExcerpt: qSyllabus.trim() } : {}),
+        ...payload,
+        topic: payload.topic.trim(),
       });
       setFeedback(
         bi(
@@ -165,19 +153,30 @@ export default function AiGeneratorDashboardPage() {
       );
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate AI questions');
+      setError(errMsg(err, bi('Failed to generate AI questions', 'প্রশ্ন তৈরি ব্যর্থ হয়েছে')));
     } finally {
       setIsGenerating(false);
     }
   };
 
-  const handleGenerateLessonPlan = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGenerateLessonPlan = async (payload: {
+    subjectId: string;
+    levelId: string;
+    topic: string;
+    objectives: string[];
+    durationMinutes: number;
+    language: AiLanguage;
+    syllabusExcerpt?: string;
+  }) => {
     setPiiAlert(null);
     setError(null);
     setFeedback(null);
 
-    if (containsPii(`${lTopic} ${lObjectivesText} ${lSyllabus}`)) {
+    if (
+      containsPii(
+        `${payload.topic} ${payload.objectives.join(' ')} ${payload.syllabusExcerpt ?? ''}`,
+      )
+    ) {
       setPiiAlert(
         bi(
           'Warning: Personal data (phone number, email, or NID) detected in prompt. Generation blocked by PiiGuard.',
@@ -187,12 +186,12 @@ export default function AiGeneratorDashboardPage() {
       return;
     }
 
-    const objectives = lObjectivesText
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean);
-
-    if (!lSubjectId || !lLevelId || !lTopic.trim() || objectives.length === 0) {
+    if (
+      !payload.subjectId ||
+      !payload.levelId ||
+      !payload.topic.trim() ||
+      payload.objectives.length === 0
+    ) {
       setError(
         bi(
           'Please select class, subject, enter topic and at least one learning objective.',
@@ -205,13 +204,8 @@ export default function AiGeneratorDashboardPage() {
     setIsGenerating(true);
     try {
       await apiClient.post('/api/v1/ai/lesson-plans/generate', {
-        subjectId: lSubjectId,
-        levelId: lLevelId,
-        topic: lTopic.trim(),
-        objectives,
-        durationMinutes: Math.min(180, Math.max(15, Number(lDuration) || 45)),
-        language: lLanguage,
-        ...(lSyllabus.trim() ? { syllabusExcerpt: lSyllabus.trim() } : {}),
+        ...payload,
+        topic: payload.topic.trim(),
       });
       setFeedback(
         bi(
@@ -221,13 +215,13 @@ export default function AiGeneratorDashboardPage() {
       );
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate AI lesson plan');
+      setError(errMsg(err, bi('Failed to generate AI lesson plan', 'পাঠপরিকল্পনা তৈরি ব্যর্থ হয়েছে')));
     } finally {
       setIsGenerating(false);
     }
   };
 
-  const handleApproveDraft = async (draftId: string) => {
+  const handleApproveDraft = async (draftId: string, isLessonPlan = false) => {
     setSubmittingId(draftId);
     setError(null);
     setFeedback(null);
@@ -235,13 +229,15 @@ export default function AiGeneratorDashboardPage() {
       await apiClient.post(`/api/v1/ai/drafts/${encodeURIComponent(draftId)}/approve`, {});
       setDrafts((prev) => prev.map((d) => (d.id === draftId ? { ...d, status: 'APPROVED' } : d)));
       setFeedback(
-        bi(
-          'Draft approved and added to the Question Bank!',
-          'খসড়া প্রশ্নটি অনুমোদিত হয়ে প্রশ্নব্যাংকে যুক্ত হয়েছে!',
-        ),
+        isLessonPlan
+          ? bi('Lesson plan draft approved!', 'পাঠপরিকল্পনার খসড়াটি অনুমোদিত হয়েছে!')
+          : bi(
+              'Draft approved and added to the Question Bank!',
+              'খসড়া প্রশ্নটি অনুমোদিত হয়ে প্রশ্নব্যাংকে যুক্ত হয়েছে!',
+            ),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to approve draft');
+      setError(errMsg(err, bi('Failed to approve draft', 'খসড়া অনুমোদন ব্যর্থ হয়েছে')));
     } finally {
       setSubmittingId(null);
     }
@@ -259,9 +255,27 @@ export default function AiGeneratorDashboardPage() {
       setDrafts((prev) => prev.map((d) => (d.id === draftId ? { ...d, status: 'REJECTED' } : d)));
       setFeedback(bi('Draft rejected.', 'খসড়াটি প্রত্যাখ্যান করা হয়েছে।'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reject draft');
+      setError(errMsg(err, bi('Failed to reject draft', 'খসড়া প্রত্যাখ্যান ব্যর্থ হয়েছে')));
     } finally {
       setSubmittingId(null);
+    }
+  };
+
+  const handleSaveSettings = async (payload: AiTenantSettings) => {
+    setSavingSettings(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const updated = await apiClient.put<AiTenantSettings>('/api/v1/ai/settings', payload);
+      setSettings(updated);
+      setFeedback(
+        bi('AI tenant governance settings saved.', 'প্রতিষ্ঠানের এআই নীতিমালা সংরক্ষিত হয়েছে।'),
+      );
+      await loadData();
+    } catch (err) {
+      setError(errMsg(err, bi('Failed to update AI settings', 'এআই সেটিংস আপডেট ব্যর্থ হয়েছে')));
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -269,40 +283,64 @@ export default function AiGeneratorDashboardPage() {
     <Can
       permission="ai.use"
       fallback={
-        <div className="p-6 text-rose-600">
-          {bi(
-            'Unauthorized access. Permission is required to use the AI Generator.',
-            'অননুমোদিত অ্যাক্সেস। এআই জেনারেটর ব্যবহারের জন্য পারমিশন প্রয়োজন।',
-          )}
+        <div className={`${CARD_CLASS} p-8 text-center space-y-2`}>
+          <LockIcon className="w-8 h-8 text-slate-400 mx-auto" />
+          <h2 className="text-base font-bold text-slate-900">
+            {bi('AI Generator Access Restricted', 'এআই জেনারেটর অ্যাক্সেস সংরক্ষিত')}
+          </h2>
+          <p className="text-xs text-slate-500">
+            {bi(
+              'Unauthorized access. Permission is required to use the AI Generator.',
+              'অননুমোদিত অ্যাক্সেস। এআই জেনারেটর ব্যবহারের জন্য পারমিশন প্রয়োজন।',
+            )}
+          </p>
         </div>
       }
     >
       <div className="space-y-6">
         {/* Header */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+        <div className={`${CARD_CLASS} p-5 space-y-4`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">
-                {bi('AI Lesson & Question Generator', 'এআই পাঠ ও প্রশ্ন প্রস্তুতকারক (AI Generator)')}
-              </h1>
-              <p className="text-sm text-slate-500 mt-1">
-                {bi(
-                  'Secure tool for teachers to generate curriculum-aligned draft questions and lesson plans.',
-                  'শিক্ষকদের জন্য সিলেবাসভিত্তিক খসড়া প্রশ্ন ও পাঠপরিকল্পনা তৈরির নিরাপদ টুল।',
-                )}
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 bg-[#EDF7EE] border border-[#2E7D32]/25 flex items-center justify-center text-[#2E7D32] shrink-0">
+                <ShieldCheckIcon className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-slate-900">
+                  {bi('AI Lesson & Question Generator', 'এআই পাঠ ও প্রশ্ন প্রস্তুতকারক (AI Generator)')}
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {bi(
+                    'Secure curriculum-aligned draft generator with PiiGuard scanning and human-in-the-loop review.',
+                    'শিক্ষকদের জন্য সিলেবাসভিত্তিক খসড়া প্রশ্ন ও পাঠপরিকল্পনা তৈরির নিরাপদ টুল।',
+                  )}
+                </p>
+              </div>
             </div>
-            <div className="flex gap-2 flex-wrap">
-              <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="px-2.5 py-1 rounded-none bg-[#EDF7EE] border border-[#2E7D32]/25 text-[#2E7D32] text-xs font-bold">
                 {bi('🔒 PiiGuard Active', '🔒 PiiGuard সক্রিয়')}
               </span>
-              <span className="px-3 py-1 rounded-full bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold">
+              <span className="px-2.5 py-1 rounded-none bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold">
                 {bi('Strict Draft Mode', 'কঠোর খসড়া মোড')}
               </span>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => {
+                  clearApiCache('/api/v1/ai');
+                  clearApiCache('/api/v1/academic-structure');
+                  void loadData();
+                }}
+                className={OUTLINE_BTN_CLASS}
+              >
+                {bi('Refresh', 'রিফ্রেশ')}
+              </button>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+          <div className="p-3 bg-amber-50 border border-amber-200 text-xs text-amber-950">
             <strong>{bi('Strict Privacy & Security Policy:', 'কঠোর গোপনীয়তা নীতি:')}</strong>{' '}
             {bi(
               'Entering names, roll numbers, phone numbers, birth registration, NID, or any PII of students, guardians, or staff in prompts is strictly prohibited.',
@@ -311,370 +349,146 @@ export default function AiGeneratorDashboardPage() {
           </div>
         </div>
 
+        <AiSummaryCards drafts={drafts} usage={usage} canAdmin={canAdmin} bi={bi} />
+
         {piiAlert && (
           <div
             role="alert"
-            className="p-4 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-sm font-semibold"
+            className="bg-rose-50 border border-rose-300 px-4 py-3 flex items-center justify-between text-xs font-semibold text-rose-800"
           >
-            🚫 {piiAlert}
-          </div>
-        )}
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
-            ⚠️ {error}
-          </div>
-        )}
-        {feedback && (
-          <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
-            ✅ {feedback}
+            <div className="flex items-center gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              <span>{piiAlert}</span>
+            </div>
+            <button type="button" onClick={() => setPiiAlert(null)} className="cursor-pointer">
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
-        {/* Tabs */}
-        <div className="flex gap-2 border-b border-slate-200 pb-3">
-          <Button
-            variant={activeTab === 'questions' ? 'primary' : 'outline'}
-            onClick={() => setActiveTab('questions')}
+        {error && (
+          <div
+            role="alert"
+            className="bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between text-xs text-rose-800"
           >
+            <div className="flex items-center gap-2">
+              <AlertTriangleIcon className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button type="button" onClick={() => setError(null)} className="cursor-pointer">
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {feedback && (
+          <div
+            role="status"
+            className="bg-[#EDF7EE] border border-[#2E7D32]/30 px-4 py-3 flex items-center justify-between text-xs font-medium text-[#2E7D32]"
+          >
+            <div className="flex items-center gap-2">
+              <CheckCircleIcon className="w-4 h-4 shrink-0" />
+              <span>{feedback}</span>
+            </div>
+            <button type="button" onClick={() => setFeedback(null)} className="cursor-pointer">
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Section Tabs */}
+        <div className="border-b border-slate-200 flex overflow-x-auto gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveTab('questions')}
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-none border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'questions'
+                ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <FileTextIcon className="w-4 h-4" />
             {bi(
               `Question Generator & Draft Review (${questionDrafts.length})`,
               `প্রশ্ন জেনারেটর ও খসড়া পর্যালোচনা (${questionDrafts.length})`,
             )}
-          </Button>
-          <Button
-            variant={activeTab === 'lessons' ? 'primary' : 'outline'}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('lessons')}
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-none border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'lessons'
+                ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
           >
+            <FileTextIcon className="w-4 h-4" />
             {bi(
               `Lesson Plan Generator (${lessonDrafts.length})`,
               `পাঠপরিকল্পনা জেনারেটর (${lessonDrafts.length})`,
             )}
-          </Button>
+          </button>
+
+          <Can permission="ai.admin">
+            <button
+              type="button"
+              onClick={() => setActiveTab('governance')}
+              className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-none border-b-2 whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer ${
+                activeTab === 'governance'
+                  ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <ShieldCheckIcon className="w-4 h-4" />
+              {bi('Governance & Usage', 'খরচ সীমা ও ব্যবহার')}
+            </button>
+          </Can>
         </div>
 
-        {activeTab === 'questions' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <form
-              onSubmit={(e) => void handleGenerateQuestions(e)}
-              className="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 h-fit"
-            >
-              <h2 className="text-base font-bold text-slate-900">
-                {bi('⚡ Generate New Questions', '⚡ নতুন প্রশ্ন প্রস্তুত করুন')}
-              </h2>
+        {/* Tab Views */}
+        {activeTab === 'questions' && (
+          <AiQuestionsTab
+            levels={levels}
+            subjects={subjects}
+            drafts={questionDrafts}
+            defaultLanguage={defaultLanguage}
+            loading={loading}
+            isGenerating={isGenerating}
+            submittingId={submittingId}
+            onGenerate={handleGenerateQuestions}
+            onApprove={(id) => handleApproveDraft(id, false)}
+            onReject={handleRejectDraft}
+            bi={bi}
+          />
+        )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Select
-                  label={bi('Class / Level *', 'শ্রেণি *')}
-                  value={qLevelId}
-                  onChange={(e) => setQLevelId(e.target.value)}
-                  options={[
-                    { label: bi('-- Select Class --', '-- শ্রেণি --'), value: '' },
-                    ...levels.map((l) => ({ value: l.id, label: l.name })),
-                  ]}
-                />
-                <Select
-                  label={bi('Subject *', 'বিষয় *')}
-                  value={qSubjectId}
-                  onChange={(e) => setQSubjectId(e.target.value)}
-                  options={[
-                    { label: bi('-- Select Subject --', '-- বিষয় --'), value: '' },
-                    ...subjects.map((s) => ({
-                      value: s.id,
-                      label: s.nameBn || s.nameEn || s.name || 'Subject',
-                    })),
-                  ]}
-                />
-              </div>
+        {activeTab === 'lessons' && (
+          <AiLessonsTab
+            levels={levels}
+            subjects={subjects}
+            drafts={lessonDrafts}
+            defaultLanguage={defaultLanguage}
+            loading={loading}
+            isGenerating={isGenerating}
+            submittingId={submittingId}
+            onGenerate={handleGenerateLessonPlan}
+            onApprove={(id) => handleApproveDraft(id, true)}
+            onReject={handleRejectDraft}
+            bi={bi}
+          />
+        )}
 
-              <Input
-                label={bi('Chapter / Topic *', 'অধ্যায় / টপিক *')}
-                placeholder={bi('e.g., Force & Motion, Equations', 'উদাঃ বল ও গতি, সমীকরণসমূহ')}
-                value={qTopic}
-                onChange={(e) => setQTopic(e.target.value)}
-                required
-              />
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <Select
-                  label={bi('Type', 'ধরন')}
-                  value={qType}
-                  onChange={(e) =>
-                    setQType(
-                      e.target.value as 'MCQ' | 'MULTI_SELECT' | 'TRUE_FALSE' | 'SHORT_ANSWER',
-                    )
-                  }
-                  options={[
-                    { label: 'MCQ', value: 'MCQ' },
-                    { label: 'SHORT_ANSWER', value: 'SHORT_ANSWER' },
-                    { label: 'TRUE_FALSE', value: 'TRUE_FALSE' },
-                    { label: 'MULTI_SELECT', value: 'MULTI_SELECT' },
-                  ]}
-                />
-                <Select
-                  label={bi('Difficulty', 'কঠিনতা')}
-                  value={qDifficulty}
-                  onChange={(e) => setQDifficulty(e.target.value as 'EASY' | 'MEDIUM' | 'HARD')}
-                  options={[
-                    { label: 'EASY', value: 'EASY' },
-                    { label: 'MEDIUM', value: 'MEDIUM' },
-                    { label: 'HARD', value: 'HARD' },
-                  ]}
-                />
-                <Select
-                  label={bi('Language', 'ভাষা')}
-                  value={qLanguage}
-                  onChange={(e) => setQLanguage(e.target.value as 'BANGLA' | 'ENGLISH')}
-                  options={[
-                    { label: 'English', value: 'ENGLISH' },
-                    { label: 'বাংলা', value: 'BANGLA' },
-                  ]}
-                />
-                <Input
-                  label={bi('Count (1-20)', 'সংখ্যা')}
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={qCount}
-                  onChange={(e) => setQCount(e.target.value)}
-                />
-              </div>
-
-              <Textarea
-                label={bi(
-                  'Syllabus or Textbook Excerpt (Optional)',
-                  'পাঠ্যবই বা সিলেবাসের অংশ (ঐচ্ছিক)',
-                )}
-                placeholder={bi(
-                  'Paste textbook paragraph here (personal data is strictly prohibited)',
-                  'পাঠ্যবইয়ের অনুচ্ছেদ এখানে দিন (ব্যক্তিগত তথ্য সম্পূর্ণ নিষিদ্ধ)',
-                )}
-                value={qSyllabus}
-                onChange={(e) => setQSyllabus(e.target.value)}
-                rows={3}
-              />
-
-              <Button type="submit" variant="primary" className="w-full" disabled={isGenerating}>
-                {isGenerating
-                  ? bi('Generating Drafts...', 'খসড়া তৈরি হচ্ছে...')
-                  : bi('✨ Generate Questions (Draft)', '✨ প্রশ্ন প্রস্তুত করুন (খসড়া)')}
-              </Button>
-            </form>
-
-            <div className="lg:col-span-7 space-y-4">
-              <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
-                <div>
-                  <h2 className="text-base font-bold text-slate-900">
-                    {bi('Question Drafts Review Queue', 'প্রশ্ন খসড়া পর্যালোচনা তালিকা')}
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    {bi(
-                      'Drafts are added to the Question Bank only after explicit teacher approval.',
-                      'শিক্ষকের অনুমোদনের পরই খসড়া প্রশ্নগুলো প্রশ্নব্যাংকে যুক্ত হয়।',
-                    )}
-                  </p>
-                </div>
-                <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-100 text-amber-800">
-                  {questionDrafts.filter((d) => d.status === 'DRAFT').length}{' '}
-                  {bi('Drafts Pending', 'অপেক্ষমাণ')}
-                </span>
-              </div>
-
-              {loading ? (
-                <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
-                  {bi('Loading AI drafts...', 'খসড়া লোড হচ্ছে...')}
-                </div>
-              ) : questionDrafts.length === 0 ? (
-                <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
-                  {bi(
-                    'No AI question drafts yet. Generate a draft from the left panel.',
-                    'এখনো কোনো এআই প্রশ্ন খসড়া নেই। বাম পাশের ফরম থেকে নতুন খসড়া তৈরি করুন।',
-                  )}
-                </div>
-              ) : (
-                questionDrafts.map((draft) => {
-                  const content = draft.content || {};
-                  const questionText = String(
-                    content.questionText || content.text || 'Draft Question',
-                  );
-                  const qTypeLabel = String(content.type || 'MCQ');
-                  const diffLabel = String(content.difficulty || 'MEDIUM');
-                  const pointsLabel = Number(content.points ?? 1);
-
-                  return (
-                    <div
-                      key={draft.id}
-                      className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3"
-                    >
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-purple-100 text-purple-800">
-                            AI-generated draft, review before use
-                          </span>
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                            {qTypeLabel}
-                          </span>
-                          <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                            {diffLabel}
-                          </span>
-                          <span className="text-xs text-slate-500">{pointsLabel} Marks</span>
-                        </div>
-                        <span
-                          className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                            draft.status === 'APPROVED'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : draft.status === 'REJECTED'
-                                ? 'bg-rose-100 text-rose-800'
-                                : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {draft.status === 'APPROVED'
-                            ? bi('Approved', 'অনুমোদিত')
-                            : draft.status === 'REJECTED'
-                              ? bi('Rejected', 'প্রত্যাখ্যাত')
-                              : bi('Draft', 'খসড়া')}
-                        </span>
-                      </div>
-
-                      <p className="text-sm font-semibold text-slate-900">{questionText}</p>
-
-                      {draft.status === 'DRAFT' && (
-                        <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={submittingId === draft.id}
-                            onClick={() => void handleRejectDraft(draft.id)}
-                          >
-                            {bi('Reject', 'প্রত্যাখ্যান')}
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            disabled={submittingId === draft.id}
-                            onClick={() => void handleApproveDraft(draft.id)}
-                          >
-                            {bi('Approve & Add to Bank', 'অনুমোদন ও প্রশ্নব্যাংকে যুক্ত')}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <form
-              onSubmit={(e) => void handleGenerateLessonPlan(e)}
-              className="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 h-fit"
-            >
-              <h2 className="text-base font-bold text-slate-900">
-                {bi('📘 Generate Lesson Plan Draft', '📘 পাঠপরিকল্পনার খসড়া তৈরি করুন')}
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Select
-                  label={bi('Class / Level *', 'শ্রেণি *')}
-                  value={lLevelId}
-                  onChange={(e) => setLLevelId(e.target.value)}
-                  options={[
-                    { label: bi('-- Select Class --', '-- শ্রেণি --'), value: '' },
-                    ...levels.map((l) => ({ value: l.id, label: l.name })),
-                  ]}
-                />
-                <Select
-                  label={bi('Subject *', 'বিষয় *')}
-                  value={lSubjectId}
-                  onChange={(e) => setLSubjectId(e.target.value)}
-                  options={[
-                    { label: bi('-- Select Subject --', '-- বিষয় --'), value: '' },
-                    ...subjects.map((s) => ({
-                      value: s.id,
-                      label: s.nameBn || s.nameEn || s.name || 'Subject',
-                    })),
-                  ]}
-                />
-              </div>
-              <Input
-                label={bi('Lesson Topic *', 'পাঠের বিষয়বস্তু *')}
-                value={lTopic}
-                onChange={(e) => setLTopic(e.target.value)}
-                required
-              />
-              <Textarea
-                label={bi('Learning Objectives (One per line) *', 'শিখনফল (প্রতি লাইনে একটি) *')}
-                placeholder={bi(
-                  'Understand Newton laws\nSolve F=ma problems',
-                  'নিউটনের সূত্র বুঝতে পারবে\nগাণিতিক সমস্যা সমাধান করতে পারবে',
-                )}
-                value={lObjectivesText}
-                onChange={(e) => setLObjectivesText(e.target.value)}
-                rows={3}
-                required
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <Input
-                  label={bi('Duration (Minutes)', 'সময় (মিনিট)')}
-                  type="number"
-                  min={15}
-                  max={180}
-                  value={lDuration}
-                  onChange={(e) => setLDuration(e.target.value)}
-                />
-                <Select
-                  label={bi('Language', 'ভাষা')}
-                  value={lLanguage}
-                  onChange={(e) => setLLanguage(e.target.value as 'BANGLA' | 'ENGLISH')}
-                  options={[
-                    { label: 'English', value: 'ENGLISH' },
-                    { label: 'বাংলা', value: 'BANGLA' },
-                  ]}
-                />
-              </div>
-              <Textarea
-                label={bi('Syllabus Excerpt (Optional)', 'সিলেবাসের অংশ (ঐচ্ছিক)')}
-                value={lSyllabus}
-                onChange={(e) => setLSyllabus(e.target.value)}
-                rows={2}
-              />
-              <Button type="submit" variant="primary" className="w-full" disabled={isGenerating}>
-                {isGenerating
-                  ? bi('Generating Lesson Plan...', 'পাঠপরিকল্পনা তৈরি হচ্ছে...')
-                  : bi('✨ Generate Lesson Plan (Draft)', '✨ পাঠপরিকল্পনা প্রস্তুত করুন (খসড়া)')}
-              </Button>
-            </form>
-
-            <div className="lg:col-span-7 space-y-4">
-              {lessonDrafts.length === 0 ? (
-                <div className="bg-white p-10 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
-                  {bi('No AI lesson plan drafts yet.', 'এখনো কোনো এআই পাঠপরিকল্পনা খসড়া নেই।')}
-                </div>
-              ) : (
-                lessonDrafts.map((draft) => {
-                  const content = draft.content || {};
-                  return (
-                    <div
-                      key={draft.id}
-                      className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded bg-purple-100 text-purple-800">
-                          AI-generated draft, review before use
-                        </span>
-                        <span className="text-xs font-bold text-slate-600">{draft.status}</span>
-                      </div>
-                      <h3 className="font-bold text-slate-900">
-                        {String(content.title || content.topic || 'Lesson Plan Draft')}
-                      </h3>
-                      <p className="text-xs text-slate-600">
-                        {String(content.starterActivity || content.overview || '')}
-                      </p>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+        {activeTab === 'governance' && (
+          <Can permission="ai.admin">
+            <AiGovernanceTab
+              settings={settings}
+              usage={usage}
+              saving={savingSettings}
+              onSaveSettings={handleSaveSettings}
+              bi={bi}
+            />
+          </Can>
         )}
       </div>
     </Can>

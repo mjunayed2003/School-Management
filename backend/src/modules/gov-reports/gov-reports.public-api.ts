@@ -1,9 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
-import type {
-  CreateGovTemplateDto,
-  PreviewGovReportDto,
-} from './dto/gov-template.dto.js';
+import type { CreateGovTemplateDto, PreviewGovReportDto } from './dto/gov-template.dto.js';
 import { GovReportsService } from './services/gov-reports.service.js';
 
 export interface GovReportsPublicService {

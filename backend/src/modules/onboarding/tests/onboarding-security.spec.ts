@@ -12,7 +12,6 @@ describe('Onboarding, Demo Sandbox & Offboarding Security Tests', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
   const TENANT_B = '22222222-2222-2222-2222-222222222222';
   const SUPER_ADMIN_USER_ID = '99999999-9999-9999-9999-999999999999';
-  const TENANT_A_USER_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   const APP_SECRET = 'super-secret-key-for-test-32-chars!!';
 
   let mockTenantDb: any;
@@ -84,9 +83,9 @@ describe('Onboarding, Demo Sandbox & Offboarding Security Tests', () => {
       };
       mockTenantDb.run.mockImplementation(async (tenantId: string, fn: any) => fn(mockTx));
 
-      await expect(
-        demoService.assertSmsDispatchAllowed(TENANT_A, true),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(demoService.assertSmsDispatchAllowed(TENANT_A, true)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('blocks real payment gateway charges on demo sandboxes', async () => {
@@ -97,9 +96,9 @@ describe('Onboarding, Demo Sandbox & Offboarding Security Tests', () => {
       };
       mockTenantDb.run.mockImplementation(async (tenantId: string, fn: any) => fn(mockTx));
 
-      await expect(
-        demoService.assertPaymentChargeAllowed(TENANT_A, true),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(demoService.assertPaymentChargeAllowed(TENANT_A, true)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('refuses to reset non-demo/production tenant (403 Forbidden)', async () => {
@@ -110,9 +109,9 @@ describe('Onboarding, Demo Sandbox & Offboarding Security Tests', () => {
       };
       mockTenantDb.run.mockImplementation(async (tenantId: string, fn: any) => fn(mockTx));
 
-      await expect(
-        demoService.resetDemoTenant(TENANT_A, SUPER_ADMIN_USER_ID),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(demoService.resetDemoTenant(TENANT_A, SUPER_ADMIN_USER_ID)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
 
     it('successfully resets and re-seeds clean dummy dataset for demo sandbox', async () => {
@@ -168,7 +167,7 @@ describe('Onboarding, Demo Sandbox & Offboarding Security Tests', () => {
 
   describe('2. Data Export Cross-Tenant Protection & Deletion Verification', () => {
     it('export includes strictly target tenant data and excludes planted foreign markers', async () => {
-      const FOREIGN_MARKER_STUDENT_ID = 'planted-foreign-tenant-b-student-999';
+      const _FOREIGN_MARKER_STUDENT_ID = 'planted-foreign-tenant-b-student-999';
 
       const mockTx = {
         tenant: {
@@ -185,9 +184,9 @@ describe('Onboarding, Demo Sandbox & Offboarding Security Tests', () => {
         section: { findMany: vi.fn().mockResolvedValue([]) },
         student: {
           // Strictly returns Tenant A rows. Planted foreign student from Tenant B is absent!
-          findMany: vi.fn().mockResolvedValue([
-            { id: 's1', tenantId: TENANT_A, nameEn: 'Tenant A Student' },
-          ]),
+          findMany: vi
+            .fn()
+            .mockResolvedValue([{ id: 's1', tenantId: TENANT_A, nameEn: 'Tenant A Student' }]),
         },
         teacher: { findMany: vi.fn().mockResolvedValue([]) },
         guardian: { findMany: vi.fn().mockResolvedValue([]) },

@@ -18,6 +18,8 @@ import { SavedReportService } from '../services/saved-report.service.js';
 import { ScheduledReportService } from '../services/scheduled-report.service.js';
 import { DashboardAggregateService } from '../services/dashboard-aggregate.service.js';
 import { StandardReportsService } from '../services/standard-reports.service.js';
+import { GovReportsController } from '../../gov-reports/gov-reports.controller.js';
+import { CreateGovTemplateSchema } from '../../gov-reports/dto/gov-template.dto.js';
 import { GovReportsService } from '../../gov-reports/services/gov-reports.service.js';
 
 describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
@@ -1317,6 +1319,118 @@ describe('Reporting & Gov-Reports Security & RLS Test Suite', () => {
       expect(ownerDash.metrics.totalStudentsCount).toBe(2);
       // Never hardcoded 450000000
       expect(ownerDash.metrics.totalAnnualRevenuePoisha).not.toBe(450000000);
+    });
+
+    it('10.9: GovReportsService computes real database metrics per report type without hardcoded 30/30/60 demo counts', async () => {
+      // Attach real currentLevelId to mock students for EMIS aggregation check
+      mockDbData.students[0].currentLevelId = 'lvl-1';
+      mockDbData.students[1].currentLevelId = 'lvl-2';
+
+      const emis = await govReportsService.previewReport(
+        TENANT_A,
+        { templateType: 'EMIS_ENROLLMENT' },
+        PRINCIPAL_ADMIN_A,
+      );
+      expect(emis.sampleRows).toEqual([
+        {
+          'Class / Grade': 'Class 6',
+          'Boys Enrolled': 1,
+          'Girls Enrolled': 0,
+          'Total Students': 1,
+        },
+        {
+          'Class / Grade': 'Class 7',
+          'Boys Enrolled': 0,
+          'Girls Enrolled': 1,
+          'Total Students': 1,
+        },
+      ]);
+
+      const mpo = await govReportsService.previewReport(
+        TENANT_A,
+        { templateType: 'TEACHER_MPO_PROFILE' },
+        PRINCIPAL_ADMIN_A,
+      );
+      expect(mpo.sampleRows[0]?.['Staff Name (BN)']).toBe('কাজী নজরুল');
+      expect(mpo.sampleRows[0]?.Designation).toBe('Senior Teacher');
+
+      const resultsSummary = await govReportsService.previewReport(
+        TENANT_A,
+        { templateType: 'RESULTS_SUMMARY' },
+        PRINCIPAL_ADMIN_A,
+      );
+      expect(resultsSummary.sampleRows[0]?.['Exam Code']).toBe('exam-1');
+      expect(resultsSummary.sampleRows[0]?.['Pass Rate %']).toBe(100);
+      expect(resultsSummary.sampleRows[0]?.['GPA 5 Count']).toBe(1);
+
+      const instProfile = await govReportsService.previewReport(
+        TENANT_A,
+        { templateType: 'INSTITUTION_PROFILE' },
+        PRINCIPAL_ADMIN_A,
+      );
+      expect(instProfile.sampleRows[0]?.['Total Branches']).toBe(2);
+      expect(instProfile.sampleRows[0]?.['Total Students']).toBe(2);
+      expect(instProfile.sampleRows[0]?.['Total Teachers']).toBe(1);
+    });
+
+    it('10.10: GovReports rejects disallowed PII field mappings, cross-branch access, and unallowed schema keys', async () => {
+      // Attempt extracting sensitive phone field via custom mapping
+      await expect(
+        govReportsService.createTemplate(
+          TENANT_A,
+          {
+            templateType: 'TEACHER_MPO_PROFILE',
+            name: 'Unsafe Phone Leak Template',
+            targetAuthority: 'DSHE',
+            fieldMappings: { Phone: 'phone' },
+          },
+          PRINCIPAL_ADMIN_A,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      // Branch-restricted staff requesting unauthorized Branch A2
+      await expect(
+        govReportsService.previewReport(
+          TENANT_A,
+          {
+            templateType: 'EMIS_ENROLLMENT',
+            branchId: BRANCH_A2,
+          },
+          PRINCIPAL_BRANCH_A1_VIEWER,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      // Strict Zod allowlist rejects extra unknown keys & controller raises BadRequestException
+      const parsed = CreateGovTemplateSchema.safeParse({
+        templateType: 'EMIS_ENROLLMENT',
+        name: 'Test',
+        targetAuthority: 'BANBEIS',
+        fieldMappings: { Grade: 'classLevel' },
+        tenantId: TENANT_B,
+      });
+      expect(parsed.success).toBe(false);
+
+      const controller = new GovReportsController(govReportsService);
+      await expect(
+        controller.createTemplate({ invalidPayload: true }, { user: PRINCIPAL_ADMIN_A } as any),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('10.11: GovReports ad-hoc export generates UTF-8 BOM CSV and writes audit entry', async () => {
+      const exported = await govReportsService.generateAdHocGovExport(
+        TENANT_A,
+        {
+          templateType: 'TEACHER_MPO_PROFILE',
+        },
+        PRINCIPAL_ADMIN_A,
+      );
+
+      expect(exported.fileName).toContain('gov_report_DSHE_');
+      const content = exported.content.toString('utf-8');
+      expect(content.startsWith('\uFEFF')).toBe(true);
+      expect(content).toContain("GOVERNMENT OF THE PEOPLE'S REPUBLIC OF BANGLADESH - DSHE");
+      expect(content).toContain('Kazi Nazrul');
+      expect(mockAuditLogs.some((l) => l.action === 'GOV_REPORT_EXPORTED')).toBe(true);
     });
   });
 });

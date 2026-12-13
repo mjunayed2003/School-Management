@@ -189,6 +189,16 @@ function isCacheableGet(url: string, options?: ApiClientOptions<unknown>): boole
   if (typeof window === 'undefined') return false;
   if (options?.bypassCache) return false;
   if (options?.cacheTtlMs !== undefined && options.cacheTtlMs <= 0) return false;
+  const fullLower = url.toLowerCase();
+  // Never cache audited welfare decrypt/reason-coded or sensitive form-fillup reads in heap cache
+  if (
+    fullLower.includes('reasoncode=') ||
+    /\/api(?:\/v1)?\/(?:discipline\/[^/?]+|health-records\/|health\/students\/|counseling\/|form-fillup\/board-registrations\/|form-fillup\/export\/)/.test(
+      fullLower,
+    )
+  ) {
+    return false;
+  }
   const lower = normalizeEndpointPath(url).toLowerCase();
   return !NON_CACHEABLE_URL_SEGMENTS.some((seg) => lower.includes(seg));
 }

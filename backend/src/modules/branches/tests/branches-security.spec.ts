@@ -1,20 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  BadRequestException,
-  ConflictException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { BranchStatus } from '@prisma/client';
 import { BranchesService } from '../services/branches.service.js';
 import { BranchTransferService } from '../services/branch-transfer.service.js';
 import { BranchTeacherService } from '../services/branch-teacher.service.js';
 import { OrgDashboardService } from '../services/org-dashboard.service.js';
 import { BranchesPublicApi } from '../branches.public-api.js';
-import {
-  TEST_TENANT_A,
-  TEST_TENANT_B,
-} from '../../../core/tenancy/test-utils/tenant-fixture.js';
+import { BranchesController } from '../branches.controller.js';
+import { createBranchSchema, transferStudentSchema } from '../dto/branch.dto.js';
+import { TEST_TENANT_A, TEST_TENANT_B } from '../../../core/tenancy/test-utils/tenant-fixture.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { BRANCH_PERMISSIONS } from '../branches.constants.js';
 import fs from 'node:fs';
@@ -154,7 +148,7 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
     activeBranchId: branchA1,
   };
 
-  const branchAdminA2: AuthenticatedPrincipal = {
+  const _branchAdminA2: AuthenticatedPrincipal = {
     userId: 'user-branch-admin-a2',
     tenantId: tenantA,
     role: 'BRANCH_ADMIN',
@@ -174,7 +168,7 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
     activeBranchId: branchA1,
   };
 
-  const tenantBOwnerPrincipal: AuthenticatedPrincipal = {
+  const _tenantBOwnerPrincipal: AuthenticatedPrincipal = {
     userId: 'user-tenant-b-owner',
     tenantId: tenantB,
     role: 'ADMIN',
@@ -248,24 +242,30 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
 
     mockTenantDb = {
       run: vi.fn(async (contextOrTenantId: any, fn: any) => {
-        const tenantId = typeof contextOrTenantId === 'string' ? contextOrTenantId : contextOrTenantId.tenantId;
-        const isOrgWide = typeof contextOrTenantId === 'object' ? contextOrTenantId.isOrgWide : true;
-        const branchIds = typeof contextOrTenantId === 'object' ? contextOrTenantId.branchIds : undefined;
+        const tenantId =
+          typeof contextOrTenantId === 'string' ? contextOrTenantId : contextOrTenantId.tenantId;
+        const isOrgWide =
+          typeof contextOrTenantId === 'object' ? contextOrTenantId.isOrgWide : true;
+        const branchIds =
+          typeof contextOrTenantId === 'object' ? contextOrTenantId.branchIds : undefined;
 
         rlsEngine.setTransactionContext({ tenantId, branchIds, isOrgWide });
 
         const tx = {
           branch: {
             findFirst: vi.fn(async ({ where }) => {
-              return rlsEngine.branches.find((b) => {
-                if (b.tenantId !== where.tenantId) return false;
-                if (where.id && b.id !== where.id) return false;
-                if (where.code && b.code !== where.code) return false;
-                if (where.isDefault !== undefined && b.isDefault !== where.isDefault) return false;
-                if (where.status && b.status !== where.status) return false;
-                if (where.deletedAt === null && b.deletedAt) return false;
-                return true;
-              }) || null;
+              return (
+                rlsEngine.branches.find((b) => {
+                  if (b.tenantId !== where.tenantId) return false;
+                  if (where.id && b.id !== where.id) return false;
+                  if (where.code && b.code !== where.code) return false;
+                  if (where.isDefault !== undefined && b.isDefault !== where.isDefault)
+                    return false;
+                  if (where.status && b.status !== where.status) return false;
+                  if (where.deletedAt === null && b.deletedAt) return false;
+                  return true;
+                }) || null
+              );
             }),
             findMany: vi.fn(async ({ where }) => {
               return rlsEngine.branches.filter((b) => {
@@ -290,7 +290,8 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
               throw new NotFoundException('Branch not found');
             }),
             count: vi.fn(async ({ where }) => {
-              return rlsEngine.branches.filter((b) => b.tenantId === where.tenantId && !b.deletedAt).length;
+              return rlsEngine.branches.filter((b) => b.tenantId === where.tenantId && !b.deletedAt)
+                .length;
             }),
           },
           user: {
@@ -300,11 +301,13 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
           },
           student: {
             findFirst: vi.fn(async ({ where }) => {
-              return rlsEngine.students.find((s) => {
-                if (s.tenantId !== where.tenantId) return false;
-                if (where.id && s.id !== where.id) return false;
-                return true;
-              }) || null;
+              return (
+                rlsEngine.students.find((s) => {
+                  if (s.tenantId !== where.tenantId) return false;
+                  if (where.id && s.id !== where.id) return false;
+                  return true;
+                }) || null
+              );
             }),
             findMany: vi.fn(async ({ where }) => {
               return rlsEngine.students.filter((s) => s.tenantId === where.tenantId);
@@ -340,7 +343,11 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
           },
           teacher: {
             findFirst: vi.fn(async ({ where }) => {
-              return rlsEngine.teachers.find((t) => t.tenantId === where.tenantId && t.id === where.id) || null;
+              return (
+                rlsEngine.teachers.find(
+                  (t) => t.tenantId === where.tenantId && t.id === where.id,
+                ) || null
+              );
             }),
             findMany: vi.fn(async ({ where }) => {
               return rlsEngine.teachers.filter((t) => t.tenantId === where.tenantId);
@@ -356,7 +363,7 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
             }),
           },
           studentTransferHistory: {
-            create: vi.fn(async ({ data, include }) => {
+            create: vi.fn(async ({ data, include: _include }) => {
               const tr = { id: `tr-${Date.now()}`, ...data };
               rlsEngine.studentTransfers.push(tr);
               const fromBranch = rlsEngine.branches.find((b) => b.id === data.fromBranchId);
@@ -364,16 +371,30 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
               return { ...tr, fromBranch, toBranch };
             }),
             findMany: vi.fn(async ({ where }) => {
-              return rlsEngine.studentTransfers.filter(
-                (tr) => tr.tenantId === where.tenantId && tr.studentId === where.studentId,
-              );
+              return rlsEngine.studentTransfers.filter((tr) => {
+                if (tr.tenantId !== where.tenantId) return false;
+                if (where.studentId && tr.studentId !== where.studentId) return false;
+                if (where.OR) {
+                  return where.OR.some(
+                    (cond: any) =>
+                      (cond.fromBranchId?.in && cond.fromBranchId.in.includes(tr.fromBranchId)) ||
+                      (cond.toBranchId?.in && cond.toBranchId.in.includes(tr.toBranchId)),
+                  );
+                }
+                return true;
+              });
             }),
           },
           teacherBranchAssignment: {
             findFirst: vi.fn(async ({ where }) => {
-              return rlsEngine.teacherBranchAssignments.find(
-                (a) => a.tenantId === where.tenantId && a.teacherId === where.teacherId && a.branchId === where.branchId,
-              ) || null;
+              return (
+                rlsEngine.teacherBranchAssignments.find(
+                  (a) =>
+                    a.tenantId === where.tenantId &&
+                    a.teacherId === where.teacherId &&
+                    a.branchId === where.branchId,
+                ) || null
+              );
             }),
             findMany: vi.fn(async ({ where }) => {
               return rlsEngine.teacherBranchAssignments.filter((a) => {
@@ -412,7 +433,9 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
             }),
             delete: vi.fn(async ({ where }) => {
               const id = where.tenantId_id ? where.tenantId_id.id : where.id;
-              rlsEngine.teacherBranchAssignments = rlsEngine.teacherBranchAssignments.filter((a) => a.id !== id);
+              rlsEngine.teacherBranchAssignments = rlsEngine.teacherBranchAssignments.filter(
+                (a) => a.id !== id,
+              );
               return { success: true };
             }),
           },
@@ -441,9 +464,9 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
   describe('Branch Admin Isolation', () => {
     it('Branch A1 admin cannot read details of Branch A2 by ID guess', async () => {
       // Branch A1 admin attempts to query Branch A2
-      await expect(
-        branchesService.getBranchById(tenantA, branchA2, branchAdminA1),
-      ).rejects.toThrow('You do not have authorization to access this campus branch');
+      await expect(branchesService.getBranchById(tenantA, branchA2, branchAdminA1)).rejects.toThrow(
+        'You do not have authorization to access this campus branch',
+      );
     });
 
     it('Branch A1 admin list query only returns Branch A1 and filters out Branch A2', async () => {
@@ -608,7 +631,11 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
       expect(updatedStudent!.currentSectionId).toBeNull();
 
       // Verify immutable transfer history
-      const history = await transferService.getStudentTransferHistory(tenantA, student.id, orgOwnerPrincipalA);
+      const history = await transferService.getStudentTransferHistory(
+        tenantA,
+        student.id,
+        orgOwnerPrincipalA,
+      );
       expect(history).toHaveLength(1);
       expect(history[0]!.fromBranchId).toBe(branchA1);
       expect(history[0]!.toBranchId).toBe(branchA2);
@@ -636,7 +663,12 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
   // ==========================================================================
   describe('Shared Teachers Across Campuses', () => {
     it('assigns teacher to multiple branches with designated primary campus', async () => {
-      const teacher = { id: 't-shared-01', tenantId: tenantA, nameEn: 'Mr. Rafiq', branchId: branchA1 };
+      const teacher = {
+        id: 't-shared-01',
+        tenantId: tenantA,
+        nameEn: 'Mr. Rafiq',
+        branchId: branchA1,
+      };
       rlsEngine.teachers.push(teacher);
 
       // Assign to Branch A2 as secondary teacher
@@ -656,10 +688,18 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
       expect(assignment.isPrimary).toBe(false);
 
       // Verify teacher has access to Branch A2 via public api
-      const isAssignedToA2 = await publicApi.isTeacherAssignedToBranch(tenantA, teacher.id, branchA2);
+      const isAssignedToA2 = await publicApi.isTeacherAssignedToBranch(
+        tenantA,
+        teacher.id,
+        branchA2,
+      );
       expect(isAssignedToA2).toBe(true);
 
-      const isAssignedToA1 = await publicApi.isTeacherAssignedToBranch(tenantA, teacher.id, branchA1);
+      const isAssignedToA1 = await publicApi.isTeacherAssignedToBranch(
+        tenantA,
+        teacher.id,
+        branchA1,
+      );
       expect(isAssignedToA1).toBe(true);
     });
   });
@@ -684,7 +724,10 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
         { id: 't-2', tenantId: tenantA, branchId: branchA2 },
       ];
 
-      const dashboard = await orgDashboardService.getConsolidatedMetrics(tenantA, orgOwnerPrincipalA);
+      const dashboard = await orgDashboardService.getConsolidatedMetrics(
+        tenantA,
+        orgOwnerPrincipalA,
+      );
 
       expect(dashboard.totalBranches).toBe(2);
       expect(dashboard.totalStudents).toBe(3);
@@ -814,7 +857,12 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
       const sql = fs.readFileSync(upPath, 'utf8');
 
       // Key branch operational tables must have branch isolation policy
-      const requiredBranchPolicyTables = ['students', 'sections', 'teachers', 'student_enrollments'];
+      const requiredBranchPolicyTables = [
+        'students',
+        'sections',
+        'teachers',
+        'student_enrollments',
+      ];
       for (const table of requiredBranchPolicyTables) {
         expect(sql).toContain(`CREATE POLICY "${table}_branch_isolation_policy" ON "${table}"`);
         expect(sql).toContain(`app.branch_ids`);
@@ -822,7 +870,109 @@ describe('Multi-Branch Campus Security & RLS Test Suite', () => {
       }
 
       // Default branch partial unique index must be present to prevent multiple default branches per tenant
-      expect(sql).toContain('CREATE UNIQUE INDEX IF NOT EXISTS "branches_tenant_id_is_default_unique_idx"');
+      expect(sql).toContain(
+        'CREATE UNIQUE INDEX IF NOT EXISTS "branches_tenant_id_is_default_unique_idx"',
+      );
+    });
+  });
+
+  // ==========================================================================
+  // 11. Hardened Validation, Transfer History Ledger & IDOR Checks
+  // ==========================================================================
+  describe('Strict DTO Allowlist, BadRequest Conversion & Transfer Ledger', () => {
+    it('rejects unknown fields in createBranchSchema and transferStudentSchema via .strict()', () => {
+      const badBranch = createBranchSchema.safeParse({
+        nameBn: 'নতুন শাখা',
+        nameEn: 'New Branch',
+        code: 'NEW-1',
+        tenantId: tenantB, // forbidden mass-assignment field
+      });
+      expect(badBranch.success).toBe(false);
+
+      const badTransfer = transferStudentSchema.safeParse({
+        studentId: '11111111-1111-4111-a111-111111111101',
+        fromBranchId: branchA1,
+        toBranchId: branchA2,
+        reason: 'Relocation',
+        isDefault: true, // forbidden extra field
+      });
+      expect(badTransfer.success).toBe(false);
+    });
+
+    it('controller throws BadRequestException (HTTP 400) instead of raw ZodError on invalid payload', async () => {
+      const controller = new BranchesController(
+        branchesService,
+        transferService,
+        teacherService,
+        orgDashboardService,
+      );
+
+      await expect(
+        controller.createBranch({ user: orgOwnerPrincipalA } as any, {
+          nameBn: 'a',
+          nameEn: 'b',
+          code: 'invalid code!',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('blocks unauthorized users from reading student transfer history or teacher branch assignments (IDOR)', async () => {
+      const unauthorizedPrincipal: AuthenticatedPrincipal = {
+        userId: 'usr-other-student',
+        tenantId: tenantA,
+        role: 'STUDENT',
+        permissions: [],
+        isOrgWide: false,
+        allowedBranchIds: [branchA1],
+        activeBranchId: branchA1,
+      };
+
+      await expect(
+        transferService.getStudentTransferHistory(
+          tenantA,
+          '11111111-1111-4111-a111-111111111199',
+          unauthorizedPrincipal,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+
+      await expect(
+        teacherService.getTeacherBranchAssignments(
+          tenantA,
+          '22222222-2222-4222-b222-222222222299',
+          unauthorizedPrincipal,
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('lists branch transfer history isolated to the tenant and caller scope', async () => {
+      rlsEngine.studentTransfers.push(
+        {
+          id: 'tr-a1',
+          tenantId: tenantA,
+          studentId: 'std-1',
+          fromBranchId: branchA1,
+          toBranchId: branchA2,
+          reason: 'Grade promotion relocation',
+          transferredAt: new Date(),
+        },
+        {
+          id: 'tr-b1',
+          tenantId: tenantB,
+          studentId: 'std-b1',
+          fromBranchId: branchB1,
+          toBranchId: branchB2,
+          reason: 'Cross-tenant isolation test',
+          transferredAt: new Date(),
+        },
+      );
+
+      const listA = await transferService.listTransferHistory(tenantA, orgOwnerPrincipalA);
+      expect(listA.length).toBe(1);
+      expect(listA[0]?.id).toBe('tr-a1');
+
+      await expect(transferService.listTransferHistory(tenantA, branchStaffA1)).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 });

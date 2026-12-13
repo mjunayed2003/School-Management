@@ -1,8 +1,4 @@
-import type {
-  AiDraftStatus,
-  AiDraftType,
-  StudentRiskLevel,
-} from '@prisma/client';
+import type { StudentRiskLevel } from '@prisma/client';
 
 export interface TokenUsage {
   promptTokens: number;

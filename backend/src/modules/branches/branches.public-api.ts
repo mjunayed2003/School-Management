@@ -43,14 +43,19 @@ export class BranchesPublicApi {
     if (principal.isOrgWide || principal.role === 'SUPER_ADMIN' || principal.role === 'ADMIN') {
       return true;
     }
-    const allowed = principal.allowedBranchIds ?? (principal.activeBranchId ? [principal.activeBranchId] : []);
+    const allowed =
+      principal.allowedBranchIds ?? (principal.activeBranchId ? [principal.activeBranchId] : []);
     return allowed.includes(branchId);
   }
 
   /**
    * Verifies if a teacher is assigned to a specific branch.
    */
-  async isTeacherAssignedToBranch(tenantId: string, teacherId: string, branchId: string): Promise<boolean> {
+  async isTeacherAssignedToBranch(
+    tenantId: string,
+    teacherId: string,
+    branchId: string,
+  ): Promise<boolean> {
     return this.tenantDb.run(tenantId, async (tx) => {
       // Check primary branch on Teacher record
       const teacher = await tx.teacher.findFirst({

@@ -18,12 +18,7 @@ import { AiPermissionGuard } from './guards/ai-permission.guard.js';
 import { AiController } from './ai.controller.js';
 
 @Module({
-  imports: [
-    DatabaseModule,
-    AuditModule,
-    ConfigModule,
-    FeatureFlagsModule,
-  ],
+  imports: [DatabaseModule, AuditModule, ConfigModule, FeatureFlagsModule],
   controllers: [AiController],
   providers: [
     FakeLlmProvider,

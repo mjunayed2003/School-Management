@@ -12,10 +12,11 @@ import { FieldEncryptionService } from '../../../core/security/field-encryption/
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { StudentsPublicService } from '../../students/students.public-api.js';
 import { WelfareAccessLoggerService } from '../../welfare-common/services/welfare-access-logger.service.js';
-import type {
-  RequestHealthUpdateDto,
-  ReviewHealthUpdateDto,
-  UpsertHealthRecordDto,
+import {
+  upsertHealthRecordSchema,
+  type RequestHealthUpdateDto,
+  type ReviewHealthUpdateDto,
+  type UpsertHealthRecordDto,
 } from '../dto/health.dto.js';
 import type { EmergencyHealthSummary, StudentHealthRecordDetail } from '../health.types.js';
 
@@ -221,6 +222,51 @@ export class HealthRecordsService {
     });
   }
 
+  private buildEncryptedFields(dto: UpsertHealthRecordDto, actorId: string) {
+    const encrypt = (val?: string) => (val ? this.fieldEncryption.encryptField(val) : null);
+
+    return {
+      createFields: {
+        allergiesEncrypted: encrypt(dto.allergies),
+        chronicConditionsEncrypted: encrypt(dto.chronicConditions),
+        medicationsEncrypted: encrypt(dto.medications),
+        vaccinationRecordsEncrypted: encrypt(dto.vaccinationRecords),
+        disabilitiesSpecialNeedsEncrypted: encrypt(dto.disabilitiesSpecialNeeds),
+        doctorInfoEncrypted: encrypt(dto.doctorInfo),
+        bloodGroup: dto.bloodGroup || null,
+        emergencyContactName: dto.emergencyContactName || null,
+        emergencyContactPhone: dto.emergencyContactPhone || null,
+        emergencyContactRelation: dto.emergencyContactRelation || null,
+        lastUpdatedById: actorId,
+      },
+      updateFields: {
+        ...(dto.allergies !== undefined && { allergiesEncrypted: encrypt(dto.allergies) }),
+        ...(dto.chronicConditions !== undefined && {
+          chronicConditionsEncrypted: encrypt(dto.chronicConditions),
+        }),
+        ...(dto.medications !== undefined && { medicationsEncrypted: encrypt(dto.medications) }),
+        ...(dto.vaccinationRecords !== undefined && {
+          vaccinationRecordsEncrypted: encrypt(dto.vaccinationRecords),
+        }),
+        ...(dto.disabilitiesSpecialNeeds !== undefined && {
+          disabilitiesSpecialNeedsEncrypted: encrypt(dto.disabilitiesSpecialNeeds),
+        }),
+        ...(dto.doctorInfo !== undefined && { doctorInfoEncrypted: encrypt(dto.doctorInfo) }),
+        ...(dto.bloodGroup !== undefined && { bloodGroup: dto.bloodGroup || null }),
+        ...(dto.emergencyContactName !== undefined && {
+          emergencyContactName: dto.emergencyContactName || null,
+        }),
+        ...(dto.emergencyContactPhone !== undefined && {
+          emergencyContactPhone: dto.emergencyContactPhone || null,
+        }),
+        ...(dto.emergencyContactRelation !== undefined && {
+          emergencyContactRelation: dto.emergencyContactRelation || null,
+        }),
+        lastUpdatedById: actorId,
+      },
+    };
+  }
+
   /**
    * Upserts health record by designated health staff.
    */
@@ -236,50 +282,16 @@ export class HealthRecordsService {
     }
 
     return this.tenantDb.run(tenantId, async (tx) => {
-      const encrypt = (val?: string) => (val ? this.fieldEncryption.encryptField(val) : null);
+      const { createFields, updateFields } = this.buildEncryptedFields(dto, principal.userId);
 
       const record = await tx.studentHealthRecord.upsert({
         where: { tenantId_studentId: { tenantId, studentId } },
         create: {
           tenantId,
           studentId,
-          allergiesEncrypted: encrypt(dto.allergies),
-          chronicConditionsEncrypted: encrypt(dto.chronicConditions),
-          medicationsEncrypted: encrypt(dto.medications),
-          vaccinationRecordsEncrypted: encrypt(dto.vaccinationRecords),
-          disabilitiesSpecialNeedsEncrypted: encrypt(dto.disabilitiesSpecialNeeds),
-          doctorInfoEncrypted: encrypt(dto.doctorInfo),
-          bloodGroup: dto.bloodGroup ?? null,
-          emergencyContactName: dto.emergencyContactName ?? null,
-          emergencyContactPhone: dto.emergencyContactPhone ?? null,
-          emergencyContactRelation: dto.emergencyContactRelation ?? null,
-          lastUpdatedById: principal.userId,
+          ...createFields,
         },
-        update: {
-          ...(dto.allergies !== undefined && { allergiesEncrypted: encrypt(dto.allergies) }),
-          ...(dto.chronicConditions !== undefined && {
-            chronicConditionsEncrypted: encrypt(dto.chronicConditions),
-          }),
-          ...(dto.medications !== undefined && { medicationsEncrypted: encrypt(dto.medications) }),
-          ...(dto.vaccinationRecords !== undefined && {
-            vaccinationRecordsEncrypted: encrypt(dto.vaccinationRecords),
-          }),
-          ...(dto.disabilitiesSpecialNeeds !== undefined && {
-            disabilitiesSpecialNeedsEncrypted: encrypt(dto.disabilitiesSpecialNeeds),
-          }),
-          ...(dto.doctorInfo !== undefined && { doctorInfoEncrypted: encrypt(dto.doctorInfo) }),
-          ...(dto.bloodGroup !== undefined && { bloodGroup: dto.bloodGroup }),
-          ...(dto.emergencyContactName !== undefined && {
-            emergencyContactName: dto.emergencyContactName,
-          }),
-          ...(dto.emergencyContactPhone !== undefined && {
-            emergencyContactPhone: dto.emergencyContactPhone,
-          }),
-          ...(dto.emergencyContactRelation !== undefined && {
-            emergencyContactRelation: dto.emergencyContactRelation,
-          }),
-          lastUpdatedById: principal.userId,
-        },
+        update: updateFields,
       });
 
       await this.auditService.record(tx, {
@@ -419,61 +431,23 @@ export class HealthRecordsService {
         throw new BadRequestException(`Request has already been ${request.status}`);
       }
 
-      // If approved, merge proposed changes into health record
+      // If approved, merge validated proposed changes into health record
       if (dto.status === 'APPROVED') {
         const decryptedJson = this.fieldEncryption.decryptField(request.proposedChangesEncrypted);
-        const proposed = JSON.parse(decryptedJson) as UpsertHealthRecordDto;
-
-        const encrypt = (val?: string) => (val ? this.fieldEncryption.encryptField(val) : null);
+        const proposed = upsertHealthRecordSchema.parse(JSON.parse(decryptedJson));
+        const { createFields, updateFields } = this.buildEncryptedFields(
+          proposed,
+          principal.userId,
+        );
 
         await tx.studentHealthRecord.upsert({
           where: { tenantId_studentId: { tenantId, studentId: request.studentId } },
           create: {
             tenantId,
             studentId: request.studentId,
-            allergiesEncrypted: encrypt(proposed.allergies),
-            chronicConditionsEncrypted: encrypt(proposed.chronicConditions),
-            medicationsEncrypted: encrypt(proposed.medications),
-            vaccinationRecordsEncrypted: encrypt(proposed.vaccinationRecords),
-            disabilitiesSpecialNeedsEncrypted: encrypt(proposed.disabilitiesSpecialNeeds),
-            doctorInfoEncrypted: encrypt(proposed.doctorInfo),
-            bloodGroup: proposed.bloodGroup ?? null,
-            emergencyContactName: proposed.emergencyContactName ?? null,
-            emergencyContactPhone: proposed.emergencyContactPhone ?? null,
-            emergencyContactRelation: proposed.emergencyContactRelation ?? null,
-            lastUpdatedById: principal.userId,
+            ...createFields,
           },
-          update: {
-            ...(proposed.allergies !== undefined && {
-              allergiesEncrypted: encrypt(proposed.allergies),
-            }),
-            ...(proposed.chronicConditions !== undefined && {
-              chronicConditionsEncrypted: encrypt(proposed.chronicConditions),
-            }),
-            ...(proposed.medications !== undefined && {
-              medicationsEncrypted: encrypt(proposed.medications),
-            }),
-            ...(proposed.vaccinationRecords !== undefined && {
-              vaccinationRecordsEncrypted: encrypt(proposed.vaccinationRecords),
-            }),
-            ...(proposed.disabilitiesSpecialNeeds !== undefined && {
-              disabilitiesSpecialNeedsEncrypted: encrypt(proposed.disabilitiesSpecialNeeds),
-            }),
-            ...(proposed.doctorInfo !== undefined && {
-              doctorInfoEncrypted: encrypt(proposed.doctorInfo),
-            }),
-            ...(proposed.bloodGroup !== undefined && { bloodGroup: proposed.bloodGroup }),
-            ...(proposed.emergencyContactName !== undefined && {
-              emergencyContactName: proposed.emergencyContactName,
-            }),
-            ...(proposed.emergencyContactPhone !== undefined && {
-              emergencyContactPhone: proposed.emergencyContactPhone,
-            }),
-            ...(proposed.emergencyContactRelation !== undefined && {
-              emergencyContactRelation: proposed.emergencyContactRelation,
-            }),
-            lastUpdatedById: principal.userId,
-          },
+          update: updateFields,
         });
       }
 

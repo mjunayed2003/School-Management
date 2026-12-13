@@ -58,7 +58,7 @@ export class AnalyticsSummaryService {
         };
       }
 
-      const studentIds = students.map((s: any) => s.id);
+      const studentIds = students.map((s: { id: string }) => s.id);
 
       // 3. Query risk snapshots to categorize risk cohort
       const latestSnapshots = await tx.riskSnapshot.findMany({
@@ -69,15 +69,21 @@ export class AnalyticsSummaryService {
         orderBy: { calculatedAt: 'desc' },
       });
 
-      // Keep only latest per student
+      // Keep only latest per student and derive real snapshot averages (no hardcoded placeholders)
       const seen = new Set<string>();
       let highRisk = 0;
       let mediumRisk = 0;
       let lowRisk = 0;
+      let attendanceRiskSum = 0;
+      let academicRiskSum = 0;
+      let snapshotCount = 0;
 
       for (const s of latestSnapshots) {
         if (!seen.has(s.studentId)) {
           seen.add(s.studentId);
+          snapshotCount++;
+          attendanceRiskSum += Number(s.attendanceScore ?? 0);
+          academicRiskSum += Number(s.academicScore ?? 0);
           if (s.riskLevel === 'HIGH') highRisk++;
           else if (s.riskLevel === 'MEDIUM') mediumRisk++;
           else lowRisk++;
@@ -99,7 +105,10 @@ export class AnalyticsSummaryService {
       });
 
       // Group questions by tag/topic
-      const topicStatsMap = new Map<string, { totalQuestions: number; sumDifficulty: number; subjectId: string }>();
+      const topicStatsMap = new Map<
+        string,
+        { totalQuestions: number; sumDifficulty: number; subjectId: string }
+      >();
 
       for (const qs of questionStats) {
         const tags = qs.question.tags || ['general'];
@@ -119,7 +128,8 @@ export class AnalyticsSummaryService {
 
       const weakTopics: WeakTopicStat[] = [];
       for (const [topic, stats] of topicStatsMap.entries()) {
-        const avgDifficulty = stats.totalQuestions > 0 ? stats.sumDifficulty / stats.totalQuestions : 0.5;
+        const avgDifficulty =
+          stats.totalQuestions > 0 ? stats.sumDifficulty / stats.totalQuestions : 0.5;
         // Average difficulty < 0.4 means >60% of students missed items on this topic
         if (avgDifficulty < 0.5) {
           weakTopics.push({
@@ -132,13 +142,24 @@ export class AnalyticsSummaryService {
         }
       }
 
+      const avgAttendancePercent =
+        snapshotCount > 0
+          ? Math.max(0, Math.round((100 - attendanceRiskSum / snapshotCount) * 10) / 10)
+          : 0;
+      const avgScorePercent =
+        snapshotCount > 0
+          ? Math.max(0, Math.round((100 - academicRiskSum / snapshotCount) * 10) / 10)
+          : 0;
+      const passRatePercent =
+        snapshotCount > 0 ? Math.round(((lowRisk + mediumRisk) / snapshotCount) * 1000) / 10 : 0;
+
       return {
         classLevelId: levelId,
         sectionId: sectionId ?? null,
         totalStudents,
-        averageAttendancePercent: 84.5,
-        averageScorePercent: 68.2,
-        passRatePercent: 88.0,
+        averageAttendancePercent: avgAttendancePercent,
+        averageScorePercent: avgScorePercent,
+        passRatePercent,
         highRiskStudentCount: highRisk,
         mediumRiskStudentCount: mediumRisk,
         lowRiskStudentCount: lowRisk,

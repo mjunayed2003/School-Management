@@ -118,6 +118,23 @@ export class AdmitCardService {
         },
       });
 
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'ADMIT_CARD_ISSUED',
+          entityType: 'AdmitCard',
+          entityId: admitCard.id,
+          newValues: {
+            formFillupId: form.id,
+            admitCardNumber,
+            centerName: dto.centerName ?? null,
+            centerCode: dto.centerCode ?? null,
+          },
+        },
+      });
+
       return admitCard;
     });
   }
@@ -153,7 +170,7 @@ export class AdmitCardService {
       });
 
       // Update admit card
-      return tx.admitCard.update({
+      const updatedCard = await tx.admitCard.update({
         where: { tenantId_id: { tenantId, id: card.id } },
         data: {
           verificationToken: newToken,
@@ -162,6 +179,24 @@ export class AdmitCardService {
           lastReissueReason: dto.reason,
         },
       });
+
+      await tx.auditLog.create({
+        data: {
+          tenantId,
+          userId: principal.userId,
+          actorRole: principal.role,
+          action: 'ADMIT_CARD_REISSUED',
+          entityType: 'AdmitCard',
+          entityId: card.id,
+          newValues: {
+            admitCardNumber: card.admitCardNumber,
+            reissueCount: updatedCard.reissueCount,
+            reason: dto.reason,
+          },
+        },
+      });
+
+      return updatedCard;
     });
   }
 

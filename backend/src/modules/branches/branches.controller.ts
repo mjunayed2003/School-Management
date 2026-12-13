@@ -1,5 +1,19 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
+import type { z } from 'zod';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -24,6 +38,20 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
+function parseOrBadRequest<T>(schema: z.ZodType<T>, body: unknown): T {
+  const result = schema.safeParse(body);
+  if (!result.success) {
+    throw new BadRequestException({
+      message: result.error.issues[0]?.message || 'Validation failed',
+      errors: result.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+      })),
+    });
+  }
+  return result.data;
+}
+
 @Controller(['branches', 'api/v1/branches'])
 @UseGuards(JwtAuthGuard, TenantAuthGuard, BranchPermissionGuard)
 export class BranchesController {
@@ -42,7 +70,7 @@ export class BranchesController {
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
   async createBranch(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
-    const dto = createBranchSchema.parse(body);
+    const dto = parseOrBadRequest(createBranchSchema, body);
     return this.branchesService.createBranch(principal.tenantId, dto, principal);
   }
 
@@ -59,8 +87,23 @@ export class BranchesController {
     return this.orgDashboardService.getConsolidatedMetrics(principal.tenantId, principal);
   }
 
+  @Get('transfers')
+  @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
+  async listTransfers(@Req() req: RequestWithPrincipal, @Query('limit') limit?: string) {
+    const principal = req.user!;
+    const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
+    return this.transferService.listTransferHistory(
+      principal.tenantId,
+      principal,
+      Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+    );
+  }
+
   @Get(':id')
-  async getBranchById(@Req() req: RequestWithPrincipal, @Param('id') branchId: string) {
+  async getBranchById(
+    @Req() req: RequestWithPrincipal,
+    @Param('id', ParseUUIDPipe) branchId: string,
+  ) {
     const principal = req.user!;
     return this.branchesService.getBranchById(principal.tenantId, branchId, principal);
   }
@@ -69,17 +112,20 @@ export class BranchesController {
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
   async updateBranch(
     @Req() req: RequestWithPrincipal,
-    @Param('id') branchId: string,
+    @Param('id', ParseUUIDPipe) branchId: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
-    const dto = updateBranchSchema.parse(body);
+    const dto = parseOrBadRequest(updateBranchSchema, body);
     return this.branchesService.updateBranch(principal.tenantId, branchId, dto, principal);
   }
 
   @Delete(':id')
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
-  async deleteBranch(@Req() req: RequestWithPrincipal, @Param('id') branchId: string) {
+  async deleteBranch(
+    @Req() req: RequestWithPrincipal,
+    @Param('id', ParseUUIDPipe) branchId: string,
+  ) {
     const principal = req.user!;
     return this.branchesService.deleteBranch(principal.tenantId, branchId, principal);
   }
@@ -88,7 +134,7 @@ export class BranchesController {
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_SWITCH)
   async switchBranch(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
-    const dto = switchBranchSchema.parse(body);
+    const dto = parseOrBadRequest(switchBranchSchema, body);
     return this.branchesService.switchBranch(principal.tenantId, principal, dto);
   }
 
@@ -100,14 +146,14 @@ export class BranchesController {
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
   async transferStudent(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
-    const dto = transferStudentSchema.parse(body);
+    const dto = parseOrBadRequest(transferStudentSchema, body);
     return this.transferService.transferStudent(principal.tenantId, dto, principal);
   }
 
   @Get('transfers/student/:studentId')
   async getStudentTransferHistory(
     @Req() req: RequestWithPrincipal,
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
   ) {
     const principal = req.user!;
     return this.transferService.getStudentTransferHistory(principal.tenantId, studentId, principal);
@@ -121,14 +167,14 @@ export class BranchesController {
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
   async assignTeacherToBranch(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
-    const dto = assignTeacherBranchSchema.parse(body);
+    const dto = parseOrBadRequest(assignTeacherBranchSchema, body);
     return this.teacherService.assignTeacherToBranch(principal.tenantId, dto, principal);
   }
 
   @Get('teachers/:teacherId/assignments')
   async getTeacherBranchAssignments(
     @Req() req: RequestWithPrincipal,
-    @Param('teacherId') teacherId: string,
+    @Param('teacherId', ParseUUIDPipe) teacherId: string,
   ) {
     const principal = req.user!;
     return this.teacherService.getTeacherBranchAssignments(
@@ -142,8 +188,8 @@ export class BranchesController {
   @RequireBranchPermission(BRANCH_PERMISSIONS.BRANCH_MANAGE)
   async removeTeacherFromBranch(
     @Req() req: RequestWithPrincipal,
-    @Param('teacherId') teacherId: string,
-    @Param('branchId') branchId: string,
+    @Param('teacherId', ParseUUIDPipe) teacherId: string,
+    @Param('branchId', ParseUUIDPipe) branchId: string,
   ) {
     const principal = req.user!;
     return this.teacherService.removeTeacherFromBranch(

@@ -7,6 +7,7 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import type { z } from 'zod';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -80,7 +81,8 @@ export class AiGatewayService {
         throw new ForbiddenException('AI features are disabled for this institution');
       }
 
-      const rateLimitPerMinute = settings?.rateLimitPerMinute || AI_LIMITS.DEFAULT_RATE_LIMIT_PER_MINUTE;
+      const rateLimitPerMinute =
+        settings?.rateLimitPerMinute || AI_LIMITS.DEFAULT_RATE_LIMIT_PER_MINUTE;
       const monthlyCostCapUsdCents =
         settings?.monthlyCostCapUsdCents || AI_LIMITS.DEFAULT_MONTHLY_COST_CAP_USD_CENTS;
 
@@ -103,8 +105,9 @@ export class AiGatewayService {
         const result = await this.activeProvider.generateJson(options, schema);
         parsedData = result.data;
         response = result.response;
-      } catch (err: any) {
+      } catch (err: unknown) {
         const durationMs = Date.now() - startTime;
+        const errMessage = err instanceof Error ? err.message : String(err);
         // Log failure metadata to ai_usage (never log personal data or raw prompt)
         await tx.aiUsage.create({
           data: {
@@ -120,13 +123,13 @@ export class AiGatewayService {
             durationMs,
             status: 'ERROR',
             metadata: {
-              error: err.message?.slice(0, 200),
+              error: errMessage.slice(0, 200),
               action,
             },
           },
         });
 
-        this.logger.error(`AI Gateway Provider error during ${action}: ${err.message}`);
+        this.logger.error(`AI Gateway Provider error during ${action}: ${errMessage}`);
         throw new BadRequestException('AI generation request failed. Please try again later.');
       }
 
@@ -149,9 +152,10 @@ export class AiGatewayService {
             model: response.model,
             tokens: response.usage.totalTokens,
             // Only non-PII curriculum metadata recorded
-            topic: (options.metadata?.topic as any) ?? null,
-            language: (options.metadata?.language as any) ?? null,
-          } as any,
+            topic: typeof options.metadata?.topic === 'string' ? options.metadata.topic : null,
+            language:
+              typeof options.metadata?.language === 'string' ? options.metadata.language : null,
+          } as Prisma.InputJsonValue,
         },
       });
 
@@ -201,7 +205,7 @@ export class AiGatewayService {
    * Enforces monthly financial cost cap from stored token accounting.
    */
   private async enforceMonthlyCostCap(
-    tx: any,
+    tx: Parameters<Parameters<TenantDbService['run']>[1]>[0],
     tenantId: string,
     monthlyCostCapUsdCents: number,
   ): Promise<void> {
@@ -218,7 +222,7 @@ export class AiGatewayService {
     });
 
     const totalCentsSpent = usageRecords.reduce(
-      (sum: number, u: any) => sum + Number(u.costUsdCents || 0),
+      (sum: number, u: { costUsdCents?: unknown }) => sum + Number(u.costUsdCents || 0),
       0,
     );
 
@@ -249,11 +253,8 @@ export class AiGatewayService {
         tx.aiTenantSetting.findFirst({ where: { tenantId } }),
       ]);
 
-      const totalTokens = monthUsage.reduce((sum: number, u: any) => sum + u.totalTokens, 0);
-      const totalCostCents = monthUsage.reduce(
-        (sum: number, u: any) => sum + Number(u.costUsdCents || 0),
-        0,
-      );
+      const totalTokens = monthUsage.reduce((sum, u) => sum + u.totalTokens, 0);
+      const totalCostCents = monthUsage.reduce((sum, u) => sum + Number(u.costUsdCents || 0), 0);
 
       return {
         tenantId,
@@ -264,7 +265,7 @@ export class AiGatewayService {
         monthlyCostCapUsdCents:
           settings?.monthlyCostCapUsdCents || AI_LIMITS.DEFAULT_MONTHLY_COST_CAP_USD_CENTS,
         isAiEnabled: settings?.isAiEnabled ?? true,
-        recentCalls: monthUsage.slice(0, 20).map((u: any) => ({
+        recentCalls: monthUsage.slice(0, 20).map((u) => ({
           id: u.id,
           action: u.action,
           provider: u.provider,

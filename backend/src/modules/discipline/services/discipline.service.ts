@@ -52,6 +52,16 @@ export class DisciplineService {
     }
 
     return this.tenantDb.run(tenantId, async (tx) => {
+      if (dto.academicYearId) {
+        const yearRecord = await tx.academicYear.findUnique({
+          where: { tenantId_id: { tenantId, id: dto.academicYearId } },
+          select: { id: true },
+        });
+        if (!yearRecord) {
+          throw new NotFoundException('Academic year not found');
+        }
+      }
+
       const year = new Date().getFullYear();
       const count = await tx.disciplineIncident.count({ where: { tenantId } });
       const incidentNumber = `DISC-${year}-${String(count + 1).padStart(4, '0')}`;
@@ -237,24 +247,38 @@ export class DisciplineService {
     tenantId: string,
     query: QueryDisciplineIncidentsDto,
     principal: AuthenticatedPrincipal,
-  ): Promise<{ data: DisciplineIncidentSummary[]; total: number }> {
+  ): Promise<{
+    data: DisciplineIncidentSummary[];
+    total: number;
+    meta: { page: number; limit: number; totalItems: number; totalPages: number };
+  }> {
     return this.tenantDb.run(tenantId, async (tx) => {
       const role = (principal.role ?? '').toUpperCase();
       const isLeadership = ADMIN_AND_LEADERSHIP_ROLES.has(role);
 
-      const whereClause: Prisma.DisciplineIncidentWhereInput = {
-        tenantId,
-        deletedAt: null,
-      };
+      const andConditions: Prisma.DisciplineIncidentWhereInput[] = [
+        { tenantId },
+        { deletedAt: null },
+      ];
 
-      if (query.studentId) whereClause.studentId = query.studentId;
-      if (query.incidentType) whereClause.incidentType = query.incidentType;
-      if (query.severity) whereClause.severity = query.severity;
+      if (query.studentId) andConditions.push({ studentId: query.studentId });
+      if (query.incidentType) andConditions.push({ incidentType: query.incidentType });
+      if (query.severity) andConditions.push({ severity: query.severity });
+      if (query.search) {
+        andConditions.push({
+          OR: [
+            { incidentNumber: { contains: query.search, mode: 'insensitive' } },
+            { title: { contains: query.search, mode: 'insensitive' } },
+            { student: { nameEn: { contains: query.search, mode: 'insensitive' } } },
+            { student: { nameBn: { contains: query.search, mode: 'insensitive' } } },
+          ],
+        });
+      }
 
       // Scoping rules based on role
       if (!isLeadership) {
         if (role === 'TEACHER') {
-          whereClause.reportedById = principal.userId;
+          andConditions.push({ reportedById: principal.userId });
         } else if (role === 'CLASS_TEACHER') {
           // Class sections where user is class teacher
           const sections = await tx.section.findMany({
@@ -263,30 +287,43 @@ export class DisciplineService {
           });
           const sectionIds = sections.map((s) => s.id);
 
-          whereClause.OR = [
-            { reportedById: principal.userId },
-            { student: { currentSectionId: { in: sectionIds } } },
-          ];
+          andConditions.push({
+            OR: [
+              { reportedById: principal.userId },
+              { student: { currentSectionId: { in: sectionIds } } },
+            ],
+          });
         } else if (role === 'GUARDIAN') {
           const links = await tx.studentGuardian.findMany({
             where: { tenantId, guardianId: principal.userId },
             select: { studentId: true },
           });
           const linkedStudentIds = links.map((l) => l.studentId);
-          whereClause.studentId = { in: linkedStudentIds };
-          whereClause.notifyGuardian = true;
+          andConditions.push({ studentId: { in: linkedStudentIds } });
+          andConditions.push({ notifyGuardian: true });
         } else if (role === 'STUDENT') {
           const stu = await tx.student.findFirst({
             where: { tenantId, userId: principal.userId },
             select: { id: true },
           });
-          if (!stu) return { data: [], total: 0 };
-          whereClause.studentId = stu.id;
+          if (!stu) {
+            return {
+              data: [],
+              total: 0,
+              meta: { page: 1, limit: query.limit || 20, totalItems: 0, totalPages: 1 },
+            };
+          }
+          andConditions.push({ studentId: stu.id });
         } else {
-          return { data: [], total: 0 };
+          return {
+            data: [],
+            total: 0,
+            meta: { page: 1, limit: query.limit || 20, totalItems: 0, totalPages: 1 },
+          };
         }
       }
 
+      const whereClause: Prisma.DisciplineIncidentWhereInput = { AND: andConditions };
       const page = Math.max(1, query.page || 1);
       const limit = Math.min(100, Math.max(1, query.limit || 20));
       const skip = (page - 1) * limit;
@@ -308,7 +345,7 @@ export class DisciplineService {
       const data: DisciplineIncidentSummary[] = records.map((r) => ({
         id: r.id,
         incidentNumber: r.incidentNumber,
-        incidentDate: r.incidentDate.toISOString().split('T')[0]!,
+        incidentDate: r.incidentDate.toISOString().slice(0, 10),
         incidentType: r.incidentType,
         severity: r.severity,
         title: r.title,
@@ -322,7 +359,16 @@ export class DisciplineService {
         createdAt: r.createdAt.toISOString(),
       }));
 
-      return { data, total };
+      return {
+        data,
+        total,
+        meta: {
+          page,
+          limit,
+          totalItems: total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      };
     });
   }
 

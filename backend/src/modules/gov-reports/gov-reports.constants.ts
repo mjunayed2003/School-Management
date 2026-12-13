@@ -9,8 +9,7 @@ export const GOV_REPORT_TYPES = {
   INSTITUTION_PROFILE: 'INSTITUTION_PROFILE',
 } as const;
 
-export type GovReportType =
-  (typeof GOV_REPORT_TYPES)[keyof typeof GOV_REPORT_TYPES];
+export type GovReportType = (typeof GOV_REPORT_TYPES)[keyof typeof GOV_REPORT_TYPES];
 
 export const GOV_AUTHORITIES = {
   DSHE: 'DSHE', // Directorate of Secondary and Higher Education

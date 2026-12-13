@@ -5,8 +5,9 @@
 The **Branches** module (`backend/src/modules/branches`) provides native multi-branch / multi-campus capabilities for educational institutions in the Smart Campus Management Platform. Educational networks (such as institutions operating a Main Campus, Girls Campus, Dhanmondi Branch, and Uttara Branch) manage decentralized campus operations under a single legal organization with unified governance.
 
 ### Architectural Principles:
+
 1. **Tenant RLS Stays the Outer Boundary**: PostgreSQL Row-Level Security on `tenant_id` guarantees that data is isolated between different client institutions. Cross-tenant leakage is mathematically impossible through database-enforced policies and composite foreign keys `(tenant_id, id)`.
-2. **Branch Scoping is an Inner Layer**: Branch scoping enforces compartmentalization *inside* the tenant boundary. A branch administrator, teacher, or staff member assigned to Branch A cannot read, insert, update, or delete records belonging to Branch B.
+2. **Branch Scoping is an Inner Layer**: Branch scoping enforces compartmentalization _inside_ the tenant boundary. A branch administrator, teacher, or staff member assigned to Branch A cannot read, insert, update, or delete records belonging to Branch B.
 3. **Deny-by-Default Visibility**: If transaction context lacks `app.branch_ids` and `app.is_org_wide` is not `true`, branch-scoped queries return **0 rows**.
 4. **Single-Campus Transparency**: Every tenant has an automatic default branch (`code: MAIN`, `name_en: Main Campus`). Single-campus tenants experience zero behavioral changes and zero configuration friction.
 5. **Audited Org-Wide Scope**: Institutional owners and principals view consolidated organization-wide totals through an explicitly audited transaction path (`isOrgWide: true`), without weakening branch RLS.
@@ -17,14 +18,15 @@ The **Branches** module (`backend/src/modules/branches`) provides native multi-b
 
 All database operations execute through transactions in `TenantDbService` that configure transaction-local session variables via PostgreSQL `set_config(..., true)`:
 
-| Session Variable | Type | Description |
-|---|---|---|
-| `app.tenant_id` | UUID | Authenticated tenant ID from verified JWT. Mandatory outer boundary. |
-| `app.user_id` | UUID | Authenticated user ID (for auditing and change attribution). |
-| `app.branch_ids` | String (comma-separated UUIDs) | Allowed branch IDs for the active user session. |
+| Session Variable  | Type                           | Description                                                             |
+| ----------------- | ------------------------------ | ----------------------------------------------------------------------- |
+| `app.tenant_id`   | UUID                           | Authenticated tenant ID from verified JWT. Mandatory outer boundary.    |
+| `app.user_id`     | UUID                           | Authenticated user ID (for auditing and change attribution).            |
+| `app.branch_ids`  | String (comma-separated UUIDs) | Allowed branch IDs for the active user session.                         |
 | `app.is_org_wide` | Boolean (`'true'` / `'false'`) | Whether the current transaction runs with organization-wide visibility. |
 
 ### PostgreSQL Branch Policy Semantics:
+
 ```sql
 CREATE POLICY "<table>_branch_isolation_policy" ON "<table>"
   FOR ALL
@@ -53,6 +55,7 @@ CREATE POLICY "<table>_branch_isolation_policy" ON "<table>"
 ## 3. Data Models
 
 ### 3.1 `branches` Table
+
 ```prisma
 model Branch {
   id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -79,6 +82,7 @@ model Branch {
 ```
 
 ### 3.2 `student_transfers` Table
+
 ```prisma
 model StudentTransferHistory {
   id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -107,6 +111,7 @@ model StudentTransferHistory {
 ```
 
 ### 3.3 `teacher_branch_assignments` Table
+
 ```prisma
 model TeacherBranchAssignment {
   id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -132,10 +137,10 @@ model TeacherBranchAssignment {
 
 ## 4. Permissions & Authorization Matrix
 
-| Permission Code | Name | Description | Granted Roles |
-|---|---|---|---|
-| `branch.manage` | Branch Management | Create, edit, archive campuses; transfer students; assign teachers | Super Admin, Tenant Admin |
-| `branch.switch` | Switch Active Campus | Switch user's active branch context among granted branches | Branch Staff, Multi-Branch Users |
+| Permission Code      | Name                   | Description                                                          | Granted Roles                     |
+| -------------------- | ---------------------- | -------------------------------------------------------------------- | --------------------------------- |
+| `branch.manage`      | Branch Management      | Create, edit, archive campuses; transfer students; assign teachers   | Super Admin, Tenant Admin         |
+| `branch.switch`      | Switch Active Campus   | Switch user's active branch context among granted branches           | Branch Staff, Multi-Branch Users  |
 | `org.dashboard.read` | Organization Dashboard | View consolidated metrics, cross-branch student counts, and finances | Org Owner, Principal, Super Admin |
 
 ---
@@ -143,6 +148,7 @@ model TeacherBranchAssignment {
 ## 5. Key Operations & Workflows
 
 ### 5.1 Cross-Branch Student Transfers
+
 1. **Verification**: Validates student belongs to origin branch, target branch is active, and origin != destination.
 2. **Dues Calculation**: Outstanding fee balances in origin branch are calculated from unpaid invoices.
 3. **Safe Reassignment**: Updates `student.branchId` to target branch and resets `currentSectionId = null` so students are not cross-referenced to sections in other campuses.
@@ -150,11 +156,13 @@ model TeacherBranchAssignment {
 5. **Audit**: An immutable transfer history record is written to `student_transfers` and logged to `audit_logs`.
 
 ### 5.2 Shared Teachers Across Multiple Campuses
+
 - Teachers have a primary home branch on `Teacher.branchId`.
 - Supplementary campus assignments are recorded in `TeacherBranchAssignment`.
 - A shared teacher's allowed branch list includes all assigned campuses, enabling them to mark attendance and manage course sections across locations.
 
 ### 5.3 Organization Owner Dashboard
+
 - Computes real-time totals (branches, students, sections, teachers, financial invoiced and collected totals, and per-campus breakdown).
 - Strictly accessible only to users with `org.dashboard.read` or `isOrgWide: true`.
 - Branch administrators lacking this permission are denied with 403 Forbidden.
@@ -171,8 +179,16 @@ model TeacherBranchAssignment {
 - `DELETE /api/v1/branches/:id`: Archive branch (primary default branch cannot be deleted)
 - `POST /api/v1/branches/switch`: Switch active branch context
 - `POST /api/v1/branches/transfers`: Execute cross-branch student transfer
-- `GET /api/v1/branches/transfers/student/:studentId`: Query student transfer history
+- `GET /api/v1/branches/transfers`: List tenant/branch-scoped student transfer ledger (max 100 per call, requires `branch.manage`)
+- `GET /api/v1/branches/transfers/student/:studentId`: Query student transfer history (with student/staff IDOR checks)
 - `POST /api/v1/branches/teachers/assign`: Assign teacher to campus
-- `GET /api/v1/branches/teachers/:teacherId/assignments`: Query teacher's assigned branches
+- `GET /api/v1/branches/teachers/:teacherId/assignments`: Query teacher's assigned branches (restricted to staff managers or owning teacher)
 - `DELETE /api/v1/branches/teachers/:teacherId/assignments/:branchId`: Remove teacher assignment
 - `GET /api/v1/branches/dashboard/consolidated`: Consolidated metrics across all branches
+
+---
+
+## 7. Security & Hardening Notes
+
+- All Zod request schemas (`createBranchSchema`, `updateBranchSchema`, `switchBranchSchema`, `transferStudentSchema`, `assignTeacherBranchSchema`) enforce `.strict()` to reject unknown properties, and controller `safeParse` converts validation errors cleanly to `400 BadRequestException` alongside `ParseUUIDPipe` on route params.
+- Updating `headUserId` validates tenant ownership inside the branch transaction.

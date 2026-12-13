@@ -3,10 +3,7 @@ import { AuditModule } from '../../core/audit/audit.module.js';
 import { DatabaseModule } from '../../core/database/database.module.js';
 import { ReportingModule } from '../reporting/reporting.module.js';
 import { GovReportsController } from './gov-reports.controller.js';
-import {
-  GovReportsPublicService,
-  GovReportsPublicServiceImpl,
-} from './gov-reports.public-api.js';
+import { GovReportsPublicServiceImpl } from './gov-reports.public-api.js';
 import { GovReportsService } from './services/gov-reports.service.js';
 
 @Module({

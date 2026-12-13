@@ -36,6 +36,23 @@ frontend/src/app/(dashboard)/
 ├── id-cards/
 │   ├── page.tsx              (Modular ID cards coordinator gated by idcard.generate permission)
 │   └── _components/          (IdCardsSummaryCards, IdCardsGeneratorTab, IdCardsRegistryTab)
+├── welfare/
+│   ├── discipline/
+│   │   ├── page.tsx          (Modular discipline register gated by discipline.read/write + cache bypass on decrypt)
+│   │   └── _components/      (DisciplineSummaryCards, DisciplineRegisterTab, DisciplineEntryTab, DisciplineDetailModal)
+│   ├── health/
+│   │   ├── page.tsx          (Modular health & emergency cards gated by health.* + zero cache on student clinical reads)
+│   │   └── _components/      (HealthSummaryCards, HealthEmergencyTab, HealthEditorTab, HealthRequestsTab, HealthEditModal)
+│   └── counseling/
+│       ├── page.tsx          (Confidential counseling vault + time-limited Break-Glass emergency UI, zero cache)
+│       └── _components/      (CounselingSummaryCards, CounselingRegisterSection, CounselingModals)
+├── ai/
+│   ├── page.tsx              (Modular AI question/lesson draft generator & ai.admin governance, cached drafts)
+│   └── _components/          (AiSummaryCards, AiQuestionsTab, AiLessonsTab, AiGovernanceTab)
+├── insights/
+│   └── risk/
+│       ├── page.tsx          (Advisory student risk & SQL class analytics dashboard gated by insights.read)
+│       └── _components/      (RiskSummaryCards, RiskStudentCard)
 ├── users/
 │   └── page.tsx              (User invitation, role assignments, bounded custom role editor, audit trail viewer)
 └── settings/
@@ -115,6 +132,36 @@ frontend/src/app/(dashboard)/
 - **Invitation**: Invites staff with designated roles (`TEACHER`, `ACCOUNTANT`, `PRINCIPAL`).
 - **Bounded Role Editor**: **Privilege Escalation Prevention** — A user configuring a custom role can only select permissions that they themselves possess.
 - **Central Audit Viewer**: Filterable by action (`PII_REVEAL`, `PAYMENT_COLLECT`, `RESULTS_PUBLISH`), IP address, actor, and change summary.
+
+### 2.9 Exam Form Fill-Up & Board Operations (`/dashboard/form-fillup`)
+
+- **Permissions**: `<Can anyPermissions={['formfillup.review', 'formfillup.export', 'admitcard.issue']}>` blocks unauthorized renders without issuing backend requests.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/FormFillupSummaryCards.tsx`, `FormFillupReviewTab.tsx`, `FormFillupAdmitTab.tsx`, `FormFillupSetupTab.tsx`, and `FormFillupExportTab.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` dates, BDT `৳` currency formatting).
+- **Capabilities**: Eligibility review queue (`{ decision: 'APPROVE' | 'REJECT', rejectionReason }` modal), fee payment recording, sequential QR admit card issuance/reissue audit modal & authenticated PDF download, window/subject combination creation, and watermarked CSV/XLSX board export. Sensitive `board-registrations/` and `export/` GET URLs are excluded from in-memory `apiClient` caching.
+
+### 2.10 Multi-Campus & Branch Management (`/dashboard/branches`)
+
+- **Permissions**: `<Can anyPermissions={['branch.view', 'branch.manage', 'branch.switch', 'org.dashboard.read']}>` prevents unauthorized users from firing API requests.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/BranchesListTab.tsx`, `BranchesConsolidatedTab.tsx`, `BranchesTransferWizardTab.tsx`, `BranchesHistoryTab.tsx`, and `BranchFormModal.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` timestamps).
+- **Capabilities**: Create, edit, and archive non-default branches (`POST`/`PUT`/`DELETE /api/v1/branches`), consolidated owner analytics & comparison bars, 5-step cross-branch transfer wizard with dues carry-over policy, persisted PostgreSQL transfer ledger (`GET /api/v1/branches/transfers`), and full cache clear on `BranchSwitcher` branch switch and manual `Refresh`.
+
+### 2.11 Government Compliance Reports (`/dashboard/gov-reports`)
+
+- **Permissions**: `<Can permission="gov.report.generate">` blocks unauthorized renders with zero backend calls.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/GovTemplateSelector.tsx`, `GovMappingEditor.tsx`, and `GovPreviewSection.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` timestamps).
+- **Capabilities**: Select BANBEIS/DSHE/Board/EIIN authorities or load saved PostgreSQL presets (`GET /api/v1/gov-reports/templates`), edit/add/remove allowlisted source-column mappings, save presets (`POST /api/v1/gov-reports/templates`), generate live previews (`POST /api/v1/gov-reports/preview`), and export UTF-8 BOM CSVs (`POST /api/v1/gov-reports/export` / `/templates/:id/export`).
+
+### 2.12 Support Tickets & Help (`/dashboard/support`)
+
+- **Permissions**: `<Can anyPermissions={['support.read', 'support.create']}>` prevents unauthorized users from firing backend requests; create & reply actions are gated by `support.create`.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/SupportTicketsTable.tsx` and `_components/SupportModals.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, `Asia/Dhaka` timestamps).
+- **Capabilities**: Live status/category filtering, pagination (`total`, `totalPages`), SLA target/breach indicators, strict PII privacy banner, conversation thread modal, CSAT star rating modal, and `Refresh` calling `clearApiCache('/api/v1/support')`.
+
+### 2.13 Onboarding Wizard & Legacy Migration (`/dashboard/onboarding`)
+
+- **Permissions**: Wrapped in `<Can anyPermissions={['onboarding.manage', 'academic.manage']}>` so unauthorized roles never fire onboarding or SMS wallet API calls.
+- **Modular Structure**: Coordinator `page.tsx` plus `_components/types.ts` (RFC-4180 CSV parser), `OnboardingSetupSteps.tsx`, `OnboardingMigrationStep.tsx`, and `OnboardingFinalSteps.tsx` (`#2E7D32` PeopleDesk green, `rounded-none`, SVG icons).
+- **Capabilities**: 8-step guided setup (`BRANDING`, `ACADEMIC_TEMPLATE` with live `/api/v1/onboarding/template/preview`, `GRADING_SYSTEM`, `FEE_STRUCTURE`, `DATA_IMPORT` with RFC-4180 CSV upload + interactive header-to-DB column mapper + 5 entity types + dry-run/commit/24h rollback, `SMS_WALLET`, `TEST_NOTIFICATION` SMS/Email channel switch, `GO_LIVE_REVIEW` with `PENDING_APPROVAL` & `REJECTED` reason feedback) and `Refresh` calling `clearApiCache('/api/v1/onboarding')` & `clearApiCache('/api/v1/notifications/wallet')`.
 
 ---
 

@@ -1,16 +1,15 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  InstitutionType,
   MigrationBatchStatus,
   MigrationEntityType,
   OnboardingStatus,
   OnboardingStep,
-  PlanTier,
   TenantStatus,
 } from '@prisma/client';
 import { LegacyMigrationService } from '../services/legacy-migration.service.js';
 import { OnboardingWizardService } from '../services/onboarding-wizard.service.js';
+import { TenantOnboardingController } from '../controllers/tenant-onboarding.controller.js';
 
 describe('Onboarding Wizard & Legacy Migration Tests', () => {
   const TENANT_ID = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -303,8 +302,22 @@ describe('Onboarding Wizard & Legacy Migration Tests', () => {
       mockTenantDb.run.mockImplementation(async (tenantId: string, fn: any) => fn(mockTx));
 
       const rows = [
-        { id_code: 'EXISTING-001', name_en: 'Rahim', name_bn: 'রহিম', phone: '01711111111', dob: '2012-01-01', gender: 'MALE' },
-        { id_code: 'NEW-002', name_en: '', name_bn: 'করিম', phone: '01822222222', dob: '2012-02-02', gender: 'MALE' },
+        {
+          id_code: 'EXISTING-001',
+          name_en: 'Rahim',
+          name_bn: 'রহিম',
+          phone: '01711111111',
+          dob: '2012-01-01',
+          gender: 'MALE',
+        },
+        {
+          id_code: 'NEW-002',
+          name_en: '',
+          name_bn: 'করিম',
+          phone: '01822222222',
+          dob: '2012-02-02',
+          gender: 'MALE',
+        },
       ];
 
       const res = await migrationService.validateAndDryRun(TENANT_ID, ACTOR_USER_ID, {
@@ -338,7 +351,9 @@ describe('Onboarding Wizard & Legacy Migration Tests', () => {
             status: MigrationBatchStatus.DRY_RUN_PASSED,
             validationErrors: [],
           }),
-          update: vi.fn().mockImplementation((args) => Promise.resolve({ ...args.data, id: 'batch-fees-1' })),
+          update: vi
+            .fn()
+            .mockImplementation((args) => Promise.resolve({ ...args.data, id: 'batch-fees-1' })),
         },
         student: {
           findMany: vi.fn().mockResolvedValue([
@@ -441,6 +456,180 @@ describe('Onboarding Wizard & Legacy Migration Tests', () => {
           reason: 'Too late to rollback',
         }),
       ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('6. Hardened Staged Migration & Strict Validation Security', () => {
+    it('commits real staged CSV STUDENTS rows with encrypted PII rather than hardcoded placeholders', async () => {
+      const createdPayloads: any[] = [];
+      let savedBatchRecord: any = null;
+
+      const mockTx = {
+        legacyMigrationBatch: {
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            savedBatchRecord = {
+              id: 'batch-staged-students-1',
+              ...data,
+              status: MigrationBatchStatus.DRY_RUN_PASSED,
+            };
+            return savedBatchRecord;
+          }),
+          findUnique: vi.fn().mockImplementation(async () => savedBatchRecord),
+          update: vi.fn().mockImplementation(async ({ data }: any) => {
+            savedBatchRecord = { ...savedBatchRecord, ...data };
+            return savedBatchRecord;
+          }),
+        },
+        student: {
+          findMany: vi.fn().mockResolvedValue([]),
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            createdPayloads.push(data);
+            return { id: 'stu-real-1', ...data };
+          }),
+        },
+      };
+      mockTenantDb.run.mockImplementation(async (_tid: string, fn: any) => fn(mockTx));
+
+      const dryRunResult = await migrationService.validateAndDryRun(TENANT_ID, ACTOR_USER_ID, {
+        entityType: MigrationEntityType.STUDENTS,
+        fileName: 'class6_students.csv',
+        columnMapping: {
+          student_code: 'student_code',
+          name_en: 'name_en',
+          name_bn: 'name_bn',
+          gender: 'gender',
+          date_of_birth: 'date_of_birth',
+          guardian_phone: 'guardian_phone',
+          national_id_or_brn: 'national_id_or_brn',
+        },
+        rows: [
+          {
+            student_code: 'STD-2026-009',
+            name_en: 'Nusrat Jahan',
+            name_bn: 'নুসরাত জাহান',
+            gender: 'FEMALE',
+            date_of_birth: '2014-05-12',
+            guardian_phone: '01712345678',
+            national_id_or_brn: '20141234567890123',
+          },
+        ],
+      });
+
+      expect(dryRunResult.errorRows).toBe(0);
+      expect(dryRunResult.passed).toBe(true);
+
+      const commitResult = await migrationService.commitBatch(TENANT_ID, ACTOR_USER_ID, {
+        batchId: 'batch-staged-students-1',
+      });
+
+      expect(commitResult.importedRows).toBe(1);
+      expect(createdPayloads).toHaveLength(1);
+      expect(createdPayloads[0]).toMatchObject({
+        tenantId: TENANT_ID,
+        studentCode: 'STD-2026-009',
+        nameEn: 'Nusrat Jahan',
+        nameBn: 'নুসরাত জাহান',
+        gender: 'FEMALE',
+        birthRegNo: 'encrypted_blob',
+        birthRegNoBidx: 'mock_bidx',
+      });
+      expect(createdPayloads[0].nameEn).not.toContain('Legacy Student');
+    });
+
+    it('commits real staged CSV OPENING_FEES amounts for matching student codes', async () => {
+      let savedFeeBatch: any = null;
+      const mockTx = {
+        legacyMigrationBatch: {
+          create: vi.fn().mockImplementation(async ({ data }: any) => {
+            savedFeeBatch = {
+              id: 'batch-staged-fees-1',
+              ...data,
+              status: MigrationBatchStatus.DRY_RUN_PASSED,
+            };
+            return savedFeeBatch;
+          }),
+          findUnique: vi.fn().mockImplementation(async () => savedFeeBatch),
+          update: vi.fn().mockImplementation(async ({ data }: any) => {
+            savedFeeBatch = { ...savedFeeBatch, ...data };
+            return savedFeeBatch;
+          }),
+        },
+        student: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'stu-lookup-99',
+              studentCode: 'STD-2026-099',
+            },
+          ]),
+          findFirst: vi.fn().mockResolvedValue({
+            id: 'stu-lookup-99',
+            studentCode: 'STD-2026-099',
+          }),
+        },
+      };
+      mockTenantDb.run.mockImplementation(async (_tid: string, fn: any) => fn(mockTx));
+
+      await migrationService.validateAndDryRun(TENANT_ID, ACTOR_USER_ID, {
+        entityType: MigrationEntityType.OPENING_FEES,
+        fileName: 'opening_dues.csv',
+        columnMapping: {
+          student_code: 'student_code',
+          amount_poisha: 'amount_poisha',
+        },
+        rows: [
+          {
+            student_code: 'STD-2026-099',
+            amount_poisha: '125000',
+          },
+        ],
+      });
+
+      await migrationService.commitBatch(TENANT_ID, ACTOR_USER_ID, {
+        batchId: 'batch-staged-fees-1',
+      });
+
+      expect(mockStudentLedgerService.recordEntry).toHaveBeenCalledWith(
+        mockTx,
+        expect.objectContaining({
+          tenantId: TENANT_ID,
+          studentId: 'stu-lookup-99',
+          amountPoisha: 125000n,
+          direction: 'DEBIT',
+          entryType: 'INVOICE_CHARGE',
+        }),
+      );
+    });
+
+    it('rejects sendTestNotification when recipientPhone is missing for SMS channel', async () => {
+      await expect(
+        wizardService.sendTestNotification(TENANT_ID, ACTOR_USER_ID, {
+          channel: 'SMS',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects unknown extra fields (.strict()) and invalid template query params with BadRequestException in controller', async () => {
+      const controller = new TenantOnboardingController(wizardService, migrationService);
+      const mockReq = {
+        user: { tenantId: TENANT_ID, sub: ACTOR_USER_ID, id: ACTOR_USER_ID },
+      } as any;
+
+      await expect(
+        controller.updateStep(
+          {
+            step: OnboardingStep.BRANDING,
+            data: { shortName: 'Demo' },
+            markCompleted: true,
+            unexpectedTenantIdOverride: 'evil-tenant',
+          },
+          mockReq,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(() => controller.previewTemplate({ type: 'X' })).toThrow(BadRequestException);
+      expect(() => controller.previewTemplate({ type: 'SCHOOL', extraField: 'injected' })).toThrow(
+        BadRequestException,
+      );
     });
   });
 });

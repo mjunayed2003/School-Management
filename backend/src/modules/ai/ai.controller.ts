@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
@@ -15,7 +26,14 @@ import { AiSettingsService } from './services/ai-settings.service.js';
 import { AiGatewayService } from './services/ai-gateway.service.js';
 import { generateQuestionsRequestSchema } from './dto/generate-questions.dto.js';
 import { generateLessonPlanRequestSchema } from './dto/generate-lesson-plan.dto.js';
-import { reviewDraftSchema, updateAiTenantSettingsSchema } from './dto/draft-review.dto.js';
+import {
+  approveDraftBodySchema,
+  computeStudentRiskBodySchema,
+  queryAiDraftsSchema,
+  queryClassInsightsSchema,
+  reviewDraftSchema,
+  updateAiTenantSettingsSchema,
+} from './dto/draft-review.dto.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -64,38 +82,30 @@ export class AiController {
 
   @Get('drafts')
   @RequireAiPermission(AI_PERMISSIONS.AI_REVIEW)
-  async listDrafts(
-    @Req() req: RequestWithPrincipal,
-    @Query('type')
-    type?: NonNullable<Parameters<QuestionGeneratorService['listDrafts']>[1]>['type'],
-    @Query('status')
-    status?: NonNullable<Parameters<QuestionGeneratorService['listDrafts']>[1]>['status'],
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
-  ) {
+  async listDrafts(@Req() req: RequestWithPrincipal, @Query() query: unknown) {
     const principal = req.user!;
-    return this.questionGenerator.listDrafts(principal.tenantId, {
-      type,
-      status,
-      page: page ? parseInt(page, 10) : 1,
-      limit: limit ? parseInt(limit, 10) : 20,
-    });
+    const validatedQuery = queryAiDraftsSchema.parse(query);
+    return this.questionGenerator.listDrafts(principal.tenantId, validatedQuery);
   }
 
   @Post('drafts/:id/approve')
   @RequireAiPermission(AI_PERMISSIONS.AI_REVIEW)
   async approveDraft(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body?: unknown,
   ) {
     const principal = req.user!;
-    const parsed = body ? reviewDraftSchema.partial().parse(body) : undefined;
+    const parsed = approveDraftBodySchema.parse(body ?? {});
+    const draftType = await this.questionGenerator.getDraftType(principal.tenantId, id);
+    if (draftType === 'LESSON_PLAN') {
+      return this.lessonPlanGenerator.approveLessonPlan(principal.tenantId, id, principal);
+    }
     return this.questionGenerator.approveQuestionDraft(
       principal.tenantId,
       id,
       principal,
-      parsed?.editedContent as Parameters<QuestionGeneratorService['approveQuestionDraft']>[3],
+      parsed.editedContent as Parameters<QuestionGeneratorService['approveQuestionDraft']>[3],
     );
   }
 
@@ -103,7 +113,7 @@ export class AiController {
   @RequireAiPermission(AI_PERMISSIONS.AI_REVIEW)
   async rejectDraft(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
     const principal = req.user!;
@@ -124,21 +134,25 @@ export class AiController {
   @RequireAiPermission(AI_PERMISSIONS.INSIGHTS_READ)
   async computeRisk(
     @Req() req: RequestWithPrincipal,
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
     @Body() body?: unknown,
   ) {
     const principal = req.user!;
+    const parsed = body ? computeStudentRiskBodySchema.parse(body) : undefined;
     return this.riskIndicator.computeStudentRisk(
       principal.tenantId,
       studentId,
       principal,
-      body as Parameters<RiskIndicatorService['computeStudentRisk']>[3],
+      parsed as Parameters<RiskIndicatorService['computeStudentRisk']>[3],
     );
   }
 
   @Get('insights/risk/:studentId')
   @RequireAiPermission(AI_PERMISSIONS.INSIGHTS_READ)
-  async getStudentRisk(@Req() req: RequestWithPrincipal, @Param('studentId') studentId: string) {
+  async getStudentRisk(
+    @Req() req: RequestWithPrincipal,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
+  ) {
     const principal = req.user!;
     return this.riskIndicator.getStudentRiskSnapshot(principal.tenantId, studentId, principal);
   }
@@ -151,10 +165,11 @@ export class AiController {
   @RequireAiPermission(AI_PERMISSIONS.INSIGHTS_READ)
   async getClassPerformance(
     @Req() req: RequestWithPrincipal,
-    @Param('levelId') levelId: string,
-    @Query('sectionId') sectionId?: string,
+    @Param('levelId', ParseUUIDPipe) levelId: string,
+    @Query() query: unknown,
   ) {
     const principal = req.user!;
+    const { sectionId } = queryClassInsightsSchema.parse(query ?? {});
     return this.analyticsSummary.getClassPerformanceAnalytics(
       principal.tenantId,
       levelId,

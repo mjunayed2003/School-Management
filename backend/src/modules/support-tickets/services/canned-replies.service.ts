@@ -1,14 +1,6 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
-import type {
-  CreateCannedReplyDto,
-  UpdateCannedReplyDto,
-} from '../dto/canned-reply.dto.js';
+import type { CreateCannedReplyDto, UpdateCannedReplyDto } from '../dto/canned-reply.dto.js';
 
 @Injectable()
 export class CannedRepliesService {

@@ -28,7 +28,8 @@ export const MIGRATION_ENTITY_TYPES = {
   PREVIOUS_RESULTS: 'PREVIOUS_RESULTS',
 } as const;
 
-export type MigrationEntityTypeEnum = (typeof MIGRATION_ENTITY_TYPES)[keyof typeof MIGRATION_ENTITY_TYPES];
+export type MigrationEntityTypeEnum =
+  (typeof MIGRATION_ENTITY_TYPES)[keyof typeof MIGRATION_ENTITY_TYPES];
 
 export const MIGRATION_BATCH_STATUS = {
   VALIDATING: 'VALIDATING',
@@ -40,7 +41,8 @@ export const MIGRATION_BATCH_STATUS = {
   FAILED: 'FAILED',
 } as const;
 
-export type MigrationBatchStatusType = (typeof MIGRATION_BATCH_STATUS)[keyof typeof MIGRATION_BATCH_STATUS];
+export type MigrationBatchStatusType =
+  (typeof MIGRATION_BATCH_STATUS)[keyof typeof MIGRATION_BATCH_STATUS];
 
 export const OFFBOARDING_STATUS = {
   REQUESTED: 'REQUESTED',

@@ -1,22 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  BadRequestException,
-  ForbiddenException,
-  HttpException,
-  HttpStatus,
-  NotFoundException,
-} from '@nestjs/common';
-import {
-  AiDraftStatus,
-  AiDraftType,
-  StudentRiskLevel,
-} from '@prisma/client';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { AiDraftStatus, StudentRiskLevel } from '@prisma/client';
 import { PiiGuardService } from '../services/pii-guard.service.js';
 import { PromptBuilderService } from '../services/prompt-builder.service.js';
 import { AiGatewayService } from '../services/ai-gateway.service.js';
 import { FakeLlmProvider } from '../providers/fake-llm.provider.js';
 import { AnthropicProvider } from '../providers/anthropic.provider.js';
 import { QuestionGeneratorService } from '../services/question-generator.service.js';
+import {
+  approveDraftBodySchema,
+  computeStudentRiskBodySchema,
+  queryAiDraftsSchema,
+  queryClassInsightsSchema,
+  reviewDraftSchema,
+  updateAiTenantSettingsSchema,
+} from '../dto/draft-review.dto.js';
 import { LessonPlanGeneratorService } from '../services/lesson-plan-generator.service.js';
 import { RiskIndicatorService } from '../services/risk-indicator.service.js';
 import { AnalyticsSummaryService } from '../services/analytics-summary.service.js';
@@ -33,7 +31,6 @@ describe('AI Module Security & Adversarial Test Suite', () => {
   const guardianUserId = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
 
   const student1Id = 's-001';
-  const studentBId = 's-b-001';
 
   const teacherPrincipal: AuthenticatedPrincipal = {
     userId: teacherUserId,
@@ -121,11 +118,14 @@ describe('AI Module Security & Adversarial Test Suite', () => {
         { id: 'sub-math-01', tenantId: tenantA, name: 'General Mathematics' },
         { id: 'sub-sci-01', tenantId: tenantA, name: 'General Science' },
       ],
-      levels: [
-        { id: 'lvl-class-9', tenantId: tenantA, name: 'Class 9' },
-      ],
+      levels: [{ id: 'lvl-class-9', tenantId: tenantA, name: 'Class 9' }],
       sections: [
-        { id: 'sec-a', tenantId: tenantA, name: 'Section A', classTeacher: { userId: teacherUserId } },
+        {
+          id: 'sec-a',
+          tenantId: tenantA,
+          name: 'Section A',
+          classTeacher: { userId: teacherUserId },
+        },
       ],
       students: [
         {
@@ -145,7 +145,11 @@ describe('AI Module Security & Adversarial Test Suite', () => {
           tenantId: tenantA,
           questionId: 'q-algebra-01',
           difficultyIndex: 0.25, // < 0.5 = weak topic
-          question: { tags: ['algebra', 'equations'], subjectId: 'sub-math-01', difficulty: 'HARD' },
+          question: {
+            tags: ['algebra', 'equations'],
+            subjectId: 'sub-math-01',
+            difficulty: 'HARD',
+          },
         },
       ],
     };
@@ -157,27 +161,39 @@ describe('AI Module Security & Adversarial Test Suite', () => {
     const mockTx = {
       subject: {
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.subjects.find((s) => s.tenantId === where.tenantId && s.id === where.id) || null;
+          return (
+            store.subjects.find((s) => s.tenantId === where.tenantId && s.id === where.id) || null
+          );
         }),
       },
       level: {
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.levels.find((l) => l.tenantId === where.tenantId && l.id === where.id) || null;
+          return (
+            store.levels.find((l) => l.tenantId === where.tenantId && l.id === where.id) || null
+          );
         }),
       },
       section: {
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.sections.find((sec) => {
-            if (sec.tenantId !== where.tenantId) return false;
-            if (where.id && sec.id !== where.id) return false;
-            if (where.classTeacher?.userId && sec.classTeacher?.userId !== where.classTeacher.userId) return false;
-            return true;
-          }) || null;
+          return (
+            store.sections.find((sec) => {
+              if (sec.tenantId !== where.tenantId) return false;
+              if (where.id && sec.id !== where.id) return false;
+              if (
+                where.classTeacher?.userId &&
+                sec.classTeacher?.userId !== where.classTeacher.userId
+              )
+                return false;
+              return true;
+            }) || null
+          );
         }),
       },
       student: {
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.students.find((s) => s.tenantId === where.tenantId && s.id === where.id) || null;
+          return (
+            store.students.find((s) => s.tenantId === where.tenantId && s.id === where.id) || null
+          );
         }),
         findMany: vi.fn().mockImplementation(async ({ where }) => {
           return store.students.filter((s) => s.tenantId === where.tenantId);
@@ -224,7 +240,9 @@ describe('AI Module Security & Adversarial Test Suite', () => {
           return d;
         }),
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.aiDrafts.find((d) => d.tenantId === where.tenantId && d.id === where.id) || null;
+          return (
+            store.aiDrafts.find((d) => d.tenantId === where.tenantId && d.id === where.id) || null
+          );
         }),
         findMany: vi.fn().mockImplementation(async ({ where }) => {
           return store.aiDrafts.filter((d) => d.tenantId === where.tenantId);
@@ -244,14 +262,20 @@ describe('AI Module Security & Adversarial Test Suite', () => {
       },
       riskSnapshot: {
         create: vi.fn().mockImplementation(async ({ data }) => {
-          const rs = { id: `risk-${Date.now()}-${Math.random()}`, calculatedAt: new Date(), ...data };
+          const rs = {
+            id: `risk-${Date.now()}-${Math.random()}`,
+            calculatedAt: new Date(),
+            ...data,
+          };
           store.riskSnapshots.push(rs);
           return rs;
         }),
         findFirst: vi.fn().mockImplementation(async ({ where }) => {
-          return store.riskSnapshots
-            .filter((rs) => rs.tenantId === where.tenantId && rs.studentId === where.studentId)
-            .sort((a, b) => b.calculatedAt.getTime() - a.calculatedAt.getTime())[0] || null;
+          return (
+            store.riskSnapshots
+              .filter((rs) => rs.tenantId === where.tenantId && rs.studentId === where.studentId)
+              .sort((a, b) => b.calculatedAt.getTime() - a.calculatedAt.getTime())[0] || null
+          );
         }),
         findMany: vi.fn().mockImplementation(async ({ where }) => {
           return store.riskSnapshots.filter((rs) => rs.tenantId === where.tenantId);
@@ -292,12 +316,7 @@ describe('AI Module Security & Adversarial Test Suite', () => {
     fakeLlmProvider = new FakeLlmProvider();
     anthropicProvider = new AnthropicProvider();
 
-    aiGateway = new AiGatewayService(
-      mockTenantDb,
-      piiGuard,
-      fakeLlmProvider,
-      anthropicProvider,
-    );
+    aiGateway = new AiGatewayService(mockTenantDb, piiGuard, fakeLlmProvider, anthropicProvider);
     aiGateway.setProvider(fakeLlmProvider);
 
     questionGenerator = new QuestionGeneratorService(
@@ -547,11 +566,7 @@ describe('AI Module Security & Adversarial Test Suite', () => {
 
     it('enforces per-tenant rate limit and throws 429 when exceeded', async () => {
       // Configure rate limit of 3 requests per minute for testing
-      await aiSettingsService.updateSettings(
-        tenantA,
-        { rateLimitPerMinute: 3 },
-        teacherPrincipal,
-      );
+      await aiSettingsService.updateSettings(tenantA, { rateLimitPerMinute: 3 }, teacherPrincipal);
 
       // Fire 3 calls
       for (let i = 0; i < 3; i++) {
@@ -595,11 +610,7 @@ describe('AI Module Security & Adversarial Test Suite', () => {
   describe('Tenant Opt-In and Disablement', () => {
     it('blocks all AI requests when tenant disables AI', async () => {
       // Disable AI for tenant
-      await aiSettingsService.updateSettings(
-        tenantA,
-        { isAiEnabled: false },
-        teacherPrincipal,
-      );
+      await aiSettingsService.updateSettings(tenantA, { isAiEnabled: false }, teacherPrincipal);
 
       await expect(
         questionGenerator.generateQuestions(
@@ -624,17 +635,12 @@ describe('AI Module Security & Adversarial Test Suite', () => {
   // ==========================================================================
   describe('Student Performance Risk Indicator (Rule-Based & Transparent)', () => {
     it('computes explainable risk factors matching test fixtures without external AI', async () => {
-      const result = await riskIndicator.computeStudentRisk(
-        tenantA,
-        student1Id,
-        teacherPrincipal,
-        {
-          attendanceDropPercent: 18, // Triggers "attendance dropped 18 percent over 4 weeks"
-          academicDropPercent: 20, // Triggers academic drop
-          overdueInvoicesCount: 2, // Triggers fee overdue
-          assignmentCompletionPercent: 45, // Triggers incomplete homework
-        },
-      );
+      const result = await riskIndicator.computeStudentRisk(tenantA, student1Id, teacherPrincipal, {
+        attendanceDropPercent: 18, // Triggers "attendance dropped 18 percent over 4 weeks"
+        academicDropPercent: 20, // Triggers academic drop
+        overdueInvoicesCount: 2, // Triggers fee overdue
+        assignmentCompletionPercent: 45, // Triggers incomplete homework
+      });
 
       expect(result.overallRiskScore).toBeGreaterThanOrEqual(40);
       expect(result.riskLevel).toBe(StudentRiskLevel.MEDIUM);
@@ -669,7 +675,9 @@ describe('AI Module Security & Adversarial Test Suite', () => {
 
       await expect(
         riskIndicator.getStudentRiskSnapshot(tenantA, student1Id, studentPrincipal),
-      ).rejects.toThrow('Student performance risk indicators are confidential advisory tools for educators only');
+      ).rejects.toThrow(
+        'Student performance risk indicators are confidential advisory tools for educators only',
+      );
 
       // Guardian attempt
       await expect(
@@ -797,6 +805,127 @@ describe('AI Module Security & Adversarial Test Suite', () => {
       ).rejects.toThrow('AI generation request failed. Please try again later.');
 
       fakeLlmProvider.simulateError = false;
+    });
+  });
+
+  // ==========================================================================
+  // TEST SUITE 12: Strict DTOs, Draft Type Routing & Search Pagination
+  // ==========================================================================
+  describe('Strict DTOs, Lesson Plan Review Routing & Pagination', () => {
+    it('rejects unknown fields across AI review/query/settings/risk DTOs', () => {
+      expect(() =>
+        queryAiDraftsSchema.parse({
+          page: 1,
+          limit: 20,
+          unexpectedField: 'hacked',
+        }),
+      ).toThrow();
+
+      expect(() =>
+        approveDraftBodySchema.parse({
+          editedContent: { unexpectedKey: true },
+        }),
+      ).toThrow();
+
+      expect(() =>
+        reviewDraftSchema.parse({
+          status: 'REJECTED',
+          tenantId: tenantB,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        updateAiTenantSettingsSchema.parse({
+          monthlyCostCapUsdCents: 2000,
+          extraSetting: true,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        computeStudentRiskBodySchema.parse({
+          studentId: student1Id,
+        }),
+      ).toThrow();
+    });
+
+    it('resolves draft type for lesson-plan approval routing and returns normalized listDrafts meta', async () => {
+      const lpDraft = await lessonPlanGenerator.generateLessonPlan(
+        tenantA,
+        {
+          subjectId: 'sub-math-01',
+          levelId: 'lvl-class-9',
+          topic: 'Quadratic Equations',
+          objectives: ['Solve roots by factoring'],
+          durationMinutes: 45,
+          language: 'ENGLISH',
+        },
+        teacherPrincipal,
+      );
+
+      const resolvedType = await questionGenerator.getDraftType(tenantA, lpDraft.id);
+      expect(resolvedType).toBe('LESSON_PLAN');
+
+      const approved = await lessonPlanGenerator.approveLessonPlan(
+        tenantA,
+        lpDraft.id,
+        teacherPrincipal,
+      );
+      expect(approved.status).toBe('APPROVED');
+
+      const listed = await questionGenerator.listDrafts(tenantA, {
+        page: 1,
+        limit: 10,
+        search: 'Quadratic',
+      });
+      expect(listed.meta.totalItems).toBeGreaterThanOrEqual(1);
+      expect(listed.meta.limit).toBe(10);
+    });
+  });
+
+  // ==========================================================================
+  // TEST SUITE 13: Risk Compute Auditing & Live Analytics Without Placeholders
+  // ==========================================================================
+  describe('Risk Compute Audit Trail & Live Analytics Summary', () => {
+    it('allows valid bounded risk overrides, rejects unknown query fields, records audit log, and computes non-hardcoded analytics', async () => {
+      expect(() =>
+        queryClassInsightsSchema.parse({
+          sectionId: '11111111-1111-4111-8111-111111111111',
+          unknownField: 'bad',
+        }),
+      ).toThrow();
+
+      const validRiskBody = computeStudentRiskBodySchema.parse({
+        attendanceDropPercent: 20,
+        academicDropPercent: 18,
+      });
+      expect(validRiskBody.attendanceDropPercent).toBe(20);
+
+      const computed = await riskIndicator.computeStudentRisk(
+        tenantA,
+        student1Id,
+        teacherPrincipal,
+        { attendanceDropPercent: 20, academicDropPercent: 20 },
+      );
+
+      expect(computed.overallRiskScore).toBeGreaterThan(0);
+      expect(mockAuditService.record).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          tenantId: tenantA,
+          action: 'AI_RISK_SNAPSHOT_COMPUTED',
+          entityType: 'RiskSnapshot',
+        }),
+      );
+
+      const analytics = await analyticsSummary.getClassPerformanceAnalytics(
+        tenantA,
+        'lvl-class-9',
+        'sec-a',
+      );
+      expect(analytics.totalStudents).toBe(1);
+      expect(analytics.averageAttendancePercent).toBe(50);
+      expect(analytics.averageAttendancePercent).not.toBe(84.5);
+      expect(analytics.averageScorePercent).not.toBe(68.2);
     });
   });
 });

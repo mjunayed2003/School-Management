@@ -22,7 +22,9 @@ export class SupportTicketsPublicServiceImpl implements SupportTicketsPublicServ
       return tx.supportTicket.count({
         where: {
           tenantId,
-          status: { in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER] },
+          status: {
+            in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER],
+          },
         },
       });
     });
@@ -36,11 +38,10 @@ export class SupportTicketsPublicServiceImpl implements SupportTicketsPublicServ
       const count = await tx.supportTicket.count({
         where: {
           tenantId,
-          status: { in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER] },
-          OR: [
-            { slaFirstResponseBreached: true },
-            { slaResolutionBreached: true },
-          ],
+          status: {
+            in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER],
+          },
+          OR: [{ slaFirstResponseBreached: true }, { slaResolutionBreached: true }],
         },
       });
       return count > 0;

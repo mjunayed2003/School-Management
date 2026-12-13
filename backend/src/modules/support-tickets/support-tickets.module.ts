@@ -12,7 +12,6 @@ import { TenantSupportController } from './controllers/tenant-support.controller
 import { PlatformSupportController } from './controllers/platform-support.controller.js';
 import { SupportPermissionGuard } from './guards/support-permission.guard.js';
 import { PlatformSupportGuard } from './guards/platform-support.guard.js';
-import { SubscriptionsPublicServiceImpl } from '../subscriptions/subscriptions.public-api.js';
 import { SupportTicketsPublicServiceImpl } from './support-tickets.public-api.js';
 
 @Module({

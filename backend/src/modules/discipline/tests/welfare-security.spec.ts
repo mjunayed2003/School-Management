@@ -1,15 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { ConfigService } from '../../../core/config/config.service.js';
 import { wrapSecret } from '../../../core/config/secret.js';
 import { FieldEncryptionService } from '../../../core/security/field-encryption/field-encryption.service.js';
-import { WelfareAccessLoggerService } from '../../welfare-common/services/welfare-access-logger.service.js';
 import { WelfareRetentionService } from '../../welfare-common/services/welfare-retention.service.js';
 import { DisciplineService } from '../services/discipline.service.js';
+import {
+  createDisciplineIncidentSchema,
+  getDisciplineDetailQuerySchema,
+  queryDisciplineIncidentsSchema,
+  updateDisciplineIncidentSchema,
+} from '../dto/discipline.dto.js';
+import {
+  getHealthRecordQuerySchema,
+  listHealthRequestsQuerySchema,
+  requestHealthUpdateSchema,
+  reviewHealthUpdateSchema,
+  upsertHealthRecordSchema,
+} from '../../health-records/dto/health.dto.js';
 import { HealthRecordsService } from '../../health-records/services/health-records.service.js';
 import { CounselingService } from '../../counseling/services/counseling.service.js';
+import {
+  breakGlassRequestSchema,
+  createCounselingSessionSchema,
+  getCounselingSessionQuerySchema,
+  queryCounselingSessionsSchema,
+  updateCounselingSessionSchema,
+} from '../../counseling/dto/counseling.dto.js';
 
 describe('Welfare Security Suite: Discipline, Health Records, Counseling', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
@@ -219,6 +237,14 @@ describe('Welfare Security Suite: Discipline, Health Records, Counseling', () =>
         welfareAccessLog: {
           create: vi.fn().mockResolvedValue({ id: 'access-log-id' }),
           deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+        },
+        academicYear: {
+          findUnique: vi.fn().mockImplementation(({ where }: any) => {
+            if (where?.tenantId_id?.tenantId === TENANT_A && where?.tenantId_id?.id === 'ay-2026') {
+              return Promise.resolve({ id: 'ay-2026' });
+            }
+            return Promise.resolve(null);
+          }),
         },
       },
     };
@@ -709,7 +735,6 @@ describe('Welfare Security Suite: Discipline, Health Records, Counseling', () =>
   // ============================================================================
   describe('9. Retention job anonymizes and cleans up expired records', () => {
     it('anonymizes records older than retention threshold and hard deletes expired records', async () => {
-      const tenYearsAgo = new Date(Date.now() - 11 * 365 * 24 * 60 * 60 * 1000);
       const sixYearsAgo = new Date(Date.now() - 6 * 365 * 24 * 60 * 60 * 1000);
 
       mockTenantDb.tx.welfareRetentionPolicy.findUnique.mockResolvedValue({
@@ -789,6 +814,291 @@ describe('Welfare Security Suite: Discipline, Health Records, Counseling', () =>
       expect(mockTenantDb.tx.counselingSession.findUnique).toHaveBeenCalledWith({
         where: { tenantId_id: { tenantId: TENANT_A, id: 'tenant-b-session-id' } },
         include: expect.any(Object),
+      });
+    });
+  });
+
+  // ============================================================================
+  // Test 11: Strict DTO validation & cross-tenant academicYear / reasonCode checks
+  // ============================================================================
+  describe('11. Strict allowlist DTOs, reasonCode validation, and academicYear isolation', () => {
+    it('rejects unknown fields across discipline DTOs and invalid reasonCode values', () => {
+      expect(() =>
+        createDisciplineIncidentSchema.parse({
+          studentId: STUDENT_A,
+          incidentDate: '2026-12-10',
+          incidentType: 'DISRUPTION',
+          title: 'Classroom disruption',
+          description: 'Repeatedly shouting during class session',
+          actionTaken: 'Counseling referral',
+          tenantId: TENANT_B,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        updateDisciplineIncidentSchema.parse({
+          actionTaken: 'Updated action',
+          reportedById: OTHER_TEACHER_USER,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        queryDisciplineIncidentsSchema.parse({
+          page: 1,
+          limit: 20,
+          unexpectedFlag: true,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        getDisciplineDetailQuerySchema.parse({
+          reasonCode: 'INVALID_CODE',
+        }),
+      ).toThrow();
+
+      expect(getDisciplineDetailQuerySchema.parse({})).toEqual({ reasonCode: 'CARE' });
+    });
+
+    it('rejects cross-tenant academicYearId on create and returns search + meta pagination on list', async () => {
+      await expect(
+        disciplineService.createIncident(
+          TENANT_A,
+          {
+            studentId: STUDENT_A,
+            academicYearId: '22222222-2222-4222-8222-222222222222',
+            incidentDate: '2026-12-10',
+            incidentType: 'DISRUPTION',
+            severity: 'MEDIUM',
+            title: 'Disruption incident',
+            description: 'Disruption during morning assembly',
+            actionTaken: 'Warning given',
+            notifyGuardian: true,
+          },
+          PRINCIPAL_PRINCIPAL,
+        ),
+      ).rejects.toThrow(NotFoundException);
+
+      mockTenantDb.tx.disciplineIncident.count.mockResolvedValue(1);
+      mockTenantDb.tx.disciplineIncident.findMany.mockResolvedValue([
+        {
+          id: 'inc-search-1',
+          incidentNumber: 'DISC-2026-0001',
+          incidentDate: new Date('2026-12-10'),
+          incidentType: 'DISRUPTION',
+          severity: 'MEDIUM',
+          title: 'Assembly disruption',
+          actionTaken: 'Warning',
+          followUp: null,
+          studentId: STUDENT_A,
+          student: { nameBn: 'রহিম', nameEn: 'Rahim' },
+          reportedById: PRINCIPAL_USER,
+          reportedBy: { fullName: 'Principal' },
+          notifyGuardian: true,
+          createdAt: new Date('2026-12-10T10:00:00Z'),
+        },
+      ]);
+
+      const listed = await disciplineService.listIncidents(
+        TENANT_A,
+        { page: 1, limit: 20, search: 'Assembly' },
+        PRINCIPAL_PRINCIPAL,
+      );
+
+      expect(listed.total).toBe(1);
+      expect(listed.meta).toEqual({
+        page: 1,
+        limit: 20,
+        totalItems: 1,
+        totalPages: 1,
+      });
+    });
+  });
+
+  // ============================================================================
+  // Test 12: Health Records strict DTO allowlists & guardian request approval flow
+  // ============================================================================
+  describe('12. Health Records strict DTOs, proposedChanges allowlist, and review merge', () => {
+    it('rejects unknown fields across health DTOs, invalid proposedChanges keys, and invalid reasonCode', () => {
+      expect(() =>
+        upsertHealthRecordSchema.parse({
+          bloodGroup: 'O+',
+          allergies: 'Dust',
+          tenantId: TENANT_B,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        requestHealthUpdateSchema.parse({
+          proposedChanges: { unexpectedField: 'hacked' },
+          reason: 'Guardian correction',
+        }),
+      ).toThrow();
+
+      expect(() =>
+        reviewHealthUpdateSchema.parse({
+          status: 'APPROVED',
+          overrideBy: PRINCIPAL_USER,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        listHealthRequestsQuerySchema.parse({
+          status: 'APPROVED',
+          extraParam: 'bad',
+        }),
+      ).toThrow();
+
+      expect(() =>
+        getHealthRecordQuerySchema.parse({
+          reasonCode: 'UNAUTHORIZED_ENUM',
+        }),
+      ).toThrow();
+    });
+
+    it('approves and merges validated guardian proposedChanges into encrypted student health record', async () => {
+      mockTenantDb.tx.healthUpdateRequest.findUnique.mockResolvedValue({
+        id: 'hreq-1',
+        tenantId: TENANT_A,
+        studentId: STUDENT_A,
+        requestedById: GUARDIAN_A_USER,
+        proposedChangesEncrypted: fieldEncryption.encryptField(
+          JSON.stringify({ allergies: 'Peanuts & Shellfish', bloodGroup: 'O+' }),
+        ),
+        status: 'PENDING',
+        reviewNotes: 'Allergy diagnosed last week',
+      });
+
+      mockTenantDb.tx.studentHealthRecord.upsert.mockResolvedValue({ id: 'health-1' });
+      mockTenantDb.tx.healthUpdateRequest.update.mockResolvedValue({
+        id: 'hreq-1',
+        studentId: STUDENT_A,
+        status: 'APPROVED',
+      });
+
+      const res = await healthService.reviewUpdateRequest(
+        TENANT_A,
+        'hreq-1',
+        { status: 'APPROVED', reviewNotes: 'Verified medical slip' },
+        NURSE_PRINCIPAL,
+      );
+
+      expect(res.status).toBe('APPROVED');
+      expect(mockTenantDb.tx.studentHealthRecord.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { tenantId_studentId: { tenantId: TENANT_A, studentId: STUDENT_A } },
+          update: expect.objectContaining({
+            bloodGroup: 'O+',
+            allergiesEncrypted: expect.any(String),
+          }),
+        }),
+      );
+    });
+  });
+
+  // ============================================================================
+  // Test 13: Counseling strict DTO allowlists, reasonCode & revokeBreakGlass IDOR
+  // ============================================================================
+  describe('13. Counseling strict DTO allowlists, reasonCode validation, and break-glass IDOR', () => {
+    it('rejects unknown fields across counseling DTOs and invalid reasonCode values', () => {
+      expect(() =>
+        createCounselingSessionSchema.parse({
+          studentId: STUDENT_A,
+          sessionDate: '2026-12-10',
+          sessionType: 'INDIVIDUAL',
+          notes: 'Student shared academic anxiety details',
+          counselorId: OTHER_TEACHER_USER,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        updateCounselingSessionSchema.parse({
+          sharedSummary: 'Updated safe summary',
+          tenantId: TENANT_B,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        breakGlassRequestSchema.parse({
+          studentId: STUDENT_A,
+          reason: 'Immediate student welfare risk reported by guardian',
+          bypassAudit: true,
+        }),
+      ).toThrow();
+
+      expect(() =>
+        queryCounselingSessionsSchema.parse({
+          page: 1,
+          limit: 20,
+          rawSql: 'DROP',
+        }),
+      ).toThrow();
+
+      expect(() =>
+        getCounselingSessionQuerySchema.parse({
+          reasonCode: 'INVALID_ACCESS_REASON',
+        }),
+      ).toThrow();
+    });
+
+    it('blocks non-issuing vice principal from revoking another principal break-glass grant while allowing issuer and paginated search', async () => {
+      mockTenantDb.tx.counselingBreakGlass.findUnique.mockResolvedValue({
+        id: 'bg-idor-1',
+        tenantId: TENANT_A,
+        principalId: PRINCIPAL_USER,
+        isActive: true,
+      });
+
+      const anotherVicePrincipal: AuthenticatedPrincipal = {
+        userId: 'vp-other-999',
+        tenantId: TENANT_A,
+        role: 'VICE_PRINCIPAL',
+        email: 'vp@school.ac.bd',
+      };
+
+      await expect(
+        counselingService.revokeBreakGlass(TENANT_A, 'bg-idor-1', anotherVicePrincipal),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockTenantDb.tx.counselingBreakGlass.update.mockResolvedValue({
+        id: 'bg-idor-1',
+        isActive: false,
+      });
+      const revoked = await counselingService.revokeBreakGlass(
+        TENANT_A,
+        'bg-idor-1',
+        PRINCIPAL_PRINCIPAL,
+      );
+      expect(revoked).toEqual({ success: true });
+
+      mockTenantDb.tx.counselingSession.count.mockResolvedValue(1);
+      mockTenantDb.tx.counselingSession.findMany.mockResolvedValue([
+        {
+          id: 'cs-meta-1',
+          sessionNumber: 'CS-2026-XYZ',
+          studentId: STUDENT_A,
+          counselorId: COUNSELOR_USER,
+          sessionDate: new Date('2026-12-10'),
+          sessionType: 'TRAUMA',
+          sharedSummary: null,
+          isSharedWithGuardian: false,
+          isSharedWithStudent: false,
+          createdAt: new Date('2026-12-10T09:00:00Z'),
+          student: { id: STUDENT_A, nameBn: 'রহিম', nameEn: 'Rahim' },
+          counselor: { id: COUNSELOR_USER, fullName: 'School Counselor' },
+        },
+      ]);
+
+      const listed = await counselingService.listSessions(
+        TENANT_A,
+        { page: 1, limit: 20, search: 'Rahim' },
+        COUNSELOR_PRINCIPAL,
+      );
+      expect(listed.total).toBe(1);
+      expect((listed as any).meta).toEqual({
+        page: 1,
+        limit: 20,
+        totalItems: 1,
+        totalPages: 1,
       });
     });
   });

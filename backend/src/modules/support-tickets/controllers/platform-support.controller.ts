@@ -16,24 +16,10 @@ import { PlatformSupportGuard } from '../guards/platform-support.guard.js';
 import { PlatformSupportService } from '../services/platform-support.service.js';
 import { SupportSlaService } from '../services/support-sla.service.js';
 import { CannedRepliesService } from '../services/canned-replies.service.js';
-import {
-  type CreateTicketMessageDto,
-  createTicketMessageSchema,
-} from '../dto/ticket-message.dto.js';
-import {
-  type UpdateTicketDto,
-  updateTicketSchema,
-} from '../dto/update-ticket.dto.js';
-import {
-  type TicketImpersonateDto,
-  ticketImpersonateSchema,
-} from '../dto/satisfaction-rating.dto.js';
-import {
-  type CreateCannedReplyDto,
-  createCannedReplySchema,
-  type UpdateCannedReplyDto,
-  updateCannedReplySchema,
-} from '../dto/canned-reply.dto.js';
+import { createTicketMessageSchema } from '../dto/ticket-message.dto.js';
+import { updateTicketSchema } from '../dto/update-ticket.dto.js';
+import { ticketImpersonateSchema } from '../dto/satisfaction-rating.dto.js';
+import { createCannedReplySchema, updateCannedReplySchema } from '../dto/canned-reply.dto.js';
 import type { RequestWithPrincipal } from '../support-tickets.types.js';
 import type { TicketCategory, TicketPriority, TicketStatus } from '@prisma/client';
 
@@ -137,10 +123,7 @@ export class PlatformSupportController {
   }
 
   @Post('canned-replies')
-  async createCannedReply(
-    @Body() body: unknown,
-    @Req() req: RequestWithPrincipal,
-  ) {
+  async createCannedReply(@Body() body: unknown, @Req() req: RequestWithPrincipal) {
     const validated = createCannedReplySchema.parse(body);
     return this.cannedRepliesService.createCannedReply(
       validated,
@@ -167,9 +150,6 @@ export class PlatformSupportController {
     @Param('id', ParseUUIDPipe) id: string,
     @Req() req: RequestWithPrincipal,
   ) {
-    return this.cannedRepliesService.deleteCannedReply(
-      id,
-      req.user?.userId ?? 'support-manager',
-    );
+    return this.cannedRepliesService.deleteCannedReply(id, req.user?.userId ?? 'support-manager');
   }
 }

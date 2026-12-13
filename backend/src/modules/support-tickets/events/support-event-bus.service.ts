@@ -10,7 +10,8 @@ export class SupportEventBusService {
   }
 
   async emit(event: unknown): Promise<void> {
-    const eventName = (event as { constructor?: { name?: string } })?.constructor?.name ?? 'UnknownEvent';
+    const eventName =
+      (event as { constructor?: { name?: string } })?.constructor?.name ?? 'UnknownEvent';
     this.logger.debug(`[SupportEventBus] Emitting ${eventName}`);
     for (const listener of this.listeners) {
       try {

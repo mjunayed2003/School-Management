@@ -5,6 +5,7 @@ import {
   Get,
   Inject,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
@@ -66,7 +67,7 @@ export class FormFillupController {
     @Body() dto: CreateSubjectCombinationDto,
   ) {
     const principal = req.user!;
-    return this.combinationsService.createCombination(principal.tenantId, dto);
+    return this.combinationsService.createCombination(principal.tenantId, dto, principal);
   }
 
   @Get('combinations')
@@ -78,7 +79,7 @@ export class FormFillupController {
 
   @Get('combinations/:id')
   @UseGuards(JwtAuthGuard, TenantAuthGuard)
-  async getCombination(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async getCombination(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
     return this.combinationsService.getCombinationById(principal.tenantId, id);
   }
@@ -98,7 +99,7 @@ export class FormFillupController {
   @Post('choices/:id/approve')
   @UseGuards(JwtAuthGuard, TenantAuthGuard, FormFillupPermissionGuard)
   @RequireFormFillupPermission('formfillup.review')
-  async approveChoice(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async approveChoice(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
     return this.combinationsService.approveStudentChoice(principal.tenantId, id, principal.userId);
   }
@@ -126,11 +127,16 @@ export class FormFillupController {
   @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async getBoardRegistration(
     @Req() req: RequestWithPrincipal,
-    @Param('studentId') studentId: string,
+    @Param('studentId', ParseUUIDPipe) studentId: string,
     @Query('examType') examType?: string,
   ) {
     const principal = req.user!;
-    return this.boardRegistrationService.getRegistration(principal.tenantId, studentId, examType);
+    return this.boardRegistrationService.getRegistration(
+      principal.tenantId,
+      studentId,
+      examType,
+      principal,
+    );
   }
 
   // ==========================================================================
@@ -142,7 +148,7 @@ export class FormFillupController {
   @RequireFormFillupPermission('formfillup.review')
   async createWindow(@Req() req: RequestWithPrincipal, @Body() dto: CreateFormFillupWindowDto) {
     const principal = req.user!;
-    return this.formFillupService.createWindow(principal.tenantId, dto);
+    return this.formFillupService.createWindow(principal.tenantId, dto, principal);
   }
 
   @Get('windows')
@@ -154,7 +160,7 @@ export class FormFillupController {
 
   @Get('windows/:id')
   @UseGuards(JwtAuthGuard, TenantAuthGuard)
-  async getWindow(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async getWindow(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
     return this.formFillupService.getWindowById(principal.tenantId, id);
   }
@@ -196,19 +202,22 @@ export class FormFillupController {
     @Req() req: RequestWithPrincipal,
     @Query('windowId') windowId?: string,
     @Query('studentId') studentId?: string,
+    @Query('limit') limit?: string,
   ) {
     const principal = req.user!;
+    const parsedLimit = limit ? Number.parseInt(limit, 10) : undefined;
     return this.formFillupService.listFormFillups(
       principal.tenantId,
       windowId,
       studentId,
       principal,
+      Number.isFinite(parsedLimit) ? parsedLimit : undefined,
     );
   }
 
   @Get('forms/:id')
   @UseGuards(JwtAuthGuard, TenantAuthGuard)
-  async getForm(@Req() req: RequestWithPrincipal, @Param('id') id: string) {
+  async getForm(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
     return this.formFillupService.getFormFillupById(principal.tenantId, id, principal);
   }
@@ -218,7 +227,7 @@ export class FormFillupController {
   @RequireFormFillupPermission('formfillup.review')
   async reviewForm(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReviewFormFillupDto,
   ) {
     const principal = req.user!;
@@ -230,7 +239,7 @@ export class FormFillupController {
   @RequireFormFillupPermission('formfillup.submit')
   async payForm(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RecordFormFillupPaymentDto,
   ) {
     const principal = req.user!;
@@ -254,7 +263,7 @@ export class FormFillupController {
   @RequireFormFillupPermission('admitcard.issue')
   async reissueAdmitCard(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ReissueAdmitCardDto,
   ) {
     const principal = req.user!;
@@ -265,7 +274,7 @@ export class FormFillupController {
   @UseGuards(JwtAuthGuard, TenantAuthGuard)
   async downloadAdmitCardPdf(
     @Req() req: RequestWithPrincipal,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Res() res: Response,
   ) {
     const principal = req.user!;

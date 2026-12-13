@@ -1,16 +1,8 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
-  InstitutionType,
   OnboardingStep,
   OnboardingStatus,
-  PlanTier,
   TenantStatus,
   SubscriptionStatus,
   SubscriptionBillingCycle,
@@ -18,11 +10,7 @@ import {
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AcademicTemplateService } from '../../academic-structure/services/template.service.js';
-import {
-  ONBOARDING_AUDIT_ACTIONS,
-  ONBOARDING_STEPS,
-  type OnboardingStepType,
-} from '../onboarding.constants.js';
+import { ONBOARDING_AUDIT_ACTIONS, type OnboardingStepType } from '../onboarding.constants.js';
 import type {
   ApproveGoLiveDto,
   SendTestNotificationDto,
@@ -53,13 +41,34 @@ const STEP_ORDER: OnboardingStep[] = [
 
 const STEP_METADATA: Record<OnboardingStep, { titleEn: string; titleBn: string }> = {
   [OnboardingStep.BRANDING]: { titleEn: 'School Branding & Identity', titleBn: 'লোগো এবং পরিচিতি' },
-  [OnboardingStep.ACADEMIC_TEMPLATE]: { titleEn: 'Academic Structure Template', titleBn: 'একাডেমিক কাঠামো টেমপ্লেট' },
-  [OnboardingStep.GRADING_SYSTEM]: { titleEn: 'Grading Policies & GPA Scale', titleBn: 'গ্রেডিং পলিসি ও জিপিএ স্কেল' },
-  [OnboardingStep.FEE_STRUCTURE]: { titleEn: 'Fee Heads & Tuition Rules', titleBn: 'ফি কাঠামো ও টিউশন ফি' },
-  [OnboardingStep.DATA_IMPORT]: { titleEn: 'Data Migration & Opening Balances', titleBn: 'তথ্য মাইগ্রেশন ও প্রাথমিক বকেয়া' },
-  [OnboardingStep.SMS_WALLET]: { titleEn: 'SMS Gateway & Top-up', titleBn: 'এসএমএস গেটওয়ে ও টপ-আপ' },
-  [OnboardingStep.TEST_NOTIFICATION]: { titleEn: 'Test Notification Dispatch', titleBn: 'টেস্ট নোটিফিকেশন প্রদান' },
-  [OnboardingStep.GO_LIVE_REVIEW]: { titleEn: 'Final Go-Live Review', titleBn: 'চূড়ান্ত পর্যালোচনা ও লাইভ অনুমোদন' },
+  [OnboardingStep.ACADEMIC_TEMPLATE]: {
+    titleEn: 'Academic Structure Template',
+    titleBn: 'একাডেমিক কাঠামো টেমপ্লেট',
+  },
+  [OnboardingStep.GRADING_SYSTEM]: {
+    titleEn: 'Grading Policies & GPA Scale',
+    titleBn: 'গ্রেডিং পলিসি ও জিপিএ স্কেল',
+  },
+  [OnboardingStep.FEE_STRUCTURE]: {
+    titleEn: 'Fee Heads & Tuition Rules',
+    titleBn: 'ফি কাঠামো ও টিউশন ফি',
+  },
+  [OnboardingStep.DATA_IMPORT]: {
+    titleEn: 'Data Migration & Opening Balances',
+    titleBn: 'তথ্য মাইগ্রেশন ও প্রাথমিক বকেয়া',
+  },
+  [OnboardingStep.SMS_WALLET]: {
+    titleEn: 'SMS Gateway & Top-up',
+    titleBn: 'এসএমএস গেটওয়ে ও টপ-আপ',
+  },
+  [OnboardingStep.TEST_NOTIFICATION]: {
+    titleEn: 'Test Notification Dispatch',
+    titleBn: 'টেস্ট নোটিফিকেশন প্রদান',
+  },
+  [OnboardingStep.GO_LIVE_REVIEW]: {
+    titleEn: 'Final Go-Live Review',
+    titleBn: 'চূড়ান্ত পর্যালোচনা ও লাইভ অনুমোদন',
+  },
 };
 
 @Injectable()
@@ -97,7 +106,7 @@ export class OnboardingWizardService {
       }
 
       const completed = (checklist.completedSteps as string[]) || [];
-      const stepDataMap = (checklist.stepData as Record<string, any>) || {};
+      const stepDataMap = (checklist.stepData as Record<string, Record<string, unknown>>) || {};
 
       const steps: OnboardingStepState[] = STEP_ORDER.map((step) => ({
         step: step as OnboardingStepType,
@@ -113,7 +122,7 @@ export class OnboardingWizardService {
         id: checklist.id,
         tenantId: checklist.tenantId,
         currentStep: checklist.currentStep as OnboardingStepType,
-        status: checklist.status as any,
+        status: checklist.status as OnboardingChecklistSummary['status'],
         completedSteps: completed as OnboardingStepType[],
         stepData: stepDataMap,
         progressPercentage,
@@ -152,7 +161,7 @@ export class OnboardingWizardService {
       }
 
       const completed = new Set((checklist.completedSteps as string[]) || []);
-      const existingData = (checklist.stepData as Record<string, any>) || {};
+      const existingData = (checklist.stepData as Record<string, Record<string, unknown>>) || {};
 
       // Merge data
       existingData[dto.step] = {
@@ -240,6 +249,13 @@ export class OnboardingWizardService {
    * Sends a test notification to verify gateway integration.
    */
   async sendTestNotification(tenantId: string, actorId: string, dto: SendTestNotificationDto) {
+    if (dto.channel === 'SMS' && !dto.recipientPhone) {
+      throw new BadRequestException('recipientPhone is required for SMS test notification');
+    }
+    if (dto.channel === 'EMAIL' && !dto.recipientEmail) {
+      throw new BadRequestException('recipientEmail is required for EMAIL test notification');
+    }
+
     return this.tenantDb.run(tenantId, async (tx) => {
       const tenant = await tx.tenant.findUnique({
         where: { id: tenantId },
@@ -251,7 +267,7 @@ export class OnboardingWizardService {
       }
 
       const simulated = tenant.isDemo;
-      const recipient = dto.recipientPhone || dto.recipientEmail || '01700000000';
+      const recipient = dto.channel === 'EMAIL' ? dto.recipientEmail! : dto.recipientPhone!;
 
       // Mark step completed
       await this.updateStep(tenantId, actorId, {
@@ -327,7 +343,7 @@ export class OnboardingWizardService {
           submittedForReviewAt: new Date(),
           rejectionReason: null,
           stepData: {
-            ...((checklist.stepData as Record<string, any>) || {}),
+            ...((checklist.stepData as Record<string, Record<string, unknown>>) || {}),
             [OnboardingStep.GO_LIVE_REVIEW]: {
               notes: dto.notes || '',
               submittedAt: new Date().toISOString(),
@@ -345,9 +361,7 @@ export class OnboardingWizardService {
         newValues: { notes: dto.notes },
       });
 
-      this.eventBus.emitGoLiveSubmitted(
-        new GoLiveSubmittedEvent(tenantId, updated.id, actorId),
-      );
+      this.eventBus.emitGoLiveSubmitted(new GoLiveSubmittedEvent(tenantId, updated.id, actorId));
 
       return this.getChecklist(tenantId);
     });
@@ -378,7 +392,12 @@ export class OnboardingWizardService {
             reviewedByUserId: adminUserId,
             reviewedAt: new Date(),
             rejectionReason: null,
-            completedSteps: Array.from(new Set([...((checklist.completedSteps as string[]) || []), OnboardingStep.GO_LIVE_REVIEW])),
+            completedSteps: Array.from(
+              new Set([
+                ...((checklist.completedSteps as string[]) || []),
+                OnboardingStep.GO_LIVE_REVIEW,
+              ]),
+            ),
           },
         });
 
@@ -416,7 +435,8 @@ export class OnboardingWizardService {
             status: OnboardingStatus.REJECTED,
             reviewedByUserId: adminUserId,
             reviewedAt: new Date(),
-            rejectionReason: dto.rejectionReason || 'Onboarding configuration rejected by super admin review',
+            rejectionReason:
+              dto.rejectionReason || 'Onboarding configuration rejected by super admin review',
           },
         });
 

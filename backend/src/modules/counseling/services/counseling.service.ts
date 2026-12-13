@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import crypto from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
@@ -306,8 +300,12 @@ export class CounselingService {
     tenantId: string,
     query: QueryCounselingSessionsDto,
     principal: AuthenticatedPrincipal,
-    options?: { ipAddress?: string; userAgent?: string },
-  ): Promise<{ data: CounselingSessionSummary[]; total: number }> {
+    options?: { ipAddress?: string | undefined; userAgent?: string | undefined },
+  ): Promise<{
+    data: CounselingSessionSummary[];
+    total: number;
+    meta: { page: number; limit: number; totalItems: number; totalPages: number };
+  }> {
     const role = (principal.role ?? '').toUpperCase();
     let isBreakGlass = false;
 
@@ -350,16 +348,26 @@ export class CounselingService {
     }
 
     return this.tenantDb.run(tenantId, async (tx) => {
-      const whereClause: Prisma.CounselingSessionWhereInput = {
-        tenantId,
-        deletedAt: null,
-      };
+      const andConditions: Prisma.CounselingSessionWhereInput[] = [
+        { tenantId },
+        { deletedAt: null },
+      ];
 
-      if (query.studentId) whereClause.studentId = query.studentId;
-      if (query.sessionType) whereClause.sessionType = query.sessionType;
+      if (query.studentId) andConditions.push({ studentId: query.studentId });
+      if (query.sessionType) andConditions.push({ sessionType: query.sessionType });
+      if (query.search) {
+        andConditions.push({
+          OR: [
+            { sessionNumber: { contains: query.search, mode: 'insensitive' } },
+            { student: { nameEn: { contains: query.search, mode: 'insensitive' } } },
+            { student: { nameBn: { contains: query.search, mode: 'insensitive' } } },
+          ],
+        });
+      }
 
-      const page = query.page || 1;
-      const limit = query.limit || 20;
+      const whereClause: Prisma.CounselingSessionWhereInput = { AND: andConditions };
+      const page = Math.max(1, query.page || 1);
+      const limit = Math.min(100, Math.max(1, query.limit || 20));
       const skip = (page - 1) * limit;
 
       const [total, records] = await Promise.all([
@@ -383,7 +391,7 @@ export class CounselingService {
         studentName: r.student.nameBn || r.student.nameEn,
         counselorId: r.counselorId,
         counselorName: r.counselor.fullName,
-        sessionDate: r.sessionDate.toISOString().split('T')[0]!,
+        sessionDate: r.sessionDate.toISOString().slice(0, 10),
         sessionType: r.sessionType,
         sharedSummary: r.sharedSummary,
         isSharedWithGuardian: r.isSharedWithGuardian,
@@ -391,7 +399,16 @@ export class CounselingService {
         createdAt: r.createdAt.toISOString(),
       }));
 
-      return { data, total };
+      return {
+        data,
+        total,
+        meta: {
+          page,
+          limit,
+          totalItems: total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      };
     });
   }
 
@@ -577,6 +594,11 @@ export class CounselingService {
 
       if (!record) {
         throw new NotFoundException('Break-glass record not found');
+      }
+
+      const role = (principal.role ?? '').toUpperCase();
+      if (role !== 'SUPER_ADMIN' && role !== 'OWNER' && record.principalId !== principal.userId) {
+        throw new ForbiddenException('You can only revoke your own break-glass authorization');
       }
 
       await tx.counselingBreakGlass.update({

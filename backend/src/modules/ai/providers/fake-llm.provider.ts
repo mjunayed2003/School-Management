@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { z } from 'zod';
 import type { LlmProvider } from './llm-provider.interface.js';
-import type { LlmGenerateOptions, LlmResponse, TokenUsage } from '../ai.types.js';
-import { AI_MODELS, TOKEN_COST_USD_CENTS } from '../ai.constants.js';
+import type { LlmGenerateOptions, LlmResponse } from '../ai.types.js';
+import { AI_MODELS } from '../ai.constants.js';
 
 @Injectable()
 export class FakeLlmProvider implements LlmProvider {
@@ -60,7 +60,10 @@ export class FakeLlmProvider implements LlmProvider {
     // Generate realistic, deterministic JSON based on prompt context
     let generatedObject: unknown;
 
-    if (options.userPrompt.includes('LESSON_PLAN')) {
+    if (
+      options.userPrompt.includes('LESSON_PLAN') ||
+      options.userPrompt.toLowerCase().includes('lesson plan')
+    ) {
       generatedObject = {
         title: 'Structured Lesson Plan: Quadratic Equations',
         topic: 'Algebra and Equations',
@@ -72,8 +75,16 @@ export class FakeLlmProvider implements LlmProvider {
         ],
         starterActivity: 'Quick recap of linear equations and binomial expansion (5 mins)',
         mainActivities: [
-          { phase: 'Direct Instruction', durationMinutes: 15, description: 'Demonstrate factorization on blackboard' },
-          { phase: 'Guided Practice', durationMinutes: 15, description: 'Students solve 3 sample problems in pairs' },
+          {
+            phase: 'Direct Instruction',
+            durationMinutes: 15,
+            description: 'Demonstrate factorization on blackboard',
+          },
+          {
+            phase: 'Guided Practice',
+            durationMinutes: 15,
+            description: 'Students solve 3 sample problems in pairs',
+          },
         ],
         plenary: 'Review common mistakes and exit ticket problem (10 mins)',
         assessmentMethod: 'Exit ticket problem and formative homework assignment',
@@ -103,14 +114,16 @@ export class FakeLlmProvider implements LlmProvider {
           {
             type: 'TRUE_FALSE',
             difficulty: 'EASY',
-            questionText: 'The discriminant b^2 - 4ac determines the nature of the roots of a quadratic equation.',
+            questionText:
+              'The discriminant b^2 - 4ac determines the nature of the roots of a quadratic equation.',
             options: [
               { id: 'opt-true', text: 'True' },
               { id: 'opt-false', text: 'False' },
             ],
             answerKey: {
               correctOptionIds: ['opt-true'],
-              explanation: 'If discriminant > 0 roots are real and unequal, if = 0 equal, if < 0 complex.',
+              explanation:
+                'If discriminant > 0 roots are real and unequal, if = 0 equal, if < 0 complex.',
             },
             points: 1.0,
             tags: ['algebra'],

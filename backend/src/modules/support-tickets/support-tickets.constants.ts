@@ -36,12 +36,7 @@ export const SLA_POLICIES_HOURS: Record<PlanTier, Record<TicketPriority, SlaTarg
 };
 
 export const ATTACHMENT_SECURITY = {
-  ALLOWED_MIME_TYPES: [
-    'application/pdf',
-    'image/png',
-    'image/jpeg',
-    'image/webp',
-  ] as const,
+  ALLOWED_MIME_TYPES: ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'] as const,
   ALLOWED_EXTENSIONS: ['.pdf', '.png', '.jpg', '.jpeg', '.webp'] as const,
   MAX_FILE_SIZE_BYTES: 5 * 1024 * 1024, // 5MB
   MAX_ATTACHMENTS_PER_MESSAGE: 3,

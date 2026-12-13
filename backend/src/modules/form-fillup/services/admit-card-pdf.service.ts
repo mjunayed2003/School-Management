@@ -1,5 +1,6 @@
+import 'regenerator-runtime/runtime.js';
 import { Injectable } from '@nestjs/common';
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts, type PDFFont } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import QRCode from 'qrcode';
 import fs from 'node:fs';
@@ -35,9 +36,47 @@ export class AdmitCardPdfService {
     if (!fs.existsSync(this.fontDir)) {
       this.fontDir = path.resolve(process.cwd(), 'assets', 'fonts');
     }
+    this.patchFontkitGposAnchor();
   }
 
-  private getBengaliFontBytes(): Buffer {
+  /**
+   * Patches fontkit GPOSProcessor to safely handle null anchor records
+   * permitted by OpenType spec in MarkBasePos tables.
+   */
+  private patchFontkitGposAnchor(): void {
+    try {
+      const sampleBytes = this.getBengaliFontBytes();
+      if (!sampleBytes) return;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sampleFont = (fontkit as any).create(sampleBytes);
+      const gpos = sampleFont?._layoutEngine?.engine?.GPOSProcessor;
+      if (gpos) {
+        const proto = Object.getPrototypeOf(gpos);
+        if (proto && proto.getAnchor && !proto.__safeAnchorPatched) {
+          const original = proto.getAnchor;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          proto.getAnchor = function safeGetAnchor(anchor: any) {
+            if (!anchor) return { x: 0, y: 0 };
+            return original.call(this, anchor);
+          };
+          proto.__safeAnchorPatched = true;
+        }
+      }
+    } catch {
+      // Non-fatal if fontkit is already patched or structured differently
+    }
+  }
+
+  private pickFont(text: string, latinFont: PDFFont, unicodeFont: PDFFont): PDFFont {
+    return /[^\u0020-\u00FF]/.test(text) ? unicodeFont : latinFont;
+  }
+
+  private safeText(text: string, hasUnicodeFont: boolean): string {
+    if (hasUnicodeFont) return text;
+    return text.replace(/[^\u0020-\u00FF]/g, '').trim() || '—';
+  }
+
+  private getBengaliFontBytes(): Buffer | null {
     if (!this.cachedBengaliFontBytes) {
       const candidates = [
         path.join(this.fontDir, 'NotoSansBengali-Regular.ttf'),
@@ -50,9 +89,6 @@ export class AdmitCardPdfService {
           break;
         }
       }
-      if (!this.cachedBengaliFontBytes) {
-        throw new Error('NotoSansBengali font file not found');
-      }
     }
     return this.cachedBengaliFontBytes;
   }
@@ -61,15 +97,21 @@ export class AdmitCardPdfService {
     const pdfDoc = await PDFDocument.create();
     pdfDoc.registerFontkit(fontkit);
 
-    let bnFont;
-    try {
-      const bnFontBytes = this.getBengaliFontBytes();
-      bnFont = await pdfDoc.embedFont(bnFontBytes);
-    } catch {
-      bnFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
-    }
     const enFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const enBoldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+    let bnFont: PDFFont = enFont;
+    let hasUnicodeFont = false;
+    try {
+      const bnFontBytes = this.getBengaliFontBytes();
+      if (bnFontBytes) {
+        bnFont = await pdfDoc.embedFont(bnFontBytes);
+        hasUnicodeFont = true;
+      }
+    } catch {
+      bnFont = enFont;
+      hasUnicodeFont = false;
+    }
 
     // Standard A4 portrait (595.28 x 841.89 pt)
     const page = pdfDoc.addPage([595.28, 841.89]);
@@ -99,20 +141,25 @@ export class AdmitCardPdfService {
     let y = height - 70;
 
     // Header: Institution Name
-    page.drawText(data.institutionNameBn || data.institutionNameEn, {
+    const instPrimary = this.safeText(
+      data.institutionNameBn || data.institutionNameEn,
+      hasUnicodeFont,
+    );
+    page.drawText(instPrimary, {
       x: margin + 20,
       y,
       size: 18,
-      font: bnFont,
+      font: this.pickFont(instPrimary, enBoldFont, bnFont),
       color: rgb(0.08, 0.25, 0.4),
     });
     y -= 20;
 
-    page.drawText(data.institutionNameEn, {
+    const instSecondary = this.safeText(data.institutionNameEn, hasUnicodeFont);
+    page.drawText(instSecondary, {
       x: margin + 20,
       y,
       size: 12,
-      font: enBoldFont,
+      font: this.pickFont(instSecondary, enBoldFont, bnFont),
       color: rgb(0.2, 0.2, 0.2),
     });
     y -= 25;
@@ -127,11 +174,12 @@ export class AdmitCardPdfService {
       borderColor: rgb(0.1, 0.35, 0.55),
       borderWidth: 1,
     });
-    page.drawText(`প্রবেশপত্র / ADMIT CARD (${data.examType})`, {
+    const titleLabel = this.safeText(`প্রবেশপত্র / ADMIT CARD (${data.examType})`, hasUnicodeFont);
+    page.drawText(titleLabel, {
       x: width / 2 - 100,
       y: y + 2,
       size: 12,
-      font: enBoldFont,
+      font: this.pickFont(titleLabel, enBoldFont, bnFont),
       color: rgb(0.1, 0.35, 0.55),
     });
     y -= 35;
@@ -147,11 +195,15 @@ export class AdmitCardPdfService {
         borderColor: rgb(0.8, 0.2, 0.2),
         borderWidth: 1,
       });
-      page.drawText(`পুনঃপ্রদত্ত / REISSUED (#${data.reissueCount})`, {
+      const reissueLabel = this.safeText(
+        `পুনঃপ্রদত্ত / REISSUED (#${data.reissueCount})`,
+        hasUnicodeFont,
+      );
+      page.drawText(reissueLabel, {
         x: width - margin - 145,
         y: height - 46,
         size: 9,
-        font: enBoldFont,
+        font: this.pickFont(reissueLabel, enBoldFont, bnFont),
         color: rgb(0.8, 0.1, 0.1),
       });
     }
@@ -163,9 +215,17 @@ export class AdmitCardPdfService {
     const col2ValX = col2LabelX + 110;
 
     const drawRow = (label: string, val: string, col2L?: string, col2V?: string) => {
+      const safeVal = this.safeText(val, hasUnicodeFont);
       page.drawText(label, { x: labelX, y, size: 9, font: enBoldFont, color: rgb(0.3, 0.3, 0.3) });
-      page.drawText(val, { x: valX, y, size: 9, font: enFont, color: rgb(0, 0, 0) });
+      page.drawText(safeVal, {
+        x: valX,
+        y,
+        size: 9,
+        font: this.pickFont(safeVal, enFont, bnFont),
+        color: rgb(0, 0, 0),
+      });
       if (col2L && col2V) {
+        const safeCol2V = this.safeText(col2V, hasUnicodeFont);
         page.drawText(col2L, {
           x: col2LabelX,
           y,
@@ -173,7 +233,13 @@ export class AdmitCardPdfService {
           font: enBoldFont,
           color: rgb(0.3, 0.3, 0.3),
         });
-        page.drawText(col2V, { x: col2ValX, y, size: 9, font: enFont, color: rgb(0, 0, 0) });
+        page.drawText(safeCol2V, {
+          x: col2ValX,
+          y,
+          size: 9,
+          font: this.pickFont(safeCol2V, enFont, bnFont),
+          color: rgb(0, 0, 0),
+        });
       }
       y -= 18;
     };
@@ -229,6 +295,7 @@ export class AdmitCardPdfService {
 
     // List Subjects
     for (const sub of data.subjects.slice(0, 10)) {
+      const subName = this.safeText(sub.nameEn, hasUnicodeFont);
       page.drawText(sub.code, {
         x: labelX + 10,
         y,
@@ -236,11 +303,11 @@ export class AdmitCardPdfService {
         font: enFont,
         color: rgb(0.1, 0.1, 0.1),
       });
-      page.drawText(sub.nameEn, {
+      page.drawText(subName, {
         x: labelX + 70,
         y,
         size: 8.5,
-        font: enFont,
+        font: this.pickFont(subName, enFont, bnFont),
         color: rgb(0.1, 0.1, 0.1),
       });
       page.drawText(sub.type, {
@@ -265,11 +332,15 @@ export class AdmitCardPdfService {
       borderColor: rgb(0.85, 0.85, 0.85),
       color: rgb(0.98, 0.99, 1.0),
     });
-    page.drawText('Instructions to Candidates / পরীক্ষার্থীদের নির্দেশাবলী:', {
+    const instHeader = this.safeText(
+      'Instructions to Candidates / পরীক্ষার্থীদের নির্দেশাবলী:',
+      hasUnicodeFont,
+    );
+    page.drawText(instHeader, {
       x: labelX + 8,
       y: y - 2,
       size: 8.5,
-      font: enBoldFont,
+      font: this.pickFont(instHeader, enBoldFont, bnFont),
       color: rgb(0.1, 0.2, 0.4),
     });
     const instructions = [
@@ -307,11 +378,12 @@ export class AdmitCardPdfService {
       height: qrSize,
     });
 
-    page.drawText('Scan to verify / যাচাই করুন', {
+    const verifyLabel = this.safeText('Scan to verify / যাচাই করুন', hasUnicodeFont);
+    page.drawText(verifyLabel, {
       x: labelX + 5,
       y: margin + 18,
       size: 7.5,
-      font: bnFont,
+      font: this.pickFont(verifyLabel, enFont, bnFont),
       color: rgb(0.4, 0.4, 0.4),
     });
 
@@ -330,11 +402,12 @@ export class AdmitCardPdfService {
       font: enBoldFont,
       color: rgb(0.2, 0.2, 0.2),
     });
-    page.drawText('পরীক্ষা নিয়ন্ত্রক', {
+    const controllerBn = this.safeText('পরীক্ষা নিয়ন্ত্রক', hasUnicodeFont);
+    page.drawText(controllerBn, {
       x: sigX + 40,
       y: margin + 20,
       size: 8.5,
-      font: bnFont,
+      font: this.pickFont(controllerBn, enFont, bnFont),
       color: rgb(0.2, 0.2, 0.2),
     });
 

@@ -1,444 +1,419 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { apiClient, clearApiCache } from '@/lib/api-client';
 import { Can } from '@/components/auth/can';
-import { Button, Select } from '@/components/ui';
+import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-import { apiClient } from '@/lib/api-client';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  LockIcon,
+  ShieldCheckIcon,
+} from '@/components/ui/icons';
+import { FormFillupAdmitTab } from './_components/FormFillupAdmitTab';
+import { FormFillupExportTab } from './_components/FormFillupExportTab';
+import { FormFillupReviewTab } from './_components/FormFillupReviewTab';
+import {
+  FormFillupSetupTab,
+  type CreateCombinationPayload,
+  type CreateWindowPayload,
+} from './_components/FormFillupSetupTab';
+import { FormFillupSummaryCards } from './_components/FormFillupSummaryCards';
+import {
+  OUTLINE_BTN_CLASS,
+  errMessage,
+  normalizeArray,
+  type ExamFormFillup,
+  type FormFillupTab,
+  type FormFillupWindow,
+  type SubjectCombination,
+} from './_components/types';
 
-interface SubjectCombination {
-  id: string;
-  code: string;
-  name: string;
-  stream: string;
-  compulsoryCount?: number;
-  minElectives?: number;
-  maxElectives?: number;
-  requiresFourthSubject?: boolean;
-}
-
-interface FormFillupWindow {
-  id: string;
-  title: string;
-  examType: string;
-  status?: string;
-}
-
-interface FormFillupItem {
-  id: string;
-  studentId: string;
-  windowId?: string;
-  studentName?: string;
-  studentCode?: string;
-  student?: { nameBn?: string; nameEn?: string; studentCode?: string };
-  examType?: string;
-  attendancePercentage?: number;
-  duesCleared?: boolean;
-  feeAmountMinorUnits?: number;
-  feeAmount?: number;
-  paymentStatus?: string;
-  status: string;
-  rejectionReason?: string | null;
-  admitCard?: { id: string; admitCardNumber?: string } | null;
-}
-
-function unwrapArray<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const rec = res as Record<string, unknown>;
-    if (Array.isArray(rec.data)) return rec.data as T[];
-    if (Array.isArray(rec.items)) return rec.items as T[];
-  }
-  return [];
-}
+const REQUIRED_ANY_PERMISSIONS = ['formfillup.review', 'formfillup.export', 'admitcard.issue'];
 
 export default function FormFillupDashboardPage() {
   const { bi } = useDashboardI18n();
-  const [activeTab, setActiveTab] = useState<'review' | 'admit' | 'combinations' | 'export'>(
-    'review',
-  );
+  const { hasAnyPermission } = useAuth();
+  const canAccessModule = hasAnyPermission(REQUIRED_ANY_PERMISSIONS);
 
-  const [forms, setForms] = useState<FormFillupItem[]>([]);
-  const [combinations, setCombinations] = useState<SubjectCombination[]>([]);
+  const [tab, setTab] = useState<FormFillupTab>('review');
   const [windows, setWindows] = useState<FormFillupWindow[]>([]);
-  const [selectedWindowId, setSelectedWindowId] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [forms, setForms] = useState<ExamFormFillup[]>([]);
+  const [combinations, setCombinations] = useState<SubjectCombination[]>([]);
+  const [loading, setLoading] = useState<boolean>(canAccessModule);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
+    if (!canAccessModule) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const [formsRes, combRes, winRes] = await Promise.all([
+      const [winRes, formsRes, combosRes] = await Promise.all([
+        apiClient.get<unknown>('/api/v1/form-fillup/windows'),
         apiClient.get<unknown>('/api/v1/form-fillup/forms'),
-        apiClient.get<unknown>('/api/v1/form-fillup/combinations').catch(() => []),
-        apiClient.get<unknown>('/api/v1/form-fillup/windows').catch(() => []),
+        apiClient.get<unknown>('/api/v1/form-fillup/combinations'),
       ]);
-      setForms(unwrapArray<FormFillupItem>(formsRes));
-      setCombinations(unwrapArray<SubjectCombination>(combRes));
-      const winList = unwrapArray<FormFillupWindow>(winRes);
-      setWindows(winList);
-      if (winList.length > 0 && !selectedWindowId) setSelectedWindowId(winList[0]!.id);
+
+      setWindows(normalizeArray<FormFillupWindow>(winRes));
+      setForms(normalizeArray<ExamFormFillup>(formsRes));
+      setCombinations(normalizeArray<SubjectCombination>(combosRes));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load form fill-up records');
+      setError(
+        errMessage(
+          err,
+          bi('Failed to load form fill-up records.', 'ফর্ম ফিলাপ তথ্য লোড করতে ব্যর্থ হয়েছে।'),
+        ),
+      );
     } finally {
       setLoading(false);
     }
-  }, [selectedWindowId]);
+  }, [bi, canAccessModule]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  const handleReview = async (id: string, approved: boolean) => {
-    setSubmittingId(id);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    clearApiCache('/api/v1/form-fillup');
+    try {
+      await loadData();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleReviewForm = async (
+    formId: string,
+    decision: 'APPROVE' | 'REJECT',
+    rejectionReason?: string,
+  ) => {
+    setSubmittingId(formId);
     setError(null);
     setFeedback(null);
     try {
-      await apiClient.post(`/api/v1/form-fillup/forms/${encodeURIComponent(id)}/review`, {
-        approved,
-        ...(!approved ? { rejectionReason: 'Rejected during staff eligibility review' } : {}),
+      await apiClient.post(`/api/v1/form-fillup/forms/${encodeURIComponent(formId)}/review`, {
+        decision,
+        ...(decision === 'REJECT' && rejectionReason ? { rejectionReason } : {}),
       });
       setFeedback(
-        approved
-          ? bi('Application approved successfully!', 'আবেদন অনুমোদিত হয়েছে!')
-          : bi('Application rejected.', 'আবেদন প্রত্যাখ্যাত হয়েছে।'),
+        decision === 'APPROVE'
+          ? bi('Form fill-up approved successfully.', 'ফর্ম ফিলাপ আবেদন সফলভাবে অনুমোদিত হয়েছে।')
+          : bi('Form fill-up rejected and recorded.', 'ফর্ম ফিলাপ আবেদন বাতিল হিসেবে নথিভুক্ত হয়েছে।'),
       );
+      clearApiCache('/api/v1/form-fillup');
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to review application');
+      setError(errMessage(err, bi('Review action failed.', 'অনুমোদন প্রক্রিয়া ব্যর্থ হয়েছে।')));
     } finally {
       setSubmittingId(null);
     }
   };
 
-  const handleIssueAdmit = async (formFillupId: string) => {
+  const handleRecordPayment = async (formId: string, paymentReference: string) => {
+    setSubmittingId(formId);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post(`/api/v1/form-fillup/forms/${encodeURIComponent(formId)}/pay`, {
+        paymentReference,
+      });
+      setFeedback(
+        bi(
+          'Exam fee payment recorded. Ready to issue admit card.',
+          'পরীক্ষার ফি পরিশোধ রেকর্ড হয়েছে। এখন প্রবেশপত্র ইস্যু করা যাবে।',
+        ),
+      );
+      clearApiCache('/api/v1/form-fillup');
+      await loadData();
+    } catch (err) {
+      setError(errMessage(err, bi('Failed to record payment.', 'ফি পরিশোধ সংরক্ষণে ব্যর্থ।')));
+    } finally {
+      setSubmittingId(null);
+    }
+  };
+
+  const handleIssueAdmitCard = async (
+    formFillupId: string,
+    centerName?: string,
+    centerCode?: string,
+  ) => {
     setSubmittingId(formFillupId);
     setError(null);
     setFeedback(null);
     try {
-      await apiClient.post('/api/v1/form-fillup/admit-cards', { formFillupId });
-      setFeedback(bi('Admit card issued successfully!', 'প্রবেশপত্র সফলভাবে ইস্যু হয়েছে!'));
+      await apiClient.post('/api/v1/form-fillup/admit-cards', {
+        formFillupId,
+        ...(centerName ? { centerName } : {}),
+        ...(centerCode ? { centerCode } : {}),
+      });
+      setFeedback(
+        bi('Verified admit card issued successfully.', 'ভেরিফায়েড প্রবেশপত্র সফলভাবে ইস্যু হয়েছে।'),
+      );
+      clearApiCache('/api/v1/form-fillup');
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to issue admit card');
+      setError(errMessage(err, bi('Failed to issue admit card.', 'প্রবেশপত্র ইস্যু ব্যর্থ হয়েছে।')));
     } finally {
       setSubmittingId(null);
     }
   };
 
-  const handleDownloadBoardExport = (format: 'CSV' | 'XLSX') => {
-    if (!selectedWindowId) {
-      setError(
-        bi('Please select a Form Fill-up Window first.', 'প্রথমে একটি ফরম ফিলাপ উইন্ডো নির্বাচন করুন।'),
+  const handleReissueAdmitCard = async (admitCardId: string, reason: string) => {
+    setSubmittingId(admitCardId);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post(
+        `/api/v1/form-fillup/admit-cards/${encodeURIComponent(admitCardId)}/reissue`,
+        { reason },
       );
-      return;
+      setFeedback(
+        bi(
+          'Admit card reissued with rotated verification QR token.',
+          'নতুন QR ভেরিফিকেশন টোকেনসহ প্রবেশপত্র পুনঃইস্যু সম্পন্ন হয়েছে।',
+        ),
+      );
+      clearApiCache('/api/v1/form-fillup');
+      await loadData();
+    } catch (err) {
+      setError(errMessage(err, bi('Failed to reissue admit card.', 'প্রবেশপত্র পুনঃইস্যু ব্যর্থ হয়েছে।')));
+    } finally {
+      setSubmittingId(null);
     }
-    const url = `/api/v1/form-fillup/export/board-submission?windowId=${encodeURIComponent(selectedWindowId)}&format=${format}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const pendingCount = forms.filter((f) => f.status === 'SUBMITTED').length;
+  const handleCreateWindow = async (payload: CreateWindowPayload) => {
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post('/api/v1/form-fillup/windows', payload);
+      setFeedback(
+        bi('Form fill-up window created successfully.', 'নতুন ফর্ম ফিলাপ উইন্ডো সফলভাবে তৈরি হয়েছে।'),
+      );
+      clearApiCache('/api/v1/form-fillup');
+      await loadData();
+    } catch (err) {
+      setError(errMessage(err, bi('Failed to create window.', 'উইন্ডো তৈরি করতে ব্যর্থ হয়েছে।')));
+      throw err;
+    }
+  };
+
+  const handleCreateCombination = async (payload: CreateCombinationPayload) => {
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiClient.post('/api/v1/form-fillup/combinations', payload);
+      setFeedback(
+        bi(
+          'Subject combination rule saved successfully.',
+          'নতুন বিষয় গুচ্ছ নিয়ম সফলভাবে সংরক্ষিত হয়েছে।',
+        ),
+      );
+      clearApiCache('/api/v1/form-fillup');
+      await loadData();
+    } catch (err) {
+      setError(
+        errMessage(
+          err,
+          bi('Failed to create subject combination.', 'বিষয় গুচ্ছ তৈরি করতে ব্যর্থ হয়েছে।'),
+        ),
+      );
+      throw err;
+    }
+  };
+
+  const handleExportBoardSubmission = async (windowId: string, format: 'CSV' | 'XLSX') => {
+    setExporting(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      const res = await apiClient.get<string | { filename?: string; fileContent?: unknown }>(
+        `/api/v1/form-fillup/export/board-submission?windowId=${encodeURIComponent(windowId)}&format=${encodeURIComponent(format)}`,
+        { bypassCache: true },
+      );
+
+      if (typeof res === 'string') {
+        const blob = new Blob([res], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Board_Submission_${windowId.slice(0, 8)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      setFeedback(
+        bi(
+          'Board submission exported cleanly and logged to the security audit trail.',
+          'বোর্ড সাবমিশন এক্সপোর্ট ডাউনলোড ও অডিট লগে সংরক্ষিত হয়েছে।',
+        ),
+      );
+    } catch (err) {
+      setError(
+        errMessage(err, bi('Failed to export board submission.', 'বোর্ড এক্সপোর্ট ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const tabs: Array<{ id: FormFillupTab; label: string }> = [
+    { id: 'review', label: bi('Review & Eligibility', 'যাচাই ও অনুমোদন') },
+    { id: 'admit', label: bi('Admit Card Issuance', 'প্রবেশপত্র ইস্যু ও প্রিন্ট') },
+    { id: 'setup', label: bi('Windows & Subjects', 'উইন্ডো ও বিষয় গুচ্ছ') },
+    { id: 'export', label: bi('Board Submission Export', 'বোর্ড সাবমিশন এক্সপোর্ট') },
+  ];
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          {bi(
-            'Board & Annual Exam Form Fill-Up (Form Fill-Up & Exam Entry)',
-            'বোর্ড ও বার্ষিক পরীক্ষা ফরম ফিলাপ ও বিষয় নির্বাচন',
-          )}
-        </h1>
-        <p className="text-sm text-slate-500 mt-1">
-          {bi(
-            'Subject combinations, eligibility check, staff approval queue, batch admit cards, and board export.',
-            'বিষয় কম্বিনেশন, যোগ্যতা যাচাই, অনুমোদন কিউ, প্রবেশপত্র ইস্যু ও বোর্ড সাবমিশন এক্সপোর্ট।',
-          )}
-        </p>
-      </div>
-
-      {error && (
-        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm font-medium">
-          ⚠️ {error}
+    <Can
+      anyPermissions={REQUIRED_ANY_PERMISSIONS}
+      fallback={
+        <div className="bg-white border border-slate-200 rounded-none p-8 text-center space-y-2">
+          <div className="mx-auto w-10 h-10 bg-slate-100 flex items-center justify-center">
+            <LockIcon className="w-5 h-5 text-slate-600" />
+          </div>
+          <h1 className="text-base font-bold text-slate-900">
+            {bi('Access Denied — Exam Form Fill-Up', 'প্রবেশাধিকার নেই — পরীক্ষার ফর্ম ফিলাপ')}
+          </h1>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            {bi(
+              'You need staff form-fillup review, admit card, or board export permission to access this console.',
+              'এই মডিউল ব্যবহারের জন্য ফর্ম ফিলাপ অনুমোদন, প্রবেশপত্র ইস্যু অথবা বোর্ড এক্সপোর্টের অনুমতি প্রয়োজন।',
+            )}
+          </p>
         </div>
-      )}
-      {feedback && (
-        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
-          ✅ {feedback}
-        </div>
-      )}
-
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
-        <Button
-          size="sm"
-          variant={activeTab === 'review' ? 'primary' : 'outline'}
-          onClick={() => setActiveTab('review')}
-        >
-          {bi(
-            `Form Fill-Up Review Queue (${pendingCount})`,
-            `ফরম ফিলাপ রিভিউ কিউ (${pendingCount})`,
-          )}
-        </Button>
-        <Button
-          size="sm"
-          variant={activeTab === 'admit' ? 'primary' : 'outline'}
-          onClick={() => setActiveTab('admit')}
-        >
-          {bi('Admit Card Batch', 'প্রবেশপত্র ব্যাচ')}
-        </Button>
-        <Button
-          size="sm"
-          variant={activeTab === 'combinations' ? 'primary' : 'outline'}
-          onClick={() => setActiveTab('combinations')}
-        >
-          {bi('Subject Selection Setup', 'বিষয় কম্বিনেশন সেটআপ')}
-        </Button>
-        <Button
-          size="sm"
-          variant={activeTab === 'export' ? 'primary' : 'outline'}
-          onClick={() => setActiveTab('export')}
-        >
-          {bi('Board Submission Export', 'বোর্ড সাবমিশন এক্সপোর্ট')}
-        </Button>
-      </div>
-
-      {activeTab === 'review' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-slate-100">
-            <h2 className="text-base font-semibold text-slate-900">
-              {bi('Application Approval Queue', 'আবেদন অনুমোদন তালিকা')}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {bi(
-                'Verify student attendance (minimum 75%) and fee clearance before approving or rejecting.',
-                'অনুমোদনের পূর্বে শিক্ষার্থীর উপস্থিতি (ন্যূনতম ৭৫%) ও ফি ক্লিয়ারেন্স যাচাই করুন।',
-              )}
-            </p>
+      }
+    >
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 bg-[#EDF7EE] border border-[#2E7D32]/20 flex items-center justify-center shrink-0">
+              <ShieldCheckIcon className="w-5 h-5 text-[#2E7D32]" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900">
+                {bi('Exam Form Fill-Up & Board Operations', 'পরীক্ষার ফর্ম ফিলাপ ও বোর্ড কার্যক্রম')}
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {bi(
+                  'Verify candidate eligibility, review applications, issue QR-verified admit cards, and export board records.',
+                  'যোগ্যতা যাচাই, আবেদন অনুমোদন, QR-ভেরিফায়েড প্রবেশপত্র ইস্যু ও বোর্ড সাবমিশন এক্সপোর্ট ব্যবস্থাপনা।',
+                )}
+              </p>
+            </div>
           </div>
 
-          {loading ? (
-            <div className="p-10 text-center text-sm text-slate-500">
-              {bi('Loading applications...', 'আবেদনসমূহ লোড হচ্ছে...')}
-            </div>
-          ) : forms.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
-              {bi(
-                'No form fill-up applications submitted yet.',
-                'এখনো কোনো ফরম ফিলাপের আবেদন জমা পড়েনি।',
-              )}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-sm">
-                <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-xs">
-                  <tr>
-                    <th className="py-3 px-4">{bi('Student', 'শিক্ষার্থী')}</th>
-                    <th className="py-3 px-4">{bi('Attendance %', 'উপস্থিতি %')}</th>
-                    <th className="py-3 px-4">{bi('Fee Status', 'ফি অবস্থা')}</th>
-                    <th className="py-3 px-4">{bi('Application Status', 'আবেদনের অবস্থা')}</th>
-                    <th className="py-3 px-4 text-right">{bi('Action', 'অ্যাকশন')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {forms.map((f) => {
-                    const name =
-                      f.student?.nameBn ||
-                      f.student?.nameEn ||
-                      f.studentName ||
-                      f.studentId.slice(0, 8);
-                    const code = f.student?.studentCode || f.studentCode || '';
-                    const att = Number(f.attendancePercentage ?? 0);
-                    return (
-                      <tr key={f.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-4">
-                          <p className="font-bold text-slate-900">{name}</p>
-                          <p className="text-xs text-slate-500 font-mono">{code}</p>
-                        </td>
-                        <td className="py-3 px-4 font-bold">
-                          <span className={att >= 75 ? 'text-emerald-700' : 'text-rose-600'}>
-                            {att}%
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-xs font-semibold">
-                          {f.paymentStatus || (f.duesCleared ? 'PAID' : 'UNPAID')}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800">
-                            {f.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right space-x-2">
-                          {f.status === 'SUBMITTED' && (
-                            <Can permission="formfillup.review">
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                disabled={submittingId === f.id}
-                                onClick={() => void handleReview(f.id, true)}
-                              >
-                                {bi('Approve', 'অনুমোদন')}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                disabled={submittingId === f.id}
-                                onClick={() => void handleReview(f.id, false)}
-                              >
-                                {bi('Reject', 'প্রত্যাখ্যান')}
-                              </Button>
-                            </Can>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'admit' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <h2 className="text-base font-semibold text-slate-900">
-            {bi('Admit Card Issuance', 'প্রবেশপত্র ইস্যু ও ডাউনলোড')}
-          </h2>
-          {forms.filter(
-            (f) => f.status === 'APPROVED' || f.status === 'PAID' || f.status === 'ADMIT_ISSUED',
-          ).length === 0 ? (
-            <p className="text-sm text-slate-500">
-              {bi(
-                'No approved applications ready for admit card issuance.',
-                'প্রবেশপত্র ইস্যুর জন্য কোনো অনুমোদিত আবেদন নেই।',
-              )}
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {forms
-                .filter((f) => ['APPROVED', 'PAID', 'ADMIT_ISSUED'].includes(f.status))
-                .map((f) => (
-                  <div key={f.id} className="py-3 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="font-bold text-sm text-slate-900">
-                        {f.student?.nameBn || f.student?.nameEn || f.studentId.slice(0, 8)}
-                      </p>
-                      <p className="text-xs text-slate-500">{f.status}</p>
-                    </div>
-                    <div className="flex gap-2">
-                      {f.admitCard?.id ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            window.open(
-                              `/api/v1/form-fillup/admit-cards/${encodeURIComponent(f.admitCard!.id)}/pdf`,
-                              '_blank',
-                              'noopener,noreferrer',
-                            )
-                          }
-                        >
-                          {bi('Download PDF', 'PDF ডাউনলোড')}
-                        </Button>
-                      ) : (
-                        <Can permission="admitcard.issue">
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            disabled={submittingId === f.id}
-                            onClick={() => void handleIssueAdmit(f.id)}
-                          >
-                            {bi('Issue Admit Card', 'প্রবেশপত্র ইস্যু করুন')}
-                          </Button>
-                        </Can>
-                      )}
-                    </div>
-                  </div>
-                ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'combinations' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <h2 className="text-base font-semibold text-slate-900">
-            {bi('Configured Subject Combinations', 'কনফিগারকৃত বিষয় কম্বিনেশনসমূহ')}
-          </h2>
-          {combinations.length === 0 ? (
-            <p className="text-sm text-slate-500">
-              {bi(
-                'No subject combinations configured yet.',
-                'এখনো কোনো বিষয় কম্বিনেশন কনফিগার করা হয়নি।',
-              )}
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {combinations.map((c) => (
-                <div key={c.id} className="p-4 rounded-xl border border-slate-200 space-y-1">
-                  <p className="text-xs font-mono font-bold text-brand-primary">{c.code}</p>
-                  <p className="font-bold text-slate-900 text-sm">{c.name}</p>
-                  <p className="text-xs text-slate-500">{c.stream}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {activeTab === 'export' && (
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
-          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-            <p className="font-bold">
-              🛡️{' '}
-              {bi(
-                'Export Audit & Watermark Notice (Security Notice)',
-                'এক্সপোর্ট অডিট ও ওয়াটারমার্ক নোটিশ (Security Notice)',
-              )}
-            </p>
-            <p>
-              {bi(
-                'Board submission exports contain sensitive student registration data. Every download is digitally watermarked with SHA-256 hash and permanently logged in the audit trail.',
-                'শিক্ষা বোর্ড এক্সপোর্টে শিক্ষার্থীদের সংবেদনশীল রেজিস্ট্রেশন তথ্য অন্তর্ভুক্ত থাকে। প্রতিটি ডাউনলোড ডিজিটাল ওয়াটারমার্কসহ স্থায়ী অডিট লগে সংরক্ষিত হয়।',
-              )}
-            </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              disabled={refreshing || loading}
+              className={OUTLINE_BTN_CLASS}
+            >
+              {refreshing ? bi('Refreshing...', 'রিফ্রেশ হচ্ছে...') : bi('Refresh', 'রিফ্রেশ')}
+            </button>
           </div>
+        </div>
 
-          <div className="max-w-md">
-            <Select
-              label={bi('Select Form Fill-up Window *', 'ফরম ফিলাপ উইন্ডো নির্বাচন করুন *')}
-              value={selectedWindowId}
-              onChange={(e) => setSelectedWindowId(e.target.value)}
-              options={[
-                { label: bi('-- Select Window --', '-- উইন্ডো নির্বাচন করুন --'), value: '' },
-                ...windows.map((w) => ({ value: w.id, label: `${w.title} (${w.examType})` })),
-              ]}
-            />
-          </div>
+        {/* Summary KPI Cards */}
+        <FormFillupSummaryCards
+          bi={bi}
+          forms={forms}
+          windows={windows}
+          combinations={combinations}
+        />
 
-          <div className="flex gap-3">
-            <Can permission="formfillup.export">
-              <Button
-                variant="primary"
-                disabled={!selectedWindowId}
-                onClick={() => handleDownloadBoardExport('CSV')}
+        {/* Navigation Tabs */}
+        <div className="border-b border-slate-200 flex flex-wrap gap-1">
+          {tabs.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors rounded-none ${
+                  active
+                    ? 'border-[#2E7D32] text-[#2E7D32] bg-[#EDF7EE]'
+                    : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                }`}
               >
-                {bi('Export Board CSV (Watermarked)', 'বোর্ড CSV এক্সপোর্ট')}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={!selectedWindowId}
-                onClick={() => handleDownloadBoardExport('XLSX')}
-              >
-                {bi('Export Board XLSX (Watermarked)', 'বোর্ড XLSX এক্সপোর্ট')}
-              </Button>
-            </Can>
-          </div>
+                {item.label}
+              </button>
+            );
+          })}
         </div>
-      )}
-    </div>
+
+        {/* Feedback / Error Banners */}
+        {error ? (
+          <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+            <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-600" />
+            <span>{error}</span>
+          </div>
+        ) : null}
+
+        {feedback ? (
+          <div className="p-3 bg-[#EDF7EE] border border-[#2E7D32]/30 text-[#2E7D32] text-xs flex items-center gap-2 font-medium">
+            <CheckCircleIcon className="w-4 h-4 shrink-0" />
+            <span>{feedback}</span>
+          </div>
+        ) : null}
+
+        {/* Active Tab View */}
+        {tab === 'review' ? (
+          <FormFillupReviewTab
+            bi={bi}
+            loading={loading}
+            forms={forms}
+            windows={windows}
+            submittingId={submittingId}
+            onReviewForm={handleReviewForm}
+            onRecordPayment={handleRecordPayment}
+          />
+        ) : null}
+
+        {tab === 'admit' ? (
+          <FormFillupAdmitTab
+            bi={bi}
+            loading={loading}
+            forms={forms}
+            submittingId={submittingId}
+            onIssueAdmitCard={handleIssueAdmitCard}
+            onReissueAdmitCard={handleReissueAdmitCard}
+          />
+        ) : null}
+
+        {tab === 'setup' ? (
+          <FormFillupSetupTab
+            bi={bi}
+            windows={windows}
+            combinations={combinations}
+            onCreateWindow={handleCreateWindow}
+            onCreateCombination={handleCreateCombination}
+          />
+        ) : null}
+
+        {tab === 'export' ? (
+          <FormFillupExportTab
+            bi={bi}
+            windows={windows}
+            exporting={exporting}
+            onExportBoardSubmission={handleExportBoardSubmission}
+          />
+        ) : null}
+      </div>
+    </Can>
   );
 }

@@ -22,7 +22,9 @@ export class PromptBuilderService {
       'Output MUST be valid JSON matching the requested schema. Never output HTML, scripts, or markdown blocks.';
 
     const sanitizedTopic = this.escapeXml(dto.topic);
-    const sanitizedSyllabus = dto.syllabusExcerpt ? this.escapeXml(dto.syllabusExcerpt) : 'None provided';
+    const sanitizedSyllabus = dto.syllabusExcerpt
+      ? this.escapeXml(dto.syllabusExcerpt)
+      : 'None provided';
 
     const userPrompt =
       `Generate ${dto.count} ${dto.difficulty} difficulty questions of type ${dto.type} ` +
@@ -35,8 +37,12 @@ export class PromptBuilderService {
       '{\n' +
       '  "questions": [\n' +
       '    {\n' +
-      '      "type": "' + dto.type + '",\n' +
-      '      "difficulty": "' + dto.difficulty + '",\n' +
+      '      "type": "' +
+      dto.type +
+      '",\n' +
+      '      "difficulty": "' +
+      dto.difficulty +
+      '",\n' +
       '      "questionText": "...",\n' +
       '      "options": [{"id": "opt-1", "text": "..."}],\n' +
       '      "answerKey": {"correctOptionIds": ["opt-1"], "explanation": "..."},\n' +
@@ -66,7 +72,9 @@ export class PromptBuilderService {
 
     const sanitizedTopic = this.escapeXml(dto.topic);
     const sanitizedObjectives = dto.objectives.map((o) => this.escapeXml(o)).join('; ');
-    const sanitizedSyllabus = dto.syllabusExcerpt ? this.escapeXml(dto.syllabusExcerpt) : 'None provided';
+    const sanitizedSyllabus = dto.syllabusExcerpt
+      ? this.escapeXml(dto.syllabusExcerpt)
+      : 'None provided';
 
     const userPrompt =
       `Generate a ${dto.durationMinutes}-minute lesson plan in ${dto.language} ` +
@@ -81,7 +89,9 @@ export class PromptBuilderService {
       '  "title": "...",\n' +
       '  "topic": "...",\n' +
       '  "targetLevel": "...",\n' +
-      '  "durationMinutes": ' + dto.durationMinutes + ',\n' +
+      '  "durationMinutes": ' +
+      dto.durationMinutes +
+      ',\n' +
       '  "learningObjectives": ["..."],\n' +
       '  "starterActivity": "...",\n' +
       '  "mainActivities": [{"phase": "...", "durationMinutes": 15, "description": "..."}],\n' +

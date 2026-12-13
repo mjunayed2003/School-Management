@@ -4,10 +4,7 @@ import { TicketPriority, TicketStatus } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { SupportEventBusService } from '../events/support-event-bus.service.js';
-import {
-  SLA_POLICIES_HOURS,
-  SUPPORT_AUDIT_ACTIONS,
-} from '../support-tickets.constants.js';
+import { SLA_POLICIES_HOURS, SUPPORT_AUDIT_ACTIONS } from '../support-tickets.constants.js';
 import { SupportSlaBreachEvent } from '../events/support.events.js';
 
 export interface SlaDeadlines {
@@ -37,8 +34,7 @@ export class SupportSlaService {
     createdAt: Date = new Date(),
   ): SlaDeadlines {
     const policy =
-      SLA_POLICIES_HOURS[planTier]?.[priority] ??
-      SLA_POLICIES_HOURS.STANDARD[priority];
+      SLA_POLICIES_HOURS[planTier]?.[priority] ?? SLA_POLICIES_HOURS.STANDARD[priority];
 
     const firstResponseMs = policy.firstResponseHours * 60 * 60 * 1000;
     const resolutionMs = policy.resolutionHours * 60 * 60 * 1000;
@@ -108,7 +104,9 @@ export class SupportSlaService {
         // 2. Check Resolution Breaches
         const unresolvedTickets = await tx.supportTicket.findMany({
           where: {
-            status: { in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER] },
+            status: {
+              in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER],
+            },
             resolvedAt: null,
             slaResolutionBreached: false,
             slaTargetResolutionAt: { lt: asOfDate },

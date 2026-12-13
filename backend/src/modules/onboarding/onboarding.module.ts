@@ -16,13 +16,7 @@ import { OnboardingWizardService } from './services/onboarding-wizard.service.js
 import { TenantOffboardingService } from './services/tenant-offboarding.service.js';
 
 @Module({
-  imports: [
-    DatabaseModule,
-    AuditModule,
-    SecurityModule,
-    AcademicStructureModule,
-    FinanceModule,
-  ],
+  imports: [DatabaseModule, AuditModule, SecurityModule, AcademicStructureModule, FinanceModule],
   controllers: [TenantOnboardingController, PlatformOnboardingController],
   providers: [
     OnboardingEventBusService,

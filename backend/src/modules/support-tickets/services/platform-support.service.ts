@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -8,12 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import {
-  TicketCategory,
-  TicketPriority,
-  TicketSenderType,
-  TicketStatus,
-} from '@prisma/client';
+import { TicketCategory, TicketPriority, TicketSenderType, TicketStatus } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { SupportEventBusService } from '../events/support-event-bus.service.js';
@@ -25,12 +19,8 @@ import {
   SupportTicketMessagePostedEvent,
   SupportTicketStatusChangedEvent,
 } from '../events/support.events.js';
-import type {
-  CreateTicketMessageDto,
-} from '../dto/ticket-message.dto.js';
-import type {
-  TicketImpersonateDto,
-} from '../dto/satisfaction-rating.dto.js';
+import type { CreateTicketMessageDto } from '../dto/ticket-message.dto.js';
+import type { TicketImpersonateDto } from '../dto/satisfaction-rating.dto.js';
 import type { UpdateTicketDto } from '../dto/update-ticket.dto.js';
 import type { SupportMetrics } from '../support-tickets.types.js';
 
@@ -79,10 +69,7 @@ export class PlatformSupportService {
           ...(filters?.assignedAgentId ? { assignedAgentId: filters.assignedAgentId } : {}),
           ...(filters?.isBreached
             ? {
-                OR: [
-                  { slaFirstResponseBreached: true },
-                  { slaResolutionBreached: true },
-                ],
+                OR: [{ slaFirstResponseBreached: true }, { slaResolutionBreached: true }],
               }
             : {}),
         };
@@ -144,11 +131,7 @@ export class PlatformSupportService {
   /**
    * Platform agent posts a response or an internal note to the ticket.
    */
-  async postMessage(
-    ticketId: string,
-    dto: CreateTicketMessageDto,
-    agentUserId: string,
-  ) {
+  async postMessage(ticketId: string, dto: CreateTicketMessageDto, agentUserId: string) {
     return this.tenantDb.runPlatform(
       { reason: 'Platform agent post ticket message or internal note', actorId: agentUserId },
       async (tx) => {
@@ -324,7 +307,9 @@ export class PlatformSupportService {
     ipAddress = '127.0.0.1',
   ) {
     if (!dto.reason || dto.reason.trim().length < 10) {
-      throw new BadRequestException('A specific reason of at least 10 characters linking to ticket is required');
+      throw new BadRequestException(
+        'A specific reason of at least 10 characters linking to ticket is required',
+      );
     }
     const durationMinutes = Math.min(Math.max(1, dto.durationMinutes ?? 15), 30);
     const durationSeconds = durationMinutes * 60;
@@ -384,7 +369,9 @@ export class PlatformSupportService {
         }
 
         if (!targetUser) {
-          throw new NotFoundException('No active target user found in tenant for support impersonation');
+          throw new NotFoundException(
+            'No active target user found in tenant for support impersonation',
+          );
         }
 
         const userRole = targetUser.userRoles[0]?.role?.name ?? 'ADMIN';

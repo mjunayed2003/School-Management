@@ -1,17 +1,13 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  PlanTier,
-  TicketCategory,
-  TicketPriority,
-  TicketSenderType,
-  TicketStatus,
-} from '@prisma/client';
+import { TicketCategory, TicketPriority, TicketSenderType, TicketStatus } from '@prisma/client';
 import { TenantSupportService } from '../services/tenant-support.service.js';
 import { PlatformSupportService } from '../services/platform-support.service.js';
 import { SupportSlaService } from '../services/support-sla.service.js';
-import { SupportAttachmentService } from '../services/support-attachment.service.js';
 import { SupportPermissionGuard } from '../guards/support-permission.guard.js';
+import { TenantSupportController } from '../controllers/tenant-support.controller.js';
+import { createTicketSchema } from '../dto/create-ticket.dto.js';
+import { tenantCreateTicketMessageSchema } from '../dto/ticket-message.dto.js';
 
 describe('Support Tickets Security & Isolation Tests', () => {
   const TENANT_A = '11111111-1111-1111-1111-111111111111';
@@ -74,9 +70,9 @@ describe('Support Tickets Security & Isolation Tests', () => {
         mockAttachmentService,
       );
 
-      await expect(
-        service.getTicketDetails(TENANT_B, TICKET_ID_A),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.getTicketDetails(TENANT_B, TICKET_ID_A)).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
@@ -397,11 +393,7 @@ describe('Support Tickets Security & Isolation Tests', () => {
 
       mockTenantDb.runPlatform = vi.fn().mockImplementation((_opts, cb) => cb(mockTx));
 
-      const realSlaService = new SupportSlaService(
-        mockTenantDb,
-        mockAuditService,
-        mockEventBus,
-      );
+      const realSlaService = new SupportSlaService(mockTenantDb, mockAuditService, mockEventBus);
 
       const result = await realSlaService.checkAndFlagSlaBreaches(now);
 
@@ -531,6 +523,47 @@ describe('Support Tickets Security & Isolation Tests', () => {
       );
 
       expect(updatedStatus).toBe(TicketStatus.IN_PROGRESS);
+    });
+  });
+
+  describe('8. Strict DTO Allowlists & Controller Query Validation', () => {
+    it('rejects unknown fields in createTicketSchema and blocks isInternalNote in tenantCreateTicketMessageSchema', () => {
+      const badTicket = createTicketSchema.safeParse({
+        category: TicketCategory.TECHNICAL,
+        priority: TicketPriority.HIGH,
+        subject: 'Attendance sync issue',
+        description: 'Detailed description of the problem spanning ten characters.',
+        tenantId: TENANT_B, // unknown field forbidden by .strict()
+      });
+      expect(badTicket.success).toBe(false);
+
+      const badMsg = tenantCreateTicketMessageSchema.safeParse({
+        content: 'Customer reply attempt',
+        isInternalNote: true, // forbidden for tenant users
+      });
+      expect(badMsg.success).toBe(false);
+    });
+
+    it('TenantSupportController converts invalid status/category query and invalid bodies to BadRequestException', async () => {
+      const mockService = {
+        createTicket: vi.fn(),
+        listTickets: vi.fn(),
+        getTicketDetails: vi.fn(),
+        postMessage: vi.fn(),
+        rateSatisfaction: vi.fn(),
+      } as any;
+
+      const controller = new TenantSupportController(mockService);
+
+      await expect(
+        controller.listTickets({ status: 'BOGUS_STATUS' }, { user: { tenantId: TENANT_A } } as any),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        controller.createTicket({ subject: 'hi', description: 'short' }, {
+          user: { tenantId: TENANT_A, userId: CREATOR_ID },
+        } as any),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

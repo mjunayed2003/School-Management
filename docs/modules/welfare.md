@@ -45,9 +45,9 @@ All welfare tables are tenant-owned, enforce `tenant_id NOT NULL`, composite for
 
 ### Endpoints
 
-- `POST /api/v1/discipline`: Records new incident (`discipline.write`). Description and internal notes encrypted at rest.
-- `GET /api/v1/discipline`: Paginated query respecting need-to-know filters (`discipline.read`).
-- `GET /api/v1/discipline/:id`: Incident details with access-log recording (`discipline.read`).
+- `POST /api/v1/discipline`: Records new incident (`discipline.write`, strict `.strict()` DTO & tenant-owned `academicYearId` verification). Description and internal notes encrypted at rest.
+- `GET /api/v1/discipline`: Paginated query (`page`, `limit`, `severity`, `incidentType`, `search`) respecting need-to-know filters (`discipline.read`); returns `{ data, total, meta }`.
+- `GET /api/v1/discipline/:id`: Incident details with allowlisted `reasonCode` validation (`CARE`, `COUNSELING`, `AUDIT`, `LEGAL`, `EMERGENCY`, `ADMINISTRATIVE`) and immutable access-log recording (`discipline.read`); client `apiClient` strictly bypasses cache so decrypted welfare reads never skip audit logging.
 - `PUT /api/v1/discipline/:id`: Update action/notes (`discipline.write`). Restricted to leadership or author.
 - `DELETE /api/v1/discipline/:id`: Soft delete (`deletedAt`) with immutable audit trail (`discipline.write`).
 
@@ -58,17 +58,18 @@ All welfare tables are tenant-owned, enforce `tenant_id NOT NULL`, composite for
 ### Access Scoping Matrix
 
 - **Designated Health Personnel (`NURSE`, `HEALTH_OFFICER`) & Principal**: Full access to complete health records and guardian update queue.
-- **Class Teacher (`health.emergency`)**: Allowed access **ONLY** to the optimized `EmergencyHealthSummary` (`GET /api/v1/health-records/emergency/:studentId`), which exposes **allergies and emergency contacts only**. Chronic conditions, medications, psychiatric history, and doctor details are stripped.
+- **Class Teacher (`health.emergency`)**: Allowed access **ONLY** to the optimized `EmergencyHealthSummary` (`GET /api/v1/health/students/:studentId/emergency-summary`), which exposes **allergies and emergency contacts only**. Chronic conditions, medications, psychiatric history, and doctor details are stripped.
 - **Other Teachers**: Completely blocked (`ForbiddenException`).
 - **Guardians**: Can view their linked child's health record and submit `HealthUpdateRequest` proposals for staff approval. Direct writes to active health records by guardians are forbidden.
 
 ### Endpoints
 
-- `GET /api/v1/health-records/emergency/:studentId`: Emergency health summary (`health.emergency`).
-- `GET /api/v1/health-records/:studentId`: Full health record (`health.read`).
-- `PUT /api/v1/health-records/:studentId`: Upsert health record (`health.write`).
-- `POST /api/v1/health-records/requests`: Submit guardian update proposal (`health.write`).
-- `POST /api/v1/health-records/requests/:id/review`: Approve/reject guardian proposal (`health.write`).
+- `GET /api/v1/health/students/:studentId/emergency-summary`: Emergency health summary (`health.emergency`). Always bypasses client `apiClient` cache so audit logging executes on every read.
+- `GET /api/v1/health/students/:studentId`: Full health record (`health.read`) with allowlisted `reasonCode` validation (`CARE`, `COUNSELING`, `AUDIT`, `LEGAL`, `EMERGENCY`, `ADMINISTRATIVE`); strictly uncached in `apiClient`.
+- `PUT /api/v1/health/students/:studentId`: Upsert health record (`health.write`, strict `.strict()` DTO supporting explicit field clearing).
+- `GET /api/v1/health/requests`: List guardian update proposals (`health.write`, strict query validation).
+- `POST /api/v1/health/students/:studentId/request-update`: Submit guardian update proposal (`health.read`, strict `proposedChanges` allowlist matching clinical fields).
+- `POST /api/v1/health/requests/:requestId/review`: Approve/reject guardian proposal (`health.write`, validated merge on approval).
 
 ---
 
@@ -96,13 +97,13 @@ Guardians and students cannot view counseling notes or action plans. A counselor
 
 ### Endpoints
 
-- `POST /api/v1/counseling/sessions`: Record session (`counseling.write`).
-- `GET /api/v1/counseling/sessions`: List sessions (`counseling.read`).
-- `GET /api/v1/counseling/sessions/:id`: Get session details (`counseling.read`).
-- `PUT /api/v1/counseling/sessions/:id`: Update session (`counseling.write`).
+- `POST /api/v1/counseling/sessions`: Record session (`counseling.write`, `.strict()` DTO validation).
+- `GET /api/v1/counseling/sessions`: List sessions (`counseling.read`, supports `sessionType` & `search`, returns `{ data, total, meta }`). Strictly excluded from `apiClient` cache.
+- `GET /api/v1/counseling/sessions/:id`: Get session details (`counseling.read`, allowlisted `reasonCode` validation). Strictly excluded from `apiClient` cache.
+- `PUT /api/v1/counseling/sessions/:id`: Update session (`counseling.write`, authoring counselor/super admin only).
 - `DELETE /api/v1/counseling/sessions/:id`: Soft delete (`counseling.write`).
 - `POST /api/v1/counseling/break-glass`: Emergency break-glass authorization (`counseling.breakglass`).
-- `POST /api/v1/counseling/break-glass/:id/revoke`: Early revocation (`counseling.breakglass`).
+- `POST /api/v1/counseling/break-glass/:id/revoke`: Early revocation (`counseling.breakglass`, owner/issuer IDOR check + `SUPER_ADMIN`/`OWNER`).
 
 ---
 

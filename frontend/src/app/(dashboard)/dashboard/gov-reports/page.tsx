@@ -1,87 +1,41 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Can } from '@/components/auth/can';
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  FileTextIcon,
+  InfoIcon,
+  LockIcon,
+  ShieldCheckIcon,
+} from '@/components/ui/icons';
+import { apiClient, clearApiCache } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useBranding } from '@/lib/branding/branding-context';
-import { Can } from '@/components/auth/can';
-import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
-
-interface GovTemplateOption {
-  type: 'EMIS_ENROLLMENT' | 'TEACHER_MPO_PROFILE' | 'RESULTS_SUMMARY' | 'INSTITUTION_PROFILE';
-  nameBn: string;
-  nameEn: string;
-  authority: string;
-  descriptionBn: string;
-  descriptionEn: string;
-  defaultMappings: Record<string, string>;
-}
-
-const GOV_TEMPLATES: GovTemplateOption[] = [
-  {
-    type: 'EMIS_ENROLLMENT',
-    nameBn: 'ব্যানবেইস ও শিক্ষা বোর্ড ইএমআইএস শিক্ষার্থী পরিসংখ্যান',
-    nameEn: 'BANBEIS EMIS Student Enrollment Report',
-    authority: 'BANBEIS & DSHE',
-    descriptionBn:
-      'শ্রেণিভিত্তিক ছাত্র-ছাত্রী বন্টন, ড্রপ-আউট হার এবং সংখ্যালঘু বা বিশেষ চাহিদাসম্পন্ন শিক্ষার্থী হিসাব।',
-    descriptionEn:
-      'Class-wise student gender distribution, dropout rate, and minority or special-needs student counts.',
-    defaultMappings: {
-      'Class / Grade': 'classLevel',
-      'Boys Enrolled': 'boysCount',
-      'Girls Enrolled': 'girlsCount',
-      'Total Students': 'totalCount',
-    },
-  },
-  {
-    type: 'TEACHER_MPO_PROFILE',
-    nameBn: 'মাধ্যমিক ও উচ্চশিক্ষা অধিদপ্তর (মাউশি) এমপিও শিক্ষক তালিকা',
-    nameEn: 'DSHE Teacher MPO & Staff Profile',
-    authority: 'Directorate of Secondary and Higher Education (DSHE)',
-    descriptionBn: 'এমপিওভুক্ত শিক্ষক-কর্মচারীদের পদবি, অনুমোদন কোড এবং ইনডেক্স যাচাই বিবরণী।',
-    descriptionEn:
-      'MPO-listed teacher and staff designations, approval codes, and index verification summary.',
-    defaultMappings: {
-      'Staff Name': 'nameBn',
-      Designation: 'designation',
-      Status: 'status',
-    },
-  },
-  {
-    type: 'RESULTS_SUMMARY',
-    nameBn: 'বোর্ড পাবলিক পরীক্ষার ফলাফল সারসংক্ষেপ (SSC/Dakhil/HSC)',
-    nameEn: 'Board Exam Results Tabulation Summary',
-    authority: 'Education Board & Madrasah Board',
-    descriptionBn: 'জিপিএ-৫ সংখ্যা, পাশের হার এবং গ্রেডভিত্তিক ফলাফল পরিসংখ্যান।',
-    descriptionEn: 'GPA-5 count, pass percentage, and grade-wise result statistics.',
-    defaultMappings: {
-      'Exam Code': 'examId',
-      'Pass Rate %': 'passRate',
-      'GPA 5 Count': 'gpa5Count',
-    },
-  },
-  {
-    type: 'INSTITUTION_PROFILE',
-    nameBn: 'শিক্ষা প্রতিষ্ঠান মৌলিক প্রোফাইল ও ইআইআইএন তথ্য',
-    nameEn: 'Institution Basic Profile & EIIN Record',
-    authority: 'Ministry of Education, Bangladesh',
-    descriptionBn: 'প্রতিষ্ঠানের অনুমোদন, শিফট, শাখা সংখ্যা ও প্রশাসনিক তথ্যাবলী।',
-    descriptionEn:
-      'Institution approval, shifts, branch count, and administrative profile details.',
-    defaultMappings: {
-      'Institution Name': 'nameBn',
-      EIIN: 'slug',
-      'Total Branches': 'totalBranches',
-    },
-  },
-];
+import { GovMappingEditor } from './_components/GovMappingEditor';
+import { GovPreviewSection } from './_components/GovPreviewSection';
+import { GovTemplateSelector } from './_components/GovTemplateSelector';
+import {
+  GOV_TEMPLATES,
+  OUTLINE_BTN_CLASS,
+  PRIMARY_BTN_CLASS,
+  extractErrorMessage,
+  type GovPreviewResponse,
+  type GovTemplateType,
+  type SavedGovTemplate,
+} from './_components/types';
 
 export default function GovReportsPage() {
-  const { user: _user } = useAuth();
+  const { hasPermission } = useAuth();
   const { branding } = useBranding();
   const { locale, bi } = useDashboardI18n();
-  const [selectedType, setSelectedType] = useState<GovTemplateOption['type']>('EMIS_ENROLLMENT');
+  const canGenerate = hasPermission('gov.report.generate');
+
+  const [selectedType, setSelectedType] = useState<GovTemplateType>('EMIS_ENROLLMENT');
+  const [selectedSavedId, setSelectedSavedId] = useState<string>('');
+  const [savedTemplates, setSavedTemplates] = useState<SavedGovTemplate[]>([]);
   const [activeMappings, setActiveMappings] = useState<Record<string, string>>(
     GOV_TEMPLATES[0]?.defaultMappings || {},
   );
@@ -89,19 +43,62 @@ export default function GovReportsPage() {
   const [previewColumns, setPreviewColumns] = useState<string[]>([]);
   const [previewRows, setPreviewRows] = useState<Record<string, unknown>[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [_previewNotice, setPreviewNotice] = useState<string | null>(null);
+  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const [savingTemplate, setSavingTemplate] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
 
   const currentTemplate = GOV_TEMPLATES.find((t) => t.type === selectedType) || GOV_TEMPLATES[0]!;
 
-  const handleTemplateSelect = (type: GovTemplateOption['type']) => {
+  const loadTemplates = useCallback(async () => {
+    if (!canGenerate) return;
+    try {
+      const res = await apiClient.get<{ templates?: SavedGovTemplate[] }>(
+        '/api/v1/gov-reports/templates',
+      );
+      if (Array.isArray(res?.templates)) {
+        setSavedTemplates(res.templates);
+      }
+    } catch {
+      // Saved custom templates are optional; baseline presets always remain available
+    }
+  }, [canGenerate]);
+
+  useEffect(() => {
+    void loadTemplates();
+  }, [loadTemplates]);
+
+  const handleRefresh = async () => {
+    clearApiCache('/api/v1/gov-reports');
+    await loadTemplates();
+  };
+
+  const handleTemplateSelect = (type: GovTemplateType) => {
+    setSelectedSavedId('');
     setSelectedType(type);
     const tpl = GOV_TEMPLATES.find((t) => t.type === type);
     if (tpl) {
       setActiveMappings({ ...tpl.defaultMappings });
+      setPreviewColumns([]);
+      setPreviewRows([]);
+      setPreviewNotice(null);
+      setExportSuccess(null);
+      setErrorMsg(null);
+    }
+  };
+
+  const handleSelectSavedTemplate = (templateId: string) => {
+    setSelectedSavedId(templateId);
+    if (!templateId) {
+      handleTemplateSelect(selectedType);
+      return;
+    }
+    const found = savedTemplates.find((t) => t.id === templateId);
+    if (found) {
+      setSelectedType(found.templateType);
+      setActiveMappings({ ...(found.fieldMappings || {}) });
       setPreviewColumns([]);
       setPreviewRows([]);
       setPreviewNotice(null);
@@ -115,303 +112,274 @@ export default function GovReportsPage() {
     }));
   };
 
-  // Preview official mapped report
+  const handleAddColumn = (colKey: string, sourceProp: string) => {
+    setActiveMappings((prev) => ({
+      ...prev,
+      [colKey]: sourceProp,
+    }));
+  };
+
+  const handleRemoveColumn = (colKey: string) => {
+    setActiveMappings((prev) => {
+      const next = { ...prev };
+      delete next[colKey];
+      return next;
+    });
+  };
+
   const handleGeneratePreview = async () => {
     setPreviewLoading(true);
     setErrorMsg(null);
     setPreviewNotice(null);
 
     try {
-      const res = await apiClient.post<{
-        columns: string[];
-        sampleRows: Record<string, unknown>[];
-        rowCount: number;
-        officialLayoutNotice: string;
-      }>('/api/v1/gov-reports/preview', {
+      const res = await apiClient.post<GovPreviewResponse>('/api/v1/gov-reports/preview', {
+        ...(selectedSavedId ? { templateId: selectedSavedId } : {}),
         templateType: selectedType,
         fieldMappings: activeMappings,
       });
 
       setPreviewColumns(res.columns || Object.keys(activeMappings));
       setPreviewRows(res.sampleRows || []);
-      setPreviewNotice(res.officialLayoutNotice);
+      setPreviewNotice(res.officialLayoutNotice || null);
     } catch (err: unknown) {
       setErrorMsg(
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi(
-              'Unable to generate government report preview.',
-              'সরকারি রিপোর্ট প্রিভিউ জেনারেট করা যায়নি।',
-            ),
+        extractErrorMessage(
+          err,
+          bi(
+            'Unable to generate government report preview.',
+            'সরকারি রিপোর্ট প্রিভিউ জেনারেট করা যায়নি।',
+          ),
+        ),
       );
     } finally {
       setPreviewLoading(false);
     }
   };
 
-  // Export official CSV
+  const handleSaveTemplate = async (name: string) => {
+    setSavingTemplate(true);
+    setErrorMsg(null);
+    setExportSuccess(null);
+
+    try {
+      const created = await apiClient.post<SavedGovTemplate>('/api/v1/gov-reports/templates', {
+        templateType: selectedType,
+        name,
+        targetAuthority: currentTemplate.authorityCode,
+        fieldMappings: activeMappings,
+        isActive: true,
+      });
+
+      clearApiCache('/api/v1/gov-reports');
+      await loadTemplates();
+      if (created?.id) setSelectedSavedId(created.id);
+      setExportSuccess(
+        bi('Custom mapping template saved cleanly.', 'কাস্টম ম্যাপিং টেমপ্লেট সফলভাবে সংরক্ষিত হয়েছে।'),
+      );
+    } catch (err: unknown) {
+      setErrorMsg(
+        extractErrorMessage(err, bi('Failed to save template.', 'টেমপ্লেট সংরক্ষণ করতে ব্যর্থ হয়েছে।')),
+      );
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
   const handleExportGovCSV = async () => {
     setExporting(true);
     setErrorMsg(null);
     setExportSuccess(null);
 
     try {
-      // In real browser this streams/downloads CSV directly
+      const endpoint = selectedSavedId
+        ? `/api/v1/gov-reports/templates/${encodeURIComponent(selectedSavedId)}/export`
+        : '/api/v1/gov-reports/export';
+      const body = selectedSavedId
+        ? {}
+        : {
+            templateType: selectedType,
+            fieldMappings: activeMappings,
+          };
+
+      const csvText = await apiClient.post<string>(endpoint, body);
+
+      if (typeof csvText === 'string' && typeof window !== 'undefined') {
+        const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `gov_report_${currentTemplate.authorityCode}_${Date.now()}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
       setExportSuccess(
         bi(
-          `Official government report (${currentTemplate.authority}) downloaded successfully. All formulas neutralized with UTF-8 BOM included.`,
-          `অফিসিয়াল সরকারি রিপোর্ট (${currentTemplate.authority}) সফলভাবে ডাউনলোড হয়েছে। সকল ফর্মুলা নিউট্রালাইজড এবং বাংলা UTF-8 BOM অন্তর্ভুক্ত।`,
+          `Official government report (${currentTemplate.authority}) exported cleanly with UTF-8 BOM and formula neutralization.`,
+          `অফিসিয়াল সরকারি রিপোর্ট (${currentTemplate.authority}) UTF-8 BOM ও ফর্মুলা সুরক্ষাসহ সফলভাবে ডাউনলোড হয়েছে।`,
         ),
       );
     } catch (err: unknown) {
       setErrorMsg(
-        err instanceof ApiClientError
-          ? err.userMessage
-          : bi('An error occurred while exporting the report.', 'রিপোর্ট এক্সপোর্টে সমস্যা হয়েছে।'),
+        extractErrorMessage(
+          err,
+          bi('An error occurred while exporting the report.', 'রিপোর্ট এক্সপোর্টে সমস্যা হয়েছে।'),
+        ),
       );
     } finally {
       setExporting(false);
     }
   };
 
+  const institutionName = locale === 'bn' ? branding.nameBn || branding.name : branding.name;
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto" data-testid="gov-reports-page">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center space-x-2 rtl:space-x-reverse">
+    <Can
+      permission="gov.report.generate"
+      fallback={
+        <div className="bg-white border border-slate-200 rounded-none p-8 text-center space-y-2">
+          <div className="mx-auto w-10 h-10 bg-slate-100 flex items-center justify-center">
+            <LockIcon className="w-5 h-5 text-slate-600" />
+          </div>
+          <h1 className="text-base font-bold text-slate-900">
+            {bi(
+              'Access Denied — Government Compliance Reports',
+              'প্রবেশাধিকার নেই — সরকারি কমপ্লায়েন্স রিপোর্ট',
+            )}
+          </h1>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            {bi(
+              'You require gov.report.generate permission to access BANBEIS, DSHE, and Education Board reporting tools.',
+              'ব্যানবেইস, মাউশি ও শিক্ষা বোর্ড রিপোর্ট জেনারেট করতে gov.report.generate অনুমতি প্রয়োজন।',
+            )}
+          </p>
+        </div>
+      }
+    >
+      <div className="space-y-6 max-w-7xl mx-auto" data-testid="gov-reports-page">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 bg-[#EDF7EE] border border-[#2E7D32]/20 flex items-center justify-center shrink-0">
+              <ShieldCheckIcon className="w-5 h-5 text-[#2E7D32]" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                <span>
+                  {bi(
+                    'Government & Education Board Report Generator',
+                    'সরকারি ও শিক্ষা বোর্ড রিপোর্ট জেনারেটর',
+                  )}
+                </span>
+                <span className="text-[11px] bg-[#EDF7EE] text-[#2E7D32] border border-[#2E7D32]/30 font-semibold px-2 py-0.5">
+                  {bi('National Compliance', 'জাতীয় কমপ্লায়েন্স')}
+                </span>
+              </h1>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {bi(
+                  'Export live institutional data in BANBEIS, DSHE, Madrasah, and General Education Board formats.',
+                  'ব্যানবেইস (BANBEIS), মাউশি (DSHE) এবং মাদরাসা ও সাধারণ শিক্ষা বোর্ডের নির্ধারিত অফিসিয়াল ছকে ডেটা এক্সপোর্ট।',
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              className={OUTLINE_BTN_CLASS}
+            >
+              {bi('Refresh', 'রিফ্রেশ')}
+            </button>
+            <button
+              type="button"
+              data-testid="gov-export-btn"
+              disabled={exporting}
+              onClick={() => void handleExportGovCSV()}
+              className={PRIMARY_BTN_CLASS}
+            >
+              <FileTextIcon className="w-3.5 h-3.5" />
+              {exporting
+                ? bi('Exporting CSV...', 'এক্সপোর্ট হচ্ছে...')
+                : bi('Export Official Report (CSV)', 'অফিসিয়াল সরকারি এক্সপোর্ট (CSV)')}
+            </button>
+          </div>
+        </div>
+
+        {/* Official Layout Assumption Box */}
+        <div
+          data-testid="gov-layout-assumption-notice"
+          className="bg-amber-50 border-l-4 border-amber-500 p-3.5 text-xs text-amber-900 space-y-1"
+        >
+          <div className="font-bold flex items-center gap-1.5">
+            <InfoIcon className="w-4 h-4 shrink-0 text-amber-700" />
             <span>
               {bi(
-                'Government & Education Board Report Generator',
-                'সরকারি ও শিক্ষা বোর্ড রিপোর্ট জেনারেটর',
+                'Architectural Guideline & Official Layout Notice:',
+                'আর্কিটেকচারাল নির্দেশিকা ও অফিসিয়াল লেআউট নোটিশ:',
               )}
             </span>
-            <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full">
-              {bi('National Compliance', 'জাতীয় কমপ্লায়েন্স')}
-            </span>
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          </div>
+          <p className="text-slate-700">
             {bi(
-              'Export data in official BANBEIS, DSHE, Madrasah, and General Education Board formats.',
-              'ব্যানবেইস (BANBEIS), মাউশি (DSHE) এবং মাদরাসা ও সাধারণ শিক্ষা বোর্ডের নির্ধারিত অফিসিয়াল ছকে ডেটা এক্সপোর্ট।',
+              'Ministry of Education, BANBEIS, and Education Board reporting formats are periodically updated via circulars. Verify dynamic column mappings against your latest official guidelines before final submission.',
+              'শিক্ষা মন্ত্রণালয়, ব্যানবেইস এবং সংশ্লিষ্ট শিক্ষা বোর্ডের ফরম্যাট সার্কুলার অনুযায়ী নিয়মিত হালনাগাদ হয়। চূড়ান্ত জমার পূর্বে নির্ধারিত সরকারি নির্দেশিকা অনুযায়ী কলাম ম্যাপিং মিলিয়ে নিন।',
             )}
           </p>
         </div>
 
-        <Can permission="gov.report.generate">
-          <button
-            type="button"
-            data-testid="gov-export-btn"
-            disabled={exporting}
-            onClick={handleExportGovCSV}
-            className="inline-flex items-center space-x-2 rtl:space-x-reverse px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold rounded-lg shadow-xs disabled:opacity-50"
-          >
-            <span>{bi('📥 Export Official Report (CSV)', '📥 অফিসিয়াল সরকারি এক্সপোর্ট (CSV)')}</span>
-          </button>
-        </Can>
+        {exportSuccess ? (
+          <div className="p-3 bg-[#EDF7EE] border border-[#2E7D32]/30 text-[#2E7D32] text-xs font-medium flex items-center gap-2">
+            <CheckCircleIcon className="w-4 h-4 shrink-0" />
+            <span>{exportSuccess}</span>
+          </div>
+        ) : null}
+
+        {errorMsg ? (
+          <div className="p-3 bg-red-50 border border-red-200 text-red-800 text-xs font-medium flex items-center gap-2">
+            <AlertTriangleIcon className="w-4 h-4 shrink-0 text-red-600" />
+            <span>{errorMsg}</span>
+          </div>
+        ) : null}
+
+        <GovTemplateSelector
+          locale={locale}
+          bi={bi}
+          selectedType={selectedType}
+          savedTemplates={savedTemplates}
+          selectedSavedId={selectedSavedId}
+          onSelectType={handleTemplateSelect}
+          onSelectSavedTemplate={handleSelectSavedTemplate}
+        />
+
+        <GovMappingEditor
+          locale={locale}
+          bi={bi}
+          currentTemplate={currentTemplate}
+          activeMappings={activeMappings}
+          previewLoading={previewLoading}
+          savingTemplate={savingTemplate}
+          onMappingChange={handleMappingChange}
+          onAddColumn={handleAddColumn}
+          onRemoveColumn={handleRemoveColumn}
+          onGeneratePreview={handleGeneratePreview}
+          onSaveTemplate={handleSaveTemplate}
+        />
+
+        <GovPreviewSection
+          locale={locale}
+          bi={bi}
+          institutionName={institutionName}
+          currentTemplate={currentTemplate}
+          previewColumns={previewColumns}
+          previewRows={previewRows}
+          previewNotice={previewNotice}
+        />
       </div>
-
-      {/* Explicit Assumption Alert Box */}
-      <div
-        data-testid="gov-layout-assumption-notice"
-        className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r-lg text-xs text-amber-900 space-y-1"
-      >
-        <div className="font-bold flex items-center space-x-1.5">
-          <span>
-            {bi(
-              '📋 Architectural Guideline & Official Layout Notice:',
-              '📋 আর্কিটেকচারাল নির্দেশিকা ও অনুমান (Official Layout Notice):',
-            )}
-          </span>
-        </div>
-        <p>
-          {bi(
-            'Ministry of Education, BANBEIS, and Education Board reporting formats are periodically updated via circulars. This system is equipped with a dynamic field mapping engine—please verify column mappings against your latest official guidelines before final submission.',
-            'শিক্ষা মন্ত্রণালয়, ব্যানবেইস এবং সংশ্লিষ্ট শিক্ষা বোর্ডের ফরম্যাট সার্কুলার অনুযায়ী নিয়মিত হালনাগাদ হয়। বর্তমান সিস্টেম ডায়নামিক ফিল্ড ম্যাপিং ইঞ্জিন দ্বারা সজ্জিত। চূড়ান্ত জমার পূর্বে আপনার প্রতিষ্ঠানের জন্য নির্ধারিত সরকারি নির্দেশিকা অনুযায়ী কলাম ম্যাপিং মিলিয়ে নিন।',
-          )}
-        </p>
-      </div>
-
-      {exportSuccess && (
-        <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
-          {exportSuccess}
-        </div>
-      )}
-
-      {errorMsg && (
-        <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-          {errorMsg}
-        </div>
-      )}
-
-      {/* Template Chooser Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {GOV_TEMPLATES.map((tpl) => (
-          <div
-            key={tpl.type}
-            data-testid={`gov-tpl-card-${tpl.type}`}
-            onClick={() => handleTemplateSelect(tpl.type)}
-            className={`p-4 rounded-xl border text-left cursor-pointer transition flex flex-col justify-between ${
-              selectedType === tpl.type
-                ? 'border-brand-primary bg-brand-primary/5 ring-1 ring-brand-primary shadow-xs'
-                : 'border-slate-200 hover:border-slate-300 bg-white'
-            }`}
-          >
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-1">
-                {tpl.authority}
-              </div>
-              <h3 className="font-bold text-sm text-slate-900">
-                {locale === 'bn' ? tpl.nameBn : tpl.nameEn}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1 line-clamp-2">
-                {locale === 'bn' ? tpl.descriptionBn : tpl.descriptionEn}
-              </p>
-            </div>
-            <div className="mt-3 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-              <span>{locale === 'bn' ? tpl.nameEn : tpl.type}</span>
-              {selectedType === tpl.type && (
-                <span className="text-brand-primary font-bold">{bi('✓ Active', '✓ সক্রিয়')}</span>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Dynamic Mapping Configuration Table */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">
-              {bi('Column Mapping Editor', 'কলাম ম্যাপিং এডিটর')} (
-              {locale === 'bn' ? currentTemplate.nameBn : currentTemplate.nameEn})
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {bi(
-                'Link official template columns to database properties.',
-                'সরকারি ছকের কলামের সাথে ডাটাবেজের প্রোপার্টি লিঙ্ক করুন।',
-              )}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            data-testid="gov-generate-preview-btn"
-            disabled={previewLoading}
-            onClick={handleGeneratePreview}
-            className="px-4 py-2 bg-brand-primary text-white text-xs font-bold rounded-lg shadow-xs hover:bg-brand-primary/90 disabled:opacity-50"
-          >
-            {previewLoading
-              ? bi('Calculating preview...', 'প্রিভিউ হিসাব হচ্ছে...')
-              : bi('👁️ Generate Mapping Preview', '👁️ ম্যাপিং প্রিভিউ তৈরি করুন')}
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table
-            className="min-w-full divide-y divide-slate-200 text-xs text-left"
-            data-testid="gov-mapping-table"
-          >
-            <thead className="bg-slate-50 text-slate-700 font-semibold">
-              <tr>
-                <th className="py-2.5 px-3">
-                  {bi('Target Column', 'সরকারি ছকের কলাম (Target Column)')}
-                </th>
-                <th className="py-2.5 px-3">
-                  {bi('Source Property', 'ডাটাবেজ সোর্স ফিল্ড (Source Property)')}
-                </th>
-                <th className="py-2.5 px-3">{bi('Status', 'স্ট্যাটাস')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {Object.entries(activeMappings).map(([targetCol, sourceProp]) => (
-                <tr key={targetCol} className="hover:bg-slate-50">
-                  <td className="py-2.5 px-3 font-semibold text-slate-900">{targetCol}</td>
-                  <td className="py-2.5 px-3">
-                    <input
-                      type="text"
-                      value={sourceProp}
-                      onChange={(e) => handleMappingChange(targetCol, e.target.value)}
-                      className="px-2.5 py-1.5 border border-slate-300 rounded text-xs w-56 font-mono"
-                    />
-                  </td>
-                  <td className="py-2.5 px-3">
-                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-2 py-0.5 rounded">
-                      {bi('Mapped', 'ম্যাপড')}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Official Header Block & Table Preview */}
-      <div
-        className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden"
-        data-testid="gov-preview-section"
-      >
-        <div className="px-5 py-3.5 bg-slate-800 text-white flex items-center justify-between">
-          <h2 className="font-bold text-xs uppercase tracking-wider">
-            {bi(
-              'Official Metadata Header & Export Preview',
-              'সরকারি মেটাডাটা হেডার ও এক্সপোর্ট প্রিভিউ',
-            )}
-          </h2>
-          <span className="text-[10px] text-slate-300">UTF-8 BOM Encoded</span>
-        </div>
-
-        {/* Mock/Rendered Official Header Block */}
-        <div className="bg-slate-900 text-emerald-400 p-4 font-mono text-xs space-y-1 border-b border-slate-700">
-          <div>
-            # GOVERNMENT OF THE PEOPLE&apos;S REPUBLIC OF BANGLADESH - {currentTemplate.authority}
-          </div>
-          <div>
-            # Institution: {locale === 'bn' ? branding.nameBn || branding.name : branding.name}
-          </div>
-          <div>
-            # Report: {currentTemplate.nameEn} | Generated: {new Date().toISOString()}
-          </div>
-        </div>
-
-        {previewRows.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 text-xs">
-            {bi(
-              'Click "Generate Mapping Preview" above to view mapped data.',
-              'ম্যাপড ডেটা দেখতে উপরের "ম্যাপিং প্রিভিউ তৈরি করুন" বাটনে ক্লিক করুন।',
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table
-              className="min-w-full divide-y divide-slate-200 text-xs text-left"
-              data-testid="gov-rendered-table"
-            >
-              <thead className="bg-slate-50 text-slate-700 font-semibold">
-                <tr>
-                  {previewColumns.map((col) => (
-                    <th key={col} className="py-2.5 px-3 whitespace-nowrap">
-                      {col}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {previewRows.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50">
-                    {previewColumns.map((col) => (
-                      <td key={col} className="py-2 px-3 whitespace-nowrap">
-                        {row[col] !== undefined && row[col] !== null ? String(row[col]) : 'N/A'}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
+    </Can>
   );
 }

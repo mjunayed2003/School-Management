@@ -1,15 +1,11 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { StudentRiskLevel } from '@prisma/client';
+import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { type Prisma, StudentRiskLevel } from '@prisma/client';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { RiskFactorItem, StudentRiskCalculationResult } from '../ai.types.js';
+
+type TenantTransaction = Parameters<Parameters<TenantDbService['run']>[1]>[0];
 
 @Injectable()
 export class RiskIndicatorService {
@@ -47,7 +43,9 @@ export class RiskIndicatorService {
         where: { tenantId },
       });
       if (settings && !settings.isRiskIndicatorEnabled) {
-        throw new ForbiddenException('Student performance risk indicator is disabled for this institution');
+        throw new ForbiddenException(
+          'Student performance risk indicator is disabled for this institution',
+        );
       }
 
       // 2. Fetch student profile and verify access
@@ -125,18 +123,34 @@ export class RiskIndicatorService {
       }
 
       // 6. Persist snapshot in risk_snapshots
-      await tx.riskSnapshot.create({
+      const snapshot = await tx.riskSnapshot.create({
         data: {
           tenantId,
           studentId,
           academicYearId: student.currentAcademicYearId ?? null,
           overallRiskScore: roundedOverallScore,
           riskLevel,
-          factors: factors as any,
+          factors: factors as unknown as Prisma.InputJsonValue,
           attendanceScore,
           academicScore,
           feesDueScore,
           assignmentScore,
+          isAdvisoryOnly: true,
+        },
+      });
+
+      // 7. Record immutable audit log in the same RLS transaction
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId ?? null,
+        actorRole: principal.role ?? null,
+        action: 'AI_RISK_SNAPSHOT_COMPUTED',
+        entityType: 'RiskSnapshot',
+        entityId: snapshot.id,
+        newValues: {
+          studentId,
+          riskLevel,
+          overallRiskScore: roundedOverallScore,
           isAdvisoryOnly: true,
         },
       });
@@ -171,7 +185,9 @@ export class RiskIndicatorService {
         where: { tenantId },
       });
       if (settings && !settings.isRiskIndicatorEnabled) {
-        throw new ForbiddenException('Student performance risk indicator is disabled for this institution');
+        throw new ForbiddenException(
+          'Student performance risk indicator is disabled for this institution',
+        );
       }
 
       // 2. Verify teacher access
@@ -194,11 +210,15 @@ export class RiskIndicatorService {
    * Asserts that a teacher caller is assigned to the student's section or is class teacher.
    */
   private async assertTeacherAssignedToStudent(
-    tx: any,
+    tx: TenantTransaction,
     tenantId: string,
     studentId: string,
     principal: AuthenticatedPrincipal,
-  ): Promise<any> {
+  ): Promise<{
+    id: string;
+    currentSectionId?: string | null;
+    currentAcademicYearId?: string | null;
+  }> {
     const student = await tx.student.findFirst({
       where: { tenantId, id: studentId },
     });
@@ -223,10 +243,14 @@ export class RiskIndicatorService {
           },
         });
         if (!isAssigned && !isClassTeacher) {
-          throw new ForbiddenException('Teachers can only access risk indicators for their assigned students');
+          throw new ForbiddenException(
+            'Teachers can only access risk indicators for their assigned students',
+          );
         }
       } else {
-        throw new ForbiddenException('Teachers can only access risk indicators for their assigned students');
+        throw new ForbiddenException(
+          'Teachers can only access risk indicators for their assigned students',
+        );
       }
     }
 
