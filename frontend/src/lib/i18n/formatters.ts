@@ -1,7 +1,6 @@
 import type { Direction, Locale } from './types';
 
 const BENGALI_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-const ARABIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 
 /**
  * Converts Western digits (0-9) to Eastern Bengali digits (০-৯).
@@ -12,31 +11,22 @@ export function toBengaliDigits(input: number | string): string {
 }
 
 /**
- * Converts Western digits (0-9) to Arabic-Indic digits (٠-٩).
- */
-export function toArabicDigits(input: number | string): string {
-  const str = String(input);
-  return str.replace(/[0-9]/g, (digit) => ARABIC_DIGITS[Number(digit)] || digit);
-}
-
-/**
- * Formats digits according to the selected locale.
+ * Formats digits according to the selected locale (Bangla or English).
  */
 export function formatDigits(input: number | string, locale: Locale = 'bn'): string {
   if (locale === 'bn') return toBengaliDigits(input);
-  if (locale === 'ar') return toArabicDigits(input);
   return String(input);
 }
 
 /**
- * Determines text direction for layout (RTL for Arabic, LTR for Bengali and English).
+ * Layout direction is strictly LTR (Bangla and English).
  */
-export function isRtlLocale(locale: Locale): boolean {
-  return locale === 'ar';
+export function isRtlLocale(_locale: Locale): boolean {
+  return false;
 }
 
-export function getLocaleDirection(locale: Locale): Direction {
-  return isRtlLocale(locale) ? 'rtl' : 'ltr';
+export function getLocaleDirection(_locale: Locale): Direction {
+  return 'ltr';
 }
 
 /**
@@ -50,7 +40,7 @@ export function formatDhakaDate(
   const d = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(d.getTime())) return '';
 
-  const intlLocale = locale === 'bn' ? 'bn-BD' : locale === 'ar' ? 'ar-SA' : 'en-US';
+  const intlLocale = locale === 'bn' ? 'bn-BD' : 'en-US';
 
   const defaultOptions: Intl.DateTimeFormatOptions = {
     timeZone: 'Asia/Dhaka',
@@ -101,7 +91,7 @@ export function formatHijriDate(date: Date | string | number, locale: Locale = '
   const d = date instanceof Date ? date : new Date(date);
   if (Number.isNaN(d.getTime())) return '';
 
-  const intlLocale = locale === 'ar' ? 'ar-SA-u-ca-islamic-umalqura' : 'en-u-ca-islamic-umalqura';
+  const intlLocale = 'en-u-ca-islamic-umalqura';
 
   const formatter = new Intl.DateTimeFormat(intlLocale, {
     year: 'numeric',
@@ -133,9 +123,6 @@ export function formatBDT(amountInMinorUnits: number | bigint, locale: Locale = 
 
   if (locale === 'bn') {
     return `৳ ${toBengaliDigits(amountStr)}`;
-  }
-  if (locale === 'ar') {
-    return `${toArabicDigits(amountStr)} د.ب`;
   }
   return `BDT ${amountStr}`;
 }

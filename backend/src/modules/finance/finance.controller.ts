@@ -175,7 +175,7 @@ export class FinanceController {
   async getReceiptPdf(
     @Req() req: RequestWithPrincipal,
     @Param('id') id: string,
-    @Query('locale') locale: 'bn' | 'en' | 'ar' = 'bn',
+    @Query('locale') locale: 'bn' | 'en' = 'bn',
     @Res() res: Response,
   ) {
     const principal = req.user!;

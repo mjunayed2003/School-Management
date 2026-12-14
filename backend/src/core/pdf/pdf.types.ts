@@ -36,7 +36,7 @@ export interface PdfReportCardData {
   status: 'PASSED' | 'FAILED';
   verificationUrl: string;
   issueDate?: Date | string | undefined;
-  locale?: 'bn' | 'en' | 'ar' | undefined;
+  locale?: 'bn' | 'en' | undefined;
 }
 
 export interface PdfReceiptItem {
@@ -55,7 +55,7 @@ export interface PdfReceiptData {
   totalAmountPoisha: bigint | string | number;
   receivedBy: string;
   verificationUrl: string;
-  locale?: 'bn' | 'en' | 'ar' | undefined;
+  locale?: 'bn' | 'en' | undefined;
 }
 
 export interface PdfGenerationOptions {
@@ -89,5 +89,5 @@ export interface PdfPayslipData {
   netSalaryPoisha: bigint | string | number;
   paymentMethod: string;
   verificationUrl: string;
-  locale?: 'bn' | 'en' | 'ar' | undefined;
+  locale?: 'bn' | 'en' | undefined;
 }

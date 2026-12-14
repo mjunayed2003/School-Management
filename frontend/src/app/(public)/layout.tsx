@@ -51,16 +51,6 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
             >
               English
             </button>
-            <span className="text-slate-600">|</span>
-            <button
-              type="button"
-              onClick={() => setLocale('ar')}
-              className={`px-1.5 py-0.5 rounded transition-colors ${
-                locale === 'ar' ? 'bg-brand-primary text-white font-semibold' : 'hover:text-white'
-              }`}
-            >
-              العربية
-            </button>
           </div>
         </div>
       </div>

@@ -28,7 +28,6 @@ function sanitizeText(input: string | null | undefined): string {
 export class PdfService {
   private readonly fontDir: string;
   private cachedBengaliFontBytes: Buffer | null = null;
-  private cachedArabicFontBytes: Buffer | null = null;
 
   constructor(private readonly i18nService: I18nService) {
     this.fontDir = path.resolve(process.cwd(), 'backend', 'assets', 'fonts');
@@ -77,19 +76,8 @@ export class PdfService {
     return this.cachedBengaliFontBytes;
   }
 
-  private getArabicFontBytes(): Buffer {
-    if (!this.cachedArabicFontBytes) {
-      const p = path.join(this.fontDir, 'NotoNaskhArabic-Regular.ttf');
-      if (!fs.existsSync(p)) {
-        throw new Error(`Arabic font not found at: ${p}`);
-      }
-      this.cachedArabicFontBytes = fs.readFileSync(p);
-    }
-    return this.cachedArabicFontBytes;
-  }
-
   /**
-   * Generates a sample PDF containing complex Bangla conjuncts (যুক্তাক্ষর) and Arabic cursive text.
+   * Generates a sample PDF containing complex Bangla conjuncts (যুক্তাক্ষর).
    * Useful for verification, regression testing, and golden-image comparison.
    */
   async generateSampleComplexScriptPdf(options?: PdfGenerationOptions): Promise<Buffer> {
@@ -101,7 +89,6 @@ export class PdfService {
       doc.registerFontkit(fontkit);
 
       const bengaliFont = await doc.embedFont(this.getBengaliFontBytes());
-      const arabicFont = await doc.embedFont(this.getArabicFontBytes());
 
       const page = doc.addPage([595.28, 841.89]); // A4
       const { height } = page.getSize();
@@ -144,25 +131,6 @@ export class PdfService {
         font: bengaliFont,
         size: 12,
         color: rgb(0.3, 0.3, 0.3),
-      });
-
-      // Arabic text line
-      const arabicLine = 'المدرسة الذكية للتعليم الحديث والإسلامي - بسم الله الرحمن الرحيم';
-
-      page.drawText('২. আরবি লিপি পরীক্ষণ (Arabic Script):', {
-        x: 50,
-        y: height - 220,
-        font: bengaliFont,
-        size: 14,
-        color: rgb(0.2, 0.2, 0.2),
-      });
-
-      page.drawText(arabicLine, {
-        x: 50,
-        y: height - 250,
-        font: arabicFont,
-        size: 14,
-        color: rgb(0, 0, 0),
       });
 
       // Bangla digits test
@@ -241,7 +209,6 @@ export class PdfService {
       doc.registerFontkit(fontkit);
 
       const bengaliFont = await doc.embedFont(this.getBengaliFontBytes());
-      const arabicFont = await doc.embedFont(this.getArabicFontBytes());
 
       const page = doc.addPage([595.28, 841.89]); // A4
       const { width, height } = page.getSize();
@@ -284,18 +251,6 @@ export class PdfService {
         size: 11,
         color: rgb(0.3, 0.3, 0.3),
       });
-
-      // Optional Arabic name for madrasa
-      if (data.tenant.nameAr) {
-        const nameAr = sanitizeText(data.tenant.nameAr);
-        page.drawText(nameAr, {
-          x: textStartX,
-          y: y - 44,
-          font: arabicFont,
-          size: 11,
-          color: rgb(0.3, 0.3, 0.3),
-        });
-      }
 
       // Address & EIIN line
       const address = sanitizeText(data.tenant.address);
@@ -646,7 +601,6 @@ export class PdfService {
       doc.registerFontkit(fontkit);
 
       const bengaliFont = await doc.embedFont(this.getBengaliFontBytes());
-      const arabicFont = await doc.embedFont(this.getArabicFontBytes());
 
       const page = doc.addPage([595.28, 841.89]); // A4
       const { width, height } = page.getSize();
@@ -688,17 +642,6 @@ export class PdfService {
         size: 11,
         color: rgb(0.3, 0.3, 0.3),
       });
-
-      if (data.tenant.nameAr) {
-        const nameAr = sanitizeText(data.tenant.nameAr);
-        page.drawText(nameAr, {
-          x: textStartX,
-          y: y - 44,
-          font: arabicFont,
-          size: 11,
-          color: rgb(0.3, 0.3, 0.3),
-        });
-      }
 
       const address = sanitizeText(data.tenant.address);
       const eiin = data.tenant.eiin ? `EIIN: ${data.tenant.eiin}` : '';

@@ -342,10 +342,10 @@ describe('KG & Madrasa Frontend Screens & Security Controls', () => {
   });
 
   // ==========================================================================
-  // 4. RTL Rendering & Bilingual Arabic Inputs
+  // 4. Hifz Daily Entry Form & Hijri Date Conversion
   // ==========================================================================
-  describe('4. RTL Rendering & Bilingual Arabic Inputs', () => {
-    it('applies dir="rtl" on Arabic Surah input and remarks in HifzDailyEntryModal', () => {
+  describe('4. Hifz Daily Entry Form & Hijri Date Conversion', () => {
+    it('renders Bangla Surah input and Ustad remarks in HifzDailyEntryModal without Arabic RTL fields', () => {
       const mockSubmit = vi.fn();
       const mockClose = vi.fn();
 
@@ -359,13 +359,9 @@ describe('KG & Madrasa Frontend Screens & Security Controls', () => {
         />,
       );
 
-      // Arabic Surah input has dir="rtl"
-      const arabicSurahInput = screen.getByPlaceholderText('سورة البقرة');
-      expect(arabicSurahInput.getAttribute('dir')).toBe('rtl');
-
-      // Arabic Remarks textarea has dir="rtl"
-      const arabicRemarksInput = screen.getByPlaceholderText('تلاوة جيدة ومتقنة...');
-      expect(arabicRemarksInput.getAttribute('dir')).toBe('rtl');
+      expect(screen.getByPlaceholderText('আল-বাকারা')).toBeTruthy();
+      expect(screen.getByPlaceholderText('তাজবীদ ও মাখরাজ সঠিক, মনোযোগ ভালো...')).toBeTruthy();
+      expect(screen.queryByPlaceholderText('سورة البقرة')).toBeNull();
     });
 
     it('calculates and renders Tabular Hijri date correctly', () => {

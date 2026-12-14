@@ -3,7 +3,6 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import {
   toBengaliDigits,
-  toArabicDigits,
   formatDhakaDate,
   getDhakaDateIso,
   getDhakaMonthIso,
@@ -24,11 +23,11 @@ function TestI18nComponent() {
       <span data-testid="current-dir">{dir}</span>
       <span data-testid="current-locale">{locale}</span>
 
-      <button type="button" onClick={() => setLocale('ar')} data-testid="switch-to-ar">
-        Switch to Arabic
-      </button>
       <button type="button" onClick={() => setLocale('en')} data-testid="switch-to-en">
         Switch to English
+      </button>
+      <button type="button" onClick={() => setLocale('bn')} data-testid="switch-to-bn">
+        Switch to Bangla
       </button>
     </div>
   );
@@ -40,11 +39,6 @@ describe('i18n and RTL Rendering', () => {
       expect(toBengaliDigits(0)).toBe('০');
       expect(toBengaliDigits(1234567890)).toBe('১২৩৪৫৬৭৮৯০');
       expect(toBengaliDigits('Roll: 42')).toBe('Roll: ৪২');
-    });
-
-    it('accurately converts digits to Arabic numerals', () => {
-      expect(toArabicDigits(0)).toBe('٠');
-      expect(toArabicDigits(1234567890)).toBe('١٢٣٤٥٦٧٨٩٠');
     });
 
     it('formats dates in Asia/Dhaka time zone strictly', () => {
@@ -80,8 +74,7 @@ describe('i18n and RTL Rendering', () => {
       expect(formatBDT(-5000, 'bn')).toBe('৳ -৫০.০০');
     });
 
-    it('identifies RTL text direction correctly', () => {
-      expect(isRtlLocale('ar')).toBe(true);
+    it('enforces LTR text direction for Bangla and English', () => {
       expect(isRtlLocale('bn')).toBe(false);
       expect(isRtlLocale('en')).toBe(false);
     });
@@ -102,23 +95,23 @@ describe('i18n and RTL Rendering', () => {
       expect(screen.getByTestId('i18n-container').getAttribute('dir')).toBe('ltr');
     });
 
-    it('switches to Arabic with RTL direction and Arabic catalog', async () => {
+    it('switches cleanly between Bangla and English with LTR direction', async () => {
       render(
         <I18nProvider initialLocale="bn">
           <TestI18nComponent />
         </I18nProvider>,
       );
 
-      const switchBtn = screen.getByTestId('switch-to-ar');
+      const switchBtn = screen.getByTestId('switch-to-en');
       await act(async () => {
         switchBtn.click();
       });
 
-      expect(screen.getByTestId('app-title').textContent).toBe('الحرم الذكي');
-      expect(screen.getByTestId('formatted-number').textContent).toBe('١٢٣٤٥');
-      expect(screen.getByTestId('current-dir').textContent).toBe('rtl');
-      expect(screen.getByTestId('i18n-container').getAttribute('dir')).toBe('rtl');
-      expect(screen.getByTestId('current-locale').textContent).toBe('ar');
+      expect(screen.getByTestId('app-title').textContent).toBe('Smart Campus');
+      expect(screen.getByTestId('formatted-number').textContent).toBe('12345');
+      expect(screen.getByTestId('current-dir').textContent).toBe('ltr');
+      expect(screen.getByTestId('i18n-container').getAttribute('dir')).toBe('ltr');
+      expect(screen.getByTestId('current-locale').textContent).toBe('en');
     });
   });
 });

@@ -4,7 +4,6 @@ import React, { createContext, useContext, useState, useMemo, useEffect } from '
 import type { Direction, Locale, Translations } from './types';
 import bnTranslations from './locales/bn.json' with { type: 'json' };
 import enTranslations from './locales/en.json' with { type: 'json' };
-import arTranslations from './locales/ar.json' with { type: 'json' };
 import {
   formatBDT,
   formatDhakaDate,
@@ -16,7 +15,6 @@ import {
 const CATALOGS: Record<Locale, Translations> = {
   bn: bnTranslations as unknown as Translations,
   en: enTranslations as unknown as Translations,
-  ar: arTranslations as unknown as Translations,
 };
 
 interface I18nContextValue {
@@ -55,7 +53,7 @@ export function I18nProvider({
   useEffect(() => {
     if (typeof document !== 'undefined') {
       const match = document.cookie.match(/(?:^|;\s*)app_locale=([^;]+)/);
-      if (match && (match[1] === 'bn' || match[1] === 'en' || match[1] === 'ar')) {
+      if (match && (match[1] === 'bn' || match[1] === 'en')) {
         setLocaleState(match[1] as Locale);
       }
     }

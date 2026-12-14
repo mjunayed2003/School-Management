@@ -42,14 +42,6 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: 'Noto Naskh Arabic';
-  src: url('/fonts/NotoNaskhArabic-Regular.ttf') format('truetype');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
   --foreground-rgb: 15, 23, 42;
   --background-rgb: 248, 249, 251;

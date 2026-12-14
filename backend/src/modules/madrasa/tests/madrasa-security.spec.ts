@@ -4,7 +4,6 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 import { MadrasaHifzService } from '../services/madrasa-hifz.service.js';
 import { HostelService } from '../services/hostel.service.js';
 import { MadrasaReportService } from '../services/madrasa-report.service.js';
-import { ArabicTextUtil } from '../utils/arabic-text.util.js';
 import { I18nService } from '../../../core/i18n/i18n.service.js';
 import { FieldEncryptionService } from '../../../core/security/field-encryption/field-encryption.service.js';
 import { wrapSecret } from '../../../core/config/secret.js';
@@ -547,42 +546,13 @@ describe('Madrasa & Hostel Safeguarding & Security Test Suite', () => {
 
       expect(halaqa.nameAr).toBe(arabicNameWithDiacritics);
       expect(halaqa.nameBn).toBe(banglaName);
-
-      // Verify diacritics are NOT stripped in storage
-      expect(halaqa.nameAr).toContain('\u0651'); // Shadda
-      expect(halaqa.nameAr).toContain('\u0650'); // Kasra
-      expect(halaqa.nameAr).toContain('\u064E'); // Fatha
-    });
-
-    it('ArabicTextUtil normalizes Arabic text while strictly retaining diacritics', () => {
-      const rawWithTashkeel = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
-      const normalized = ArabicTextUtil.normalizePreservingDiacritics(rawWithTashkeel);
-
-      expect(normalized).toBe(rawWithTashkeel.normalize('NFC'));
-      expect(normalized).toContain('\u0651'); // Shadda preserved
-      expect(normalized).toContain('\u0670'); // Dagger Alif preserved
-      expect(normalized).toContain('\u0650'); // Kasra preserved
-
-      // Search index folds and removes Harakat for search queries ONLY
-      const searchKey = ArabicTextUtil.normalizeForSearchIndex(rawWithTashkeel);
-      expect(searchKey).not.toContain('\u0651');
-      expect(searchKey).not.toContain('\u0650');
-      expect(searchKey).toContain('الله');
-    });
-
-    it('wraps Arabic strings in Unicode RTL directional markers for safe BiDi display', () => {
-      const arabicTitle = 'سورة البقرة';
-      const wrapped = ArabicTextUtil.wrapRtlSafe(arabicTitle);
-
-      expect(wrapped.startsWith('\u2067')).toBe(true); // RLI
-      expect(wrapped.endsWith('\u2069')).toBe(true); // PDI
     });
   });
 
   // =========================================================================
-  // 2. Arabic PDF Rendering with Embedded Fonts
+  // 2. Sanad-e-Hifz PDF Rendering with Embedded Bengali Font
   // =========================================================================
-  describe('Arabic PDF Rendering with Embedded Fonts', () => {
+  describe('Sanad-e-Hifz PDF Rendering with Embedded Bengali Font', () => {
     it('generates bilingual Sanad-e-Hifz PDF with embedded fonts and QR code', async () => {
       // 1. Create milestone
       const milestone = await hifzService.recordMilestone(
@@ -613,18 +583,18 @@ describe('Madrasa & Hostel Safeguarding & Security Test Suite', () => {
   // 3. Hijri Calendar Conversion Known Dates
   // =========================================================================
   describe('Hijri Calendar Tabular Conversion', () => {
-    it('converts known Gregorian date to accurate Hijri representation in Bangla and Arabic', () => {
+    it('converts known Gregorian date to accurate Hijri representation in Bangla and English', () => {
       // 18 February 2026 corresponds to 1 Ramadan 1447 AH
       const hijriDate = reportService.getHijriDate(new Date('2026-02-18T00:00:00.000Z'));
 
       expect(hijriDate.year).toBe(1447);
       expect(hijriDate.month).toBe(9); // Ramadan
-      expect(hijriDate.monthNameAr).toBe('رمضان');
+      expect(hijriDate.monthNameEn).toBe('Ramadan');
       expect(hijriDate.monthNameBn).toBe('রমজান');
       expect(hijriDate.formattedBn).toContain('রমজান');
       expect(hijriDate.formattedBn).toContain('১৪৪৭');
-      expect(hijriDate.formattedAr).toContain('رمضان');
-      expect(hijriDate.formattedAr).toContain('١٤٤٧');
+      expect(hijriDate.formattedEn).toContain('Ramadan');
+      expect(hijriDate.formattedEn).toContain('1447');
     });
   });
 
@@ -953,18 +923,6 @@ describe('Madrasa & Hostel Safeguarding & Security Test Suite', () => {
   // 9. Adversarial Review Regression Tests
   // =========================================================================
   describe('Phase 2 Adversarial Review Regression Tests', () => {
-    it('strips bidirectional override characters and zero-width spaces from Arabic text', () => {
-      // Test with Right-To-Left Override (\u202E), zero-width space (\u200B), and soft hyphen (\u00AD)
-      const maliciousInput = 'طالب\u202E\u200B\uFEFFالعلم\u00AD';
-      const sanitized = ArabicTextUtil.normalizePreservingDiacritics(maliciousInput);
-
-      expect(sanitized).toBe('طالبالعلم');
-      expect(sanitized).not.toContain('\u202E');
-      expect(sanitized).not.toContain('\u200B');
-      expect(sanitized).not.toContain('\uFEFF');
-      expect(sanitized).not.toContain('\u00AD');
-    });
-
     it('enforces guardian linkage on hostel outpass creation and blocks unauthorized roles', async () => {
       // Unlinked guardian attempts to create outpass for STUDENT_1
       await expect(

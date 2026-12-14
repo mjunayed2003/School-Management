@@ -9,13 +9,11 @@ import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { getPlatformPublicOrigin } from '../../../core/tenancy/tenant-resolver.service.js';
 import { I18nService } from '../../../core/i18n/i18n.service.js';
 import type { StudentsPublicService } from '../../students/students.public-api.js';
-import { ArabicTextUtil } from '../utils/arabic-text.util.js';
 
 @Injectable()
 export class MadrasaReportService {
   private readonly fontDir: string;
   private cachedBengaliFontBytes: Buffer | null = null;
-  private cachedArabicFontBytes: Buffer | null = null;
 
   constructor(
     @Inject(TenantDbService)
@@ -77,22 +75,6 @@ export class MadrasaReportService {
     return this.cachedBengaliFontBytes;
   }
 
-  private getArabicFontBytes(): Buffer | null {
-    if (!this.cachedArabicFontBytes) {
-      const candidates = [
-        path.join(this.fontDir, 'NotoNaskhArabic-Regular.ttf'),
-        path.join(this.fontDir, 'NotoNaskhArabic-VariableFont_wght.ttf'),
-      ];
-      for (const p of candidates) {
-        if (fs.existsSync(p)) {
-          this.cachedArabicFontBytes = fs.readFileSync(p);
-          break;
-        }
-      }
-    }
-    return this.cachedArabicFontBytes;
-  }
-
   /**
    * Converts a Gregorian date to Hijri calendar representation using the core i18n helper.
    */
@@ -101,8 +83,8 @@ export class MadrasaReportService {
   }
 
   /**
-   * Generates a bilingual (Arabic and Bangla) Sanad-e-Hifz (Quran Memorization Completion Certificate)
-   * with embedded Arabic & Bengali fonts, Hijri & Gregorian dates, and verification QR code.
+   * Generates a bilingual (Bangla & English) Sanad-e-Hifz (Quran Memorization Completion Certificate)
+   * with embedded Bengali font, Hijri & Gregorian dates, and verification QR code.
    */
   async generateHifzSanadPdf(
     tenantId: string,
@@ -127,16 +109,12 @@ export class MadrasaReportService {
     const pdfDoc = await PDFDocument.create();
     pdfDoc.registerFontkit(fontkit);
 
-    const arabicBytes = this.getArabicFontBytes();
     const bengaliBytes = this.getBengaliFontBytes();
 
-    if (!arabicBytes || !bengaliBytes) {
-      throw new BadRequestException(
-        'Arabic or Bengali typography font files are missing on server',
-      );
+    if (!bengaliBytes) {
+      throw new BadRequestException('Bengali typography font file is missing on server');
     }
 
-    const arabicFont = await pdfDoc.embedFont(arabicBytes);
     const bengaliFont = await pdfDoc.embedFont(bengaliBytes);
 
     // Landscape A4 certificate
@@ -163,80 +141,66 @@ export class MadrasaReportService {
       borderWidth: 1.5,
     });
 
-    // 2. Arabic Header: Bismillah with Harakat preserved
-    const bismillahText = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
-    page.drawText(bismillahText, {
-      x: width / 2 - 130,
+    // 2. Header (Bangla & English)
+    page.drawText('বিসমিল্লাহির রাহমানির রাহিম', {
+      x: width / 2 - 110,
       y: height - 85,
-      size: 18,
-      font: arabicFont,
+      size: 16,
+      font: bengaliFont,
       color: rgb(0.12, 0.45, 0.28),
     });
 
-    // 3. Title: Sanad-e-Hifzul Quran (Arabic & Bangla)
-    const arabicTitle = 'شَهَادَةُ حِفْظِ الْقُرْآنِ الْكَرِيمِ';
-    page.drawText(arabicTitle, {
-      x: width / 2 - 150,
-      y: height - 130,
+    // 3. Title: Sanad-e-Hifzul Quran (Bangla & English)
+    const banglaTitle = 'হিফজুল কুরআন সমাপন সনদপত্র';
+    page.drawText(banglaTitle, {
+      x: width / 2 - 140,
+      y: height - 135,
       size: 22,
-      font: arabicFont,
+      font: bengaliFont,
       color: rgb(0.1, 0.2, 0.1),
     });
 
-    const banglaTitle = 'হিফজুল কুরআন সমাপন সনদপত্র';
-    page.drawText(banglaTitle, {
-      x: width / 2 - 100,
-      y: height - 160,
-      size: 14,
+    page.drawText('SANAD-E-HIFZUL QURAN CERTIFICATE', {
+      x: width / 2 - 145,
+      y: height - 165,
+      size: 13,
       font: bengaliFont,
       color: rgb(0.4, 0.35, 0.2),
     });
 
     // 4. Student Name & Congratulations
-    const studentNameAr = ArabicTextUtil.normalizePreservingDiacritics(
-      (student as { nameAr?: string }).nameAr || 'مُحَمَّد عَبْدُ ٱللَّٰه',
-    );
     const studentNameBn = student.nameBn || student.nameEn;
 
-    page.drawText(`هٰذِهِ شَهَادَةٌ لِلطَّالِبِ: ${studentNameAr}`, {
-      x: width / 2 - 140,
-      y: height - 215,
+    page.drawText(`শিক্ষার্থীর নাম: ${studentNameBn}`, {
+      x: width / 2 - 130,
+      y: height - 225,
       size: 16,
-      font: arabicFont,
+      font: bengaliFont,
       color: rgb(0.12, 0.35, 0.2),
     });
 
-    page.drawText(`শিক্ষার্থীর নাম: ${studentNameBn}`, {
+    page.drawText(`Student Name: ${student.nameEn}`, {
       x: width / 2 - 110,
-      y: height - 245,
-      size: 13,
+      y: height - 255,
+      size: 12,
       font: bengaliFont,
-      color: rgb(0.2, 0.2, 0.2),
+      color: rgb(0.25, 0.25, 0.25),
     });
 
     // 5. Certification Body
-    const certTextAr = 'قَدْ أَتَمَّ حِفْظَ كِتَابِ ٱللَّهِ تَعَالَى كَامِلاً بِالتَّجْوِيدِ وَالإِتْقَانِ عَلَى رِوَايَةِ حَفْصٍ عَنْ عَاصِمٍ';
-    page.drawText(certTextAr, {
-      x: width / 2 - 250,
-      y: height - 290,
-      size: 13,
-      font: arabicFont,
-      color: rgb(0.2, 0.2, 0.2),
-    });
-
     const certTextBn =
       'সফলভাবে পবিত্র কুরআনে কারিমের ৩০ পারা তাজবিদ ও নির্ভরযোগ্য উচ্চারণের সাথে মুখস্থ সম্পন্ন করেছেন।';
     page.drawText(certTextBn, {
       x: width / 2 - 260,
-      y: height - 320,
-      size: 11,
+      y: height - 305,
+      size: 12,
       font: bengaliFont,
-      color: rgb(0.3, 0.3, 0.3),
+      color: rgb(0.25, 0.25, 0.25),
     });
 
     // 6. Hijri & Gregorian Dates
     const hijri = this.getHijriDate(milestone.completionDate);
-    const dateLine = `তারিখ: ${milestone.completionDate.toISOString().split('T')[0]} খ্রি.  |  ${hijri.formattedBn}  |  ${hijri.formattedAr}`;
+    const dateLine = `তারিখ: ${milestone.completionDate.toISOString().split('T')[0]} খ্রি.  |  ${hijri.formattedBn}  |  ${hijri.formattedEn}`;
 
     page.drawText(dateLine, {
       x: width / 2 - 200,

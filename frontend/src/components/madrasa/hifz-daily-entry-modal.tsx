@@ -50,23 +50,23 @@ function getQualityOptions(
   return [
     {
       value: 'MUMTAZ',
-      label: bi('ممتاز - Mumtaz (Excellent)', 'ممتاز - ممتاز (Mumtaz / চমৎকার)'),
+      label: bi('Mumtaz (Excellent)', 'মুমতাজ (চমৎকার)'),
     },
     {
       value: 'JAYYID_JIDDAN',
-      label: bi('جيد جداً - Jayyid Jiddan (Very Good)', 'جيد جداً - উত্তম (Jayyid Jiddan)'),
+      label: bi('Jayyid Jiddan (Very Good)', 'জায়্যিদ জিদ্দান (উত্তম)'),
     },
     {
       value: 'JAYYID',
-      label: bi('جيد - Jayyid (Good)', 'جيد - ভালো (Jayyid)'),
+      label: bi('Jayyid (Good)', 'জায়্যিদ (ভালো)'),
     },
     {
       value: 'MAQBOOL',
-      label: bi('مقبول - Maqbool (Acceptable)', 'مقبول - গ্রহণযোগ্য (Maqbool)'),
+      label: bi('Maqbool (Acceptable)', 'মাকবুল (গ্রহণযোগ্য)'),
     },
     {
       value: 'DAIF',
-      label: bi('ضعيف - Daif (Weak / Needs Revision)', 'ضعيف - দুর্বল (Daif / পুনরাবৃত্তি প্রয়োজন)'),
+      label: bi('Daif (Weak / Needs Revision)', 'দাঈফ (দুর্বল / পুনরাবৃত্তি প্রয়োজন)'),
     },
   ];
 }
@@ -83,10 +83,7 @@ export function HifzDailyEntryModal({
   const { bi } = useDashboardI18n();
   const resolvedHalaqaName =
     halaqaName ??
-    bi(
-      'Hifz Halaqa 1 (Ustad Maulana Abdur Rahman)',
-      'হিফজ হালকা ১ (উস্তাদ মাওলানা আব্দুর রহমান)',
-    );
+    bi('Hifz Halaqa 1 (Ustad Maulana Abdur Rahman)', 'হিফজ হালকা ১ (উস্তাদ মাওলানা আব্দুর রহমান)');
   const qualityOptions = getQualityOptions(bi);
 
   const [recordDate, setRecordDate] = useState(
@@ -97,7 +94,6 @@ export function HifzDailyEntryModal({
   const [sabaqSurah, setSabaqSurah] = useState(
     () => initialData?.sabaqSurah || bi('Al-Baqarah', 'আল-বাকারা'),
   );
-  const [sabaqSurahAr, setSabaqSurahAr] = useState(initialData?.sabaqSurahAr || 'سورة البقرة');
   const [sabaqAyahStart, setSabaqAyahStart] = useState(initialData?.sabaqAyahStart || 1);
   const [sabaqAyahEnd, setSabaqAyahEnd] = useState(initialData?.sabaqAyahEnd || 15);
   const [sabaqRating, setSabaqRating] = useState<HifzQuality>(initialData?.sabaqRating || 'MUMTAZ');
@@ -124,9 +120,6 @@ export function HifzDailyEntryModal({
         'মাখরাজ ও গুন্নাহ চমৎকার, তাজবীদ নিয়ম মেনে পড়েছে।',
       ),
   );
-  const [remarksAr, setRemarksAr] = useState(
-    initialData?.remarksAr || 'تلاوة ممتازة مع مراعاة قواعد التجويد',
-  );
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,7 +135,6 @@ export function HifzDailyEntryModal({
         recordDate,
         sabaqPara: Number(sabaqPara),
         sabaqSurah,
-        sabaqSurahAr,
         sabaqAyahStart: Number(sabaqAyahStart),
         sabaqAyahEnd: Number(sabaqAyahEnd),
         sabaqRating,
@@ -152,7 +144,6 @@ export function HifzDailyEntryModal({
         manzilPara: Number(manzilPara),
         manzilRating,
         remarksBn,
-        remarksAr,
       });
       onClose();
     } catch (err: unknown) {
@@ -218,7 +209,7 @@ export function HifzDailyEntryModal({
               </h4>
             </div>
             <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-              الدرس الجديد
+              Sabaq
             </span>
           </div>
 
@@ -241,19 +232,6 @@ export function HifzDailyEntryModal({
                 onChange={(e) => setSabaqSurah(e.target.value)}
                 placeholder={bi('Al-Baqarah', 'আল-বাকারা')}
                 required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                اسم السورة (العربية)
-              </label>
-              <input
-                type="text"
-                dir="rtl"
-                value={sabaqSurahAr}
-                onChange={(e) => setSabaqSurahAr(e.target.value)}
-                placeholder="سورة البقرة"
-                className="w-full text-right px-3 py-2 text-sm font-arabic border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               />
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -296,11 +274,14 @@ export function HifzDailyEntryModal({
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
               <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                {bi('2. Sabqi (Recent Revision)', '২. ছবকী / সাম্প্রতিক রিভিশন (Sabqi - Recent Revision)')}
+                {bi(
+                  '2. Sabqi (Recent Revision)',
+                  '২. ছবকী / সাম্প্রতিক রিভিশন (Sabqi - Recent Revision)',
+                )}
               </h4>
             </div>
             <span className="text-[11px] font-mono text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
-              المراجعة القريبة
+              Sabqi
             </span>
           </div>
 
@@ -349,7 +330,7 @@ export function HifzDailyEntryModal({
               </h4>
             </div>
             <span className="text-[11px] font-mono text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
-              المراجعة البعيدة
+              Manzil
             </span>
           </div>
 
@@ -377,33 +358,18 @@ export function HifzDailyEntryModal({
           </div>
         </div>
 
-        {/* 4. Bilingual Remarks (English/Bangla & Arabic with RTL) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <Textarea
-              label={bi("Ustad's Remarks", 'উস্তাদের মন্তব্য (বাংলা)')}
-              value={remarksBn}
-              onChange={(e) => setRemarksBn(e.target.value)}
-              rows={2}
-              placeholder={bi(
-                'Accurate Tajweed and Makhraj, good focus...',
-                'তাজবীদ ও মাখরাজ সঠিক, মনোযোগ ভালো...',
-              )}
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1 text-right">
-              ملاحظات الأستاذ (العربية)
-            </label>
-            <textarea
-              dir="rtl"
-              value={remarksAr}
-              onChange={(e) => setRemarksAr(e.target.value)}
-              rows={2}
-              placeholder="تلاوة جيدة ومتقنة..."
-              className="w-full text-right px-3 py-2 text-sm font-arabic border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-            />
-          </div>
+        {/* 4. Ustad Remarks */}
+        <div>
+          <Textarea
+            label={bi("Ustad's Remarks", 'উস্তাদের মন্তব্য (বাংলা)')}
+            value={remarksBn}
+            onChange={(e) => setRemarksBn(e.target.value)}
+            rows={2}
+            placeholder={bi(
+              'Accurate Tajweed and Makhraj, good focus...',
+              'তাজবীদ ও মাখরাজ সঠিক, মনোযোগ ভালো...',
+            )}
+          />
         </div>
 
         {/* Modal Buttons */}

@@ -5,7 +5,6 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 import type { StudentsPublicService } from '../../students/students.public-api.js';
 import type { GuardiansPublicService } from '../../guardians/guardians.public-api.js';
 import { CertificatesService } from '../../certificates/services/certificates.service.js';
-import { ArabicTextUtil } from '../utils/arabic-text.util.js';
 import type {
   CreateHalaqaDto,
   EnrollHalaqaStudentDto,
@@ -48,7 +47,7 @@ export class MadrasaHifzService {
     principal: AuthenticatedPrincipal,
   ): Promise<HalaqaDetail> {
     const nameBn = dto.nameBn.trim();
-    const nameAr = ArabicTextUtil.normalizePreservingDiacritics(dto.nameAr);
+    const nameAr = dto.nameAr.trim();
     const nameEn = dto.nameEn.trim();
 
     return this.tenantDb.run(tenantId, async (tx) => {
@@ -61,9 +60,7 @@ export class MadrasaHifzService {
           halaqaType: dto.halaqaType || 'HIFZ',
           ustadId: dto.ustadId,
           academicYearId: dto.academicYearId ?? null,
-          description: dto.description
-            ? ArabicTextUtil.normalizePreservingDiacritics(dto.description)
-            : null,
+          description: dto.description ? dto.description.trim() : null,
           isActive: true,
         },
       });
@@ -114,14 +111,11 @@ export class MadrasaHifzService {
 
       const updateData: Record<string, unknown> = {};
       if (dto.nameBn !== undefined) updateData.nameBn = dto.nameBn.trim();
-      if (dto.nameAr !== undefined)
-        updateData.nameAr = ArabicTextUtil.normalizePreservingDiacritics(dto.nameAr);
+      if (dto.nameAr !== undefined) updateData.nameAr = dto.nameAr.trim();
       if (dto.nameEn !== undefined) updateData.nameEn = dto.nameEn.trim();
       if (dto.ustadId !== undefined) updateData.ustadId = dto.ustadId;
       if (dto.description !== undefined) {
-        updateData.description = dto.description
-          ? ArabicTextUtil.normalizePreservingDiacritics(dto.description)
-          : null;
+        updateData.description = dto.description ? dto.description.trim() : null;
       }
       if (dto.isActive !== undefined) updateData.isActive = dto.isActive;
 
@@ -286,9 +280,7 @@ export class MadrasaHifzService {
         throw new ForbiddenException('Access denied: Ustad is not assigned to this halaqa');
       }
 
-      const remarksNormalized = dto.teacherRemarks
-        ? ArabicTextUtil.normalizePreservingDiacritics(dto.teacherRemarks)
-        : null;
+      const remarksNormalized = dto.teacherRemarks ? dto.teacherRemarks.trim() : null;
 
       const recordDate = new Date(`${dto.recordDate}T00:00:00.000Z`);
 
@@ -556,9 +548,7 @@ export class MadrasaHifzService {
       return {
         studentId,
         studentNameBn: student.nameBn || student.nameEn,
-        studentNameAr: ArabicTextUtil.wrapRtlSafe(
-          (student as { nameAr?: string }).nameAr || student.nameBn,
-        ),
+        studentNameAr: ((student as { nameAr?: string }).nameAr || student.nameBn).trim(),
         currentPara,
         totalParasMemorized: memorizedParas.size,
         lastRecordDate: latestRecord ? latestRecord.recordDate.toISOString().split('T')[0] : null,
@@ -660,9 +650,7 @@ export class MadrasaHifzService {
         studentSummaries.push({
           studentId: e.studentId,
           studentNameBn: student?.nameBn || student?.nameEn || 'শিক্ষার্থী',
-          studentNameAr: ArabicTextUtil.wrapRtlSafe(
-            (student as { nameAr?: string })?.nameAr || student?.nameBn || '',
-          ),
+          studentNameAr: ((student as { nameAr?: string })?.nameAr || student?.nameBn || '').trim(),
           currentPara: record?.sabaqPara ?? 1,
           todaySabaqRating: record?.sabaqRating ?? null,
           needsAttention: !record || record.sabaqRating === 'DAIF',
@@ -677,7 +665,7 @@ export class MadrasaHifzService {
       return {
         halaqaId,
         halaqaNameBn: halaqa.nameBn,
-        halaqaNameAr: ArabicTextUtil.wrapRtlSafe(halaqa.nameAr),
+        halaqaNameAr: halaqa.nameAr.trim(),
         ustadId: halaqa.ustadId,
         totalStudents,
         recordedTodayCount,
@@ -735,7 +723,7 @@ export class MadrasaHifzService {
           ustadId: principal.userId ?? 'system',
           certified,
           certificateId,
-          notes: dto.notes ? ArabicTextUtil.normalizePreservingDiacritics(dto.notes) : null,
+          notes: dto.notes ? dto.notes.trim() : null,
         },
       });
 

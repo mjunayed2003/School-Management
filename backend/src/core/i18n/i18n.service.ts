@@ -1,12 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { arCatalog } from './catalogs/ar.js';
 import { bnCatalog } from './catalogs/bn.js';
 import { enCatalog } from './catalogs/en.js';
 
-export type SupportedLocale = 'bn' | 'en' | 'ar';
+export type SupportedLocale = 'bn' | 'en';
 
 export const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
-export const ARABIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
 
 export const BANGLA_GREGORIAN_MONTHS = [
   'জানুয়ারি',
@@ -23,34 +21,19 @@ export const BANGLA_GREGORIAN_MONTHS = [
   'ডিসেম্বর',
 ];
 
-export const ARABIC_GREGORIAN_MONTHS = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
-
 export const HIJRI_MONTHS = [
-  { bn: 'মুহররম', ar: 'محرم', en: 'Muharram' },
-  { bn: 'সফর', ar: 'صفر', en: 'Safar' },
-  { bn: 'রবিউল আউয়াল', ar: 'ربيع الأول', en: "Rabi' al-Awwal" },
-  { bn: 'রবিউস সানি', ar: 'ربيع الثاني', en: "Rabi' al-Thani" },
-  { bn: 'জমাদিউল আউয়াল', ar: 'جمادى الأولى', en: 'Jumada al-Awwal' },
-  { bn: 'জমাদিউস সানি', ar: 'جمادى الآخرة', en: 'Jumada al-Thani' },
-  { bn: 'রজব', ar: 'رجب', en: 'Rajab' },
-  { bn: 'শাবান', ar: 'شعبان', en: "Sha'ban" },
-  { bn: 'রমজান', ar: 'رمضان', en: 'Ramadan' },
-  { bn: 'শাওয়াল', ar: 'شوال', en: 'Shawwal' },
-  { bn: 'জিলকদ', ar: 'ذو القعدة', en: "Dhu al-Qi'dah" },
-  { bn: 'জিলহজ', ar: 'ذو الحجة', en: 'Dhu al-Hijjah' },
+  { bn: 'মুহররম', en: 'Muharram' },
+  { bn: 'সফর', en: 'Safar' },
+  { bn: 'রবিউল আউয়াল', en: "Rabi' al-Awwal" },
+  { bn: 'রবিউস সানি', en: "Rabi' al-Thani" },
+  { bn: 'জমাদিউল আউয়াল', en: 'Jumada al-Awwal' },
+  { bn: 'জমাদিউস সানি', en: 'Jumada al-Thani' },
+  { bn: 'রজব', en: 'Rajab' },
+  { bn: 'শাবান', en: "Sha'ban" },
+  { bn: 'রমজান', en: 'Ramadan' },
+  { bn: 'শাওয়াল', en: 'Shawwal' },
+  { bn: 'জিলকদ', en: "Dhu al-Qi'dah" },
+  { bn: 'জিলহজ', en: 'Dhu al-Hijjah' },
 ];
 
 @Injectable()
@@ -58,7 +41,6 @@ export class I18nService {
   private readonly catalogs = {
     bn: bnCatalog,
     en: enCatalog,
-    ar: arCatalog,
   };
 
   /**
@@ -68,16 +50,16 @@ export class I18nService {
     const catalog = this.catalogs[locale] || this.catalogs.bn;
     const parts = key.split('.');
 
-    let current: any = catalog;
+    let current: unknown = catalog;
     for (const part of parts) {
       if (current && typeof current === 'object' && part in current) {
-        current = current[part];
+        current = (current as Record<string, unknown>)[part];
       } else {
         // Fall back to English
-        let fallback: any = this.catalogs.en;
+        let fallback: unknown = this.catalogs.en;
         for (const fbPart of parts) {
           if (fallback && typeof fallback === 'object' && fbPart in fallback) {
-            fallback = fallback[fbPart];
+            fallback = (fallback as Record<string, unknown>)[fbPart];
           } else {
             return key;
           }
@@ -107,15 +89,7 @@ export class I18nService {
   }
 
   /**
-   * Converts Western Arabic digits (0-9) to Eastern Arabic digits (٠-٩).
-   */
-  toArabicDigits(input: number | string | bigint): string {
-    const str = input.toString();
-    return str.replace(/\d/g, (d) => ARABIC_DIGITS[parseInt(d, 10)] ?? d);
-  }
-
-  /**
-   * Converts Bangla digits (০-৯) to Western Arabic digits (0-9).
+   * Converts Bangla digits (০-৯) to Western digits (0-9).
    */
   fromBanglaDigits(input: string): string {
     return input.replace(/[০-৯]/g, (d) => {
@@ -196,18 +170,6 @@ export class I18nService {
       return `${bnDay} ${bnMonth} ${bnYear}`;
     }
 
-    if (locale === 'ar') {
-      const arDay = this.toArabicDigits(day);
-      const arYear = this.toArabicDigits(year);
-      const arMonth = ARABIC_GREGORIAN_MONTHS[monthIdx];
-
-      if (format === 'short') {
-        const arMonthNum = this.toArabicDigits((monthIdx + 1).toString().padStart(2, '0'));
-        return `${arDay}/${arMonthNum}/${arYear}`;
-      }
-      return `${arDay} ${arMonth} ${arYear}`;
-    }
-
     // Default 'en'
     const enMonthNames = [
       'Jan',
@@ -238,10 +200,9 @@ export class I18nService {
     month: number;
     day: number;
     monthNameBn: string;
-    monthNameAr: string;
     monthNameEn: string;
     formattedBn: string;
-    formattedAr: string;
+    formattedEn: string;
   } {
     const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
 
@@ -285,22 +246,20 @@ export class I18nService {
 
     const monthMeta = HIJRI_MONTHS[hijriMonth - 1] ?? {
       bn: 'অজানা',
-      ar: 'غير معروف',
       en: 'Unknown',
     };
 
     const formattedBn = `${this.toBanglaDigits(hijriDay)} ${monthMeta.bn} ${this.toBanglaDigits(hijriYear)} হিজরি`;
-    const formattedAr = `${this.toArabicDigits(hijriDay)} ${monthMeta.ar} ${this.toArabicDigits(hijriYear)} هـ`;
+    const formattedEn = `${hijriDay} ${monthMeta.en} ${hijriYear} AH`;
 
     return {
       year: hijriYear,
       month: hijriMonth,
       day: hijriDay,
       monthNameBn: monthMeta.bn,
-      monthNameAr: monthMeta.ar,
       monthNameEn: monthMeta.en,
       formattedBn,
-      formattedAr,
+      formattedEn,
     };
   }
 }

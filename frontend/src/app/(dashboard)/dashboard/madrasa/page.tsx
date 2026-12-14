@@ -50,8 +50,11 @@ export default function MadrasaDashboardHubPage() {
             <h1 className="text-xl sm:text-2xl font-black">
               {bi('Madrasa, Hifz & Student Hostel', 'মাদরাসা, হিফজ ও ছাত্রাবাস (Madrasa & Tahfeez)')}
             </h1>
-            <p className="text-xs sm:text-sm text-emerald-200 mt-1 font-arabic" dir="rtl">
-              إدارة حلقات تحفيظ القرآن الكريم والمهجع الطلابي
+            <p className="text-xs sm:text-sm text-emerald-200 mt-1">
+              {bi(
+                'Hifzul Quran Halqa & Residential Student Hostel Management',
+                'হিফজুল কুরআন হালকা ও আবাসিক ছাত্রাবাস ব্যবস্থাপনা',
+              )}
             </p>
           </div>
         </div>
@@ -66,8 +69,8 @@ export default function MadrasaDashboardHubPage() {
         <div>
           <p className="font-bold">
             {bi(
-              'Bilingual Arabic/Bangla & Hijri Calendar Support:',
-              'দ্বিভাষিক আরবি/বাংলা ও হিজরি ক্যালেন্ডার সমর্থন:',
+              'Bangla/English & Hijri Calendar Support:',
+              'বাংলা/ইংরেজি ও হিজরি ক্যালেন্ডার সমর্থন:',
             )}
           </p>
           <p className="text-emerald-800 mt-0.5">

@@ -78,11 +78,10 @@ describe('PDF Generation Service & Complex Script Rendering (backend/src/core/pd
       expect(parsedText.total).toBe(1);
       expect(parsedText.text.length).toBeGreaterThan(0);
 
-      // Verify page content contains preserved Bangla and Arabic text elements
+      // Verify page content contains preserved Bangla text elements
       expect(parsedText.text).toContain('বাংলা');
       expect(parsedText.text).toContain('পরী');
       expect(parsedText.text).toContain('1234567890');
-      expect(parsedText.text).toContain('اǄرحمن');
     });
 
     it('performs golden snapshot comparison on PDF document characteristics', async () => {
@@ -174,7 +173,7 @@ describe('PDF Generation Service & Complex Script Rendering (backend/src/core/pd
       const buffer = await pdfService.generateReportCardPdf(reportData);
 
       expect(buffer).toBeDefined();
-      expect(buffer.length).toBeGreaterThan(100000); // Fonts + QR code
+      expect(buffer.length).toBeGreaterThan(50000); // Bengali font + QR code
 
       const pdfStr = buffer.toString('binary');
       // Verifies QR code image XObject exists in PDF

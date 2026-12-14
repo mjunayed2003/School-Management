@@ -1,7 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { TenantDbService } from '../../core/database/tenant-db.service.js';
 import { I18nService } from '../../core/i18n/i18n.service.js';
-import { ArabicTextUtil } from './utils/arabic-text.util.js';
 
 @Injectable()
 export class MadrasaPublicApi {
@@ -95,12 +94,5 @@ export class MadrasaPublicApi {
    */
   getHijriDate(date: Date | string) {
     return this.i18nService.gregorianToHijri(date);
-  }
-
-  /**
-   * Normalizes Arabic text while preserving diacritics.
-   */
-  normalizeArabic(text: string) {
-    return ArabicTextUtil.normalizePreservingDiacritics(text);
   }
 }

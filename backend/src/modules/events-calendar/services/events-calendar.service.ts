@@ -576,10 +576,9 @@ export class EventsCalendarService {
       month: hijri.month,
       year: hijri.year,
       monthNameBn: hijri.monthNameBn,
-      monthNameAr: hijri.monthNameAr,
       monthNameEn: hijri.monthNameEn,
       formattedBn: hijri.formattedBn,
-      formattedAr: hijri.formattedAr,
+      formattedEn: hijri.formattedEn,
     };
   }
 

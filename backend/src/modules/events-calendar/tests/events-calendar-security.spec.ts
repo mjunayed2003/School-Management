@@ -534,8 +534,9 @@ describe('Events Calendar Security Suite: Audience Targeting, RSVP Capacity, iCa
       expect(eventWithHijri.hijriDate).toBeDefined();
       expect(eventWithHijri.hijriDate?.year).toBeGreaterThan(1400);
       expect(eventWithHijri.hijriDate?.monthNameBn).toBeDefined();
-      expect(eventWithHijri.hijriDate?.monthNameAr).toBeDefined();
+      expect(eventWithHijri.hijriDate?.monthNameEn).toBeDefined();
       expect(eventWithHijri.hijriDate?.formattedBn).toBeDefined();
+      expect(eventWithHijri.hijriDate?.formattedEn).toBeDefined();
     });
   });
 

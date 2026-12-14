@@ -1,5 +1,5 @@
-export type Locale = 'bn' | 'en' | 'ar';
-export type Direction = 'ltr' | 'rtl';
+export type Locale = 'bn' | 'en';
+export type Direction = 'ltr';
 
 export interface Translations {
   common: Record<string, string>;

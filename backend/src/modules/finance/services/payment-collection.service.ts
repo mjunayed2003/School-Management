@@ -306,7 +306,7 @@ export class PaymentCollectionService {
   async generateReceiptPdfBuffer(
     tenantId: string,
     paymentId: string,
-    locale: 'bn' | 'en' | 'ar' = 'bn',
+    locale: 'bn' | 'en' = 'bn',
   ): Promise<{ buffer: Buffer; fileName: string }> {
     const { payment, student, tenant, lines } = await this.tenantDb.run(tenantId, async (tx) => {
       const p = await tx.payment.findUnique({

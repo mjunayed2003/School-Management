@@ -25,10 +25,9 @@ export interface HijriDateRepresentation {
   month: number;
   year: number;
   monthNameBn: string;
-  monthNameAr: string;
   monthNameEn: string;
   formattedBn: string;
-  formattedAr: string;
+  formattedEn: string;
 }
 
 export interface CalendarEventDetail {

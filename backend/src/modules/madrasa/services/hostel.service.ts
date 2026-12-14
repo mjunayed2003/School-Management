@@ -12,7 +12,6 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 import type { StudentsPublicService } from '../../students/students.public-api.js';
 import type { GuardiansPublicService } from '../../guardians/guardians.public-api.js';
 import { FeeStructurePublicApi } from '../../fee-structure/fee-structure.public-api.js';
-import { ArabicTextUtil } from '../utils/arabic-text.util.js';
 import type {
   AllocateBedDto,
   ApproveOutpassDto,
@@ -72,7 +71,7 @@ export class HostelService {
         data: {
           tenantId,
           nameBn: dto.nameBn.trim(),
-          nameAr: dto.nameAr ? ArabicTextUtil.normalizePreservingDiacritics(dto.nameAr) : null,
+          nameAr: dto.nameAr ? dto.nameAr.trim() : null,
           nameEn: dto.nameEn.trim(),
           code: dto.code.trim().toUpperCase(),
           gender: dto.gender || 'MALE',
@@ -297,7 +296,7 @@ export class HostelService {
           bedId: dto.bedId,
           allocatedAt: new Date(),
           status: 'ACTIVE',
-          remarks: dto.remarks ? ArabicTextUtil.normalizePreservingDiacritics(dto.remarks) : null,
+          remarks: dto.remarks ? dto.remarks.trim() : null,
         },
       });
 
@@ -617,7 +616,7 @@ export class HostelService {
           nidOrIdMasked: dto.nidOrIdMasked ?? null,
           timeIn: new Date(),
           approvedById: principal.userId ?? 'system',
-          notes: dto.notes ? ArabicTextUtil.normalizePreservingDiacritics(dto.notes) : null,
+          notes: dto.notes ? dto.notes.trim() : null,
         },
       });
 
@@ -778,7 +777,7 @@ export class HostelService {
         data: {
           tenantId,
           studentId: dto.studentId,
-          reason: ArabicTextUtil.normalizePreservingDiacritics(dto.reason),
+          reason: dto.reason.trim(),
           destination: dto.destination.trim(),
           outTimeExpected: new Date(dto.outTimeExpected),
           returnTimeExpected: new Date(dto.returnTimeExpected),
@@ -1003,12 +1002,12 @@ export class HostelService {
           attendanceDate,
           status: dto.status,
           verifiedById: principal.userId ?? 'system',
-          remarks: dto.remarks ? ArabicTextUtil.normalizePreservingDiacritics(dto.remarks) : null,
+          remarks: dto.remarks ? dto.remarks.trim() : null,
         },
         update: {
           status: dto.status,
           verifiedById: principal.userId ?? 'system',
-          remarks: dto.remarks ? ArabicTextUtil.normalizePreservingDiacritics(dto.remarks) : null,
+          remarks: dto.remarks ? dto.remarks.trim() : null,
         },
       });
 
@@ -1035,10 +1034,8 @@ export class HostelService {
           incidentDate,
           severity: dto.severity || 'MINOR',
           title: dto.title.trim(),
-          description: ArabicTextUtil.normalizePreservingDiacritics(dto.description),
-          actionTaken: dto.actionTaken
-            ? ArabicTextUtil.normalizePreservingDiacritics(dto.actionTaken)
-            : null,
+          description: dto.description.trim(),
+          actionTaken: dto.actionTaken ? dto.actionTaken.trim() : null,
           reportedById: principal.userId ?? 'warden',
           disciplineIncidentId: dto.disciplineIncidentId ?? null, // Reference link only
         },
