@@ -2,6 +2,7 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nest
 import { ConfigService } from '../../../core/config/config.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { PdfService } from '../../../core/pdf/pdf.service.js';
+import { getPlatformPublicOrigin } from '../../../core/tenancy/tenant-resolver.service.js';
 import type { PdfReportCardData, PdfSubjectResult } from '../../../core/pdf/pdf.types.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { GuardiansPublicService } from '../../guardians/guardians.public-api.js';
@@ -147,10 +148,9 @@ export class ReportCardPdfService {
         secret,
       );
 
-      const frontendOrigin =
-        this.configService.get('platformFrontendOrigin') ||
-        process.env.PLATFORM_FRONTEND_ORIGIN ||
-        'https://app.smartcampus.bd';
+      const frontendOrigin = getPlatformPublicOrigin(
+        this.configService.get('platformFrontendOrigin') || undefined,
+      );
 
       const verificationUrl = `${frontendOrigin}/verify/result?code=${result.verificationCode}&sig=${sig}&tenantId=${tenantId}`;
 

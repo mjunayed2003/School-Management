@@ -13,7 +13,7 @@ export const MARKETING_CONFIG = {
     PHONE: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+880 1700-000000',
     WHATSAPP: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '+880 1700-000000',
     WHATSAPP_LINK: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP_LINK || 'https://wa.me/8801700000000',
-    EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@smartcampus.com.bd',
+    EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@softdhara.com',
     ADDRESS_EN: 'Road 8A, Dhanmondi, Dhaka-1209, Bangladesh',
     ADDRESS_BN: 'রোড ৮/এ, ধানমন্ডি, ঢাকা-১২০৯, বাংলাদেশ',
   },

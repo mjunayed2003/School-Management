@@ -128,8 +128,8 @@ export default function PrivacyPolicyPage() {
           </p>
           <p className="font-semibold text-slate-900 mt-2">
             ইমেইল:{' '}
-            <a href="mailto:privacy@smartcampus.com.bd" className="text-emerald-700 underline">
-              privacy@smartcampus.com.bd
+            <a href="mailto:privacy@softdhara.com" className="text-emerald-700 underline">
+              privacy@softdhara.com
             </a>
             <br />
             হটলাইন:{' '}

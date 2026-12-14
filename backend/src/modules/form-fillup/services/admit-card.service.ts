@@ -10,6 +10,7 @@ import {
 import { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
+import { getPlatformPublicOrigin } from '../../../core/tenancy/tenant-resolver.service.js';
 import { AdmitCardPdfService } from './admit-card-pdf.service.js';
 import type { IssueAdmitCardDto, ReissueAdmitCardDto } from '../dto/admit-card.dto.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
@@ -91,7 +92,7 @@ export class AdmitCardService {
 
       // 2. Cryptographically unguessable verification token
       const verificationToken = randomBytes(32).toString('hex');
-      const verificationUrl = `https://smartcampus.edu.bd/verify/admit-card?token=${verificationToken}`;
+      const verificationUrl = `${getPlatformPublicOrigin()}/verify/admit-card?token=${verificationToken}`;
 
       // 3. Create AdmitCard record
       const admitCard = await tx.admitCard.create({
@@ -155,7 +156,7 @@ export class AdmitCardService {
 
       const previousToken = card.verificationToken;
       const newToken = randomBytes(32).toString('hex');
-      const newVerificationUrl = `https://smartcampus.edu.bd/verify/admit-card?token=${newToken}`;
+      const newVerificationUrl = `${getPlatformPublicOrigin()}/verify/admit-card?token=${newToken}`;
 
       // Log reissue
       await tx.admitCardReissueLog.create({

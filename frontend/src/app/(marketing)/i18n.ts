@@ -1,4 +1,7 @@
 import type { MarketingLocale } from './types';
+import { getTenantBaseDomain } from '@/lib/host-config';
+
+const TENANT_DOMAIN_LABEL = getTenantBaseDomain();
 
 export const MARKETING_TRANSLATIONS = {
   bn: {
@@ -102,8 +105,7 @@ export const MARKETING_TRANSLATIONS = {
     faq4A:
       'এসএমএস খরচ প্যাকেজ থেকে আলাদা। প্রতিটি প্রতিষ্ঠান নিজস্ব প্রিপেইড ওয়ালেট থেকে রেগুলেটরি অনুমোদিত নির্ধারিত মূল্যে এসএমএস পাঠাতে পারে।',
     faq5Q: 'আমাদের প্রতিষ্ঠানের জন্য কি আলাদা সাবডোমেন পাবো?',
-    faq5A:
-      'হ্যাঁ। প্রতিটি প্রতিষ্ঠানের জন্য আপনারপছন্দ.smartcampus.com.bd সাবডোমেন বা নিজস্ব কাস্টম ডোমেন বরাদ্দ দেওয়া হয়।',
+    faq5A: `হ্যাঁ। প্রতিটি প্রতিষ্ঠানের জন্য আপনারপছন্দ.${TENANT_DOMAIN_LABEL} সাবডোমেন বা নিজস্ব কাস্টম ডোমেন বরাদ্দ দেওয়া হয়।`,
 
     // Footer
     footerDesc: 'বাংলাদেশের সকল স্তরের শিক্ষা প্রতিষ্ঠানের জন্য বিশ্বমানের ক্লাউড প্ল্যাটফর্ম।',
@@ -215,8 +217,7 @@ export const MARKETING_TRANSLATIONS = {
     faq4A:
       'SMS dispatches are billed separately from your prepaid SMS wallet based on actual segment usage approved by BTRC.',
     faq5Q: 'Do we get a dedicated subdomain?',
-    faq5A:
-      'Yes. Each institution receives yourname.smartcampus.com.bd, with full support for custom institution domains.',
+    faq5A: `Yes. Each institution receives yourname.${TENANT_DOMAIN_LABEL}, with full support for custom institution domains.`,
 
     // Footer
     footerDesc:

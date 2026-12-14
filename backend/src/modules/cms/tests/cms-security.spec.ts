@@ -249,6 +249,9 @@ describe('CMS Security and Invariants Test Suite', () => {
     };
 
     mockTenantResolver = {
+      isAllowedBaseDomain: vi.fn().mockImplementation((host: string) => {
+        return host.endsWith('.softdhara.com') || host === 'softdhara.com';
+      }),
       resolveSlugFromHost: vi.fn().mockImplementation((host: string) => {
         if (host.includes('dhaka-ideal')) return 'dhaka-ideal';
         if (host.includes('ctg-model')) return 'ctg-model';
@@ -527,11 +530,11 @@ describe('CMS Security and Invariants Test Suite', () => {
     });
 
     it('never serves Tenant A content on Tenant B host', async () => {
-      const hostA = 'dhaka-ideal.smartcampus.edu.bd';
+      const hostA = 'dhaka-ideal.softdhara.com';
       const resolvedTenantA = await publicService.resolveTenantIdFromHost(hostA);
       expect(resolvedTenantA).toBe(tenantA);
 
-      const hostB = 'ctg-model.smartcampus.edu.bd';
+      const hostB = 'ctg-model.softdhara.com';
       const resolvedTenantB = await publicService.resolveTenantIdFromHost(hostB);
       expect(resolvedTenantB).toBe(tenantB);
 

@@ -20,14 +20,14 @@ describe('Marketing Host Routing & Security Suite', () => {
         isKnown: true,
       });
 
-      expect(parseHost('smartcampus.com.bd')).toEqual({
-        hostName: 'smartcampus.com.bd',
+      expect(parseHost('education.softdhara.com')).toEqual({
+        hostName: 'education.softdhara.com',
         hostType: 'marketing',
         isKnown: true,
       });
 
-      expect(parseHost('www.smartcampus.com.bd')).toEqual({
-        hostName: 'www.smartcampus.com.bd',
+      expect(parseHost('www.education.softdhara.com')).toEqual({
+        hostName: 'www.education.softdhara.com',
         hostType: 'marketing',
         isKnown: true,
       });
@@ -43,14 +43,23 @@ describe('Marketing Host Routing & Security Suite', () => {
       });
     });
 
-    it('identifies production tenant subdomains correctly', () => {
-      const parsed = parseHost('ideal-college.smartcampus.com.bd');
+    it('identifies production tenant subdomains replacing education with institution slug', () => {
+      const parsed = parseHost('ideal-college.softdhara.com');
       expect(parsed).toEqual({
-        hostName: 'ideal-college.smartcampus.com.bd',
+        hostName: 'ideal-college.softdhara.com',
         hostType: 'tenant',
         subdomain: 'ideal-college',
         isKnown: true,
       });
+    });
+
+    it('redirects marketing-only routes on production tenant subdomain to education.softdhara.com', () => {
+      const req = new NextRequest('https://al-noor.softdhara.com/pricing', {
+        headers: { host: 'al-noor.softdhara.com' },
+      });
+      const res = middleware(req);
+      expect(res.status).toBe(307);
+      expect(res.headers.get('location')).toBe('https://education.softdhara.com/pricing');
     });
 
     it('marks unknown or malicious hosts as unrecognized (safe 404)', () => {

@@ -1,4 +1,6 @@
+import { NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+import { AttendanceEventListener, StudentPresentEvent } from '../events/attendance.events.js';
 import { StudentAttendanceService } from '../services/student-attendance.service.js';
 
 function createService(
@@ -22,6 +24,7 @@ function createService(
   },
 ) {
   const handleStudentAbsent = vi.fn().mockResolvedValue(undefined);
+  const handleStudentPresent = vi.fn().mockResolvedValue(undefined);
 
   const mockTx = {
     section: {
@@ -79,10 +82,10 @@ function createService(
     { get: vi.fn() } as any,
     calendarService as any,
     { assertCanModifyRecord: vi.fn() } as any,
-    { handleStudentAbsent } as any,
+    { handleStudentAbsent, handleStudentPresent } as any,
   );
 
-  return { service, handleStudentAbsent };
+  return { service, handleStudentAbsent, handleStudentPresent };
 }
 
 const PRINCIPAL_USER = {
@@ -221,5 +224,78 @@ describe('StudentAttendanceService — Holiday, Weekly-Off & Leave SMS Suppressi
     expect(res.absentCount).toBe(0);
     expect(res.absentNotificationDispatchedCount).toBe(0);
     expect(handleStudentAbsent).not.toHaveBeenCalled();
+  });
+
+  it('dispatches Present SMS on a normal working day when enableAbsentSms is true', async () => {
+    const { service, handleStudentPresent, handleStudentAbsent } = createService(
+      { isWorkingDay: true },
+      true,
+    );
+
+    const res = await service.bulkMarkAttendance(
+      't-1',
+      {
+        sectionId: 'sec-1',
+        date: '2026-12-08',
+        records: [{ studentId: 'stu-1', status: 'PRESENT' }],
+      },
+      PRINCIPAL_USER,
+    );
+
+    expect(res.records[0]?.status).toBe('PRESENT');
+    expect(handleStudentPresent).toHaveBeenCalledTimes(1);
+    expect(handleStudentAbsent).not.toHaveBeenCalled();
+  });
+
+  it('suppresses Present SMS on a holiday', async () => {
+    const { service, handleStudentPresent } = createService(
+      { isWorkingDay: false, reason: 'HOLIDAY', holidayName: 'Victory Day' },
+      true,
+    );
+
+    await service.bulkMarkAttendance(
+      't-1',
+      {
+        sectionId: 'sec-1',
+        date: '2026-12-16',
+        records: [{ studentId: 'stu-1', status: 'PRESENT' }],
+      },
+      PRINCIPAL_USER,
+    );
+
+    expect(handleStudentPresent).not.toHaveBeenCalled();
+  });
+
+  it('dispatches STUDENT_PRESENT templated SMS and falls back to sendSms if template is missing', async () => {
+    const sendTemplatedSms = vi.fn().mockRejectedValueOnce(new NotFoundException('Not found'));
+    const sendSms = vi.fn().mockResolvedValue({ id: 'sms-fallback-1' });
+    const listener = new AttendanceEventListener({ sendTemplatedSms, sendSms } as any);
+
+    await listener.handleStudentPresent(
+      new StudentPresentEvent(
+        't-1',
+        'stu-1',
+        'sec-1',
+        '2026-12-08',
+        'Abdur Rahman',
+        '+8801711000001',
+      ),
+    );
+
+    expect(sendTemplatedSms).toHaveBeenCalledWith(
+      't-1',
+      expect.objectContaining({
+        recipient: '+8801711000001',
+        templateCode: 'STUDENT_PRESENT',
+        idempotencyKey: 'present_sms:t-1:stu-1:2026-12-08',
+      }),
+    );
+    expect(sendSms).toHaveBeenCalledWith(
+      't-1',
+      expect.objectContaining({
+        recipient: '+8801711000001',
+        idempotencyKey: 'present_sms:t-1:stu-1:2026-12-08',
+      }),
+    );
   });
 });

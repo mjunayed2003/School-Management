@@ -65,11 +65,15 @@ describe('Core Tenancy - Security & Resolution Guarantees', () => {
     } as unknown as TenantDbService;
 
     const resolver = new TenantResolverService(mockTenantDb);
-    resolver.setAllowedBaseDomains(['smartcampus.edu.bd', 'localhost']);
 
-    it('resolves valid subdomain slug on allowed domain', () => {
-      const slug = resolver.resolveSlugFromHost('dhaka-ideal.smartcampus.edu.bd');
+    it('resolves valid institution subdomain on softdhara.com', () => {
+      const slug = resolver.resolveSlugFromHost('dhaka-ideal.softdhara.com');
       expect(slug).toBe('dhaka-ideal');
+    });
+
+    it('returns null on platform subdomain education.softdhara.com (never treated as tenant)', () => {
+      const slug = resolver.resolveSlugFromHost('education.softdhara.com');
+      expect(slug).toBeNull();
     });
 
     it('resolves subdomain on localhost with port', () => {
@@ -78,11 +82,14 @@ describe('Core Tenancy - Security & Resolution Guarantees', () => {
     });
 
     it('returns null on apex base domain (no tenant)', () => {
-      const slug = resolver.resolveSlugFromHost('smartcampus.edu.bd');
+      const slug = resolver.resolveSlugFromHost('softdhara.com');
       expect(slug).toBeNull();
     });
 
-    it('refuses host resolution for unlisted or spoofed base domain', () => {
+    it('rejects nested subdomains and spoofed base domains', () => {
+      expect(() => resolver.resolveSlugFromHost('evil.dhaka-ideal.softdhara.com')).toThrowError(
+        /Nested or invalid subdomain/,
+      );
       expect(() => resolver.resolveSlugFromHost('dhaka-ideal.malicious-phishing.com')).toThrowError(
         /not in allowed base domains/,
       );

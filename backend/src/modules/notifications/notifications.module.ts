@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '../../core/config/config.service.js';
+import { PlatformModule } from '../platform/platform.module.js';
 import { NotificationCallbackController } from './controllers/notification-callback.controller.js';
 import { NotificationsController } from './controllers/notifications.controller.js';
+import { PlatformSmsTopupController } from './controllers/platform-sms-topup.controller.js';
 import { RealtimeNotificationsController } from './controllers/realtime-notifications.controller.js';
 import { NotificationEventListener } from './events/notification.events.js';
 import { NotificationPermissionGuard } from './guards/notification-permission.guard.js';
@@ -15,11 +17,14 @@ import { NotificationAbuseService } from './services/notification-abuse.service.
 import { NotificationQueueService } from './services/notification-queue.service.js';
 import { NotificationTemplateService } from './services/notification-template.service.js';
 import { NotificationsService } from './services/notifications.service.js';
+import { SmsTopupRequestService } from './services/sms-topup-request.service.js';
 import { SmsWalletService } from './services/sms-wallet.service.js';
 
 @Module({
+  imports: [PlatformModule],
   controllers: [
     NotificationsController,
+    PlatformSmsTopupController,
     RealtimeNotificationsController,
     NotificationCallbackController,
   ],
@@ -55,6 +60,7 @@ import { SmsWalletService } from './services/sms-wallet.service.js';
       inject: [ConfigService, FakeEmailProvider, SmtpEmailProvider],
     },
     SmsWalletService,
+    SmsTopupRequestService,
     NotificationTemplateService,
     NotificationAbuseService,
     NotificationQueueService,
@@ -70,6 +76,7 @@ import { SmsWalletService } from './services/sms-wallet.service.js';
   exports: [
     NotificationsService,
     SmsWalletService,
+    SmsTopupRequestService,
     NotificationTemplateService,
     NotificationAbuseService,
     'NotificationsPublicService',

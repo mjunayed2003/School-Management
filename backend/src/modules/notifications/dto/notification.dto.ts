@@ -86,3 +86,51 @@ export const optOutSchema = z
   .strict();
 
 export type OptOutDto = z.infer<typeof optOutSchema>;
+
+export const createSmsTopupRequestSchema = z
+  .object({
+    amountPoisha: z
+      .number()
+      .int('Amount in poisha must be an integer')
+      .min(1000, 'Minimum recharge amount is 10 BDT (1000 poisha)')
+      .max(50000000, 'Maximum single recharge request is 500,000 BDT'),
+    paymentMethod: z.enum(['BKASH', 'NAGAD', 'ROCKET', 'BANK']),
+    transactionId: z
+      .string()
+      .trim()
+      .min(4, 'Transaction ID must be at least 4 characters')
+      .max(100, 'Transaction ID must be at most 100 characters')
+      .regex(/^[A-Za-z0-9\-_./]+$/, 'Transaction ID contains invalid characters'),
+    senderNumber: z
+      .string()
+      .trim()
+      .min(6, 'Sender number / account must be at least 6 characters')
+      .max(30, 'Sender number / account must be at most 30 characters')
+      .optional(),
+    paymentProofBase64: z
+      .string()
+      .trim()
+      .min(32, 'Payment screenshot data is invalid')
+      .max(7_000_000, 'Payment screenshot exceeds maximum allowed upload size (5 MB)')
+      .optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export type CreateSmsTopupRequestDto = z.infer<typeof createSmsTopupRequestSchema>;
+
+export const approveSmsTopupRequestSchema = z
+  .object({
+    reviewNote: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export type ApproveSmsTopupRequestDto = z.infer<typeof approveSmsTopupRequestSchema>;
+
+export const rejectSmsTopupRequestSchema = z
+  .object({
+    reviewNote: z.string().trim().min(3, 'Rejection reason must be at least 3 characters').max(500),
+  })
+  .strict();
+
+export type RejectSmsTopupRequestDto = z.infer<typeof rejectSmsTopupRequestSchema>;

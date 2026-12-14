@@ -1,8 +1,9 @@
 import type { MetadataRoute } from 'next';
+import { getPlatformOrigin } from '@/lib/host-config';
 
 export default function robots(): MetadataRoute.Robots {
   const isDev = process.env.NODE_ENV === 'development';
-  const baseUrl = isDev ? 'http://localhost:3000' : 'https://smartcampus.com.bd';
+  const baseUrl = getPlatformOrigin(isDev);
 
   return {
     rules: [

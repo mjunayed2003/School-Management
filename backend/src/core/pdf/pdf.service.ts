@@ -10,6 +10,7 @@ import fontkit from '@pdf-lib/fontkit';
 import QRCode from 'qrcode';
 import fs from 'node:fs';
 import path from 'node:path';
+import { getPlatformPublicOrigin } from '../tenancy/tenant-resolver.service.js';
 import { I18nService } from '../i18n/i18n.service.js';
 import type { PdfGenerationOptions, PdfReceiptData, PdfReportCardData } from './pdf.types.js';
 
@@ -175,7 +176,7 @@ export class PdfService {
       });
 
       // Generate verification QR code
-      const qrBuffer = await QRCode.toBuffer('https://smartcampus.edu.bd/verify/sample', {
+      const qrBuffer = await QRCode.toBuffer(`${getPlatformPublicOrigin()}/verify/sample`, {
         width: 100,
         margin: 1,
       });

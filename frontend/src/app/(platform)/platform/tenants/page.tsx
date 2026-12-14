@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { usePlatformAuth } from '@/lib/platform/platform-context';
 import { createTenantSchema } from '@smart-campus/shared';
 import { apiClient } from '@/lib/api-client';
+import { getTenantBaseDomain } from '@/lib/host-config';
 
 export interface TenantRow {
   id: string;
@@ -106,7 +107,9 @@ export default function PlatformTenantsPage() {
             id: t.id,
             nameBn: t.nameBn || t.name || 'শিক্ষাপ্রতিষ্ঠান',
             nameEn: t.nameEn || t.name || 'Institution',
-            institutionType: (t.institutionType as 'SCHOOL' | 'MADRASA' | 'COLLEGE' | 'POLYTECHNIC' | 'KG') || 'SCHOOL',
+            institutionType:
+              (t.institutionType as 'SCHOOL' | 'MADRASA' | 'COLLEGE' | 'POLYTECHNIC' | 'KG') ||
+              'SCHOOL',
             plan: (t.plan as 'BASIC' | 'STANDARD' | 'PREMIUM') || 'STANDARD',
             subdomain: t.subdomain,
             status: t.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
@@ -326,7 +329,7 @@ export default function PlatformTenantsPage() {
       header: 'ডোমেইন / হোস্ট',
       render: (row) => (
         <span className="font-mono text-xs text-amber-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200/70 font-semibold">
-          {row.subdomain}.smartcampus.edu.bd
+          {row.subdomain}.{getTenantBaseDomain()}
         </span>
       ),
     },
@@ -639,7 +642,7 @@ export default function PlatformTenantsPage() {
                 <p className="text-[11px] text-slate-400 mt-1">
                   ইউআরএল:{' '}
                   <span className="font-mono text-indigo-400">
-                    {formSubdomain || 'example'}.smartcampus.edu.bd
+                    {formSubdomain || 'example'}.{getTenantBaseDomain()}
                   </span>
                 </p>
               </div>
@@ -834,7 +837,7 @@ export default function PlatformTenantsPage() {
                   <div>
                     <span className="text-slate-400 block">সাবডোমেইন:</span>
                     <span className="font-mono text-indigo-400">
-                      {formSubdomain}.smartcampus.edu.bd
+                      {formSubdomain}.{getTenantBaseDomain()}
                     </span>
                   </div>
                   <div>

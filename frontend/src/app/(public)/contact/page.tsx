@@ -15,7 +15,7 @@ interface ContactInfo {
 
 const FALLBACK_PLATFORM_CONTACT: ContactInfo = {
   phone: '+880 1700-000000',
-  email: 'support@smartcampus.com.bd',
+  email: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@softdhara.com',
   address: 'Road #11, Banani, Dhaka-1213, Bangladesh',
   addressBn: 'বাড়ি #৪৫, রোড #১১, বনানী, ঢাকা-১২১৩, বাংলাদেশ',
   officeHours: 'রবিবার - বৃহস্পতিবার (সকাল ৯:০০ - সন্ধ্যা ৬:০০)',

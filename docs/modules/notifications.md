@@ -246,3 +246,31 @@ No external module may import `SmsProvider`, `SmsWalletService`, or direct Prism
   - Staff attendance (`markStaffAttendance`, `bulkMarkStaffAttendance`, `grantStaffLeaveRange`, `swapStaffDay`) emits live notifications to the affected staff user.
   - Student attendance (`markStudentSingleDay`, `grantStudentLeaveRange`, `swapStudentDay`) emits live notifications to the student and linked guardians.
   - Notices (`createNotice` / `approveNotice` when published immediately) broadcasts to targeted users or the tenant room.
+
+---
+
+## Manual SMS Top-up Requests & Super Admin Approval
+
+To allow Bangladeshi institutions to recharge their prepaid SMS wallet via bKash, Nagad, Rocket, or Bank Transfer without requiring an immediate automated payment gateway integration, the module implements a two-step manual approval workflow:
+
+1. **Database Table (`sms_topup_requests`)**:
+   - Tenant-owned table (`tenant_id NOT NULL`, composite unique `(tenant_id, id)`), with `ENABLE` and `FORCE ROW LEVEL SECURITY`.
+   - RLS policy grants visibility strictly when `app.is_platform = 'true'` (set only inside `TenantDbService.runPlatform()`) OR `tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid` (missing context returns zero rows).
+   - Partial unique index on `(payment_method, transaction_id) WHERE status IN ('PENDING', 'APPROVED')` prevents duplicate/replayed `TrxID` submission across tenants while still permitting corrected resubmission if a request was `REJECTED`.
+   - Optional `sender_number_enc` is encrypted at the application layer with AES-256-GCM (`FieldEncryptionService`), masked in tenant responses and audit logs, and decrypted only for authenticated Super Admins with 2FA.
+   - Optional payment screenshot (`proof_storage_key`, `proof_mime_type`, `proof_size_bytes`) is compressed client-side (`compressFileForUpload`) and re-validated/compressed server-side via Sharp (`FileOptimizerService`: magic-byte check, EXIF/GPS strip, WebP output, max 1600px, max 5 MB) before uploading to Cloudflare R2 under tenant-scoped random UUID keys (`<tenantId>/sms-topup-proofs/<uuid>.webp`). Orphaned R2 files are deleted if DB creation fails.
+   - Least-privilege `app_runtime` grants: `SELECT, INSERT, UPDATE` only (no `DELETE`).
+
+2. **Direct Top-up Lockdown**:
+   - `POST /api/v1/notifications/wallet/topup` is restricted strictly to platform `SUPER_ADMIN` (`userType === 'super_admin'`). Tenant admins and accountants can no longer credit their own wallets directly.
+
+3. **Tenant Endpoints (`NotificationsController`, requires `wallet.manage`)**:
+   - `POST /api/v1/notifications/wallet/topup-requests` — Rate-limited (`10/min`). Validates strict allowlist schema (`amountPoisha` between 1,000 and 50,000,000, `paymentMethod`, `transactionId`, optional `senderNumber`, `paymentProofBase64`, & `note`), checks platform-wide active TrxID uniqueness, uploads compressed WebP screenshot to Cloudflare R2, creates a `PENDING` request, and records `SMS_TOPUP_REQUEST_SUBMITTED` audit log.
+   - `GET /api/v1/notifications/wallet/topup-requests` — Paginated (max 50/page) list of the institution's requests with masked sender numbers and Super Admin review status.
+   - `GET /api/v1/notifications/wallet/topup-requests/:id/proof` (and `/proof/file` fallback) — Returns a short-lived (300s) Cloudflare R2 signed read URL strictly scoped to the requesting tenant.
+
+4. **Super Admin Endpoints (`PlatformSmsTopupController`, guarded by `PlatformCorsGuard` + `SuperAdminGuard` + 2FA)**:
+   - `GET /api/v1/platform/sms-topup-requests` — Paginated cross-tenant queue with status/method filters, search by TrxID or institution name/subdomain, and summary counts (`pendingCount`, `approvedCount`, `rejectedCount`, `pendingAmountPoisha`).
+   - `GET /api/v1/platform/sms-topup-requests/:id/proof` (and `/proof/file` fallback) — Returns a short-lived (300s) Cloudflare R2 signed read URL so Super Admin can visually inspect the payment screenshot before approving.
+   - `POST /api/v1/platform/sms-topup-requests/:id/approve` — Executes a single atomic tenant-scoped transaction (`tenantDb.run(req.tenantId, ...)`): conditionally updates `status = 'APPROVED'` (`WHERE status = 'PENDING'`), credits `sms_wallets` and writes `sms_wallet_ledger` via `SmsWalletService.topupWallet(..., tx)` with deterministic `idempotencyKey = sms_topup_req:<requestId>`, and records `SMS_TOPUP_REQUEST_APPROVED` audit log. Prevents double-credit under concurrent requests.
+   - `POST /api/v1/platform/sms-topup-requests/:id/reject` — Requires `reviewNote` (min 3 chars), atomically marks `REJECTED`, writes `SMS_TOPUP_REQUEST_REJECTED` audit log, and never modifies `sms_wallets`.

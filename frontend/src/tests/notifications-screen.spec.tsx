@@ -118,6 +118,28 @@ describe('Notifications & SMS Gateway Page (/dashboard/notifications)', () => {
           lowBalanceThresholdPoisha: 5000,
         };
       }
+      if (path.includes('/wallet/topup-requests')) {
+        return {
+          items: [
+            {
+              id: 'req-1',
+              tenantId: 't-1',
+              requestedBy: 'usr-admin-1',
+              amountPoisha: 100000,
+              paymentMethod: 'BKASH',
+              transactionId: 'BKS9A8X2KP',
+              senderNumberMasked: '017****5678',
+              note: 'Monthly SMS',
+              status: 'PENDING',
+              reviewedBy: null,
+              reviewedAt: null,
+              reviewNote: null,
+              createdAt: '2026-12-02T10:00:00Z',
+              updatedAt: '2026-12-02T10:00:00Z',
+            },
+          ],
+        };
+      }
       if (path.includes('/wallet/ledger')) {
         return {
           data: [
@@ -158,16 +180,25 @@ describe('Notifications & SMS Gateway Page (/dashboard/notifications)', () => {
       expect(screen.getByTestId('wallet-balance-value').textContent).toContain('350.00'),
     );
 
+    fireEvent.change(screen.getByPlaceholderText('BKS9A8X2KP'), {
+      target: { value: 'BKS998877' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('017XXXXXXXX'), {
+      target: { value: '01711223344' },
+    });
     fireEvent.click(screen.getByTestId('wallet-topup-submit-btn'));
     await waitFor(() =>
       expect(postSpy).toHaveBeenCalledWith(
-        '/api/v1/notifications/wallet/topup',
+        '/api/v1/notifications/wallet/topup-requests',
         expect.objectContaining({
           amountPoisha: 100000,
-          description: 'SMS Wallet Top-up via BKASH',
+          paymentMethod: 'BKASH',
+          transactionId: 'BKS998877',
+          senderNumber: '01711223344',
         }),
       ),
     );
+    expect(screen.getByTestId('topup-requests-table').textContent).toContain('BKS9A8X2KP');
 
     // Templates tab + create template
     fireEvent.click(screen.getByText(/Templates & Segment Calculator/i));

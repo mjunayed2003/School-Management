@@ -6,6 +6,7 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import QRCode from 'qrcode';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { getPlatformPublicOrigin } from '../../../core/tenancy/tenant-resolver.service.js';
 import { I18nService } from '../../../core/i18n/i18n.service.js';
 import type { StudentsPublicService } from '../../students/students.public-api.js';
 import { ArabicTextUtil } from '../utils/arabic-text.util.js';
@@ -246,7 +247,7 @@ export class MadrasaReportService {
     });
 
     // 7. Verification QR Code
-    const verificationUrl = `https://smartcampus.bd/verify/sanad/${tenantId}/${milestone.id}`;
+    const verificationUrl = `${getPlatformPublicOrigin()}/verify/sanad/${tenantId}/${milestone.id}`;
     const qrBuffer = await QRCode.toBuffer(verificationUrl, { width: 75, margin: 1 });
     const qrImage = await pdfDoc.embedPng(qrBuffer);
     page.drawImage(qrImage, {

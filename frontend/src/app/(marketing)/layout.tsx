@@ -4,14 +4,17 @@ import React from 'react';
 import { MarketingFooter } from './components/marketing-footer';
 import { MarketingHeader } from './components/marketing-header';
 import { LanguageProvider } from './context/language-context';
+import { getPlatformOrigin } from '@/lib/host-config';
+
+const PLATFORM_URL = getPlatformOrigin(false);
 
 const ORG_STRUCTURED_DATA = {
   '@context': 'https://schema.org',
   '@type': 'EducationalOrganization',
   name: 'Smart Campus Management Platform',
   alternateName: 'স্মার্ট ক্যাম্পাস ম্যানেজমেন্ট প্ল্যাটফর্ম',
-  url: 'https://smartcampus.com.bd',
-  logo: 'https://smartcampus.com.bd/icon.png',
+  url: PLATFORM_URL,
+  logo: `${PLATFORM_URL}/icon.png`,
   contactPoint: {
     '@type': 'ContactPoint',
     telephone: '+880-1700-000000',

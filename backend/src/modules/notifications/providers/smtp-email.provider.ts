@@ -60,7 +60,7 @@ export class SmtpEmailProvider implements EmailProvider {
 
   async sendEmail(options: EmailSendOptions): Promise<EmailSendResponse> {
     const maskedRecipient = this.maskEmail(options.recipient);
-    const fromAddress = this.config.get('smtpFrom') || 'Smart Campus <noreply@smartcampus.edu.bd>';
+    const fromAddress = this.config.get('smtpFrom') || 'Smart Campus <noreply@softdhara.com>';
 
     try {
       const transporter = this.getTransporter();

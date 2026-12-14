@@ -10,6 +10,7 @@ import crypto, { randomBytes } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { TenantDbService, type TenantTx } from '../../../core/database/tenant-db.service.js';
 import { PdfService } from '../../../core/pdf/pdf.service.js';
+import { getPlatformPublicOrigin } from '../../../core/tenancy/tenant-resolver.service.js';
 import { SemesterResultsService } from './semester-results.service.js';
 import type { IssueTranscriptDto } from '../dto/transcript.dto.js';
 import type { PdfReportCardData } from '../../../core/pdf/pdf.types.js';
@@ -122,7 +123,7 @@ export class TranscriptPdfService {
       throw new NotFoundException(`Transcript with ID ${transcriptId} not found`);
     }
 
-    const verificationUrl = `https://smartcampus.edu.bd/verify/transcript?token=${transcript.verificationToken}`;
+    const verificationUrl = `${getPlatformPublicOrigin()}/verify/transcript?token=${transcript.verificationToken}`;
 
     const reportCardData: PdfReportCardData = {
       tenant: {
@@ -248,7 +249,7 @@ export class TranscriptPdfService {
       .digest('hex')
       .substring(0, 32);
 
-    const verificationUrl = `https://smartcampus.edu.bd/verify/gradesheet?studentId=${studentId}&termCode=${termCode}&sig=${hmacSig}`;
+    const verificationUrl = `${getPlatformPublicOrigin()}/verify/gradesheet?studentId=${studentId}&termCode=${termCode}&sig=${hmacSig}`;
 
     const reportCardData: PdfReportCardData = {
       tenant: {

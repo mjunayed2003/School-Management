@@ -42,7 +42,7 @@ export class WebPushService {
   ) {
     const pub = this.configService.get('vapidPublicKey');
     const priv = this.configService.get('vapidPrivateKey')?.unwrap();
-    const subject = this.configService.get('vapidSubject') ?? 'mailto:admin@smartcampus.edu.bd';
+    const subject = this.configService.get('vapidSubject') ?? 'mailto:admin@softdhara.com';
 
     if (pub && priv) {
       webpush.setVapidDetails(subject, pub, priv);

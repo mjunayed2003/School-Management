@@ -345,6 +345,21 @@ export const upsertStaffScheduleSchema = z
 
 export type UpsertStaffScheduleDto = z.infer<typeof upsertStaffScheduleSchema>;
 
+export const upsertSectionShiftSchema = z
+  .object({
+    sectionId: z.string().uuid('sectionId must be a valid UUID'),
+    shiftName: z.string().trim().min(1).max(100),
+    startTime: z.string().regex(TIME_HHMM_REGEX, 'startTime must be HH:MM (24h format)'),
+    endTime: z.string().regex(TIME_HHMM_REGEX, 'endTime must be HH:MM (24h format)'),
+  })
+  .strict()
+  .refine((d) => d.startTime < d.endTime, {
+    message: 'startTime must be earlier than endTime',
+    path: ['endTime'],
+  });
+
+export type UpsertSectionShiftDto = z.infer<typeof upsertSectionShiftSchema>;
+
 export const createHolidaySchema = z
   .object({
     name: z.string().min(2).max(150),

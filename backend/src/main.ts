@@ -49,6 +49,7 @@ async function bootstrap(): Promise<void> {
   app.use('/api/v1/accounting', uploadJsonParser15mb);
   app.use('/api/v1/assets', uploadJsonParser15mb);
   app.use('/api/v1/visitors', uploadJsonParser15mb);
+  app.use('/api/v1/notifications/wallet/topup-requests', uploadJsonParser15mb);
   app.use(express.json({ limit: bodyLimit }));
   app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 

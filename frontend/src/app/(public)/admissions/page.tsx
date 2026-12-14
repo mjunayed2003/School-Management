@@ -8,6 +8,7 @@ import { apiClient, ApiClientError } from '@/lib/api-client';
 import { compressFileForUpload } from '@/lib/image-compress';
 import { useBranding } from '@/lib/branding/branding-context';
 import { resolveTenantBranding } from '@/lib/branding/branding.service';
+import { getTenantHost } from '@/lib/host-config';
 import type { TenantBranding } from '@/lib/branding/branding.types';
 import {
   validateAndEncodeDocument,
@@ -111,7 +112,7 @@ function PublicAdmissionFormContent() {
   useEffect(() => {
     let host = typeof window !== 'undefined' ? window.location.host : '';
     if (explicitTenant) {
-      host = `${explicitTenant}.smartcampus.edu.bd`;
+      host = getTenantHost(explicitTenant, false);
     }
     resolveTenantBranding(host).then((b) => {
       setTenantBranding(b);

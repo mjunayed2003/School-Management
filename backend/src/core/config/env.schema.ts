@@ -68,6 +68,9 @@ const rawEnvSchema = z
     RATE_LIMIT_SENSITIVE_MAX: z.coerce.number().int().min(1).default(10),
     PLATFORM_ALLOWED_IPS: z.string().optional().default(''),
     PLATFORM_FRONTEND_ORIGIN: z.string().optional().default(''),
+    PLATFORM_DOMAIN: z.string().trim().min(1).optional().default('education.softdhara.com'),
+    TENANT_BASE_DOMAIN: z.string().trim().min(1).optional().default('softdhara.com'),
+    ALLOWED_BASE_DOMAINS: z.string().optional().default(''),
     SMS_PROVIDER: z.enum(['fake', 'bd_masking', 'bd_non_masking']).default('fake'),
     BD_SMS_API_KEY: z.string().optional(),
     BD_SMS_API_SECRET: z.string().optional(),
@@ -82,7 +85,7 @@ const rawEnvSchema = z
     SMTP_PORT: z.coerce.number().optional().default(587),
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
-    SMTP_FROM: z.string().optional().default('Smart Campus <noreply@smartcampus.edu.bd>'),
+    SMTP_FROM: z.string().optional().default('Smart Campus <noreply@softdhara.com>'),
     SMS_MASKING_RATE_POISHA: z.coerce.number().int().min(1).default(50),
     SMS_NON_MASKING_RATE_POISHA: z.coerce.number().int().min(1).default(25),
     ATTENDANCE_QR_SECRET: z
@@ -98,7 +101,7 @@ const rawEnvSchema = z
     STORAGE_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(300),
     VAPID_PUBLIC_KEY: z.string().min(16).optional(),
     VAPID_PRIVATE_KEY: z.string().min(16).optional(),
-    VAPID_SUBJECT: z.string().default('mailto:admin@smartcampus.edu.bd'),
+    VAPID_SUBJECT: z.string().default('mailto:admin@softdhara.com'),
   })
   .superRefine((data, ctx) => {
     if (!data.DATABASE_URL && !data.DIRECT_URL) {
@@ -150,6 +153,9 @@ export interface AppConfig {
   rateLimitSensitiveMax: number;
   platformAllowedIps: string[];
   platformFrontendOrigin: string;
+  platformDomain: string;
+  tenantBaseDomain: string;
+  allowedBaseDomains: string[];
   smsProvider: 'fake' | 'bd_masking' | 'bd_non_masking';
   bdSmsApiKey?: Secret<string>;
   bdSmsApiSecret?: Secret<string>;
@@ -191,8 +197,12 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
 
   // 2. Real Provider Check in Development
   const nodeEnv = env.NODE_ENV ?? 'development';
+  const allowDevSmtp = env.ALLOW_DEV_SMTP === 'true';
   if (nodeEnv === 'development') {
     for (const providerKey of REAL_PROVIDER_KEYS) {
+      if (allowDevSmtp && providerKey === 'SMTP_PASS') {
+        continue;
+      }
       if (env[providerKey] && env[providerKey]?.trim() !== '') {
         throw new Error(
           `FATAL CONFIGURATION ERROR: Real provider credential '${providerKey}' is configured in development mode. ` +
@@ -335,6 +345,19 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
       .map((ip) => ip.trim())
       .filter((ip) => ip.length > 0),
     platformFrontendOrigin: (raw.PLATFORM_FRONTEND_ORIGIN ?? '').trim(),
+    platformDomain: (raw.PLATFORM_DOMAIN ?? 'education.softdhara.com').toLowerCase().trim(),
+    tenantBaseDomain: (raw.TENANT_BASE_DOMAIN ?? 'softdhara.com').toLowerCase().trim(),
+    allowedBaseDomains: Array.from(
+      new Set([
+        (raw.TENANT_BASE_DOMAIN ?? 'softdhara.com').toLowerCase().trim(),
+        ...(raw.ALLOWED_BASE_DOMAINS ?? '')
+          .split(',')
+          .map((d) => d.trim().toLowerCase())
+          .filter((d) => d.length > 0),
+        'localhost',
+        '127.0.0.1',
+      ]),
+    ),
     smsProvider: raw.SMS_PROVIDER,
     ...(raw.BD_SMS_API_KEY ? { bdSmsApiKey: wrapSecret(raw.BD_SMS_API_KEY) } : {}),
     ...(raw.BD_SMS_API_SECRET ? { bdSmsApiSecret: wrapSecret(raw.BD_SMS_API_SECRET) } : {}),
@@ -349,7 +372,7 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
     smtpPort: raw.SMTP_PORT ?? 587,
     ...(raw.SMTP_USER ? { smtpUser: raw.SMTP_USER } : {}),
     ...(raw.SMTP_PASS ? { smtpPass: wrapSecret(raw.SMTP_PASS) } : {}),
-    smtpFrom: raw.SMTP_FROM ?? 'Smart Campus <noreply@smartcampus.edu.bd>',
+    smtpFrom: raw.SMTP_FROM ?? 'Smart Campus <noreply@softdhara.com>',
     smsMaskingRatePoisha: raw.SMS_MASKING_RATE_POISHA,
     smsNonMaskingRatePoisha: raw.SMS_NON_MASKING_RATE_POISHA,
     storageProvider:
@@ -367,6 +390,6 @@ export function validateEnvironment(env: NodeJS.ProcessEnv = process.env): AppCo
     storageSignedUrlTtlSeconds: raw.STORAGE_SIGNED_URL_TTL_SECONDS,
     ...(raw.VAPID_PUBLIC_KEY ? { vapidPublicKey: raw.VAPID_PUBLIC_KEY } : {}),
     ...(raw.VAPID_PRIVATE_KEY ? { vapidPrivateKey: wrapSecret(raw.VAPID_PRIVATE_KEY) } : {}),
-    vapidSubject: raw.VAPID_SUBJECT ?? 'mailto:admin@smartcampus.edu.bd',
+    vapidSubject: raw.VAPID_SUBJECT ?? 'mailto:admin@softdhara.com',
   };
 }

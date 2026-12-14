@@ -2,22 +2,27 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
   Inject,
+  Ip,
   Param,
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { RateLimit } from '../../../core/security/rate-limiter.guard.js';
 import { TenantAuthGuard } from '../../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard.js';
 import {
+  type CreateSmsTopupRequestDto,
+  createSmsTopupRequestSchema,
   type CreateTemplateDto,
   createTemplateSchema,
   type EstimateCostDto,
@@ -40,6 +45,7 @@ import {
 import { NotificationAbuseService } from '../services/notification-abuse.service.js';
 import { NotificationTemplateService } from '../services/notification-template.service.js';
 import { NotificationsService } from '../services/notifications.service.js';
+import { SmsTopupRequestService } from '../services/sms-topup-request.service.js';
 import { SmsWalletService } from '../services/sms-wallet.service.js';
 import { estimateSmsCost } from '../utils/sms-segment.util.js';
 
@@ -65,6 +71,8 @@ export class NotificationsController {
     private readonly templateService: NotificationTemplateService,
     @Inject(NotificationAbuseService)
     private readonly abuseService: NotificationAbuseService,
+    @Inject(SmsTopupRequestService)
+    private readonly topupRequestService: SmsTopupRequestService,
   ) {}
 
   @Post('sms')
@@ -162,6 +170,14 @@ export class NotificationsController {
   @RequireNotificationPermission('wallet')
   async topupWallet(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
     const principal = req.user!;
+    const isSuperAdmin =
+      (principal.role ?? '').toUpperCase() === 'SUPER_ADMIN' &&
+      String(principal.userType ?? '').toLowerCase() === 'super_admin';
+    if (!isSuperAdmin) {
+      throw new ForbiddenException(
+        'Direct wallet top-up is restricted to platform Super Admin. Please submit a manual top-up request instead.',
+      );
+    }
     const dto = topupWalletSchema.parse(body) as TopupWalletDto;
     return this.walletService.topupWallet(principal.tenantId, dto.amountPoisha, {
       idempotencyKey: dto.idempotencyKey,
@@ -169,6 +185,63 @@ export class NotificationsController {
       ...(dto.referenceId ? { referenceId: dto.referenceId } : {}),
       principal,
     });
+  }
+
+  @Post('wallet/topup-requests')
+  @HttpCode(HttpStatus.CREATED)
+  @RequireNotificationPermission('wallet')
+  @RateLimit({ ttlMs: 60000, max: 10 })
+  async submitTopupRequest(
+    @Req() req: RequestWithPrincipal,
+    @Ip() ipAddress: string,
+    @Body() body: unknown,
+  ) {
+    const principal = req.user!;
+    const dto = createSmsTopupRequestSchema.parse(body) as CreateSmsTopupRequestDto;
+    return this.topupRequestService.submitRequest(principal.tenantId, principal, dto, ipAddress);
+  }
+
+  @Get('wallet/topup-requests')
+  @RequireNotificationPermission('wallet')
+  async listTopupRequests(
+    @Req() req: RequestWithPrincipal,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+    @Query('status') status?: string,
+  ) {
+    const principal = req.user!;
+    return this.topupRequestService.listTenantRequests(principal.tenantId, {
+      page: parsePositiveInt(page, 1),
+      limit: parsePositiveInt(limit, 20),
+      ...(status ? { status } : {}),
+    });
+  }
+
+  @Get('wallet/topup-requests/:id/proof')
+  @RequireNotificationPermission('wallet')
+  @RateLimit({ ttlMs: 60000, max: 30 })
+  async getTopupProofUrl(@Req() req: RequestWithPrincipal, @Param('id') requestId: string) {
+    const principal = req.user!;
+    return this.topupRequestService.getTenantProofUrl(principal.tenantId, requestId);
+  }
+
+  @Get('wallet/topup-requests/:id/proof/file')
+  @RequireNotificationPermission('wallet')
+  @RateLimit({ ttlMs: 60000, max: 30 })
+  async streamTopupProof(
+    @Req() req: RequestWithPrincipal,
+    @Param('id') requestId: string,
+    @Res() res: Response,
+  ) {
+    const principal = req.user!;
+    const { buffer, mimeType } = await this.topupRequestService.getTenantProofBuffer(
+      principal.tenantId,
+      requestId,
+    );
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(buffer);
   }
 
   @Get('wallet/ledger')

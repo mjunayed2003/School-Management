@@ -17,10 +17,10 @@ const ALL_WEEKDAYS = [
 ] as const;
 
 const SHIFT_PRESETS = [
+  { name: 'Morning / 8 AM – 12 PM', start: '08:00', end: '12:00' },
   { name: 'Short / 10 AM – 1 PM', start: '10:00', end: '13:00' },
   { name: 'Full Day / 9 AM – 4 PM', start: '09:00', end: '16:00' },
-  { name: 'Morning / 8 AM – 2 PM', start: '08:00', end: '14:00' },
-  { name: 'Afternoon / 1 PM – 5 PM', start: '13:00', end: '17:00' },
+  { name: 'Day / 12:30 PM – 4:30 PM', start: '12:30', end: '16:30' },
 ] as const;
 
 interface AttendanceSettingApi {
@@ -46,6 +46,19 @@ interface StaffScheduleRow {
   isCustom: boolean;
 }
 
+interface SectionShiftRow {
+  sectionId: string;
+  sectionName: string;
+  levelId: string;
+  levelName: string;
+  levelNameBn: string | null;
+  academicYearName: string | null;
+  shiftId: string;
+  shiftName: string;
+  startTime: string;
+  endTime: string;
+}
+
 interface HolidayRow {
   id: string;
   name: string;
@@ -67,13 +80,20 @@ export function formatTime12h(hhmm: string): string {
 export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?: () => void }) {
   const { bi, locale } = useDashboardI18n();
 
-  // 1. Institution default settings
-  const [defaultOffDays, setDefaultOffDays] = useState<string[]>(['FRIDAY']);
-  const [defaultStart, setDefaultStart] = useState('09:00');
-  const [defaultEnd, setDefaultEnd] = useState('16:00');
-  const [savingDefaults, setSavingDefaults] = useState(false);
+  // 1. Common Student Weekly Off Days
+  const [studentOffDays, setStudentOffDays] = useState<string[]>(['FRIDAY']);
+  const [savingStudentOffDays, setSavingStudentOffDays] = useState(false);
 
-  // 2. Per-staff shift & offday schedules
+  // 2. Class -> Section Shift Timing
+  const [sectionShifts, setSectionShifts] = useState<SectionShiftRow[]>([]);
+  const [sectionSearch, setSectionSearch] = useState('');
+  const [editingSection, setEditingSection] = useState<SectionShiftRow | null>(null);
+  const [editSecShiftName, setEditSecShiftName] = useState('Morning Shift');
+  const [editSecStartTime, setEditSecStartTime] = useState('08:00');
+  const [editSecEndTime, setEditSecEndTime] = useState('12:00');
+  const [savingSectionShift, setSavingSectionShift] = useState(false);
+
+  // 3. Per-staff shift & individual offday schedules (Friday pre-selected by default)
   const [staffSchedules, setStaffSchedules] = useState<StaffScheduleRow[]>([]);
   const [staffSearch, setStaffSearch] = useState('');
   const [editingStaff, setEditingStaff] = useState<StaffScheduleRow | null>(null);
@@ -81,10 +101,9 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
   const [editStartTime, setEditStartTime] = useState('09:00');
   const [editEndTime, setEditEndTime] = useState('16:00');
   const [editOffDays, setEditOffDays] = useState<string[]>(['FRIDAY']);
-  const [editUseInstOff, setEditUseInstOff] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
 
-  // 3. Holiday management
+  // 4. Holiday management
   const [holidayYear, setHolidayYear] = useState(() => new Date().getFullYear());
   const [holidays, setHolidays] = useState<HolidayRow[]>([]);
   const [holName, setHolName] = useState('');
@@ -102,15 +121,15 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const [settingsRes, schedulesRes, holidaysRes] = await Promise.all([
+      const [settingsRes, sectionsRes, schedulesRes, holidaysRes] = await Promise.all([
         apiClient.get<AttendanceSettingApi>('/api/v1/attendance/settings'),
+        apiClient.get<{ sections: SectionShiftRow[] }>('/api/v1/attendance/sections/schedules'),
         apiClient.get<{ schedules: StaffScheduleRow[] }>('/api/v1/attendance/staff/schedules'),
         apiClient.get<HolidayRow[]>(`/api/v1/attendance/holidays?year=${holidayYear}`),
       ]);
 
-      setDefaultOffDays(settingsRes?.weeklyOffDays ?? ['FRIDAY', 'SATURDAY']);
-      setDefaultStart(settingsRes?.defaultShiftStart ?? '09:00');
-      setDefaultEnd(settingsRes?.defaultShiftEnd ?? '16:00');
+      setStudentOffDays(settingsRes?.weeklyOffDays ?? ['FRIDAY']);
+      setSectionShifts(sectionsRes?.sections ?? []);
       setStaffSchedules(schedulesRes?.schedules ?? []);
       setHolidays(Array.isArray(holidaysRes) ? holidaysRes : []);
     } catch (err) {
@@ -136,20 +155,18 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
     }
   };
 
-  const handleSaveDefaults = async () => {
-    setSavingDefaults(true);
+  const handleSaveStudentOffDays = async () => {
+    setSavingStudentOffDays(true);
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
       await apiClient.patch('/api/v1/attendance/settings', {
-        weeklyOffDays: defaultOffDays,
-        defaultShiftStart: defaultStart,
-        defaultShiftEnd: defaultEnd,
+        weeklyOffDays: studentOffDays,
       });
       setSuccessMsg(
         bi(
-          'Institution default weekly off days & working hours saved.',
-          'প্রতিষ্ঠানের ডিফল্ট সাপ্তাহিক ছুটি ও ডিউটি সময় সংরক্ষিত হয়েছে।',
+          'Student weekly off days saved for all classes & sections.',
+          'সকল শ্রেণি ও সেকশনের শিক্ষার্থীদের সাপ্তাহিক ছুটি সংরক্ষিত হয়েছে।',
         ),
       );
       await loadAll();
@@ -158,10 +175,54 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
       setErrorMsg(
         err instanceof ApiClientError
           ? err.message
-          : bi('Failed to save institution defaults.', 'ডিফল্ট সেটিংস সংরক্ষণ করা যায়নি।'),
+          : bi(
+              'Failed to save student weekly off days.',
+              'শিক্ষার্থীদের সাপ্তাহিক ছুটি সংরক্ষণ করা যায়নি।',
+            ),
       );
     } finally {
-      setSavingDefaults(false);
+      setSavingStudentOffDays(false);
+    }
+  };
+
+  const startEditSection = (row: SectionShiftRow) => {
+    setEditingSection(row);
+    setEditSecShiftName(row.shiftName || 'Morning Shift');
+    setEditSecStartTime(row.startTime || '08:00');
+    setEditSecEndTime(row.endTime || '12:00');
+    setErrorMsg(null);
+    setSuccessMsg(null);
+  };
+
+  const handleSaveSectionShift = async () => {
+    if (!editingSection) return;
+    setSavingSectionShift(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await apiClient.put('/api/v1/attendance/sections/schedules', {
+        sectionId: editingSection.sectionId,
+        shiftName: editSecShiftName.trim() || 'Class Shift',
+        startTime: editSecStartTime,
+        endTime: editSecEndTime,
+      });
+      setSuccessMsg(
+        bi(
+          `Saved shift time for ${editingSection.levelName} — ${editingSection.sectionName}.`,
+          `${editingSection.levelNameBn || editingSection.levelName} — ${editingSection.sectionName}-এর শিফট সময় সংরক্ষিত হয়েছে।`,
+        ),
+      );
+      setEditingSection(null);
+      await loadAll();
+      onSettingsUpdated?.();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : bi('Failed to save section shift time.', 'সেকশনের শিফট সময় সংরক্ষণ করা যায়নি।'),
+      );
+    } finally {
+      setSavingSectionShift(false);
     }
   };
 
@@ -170,8 +231,7 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
     setEditShiftName(row.isCustom ? row.shiftName : 'Custom Shift');
     setEditStartTime(row.startTime);
     setEditEndTime(row.endTime);
-    setEditOffDays([...row.weeklyOffDays]);
-    setEditUseInstOff(row.useInstitutionOffDays);
+    setEditOffDays(row.isCustom ? [...row.weeklyOffDays] : ['FRIDAY']);
     setErrorMsg(null);
     setSuccessMsg(null);
   };
@@ -189,7 +249,7 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
         startTime: editStartTime,
         endTime: editEndTime,
         weeklyOffDays: editOffDays,
-        useInstitutionOffDays: editUseInstOff,
+        useInstitutionOffDays: false,
       });
       setSuccessMsg(
         bi(
@@ -259,6 +319,16 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
     }
   };
 
+  const filteredSections = sectionShifts.filter((s) => {
+    const q = sectionSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [s.levelName, s.levelNameBn, s.sectionName, s.shiftName, s.academicYearName]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
+
   const filteredStaff = staffSchedules.filter((s) => {
     const q = staffSearch.trim().toLowerCase();
     if (!q) return true;
@@ -292,41 +362,41 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
         </div>
       )}
 
-      {/* SECTION 1: Institution Default Weekly Off Days & Working Hours */}
+      {/* SECTION 1: Common Student Weekly Off Days */}
       <div className="bg-white border border-slate-200/90 p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
               {bi(
-                '1. Institution Default Weekly Off Days & Working Hours',
-                '১. প্রতিষ্ঠানের ডিফল্ট সাপ্তাহিক ছুটি ও কর্মঘণ্টা',
+                '1. Student Weekly Off Days (All Students)',
+                '১. শিক্ষার্থীদের সাপ্তাহিক ছুটি (সকল শিক্ষার্থী)',
               )}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {bi(
-                'Turn off Saturday if you only want Friday off, or select any days as default weekly off.',
-                'শনিবার বন্ধ রাখতে না চাইলে শুধু শুক্রবার সিলেক্ট করুন, অথবা যেকোনো দিন সাপ্তাহিক ছুটি ঠিক করুন।',
+                'Select weekly off days once for all students across every class and section. Teacher & staff offdays are configured individually below.',
+                'সকল শ্রেণি ও সেকশনের শিক্ষার্থীদের সাপ্তাহিক ছুটি একবারে নির্বাচন করুন। শিক্ষক ও স্টাফদের ছুটি নিচে আলাদাভাবে সেট করা যায়।',
               )}
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => setDefaultOffDays(['FRIDAY'])}
+              onClick={() => setStudentOffDays(['FRIDAY'])}
               className="px-2.5 py-1 text-[11px] font-semibold border border-slate-300 bg-white hover:bg-[#EDF7EE] text-slate-700"
             >
               {bi('Only Friday', 'শুধু শুক্রবার')}
             </button>
             <button
               type="button"
-              onClick={() => setDefaultOffDays(['FRIDAY', 'SATURDAY'])}
+              onClick={() => setStudentOffDays(['FRIDAY', 'SATURDAY'])}
               className="px-2.5 py-1 text-[11px] font-semibold border border-slate-300 bg-white hover:bg-[#EDF7EE] text-slate-700"
             >
               {bi('Fri + Sat', 'শুক্র ও শনি')}
             </button>
             <button
               type="button"
-              onClick={() => setDefaultOffDays([])}
+              onClick={() => setStudentOffDays([])}
               className="px-2.5 py-1 text-[11px] font-semibold border border-slate-300 bg-white hover:bg-rose-50 text-slate-700"
             >
               {bi('No Offday', 'ছুটি নেই')}
@@ -335,78 +405,235 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
         </div>
 
         {/* 7-Day Selector */}
-        <div className="flex flex-wrap gap-2">
-          {ALL_WEEKDAYS.map((day) => {
-            const active = defaultOffDays.includes(day.key);
-            return (
-              <button
-                key={day.key}
-                type="button"
-                onClick={() => toggleDay(defaultOffDays, day.key, setDefaultOffDays)}
-                className={`px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
-                  active
-                    ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-[#EDF7EE]'
-                }`}
-              >
-                <span>{locale === 'bn' ? day.bn : day.shortEn}</span>
-                {active && <CheckIcon className="w-3.5 h-3.5" />}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Default Duty Hours */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-2 border-t border-slate-100">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              {bi('Default Duty Start', 'ডিফল্ট শুরু সময়')}
-            </label>
-            <input
-              type="time"
-              value={defaultStart}
-              onChange={(e) => setDefaultStart(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">
-              {bi('Default Duty End', 'ডিফল্ট শেষ সময়')}
-            </label>
-            <input
-              type="time"
-              value={defaultEnd}
-              onChange={(e) => setDefaultEnd(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900"
-            />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-2">
+            {ALL_WEEKDAYS.map((day) => {
+              const active = studentOffDays.includes(day.key);
+              return (
+                <button
+                  key={day.key}
+                  type="button"
+                  onClick={() => toggleDay(studentOffDays, day.key, setStudentOffDays)}
+                  className={`px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                      : 'bg-white text-slate-700 border-slate-300 hover:bg-[#EDF7EE]'
+                  }`}
+                >
+                  <span>{locale === 'bn' ? day.bn : day.shortEn}</span>
+                  {active && <CheckIcon className="w-3.5 h-3.5" />}
+                </button>
+              );
+            })}
           </div>
           <button
             type="button"
-            disabled={savingDefaults || isLoading}
-            onClick={() => void handleSaveDefaults()}
+            disabled={savingStudentOffDays || isLoading}
+            onClick={() => void handleSaveStudentOffDays()}
             className="px-4 py-2 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white disabled:opacity-50"
           >
-            {savingDefaults
+            {savingStudentOffDays
               ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
-              : bi('Save Institution Defaults', 'ডিফল্ট সংরক্ষণ করুন')}
+              : bi('Save Student Offdays', 'শিক্ষার্থীর ছুটি সেভ করুন')}
           </button>
         </div>
       </div>
 
-      {/* SECTION 2: Per-Staff Shift & Individual Weekly Off Days */}
+      {/* SECTION 2: Class -> Section Shift Timing */}
       <div className="bg-white border border-slate-200/90 p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
               {bi(
-                '2. Individual Staff Shift & Weekly Off Days (Teachers, Accountants, Librarians)',
-                '২. প্রতিজনের আলাদা শিফট ও সাপ্তাহিক ছুটি (শিক্ষক, হিসাবরক্ষক, গ্রন্থাগারিক)',
+                '2. Student Shift Timing by Class & Section',
+                '২. শ্রেণি ও সেকশন অনুযায়ী শিক্ষার্থীদের শিফট সময়',
               )}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {bi(
-                'Assign different duty times (e.g., 10:00 AM–1:00 PM vs 9:00 AM–4:00 PM) and individual offdays (e.g., Only Friday vs Fri+Sat).',
-                'একজনের ডিউটি ১০টা–১টা এবং আরেকজনের ৯টা–৪টা, কিংবা কারও শুধু শুক্রবার ও কারও শুক্র-শনি আলাদাভাবে সেট করুন।',
+                'Set separate class start and end times for each section (e.g., Morning Shift 8:00 AM–12:00 PM vs Day Shift 12:30 PM–4:30 PM).',
+                'প্রতিটি শ্রেণির প্রতিটি সেকশনের জন্য আলাদা শিফট সময় সেট করুন (যেমন: মর্নিং ৮:০০–১২:০০ বনাম ডে ১২:৩০–৪:৩০)।',
+              )}
+            </p>
+          </div>
+          <input
+            type="search"
+            value={sectionSearch}
+            onChange={(e) => setSectionSearch(e.target.value)}
+            placeholder={bi('Search class or section...', 'শ্রেণি বা সেকশন খুঁজুন...')}
+            className="px-3 py-2 text-xs border border-slate-300 bg-white text-slate-900 w-full sm:w-64"
+          />
+        </div>
+
+        {/* Inline Editor Card for Section Shift */}
+        {editingSection && (
+          <div className="p-4 bg-[#EDF7EE]/50 border border-emerald-200 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-[#2E7D32] uppercase tracking-wider">
+                  {bi('Editing Section Shift Time', 'সেকশনের শিফট সময় পরিবর্তন')}
+                </p>
+                <p className="text-sm font-bold text-slate-900">
+                  {locale === 'bn' && editingSection.levelNameBn
+                    ? editingSection.levelNameBn
+                    : editingSection.levelName}{' '}
+                  — {editingSection.sectionName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingSection(null)}
+                className="px-2.5 py-1 text-xs font-semibold border border-slate-300 bg-white text-slate-600 hover:bg-slate-50"
+              >
+                {bi('Cancel', 'বাতিল')}
+              </button>
+            </div>
+
+            {/* Quick Shift Presets */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-600 mr-1">
+                {bi('Quick Presets:', 'দ্রুত প্রিসেট:')}
+              </span>
+              {SHIFT_PRESETS.map((p) => (
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => {
+                    setEditSecShiftName(p.name);
+                    setEditSecStartTime(p.start);
+                    setEditSecEndTime(p.end);
+                  }}
+                  className="px-2.5 py-1 text-[11px] font-semibold border border-emerald-300 bg-white hover:bg-[#2E7D32] hover:text-white text-[#2E7D32] transition-colors"
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi('Shift Name', 'শিফটের নাম')}
+                </label>
+                <input
+                  type="text"
+                  value={editSecShiftName}
+                  onChange={(e) => setEditSecShiftName(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi('Start Time', 'শুরুর সময়')}
+                </label>
+                <input
+                  type="time"
+                  value={editSecStartTime}
+                  onChange={(e) => setEditSecStartTime(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  {bi('End Time', 'শেষ সময়')}
+                </label>
+                <input
+                  type="time"
+                  value={editSecEndTime}
+                  onChange={(e) => setEditSecEndTime(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 bg-white text-slate-900"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={savingSectionShift}
+                onClick={() => void handleSaveSectionShift()}
+                className="px-4 py-2 text-xs font-semibold bg-[#2E7D32] hover:bg-[#256628] text-white disabled:opacity-50"
+              >
+                {savingSectionShift
+                  ? bi('Saving...', 'সংরক্ষণ হচ্ছে...')
+                  : bi('Save Section Shift', 'সেকশন শিফট সেভ করুন')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Section Shift List Table */}
+        <div className="overflow-x-auto border border-slate-200">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <th className="py-2.5 px-3 font-semibold">{bi('Class / Level', 'শ্রেণি')}</th>
+                <th className="py-2.5 px-3 font-semibold">{bi('Section', 'সেকশন')}</th>
+                <th className="py-2.5 px-3 font-semibold">{bi('Shift Time', 'শিফট সময়')}</th>
+                <th className="py-2.5 px-3 font-semibold text-right">{bi('Action', 'অ্যাকশন')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredSections.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-6 text-center text-slate-400">
+                    {isLoading
+                      ? bi('Loading class sections...', 'লোড হচ্ছে...')
+                      : bi('No sections found.', 'কোনো সেকশন পাওয়া যায়নি।')}
+                  </td>
+                </tr>
+              ) : (
+                filteredSections.map((row) => (
+                  <tr key={row.sectionId} className="hover:bg-slate-50/60">
+                    <td className="py-2.5 px-3">
+                      <div className="font-semibold text-slate-900">
+                        {locale === 'bn' && row.levelNameBn ? row.levelNameBn : row.levelName}
+                      </div>
+                      {row.academicYearName && (
+                        <div className="text-[10px] text-slate-500">{row.academicYearName}</div>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                        {row.sectionName}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="font-semibold text-slate-800">
+                        {formatTime12h(row.startTime)} – {formatTime12h(row.endTime)}
+                      </div>
+                      <div className="text-[10px] text-slate-500">{row.shiftName}</div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => startEditSection(row)}
+                        className="px-3 py-1.5 text-[11px] font-semibold border border-[#2E7D32] text-[#2E7D32] bg-white hover:bg-[#2E7D32] hover:text-white transition-colors"
+                      >
+                        {bi('Set Shift Time', 'শিফট সময় সেট')}
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* SECTION 3: Per-Staff Shift & Individual Weekly Off Days */}
+      <div className="bg-white border border-slate-200/90 p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              {bi(
+                '3. Individual Staff Shift & Weekly Off Days (Teachers, Accountants, Librarians)',
+                '৩. প্রতিজনের আলাদা শিফট ও সাপ্তাহিক ছুটি (শিক্ষক, হিসাবরক্ষক, গ্রন্থাগারিক)',
+              )}
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {bi(
+                'Set individual duty times and weekly off days directly for each teacher or staff member (Friday is pre-selected by default).',
+                'প্রতিটি শিক্ষক ও স্টাফের জন্য আলাদা ডিউটি সময় এবং নিজস্ব সাপ্তাহিক ছুটি সরাসরি সেট করুন (ডিফল্টভাবে শুক্রবার নির্বাচিত থাকে)।',
               )}
             </p>
           </div>
@@ -497,66 +724,56 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={editUseInstOff}
-                  onChange={(e) => setEditUseInstOff(e.target.checked)}
-                />
-                {bi(
-                  'Use Institution Default Weekly Off Days',
-                  'প্রতিষ্ঠানের ডিফল্ট সাপ্তাহিক ছুটি ব্যবহার করুন',
-                )}
-              </label>
-
-              {!editUseInstOff && (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setEditOffDays(['FRIDAY'])}
-                      className="px-2 py-1 text-[11px] font-semibold border border-slate-300 bg-white text-slate-700"
-                    >
-                      {bi('Only Friday', 'শুধু শুক্রবার')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditOffDays(['FRIDAY', 'SATURDAY'])}
-                      className="px-2 py-1 text-[11px] font-semibold border border-slate-300 bg-white text-slate-700"
-                    >
-                      {bi('Fri + Sat', 'শুক্র ও শনি')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditOffDays([])}
-                      className="px-2 py-1 text-[11px] font-semibold border border-slate-300 bg-white text-slate-700"
-                    >
-                      {bi('No Offday', 'ছুটি নেই')}
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {ALL_WEEKDAYS.map((day) => {
-                      const active = editOffDays.includes(day.key);
-                      return (
-                        <button
-                          key={day.key}
-                          type="button"
-                          onClick={() => toggleDay(editOffDays, day.key, setEditOffDays)}
-                          className={`px-3 py-1.5 text-xs font-semibold border cursor-pointer inline-flex items-center gap-1 ${
-                            active
-                              ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-white'
-                          }`}
-                        >
-                          <span>{locale === 'bn' ? day.bn : day.shortEn}</span>
-                          {active && <CheckIcon className="w-3 h-3" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+            {/* Direct Individual Weekly Off Days Selector (always visible) */}
+            <div className="space-y-2 pt-2 border-t border-emerald-200/70">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">
+                  {bi('Weekly Off Days for this Staff', 'এই স্টাফের সাপ্তাহিক ছুটি')}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setEditOffDays(['FRIDAY'])}
+                    className="px-2 py-1 text-[11px] font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-[#EDF7EE]"
+                  >
+                    {bi('Only Friday', 'শুধু শুক্রবার')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditOffDays(['FRIDAY', 'SATURDAY'])}
+                    className="px-2 py-1 text-[11px] font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-[#EDF7EE]"
+                  >
+                    {bi('Fri + Sat', 'শুক্র ও শনি')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditOffDays([])}
+                    className="px-2 py-1 text-[11px] font-semibold border border-slate-300 bg-white text-slate-700 hover:bg-rose-50"
+                  >
+                    {bi('No Offday', 'ছুটি নেই')}
+                  </button>
                 </div>
-              )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_WEEKDAYS.map((day) => {
+                  const active = editOffDays.includes(day.key);
+                  return (
+                    <button
+                      key={day.key}
+                      type="button"
+                      onClick={() => toggleDay(editOffDays, day.key, setEditOffDays)}
+                      className={`px-3 py-1.5 text-xs font-semibold border cursor-pointer inline-flex items-center gap-1 ${
+                        active
+                          ? 'bg-[#2E7D32] text-white border-[#2E7D32]'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-[#EDF7EE]'
+                      }`}
+                    >
+                      <span>{locale === 'bn' ? day.bn : day.shortEn}</span>
+                      {active && <CheckIcon className="w-3 h-3" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex justify-end">
@@ -616,13 +833,7 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
                       <div className="text-[10px] text-slate-500">{row.shiftName}</div>
                     </td>
                     <td className="py-2.5 px-3">
-                      <span
-                        className={`px-2 py-0.5 text-[11px] font-semibold ${
-                          row.useInstitutionOffDays
-                            ? 'bg-slate-100 text-slate-600'
-                            : 'bg-[#EDF7EE] text-[#2E7D32]'
-                        }`}
-                      >
+                      <span className="px-2 py-0.5 text-[11px] font-semibold bg-[#EDF7EE] text-[#2E7D32]">
                         {formatDaysList(row.weeklyOffDays)}
                       </span>
                     </td>
@@ -643,12 +854,12 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
         </div>
       </div>
 
-      {/* SECTION 3: Holiday Calendar Setup */}
+      {/* SECTION 4: Holiday Calendar Setup */}
       <div className="bg-white border border-slate-200/90 p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              {bi('3. Holiday Calendar Setup', '৩. সরকারি ও প্রাতিষ্ঠানিক হলিডে সেটআপ')}
+              {bi('4. Holiday Calendar Setup', '৪. সরকারি ও প্রাতিষ্ঠানিক হলিডে সেটআপ')}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {bi(
@@ -725,7 +936,7 @@ export function AttendanceSetupPanel({ onSettingsUpdated }: { onSettingsUpdated?
               value={holDesc}
               onChange={(e) => setHolDesc(e.target.value)}
               placeholder={bi('Govt Holiday', 'সরকারি ছুটি')}
-              className="w-full px-2.5 py-2 text-xs border border-slate-300 bg-white text-slate-900"
+              className="w-full px-3 py-2 text-xs border border-slate-300 bg-white text-slate-900"
             />
           </div>
           <div className="sm:col-span-2">

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Modal } from '@/components/ui/modal';
 import { apiClient } from '@/lib/api-client';
+import { getTenantBaseDomain } from '@/lib/host-config';
 
 export interface SubscriptionRow {
   id: string;
@@ -179,7 +180,9 @@ export default function PlatformSubscriptionsPage() {
       await apiClient.post(`/api/v1/platform/plan-requests/${reqId}/approve`, {
         reviewNote: 'অনুমোদিত (Approved by Super Admin)',
       });
-      setNotification('প্ল্যান ও কারিকুলাম আপগ্রেড অনুরোধ সফলভাবে অনুমোদিত হয়েছে। প্রতিষ্ঠানে অ্যাক্সেস চালু হয়েছে।');
+      setNotification(
+        'প্ল্যান ও কারিকুলাম আপগ্রেড অনুরোধ সফলভাবে অনুমোদিত হয়েছে। প্রতিষ্ঠানে অ্যাক্সেস চালু হয়েছে।',
+      );
       await fetchLivePlanRequests();
     } catch (err) {
       console.error(err);
@@ -324,7 +327,8 @@ export default function PlatformSubscriptionsPage() {
               প্রতিষ্ঠানের প্ল্যান ও কারিকুলাম প্যাকেজ পরিবর্তনের অনুরোধ
             </h3>
             <p className="text-xs text-slate-500">
-              প্রিন্সিপাল বা শিক্ষা প্রতিষ্ঠান কর্তৃক অনুরোধকৃত প্যাকেজ অনুমোদন করলে তাদের পোর্টালে উক্ত কারিকুলাম সক্রিয় হবে
+              প্রিন্সিপাল বা শিক্ষা প্রতিষ্ঠান কর্তৃক অনুরোধকৃত প্যাকেজ অনুমোদন করলে তাদের পোর্টালে উক্ত কারিকুলাম
+              সক্রিয় হবে
             </p>
           </div>
           <Button
@@ -440,7 +444,6 @@ export default function PlatformSubscriptionsPage() {
         )}
       </div>
 
-
       {/* Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="p-5 bg-white rounded-2xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-1">
@@ -527,7 +530,7 @@ export default function PlatformSubscriptionsPage() {
                   <td className="px-5 py-4">
                     <div className="font-bold text-slate-900 text-sm">{sub.tenantName}</div>
                     <div className="text-[11px] text-slate-500 font-mono">
-                      {sub.subdomain}.smartcampus.edu.bd &bull; {sub.activeStudents} শিক্ষার্থী
+                      {sub.subdomain}.{getTenantBaseDomain()} &bull; {sub.activeStudents} শিক্ষার্থী
                     </div>
                   </td>
                   <td className="px-5 py-4">

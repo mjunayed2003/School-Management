@@ -11,12 +11,43 @@ export interface WalletSummary {
 
 export interface WalletLedgerEntry {
   id: string;
-  type: 'CREDIT' | 'DEBIT' | 'REFUND' | 'ADJUSTMENT';
+  type: 'TOPUP' | 'CREDIT' | 'DEBIT' | 'REFUND' | 'ADJUSTMENT' | 'RESERVATION_RELEASE';
   amountPoisha: number;
   balanceAfterPoisha?: number;
   description: string;
   referenceId?: string | null;
   createdAt: string;
+}
+
+export type SmsTopupPaymentMethod = 'BKASH' | 'NAGAD' | 'ROCKET' | 'BANK';
+export type SmsTopupRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface SmsTopupRequestItem {
+  id: string;
+  tenantId: string;
+  requestedBy: string;
+  amountPoisha: number;
+  paymentMethod: SmsTopupPaymentMethod;
+  transactionId: string;
+  senderNumberMasked: string | null;
+  hasPaymentProof?: boolean;
+  proofMimeType?: string | null;
+  proofSizeBytes?: number | null;
+  note: string | null;
+  status: SmsTopupRequestStatus;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SmsTopupProofUrlResponse {
+  url: string;
+  expiresInSeconds: number;
+  mimeType: string;
+  sizeBytes: number | null;
+  provider: 'r2' | 'local';
 }
 
 export interface SmsTemplateItem {
@@ -45,6 +76,7 @@ export interface NotificationLogItem {
 
 export const NOTIFICATIONS_BASE = '/api/v1/notifications';
 export const WALLET_ENDPOINT = '/api/v1/notifications/wallet';
+export const TOPUP_REQUESTS_ENDPOINT = '/api/v1/notifications/wallet/topup-requests?limit=20';
 export const LEDGER_ENDPOINT = '/api/v1/notifications/wallet/ledger?limit=20';
 export const TEMPLATES_ENDPOINT = '/api/v1/notifications/templates';
 export const LOGS_ENDPOINT = '/api/v1/notifications/logs?limit=50';

@@ -3,6 +3,7 @@ import { BadRequestException, Inject, Injectable, Logger, NotFoundException } fr
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { PdfService } from '../../../core/pdf/pdf.service.js';
+import { getPlatformPublicOrigin } from '../../../core/tenancy/tenant-resolver.service.js';
 import { ReceiptCounterService } from './receipt-counter.service.js';
 import { StudentLedgerService } from './student-ledger.service.js';
 import { CashBookService } from './cash-book.service.js';
@@ -389,7 +390,7 @@ export class PaymentCollectionService {
       items: lines,
       totalAmountPoisha: payment.amount,
       receivedBy: payment.receivedById,
-      verificationUrl: `https://smartcampus.edu.bd/verify/receipt/${payment.receiptNumber}`,
+      verificationUrl: `${getPlatformPublicOrigin()}/verify/receipt/${payment.receiptNumber}`,
       locale,
     };
 

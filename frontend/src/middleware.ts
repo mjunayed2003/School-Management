@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { parseHost } from '@/lib/host-config';
+import { getPlatformOrigin, getTenantHost, parseHost } from '@/lib/host-config';
 
 export interface CspOptions {
   nonce: string;
@@ -127,7 +127,8 @@ export function middleware(request: NextRequest) {
 
   if (hostInfo.hostType === 'tenant' && isMarketingOnlyRoute) {
     const isLocalhost = hostInfo.hostName.endsWith('.localhost');
-    const baseOrigin = isLocalhost ? 'http://localhost:3000' : 'https://smartcampus.com.bd';
+    const port = request.nextUrl.port ? `:${request.nextUrl.port}` : ':3000';
+    const baseOrigin = getPlatformOrigin(isLocalhost, port);
     return applyHeaders(NextResponse.redirect(new URL(pathname, baseOrigin)));
   }
 
@@ -148,8 +149,8 @@ export function middleware(request: NextRequest) {
 
   const isPlatformAuthenticated = Boolean(
     platformToken ||
-      request.cookies.get('sc_plat_access_token')?.value ||
-      (accessToken && userRole === 'SUPER_ADMIN'),
+    request.cookies.get('sc_plat_access_token')?.value ||
+    (accessToken && userRole === 'SUPER_ADMIN'),
   );
   const isAuthenticated = Boolean(
     accessToken || refreshToken || sessionId || platformToken || isPlatformAuthenticated,
@@ -176,9 +177,7 @@ export function middleware(request: NextRequest) {
         hostInfo.hostName === 'localhost' ||
         hostInfo.hostName === '127.0.0.1';
       const port = request.nextUrl.port ? `:${request.nextUrl.port}` : '';
-      const targetHost = isLocalhost
-        ? `${tenantParam}.localhost${port}`
-        : `${tenantParam}.smartcampus.com.bd`;
+      const targetHost = getTenantHost(tenantParam, isLocalhost, port);
       const protocol = isLocalhost ? 'http' : 'https';
       return applyHeaders(NextResponse.redirect(`${protocol}://${targetHost}/login`));
     }

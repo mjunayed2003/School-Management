@@ -170,6 +170,7 @@ export function createDevStream() {
 export function createPinoLogger(options?: LoggerOptions): Logger {
   const isTest = process.env.NODE_ENV === 'test';
   const isDev = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
+  const usePrettyLogs = (isDev || process.env.LOG_PRETTY === 'true') && !isTest;
 
   const baseOptions: LoggerOptions = {
     level: process.env.LOG_LEVEL ?? (isTest ? 'silent' : 'info'),
@@ -240,7 +241,7 @@ export function createPinoLogger(options?: LoggerOptions): Logger {
     ...options,
   };
 
-  if (isDev && !isTest) {
+  if (usePrettyLogs) {
     return pino(baseOptions, createDevStream());
   }
 

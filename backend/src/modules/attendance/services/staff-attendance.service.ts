@@ -949,11 +949,11 @@ export class StaffAttendanceService {
 
     if (!schedule) {
       return {
-        shiftName: 'Institution Default',
+        shiftName: 'Default Shift',
         startTime: calendarCtx.defaultShiftStart,
         endTime: calendarCtx.defaultShiftEnd,
-        weeklyOffDays: calendarCtx.weeklyOffDays,
-        useInstitutionOffDays: true,
+        weeklyOffDays: ['FRIDAY'],
+        useInstitutionOffDays: false,
         isCustom: false,
       };
     }
@@ -962,10 +962,8 @@ export class StaffAttendanceService {
       shiftName: schedule.shiftName,
       startTime: schedule.startTime,
       endTime: schedule.endTime,
-      weeklyOffDays: schedule.useInstitutionOffDays
-        ? calendarCtx.weeklyOffDays
-        : schedule.weeklyOffDays,
-      useInstitutionOffDays: schedule.useInstitutionOffDays,
+      weeklyOffDays: schedule.weeklyOffDays,
+      useInstitutionOffDays: false,
       isCustom: true,
     };
   }
@@ -1595,15 +1593,11 @@ export class StaffAttendanceService {
             null;
           return {
             ...member,
-            shiftName: found?.shiftName ?? 'Institution Default',
+            shiftName: found?.shiftName ?? 'Default Shift',
             startTime: found?.startTime ?? defaultShiftStart,
             endTime: found?.endTime ?? defaultShiftEnd,
-            weeklyOffDays: found
-              ? found.useInstitutionOffDays
-                ? defaultWeeklyOffDays
-                : found.weeklyOffDays
-              : defaultWeeklyOffDays,
-            useInstitutionOffDays: found ? found.useInstitutionOffDays : true,
+            weeklyOffDays: found ? found.weeklyOffDays : ['FRIDAY'],
+            useInstitutionOffDays: false,
             isCustom: Boolean(found),
           };
         }),
@@ -1646,7 +1640,7 @@ export class StaffAttendanceService {
               startTime: dto.startTime,
               endTime: dto.endTime,
               weeklyOffDays: dto.weeklyOffDays,
-              useInstitutionOffDays: dto.useInstitutionOffDays,
+              useInstitutionOffDays: false,
             },
           })
         : await tx.staffAttendanceSchedule.create({
@@ -1658,7 +1652,7 @@ export class StaffAttendanceService {
               startTime: dto.startTime,
               endTime: dto.endTime,
               weeklyOffDays: dto.weeklyOffDays,
-              useInstitutionOffDays: dto.useInstitutionOffDays,
+              useInstitutionOffDays: false,
             },
           });
 

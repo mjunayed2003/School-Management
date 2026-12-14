@@ -15,7 +15,7 @@ import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { CreateTemplateModal, type CreateTemplatePayload } from './_components/CreateTemplateModal';
 import { DeliveryLogsTab } from './_components/DeliveryLogsTab';
 import { TemplatesTab } from './_components/TemplatesTab';
-import { WalletTab, type TopupPayload } from './_components/WalletTab';
+import { WalletTab, type TopupRequestPayload } from './_components/WalletTab';
 import {
   CARD_CLASS,
   LEDGER_ENDPOINT,
@@ -23,12 +23,14 @@ import {
   NOTIFICATIONS_BASE,
   OUTLINE_BTN_CLASS,
   TEMPLATES_ENDPOINT,
+  TOPUP_REQUESTS_ENDPOINT,
   WALLET_ENDPOINT,
   extractErrorMessage,
   extractList,
   type NotificationLogItem,
   type NotificationTab,
   type SmsTemplateItem,
+  type SmsTopupRequestItem,
   type WalletLedgerEntry,
   type WalletSummary,
 } from './_components/types';
@@ -52,6 +54,7 @@ export default function NotificationsPage() {
   const [walletBalancePoisha, setWalletBalancePoisha] = useState<number>(0);
   const [isTopupLoading, setIsTopupLoading] = useState(false);
   const [ledgerHistory, setLedgerHistory] = useState<WalletLedgerEntry[]>([]);
+  const [topupRequests, setTopupRequests] = useState<SmsTopupRequestItem[]>([]);
   const [templates, setTemplates] = useState<SmsTemplateItem[]>([]);
   const [sendLogs, setSendLogs] = useState<NotificationLogItem[]>([]);
   const [isCreateTemplateOpen, setIsCreateTemplateOpen] = useState(false);
@@ -66,13 +69,18 @@ export default function NotificationsPage() {
     setErrorMessage(null);
     setErrorRequestId(null);
     try {
-      const [walletRes, ledgerRes, templatesRes, logsRes] = await Promise.allSettled([
+      const [walletRes, ledgerRes, requestsRes, templatesRes, logsRes] = await Promise.allSettled([
         canManageWallet
           ? apiClient.get<WalletSummary>(WALLET_ENDPOINT)
           : Promise.resolve<WalletSummary | null>(null),
         canManageWallet
           ? apiClient.get<WalletLedgerEntry[] | { items: WalletLedgerEntry[] }>(LEDGER_ENDPOINT)
           : Promise.resolve<WalletLedgerEntry[]>([]),
+        canManageWallet
+          ? apiClient.get<SmsTopupRequestItem[] | { items: SmsTopupRequestItem[] }>(
+              TOPUP_REQUESTS_ENDPOINT,
+            )
+          : Promise.resolve<SmsTopupRequestItem[]>([]),
         apiClient.get<SmsTemplateItem[]>(TEMPLATES_ENDPOINT),
         apiClient.get<NotificationLogItem[]>(LOGS_ENDPOINT),
       ]);
@@ -84,6 +92,11 @@ export default function NotificationsPage() {
         setLedgerHistory(extractList<WalletLedgerEntry>(ledgerRes.value));
       } else {
         setLedgerHistory([]);
+      }
+      if (requestsRes.status === 'fulfilled') {
+        setTopupRequests(extractList<SmsTopupRequestItem>(requestsRes.value));
+      } else {
+        setTopupRequests([]);
       }
       if (templatesRes.status === 'fulfilled') {
         setTemplates(extractList<SmsTemplateItem>(templatesRes.value));
@@ -116,39 +129,53 @@ export default function NotificationsPage() {
     await loadNotificationData();
   };
 
-  const handleTopup = async (payload: TopupPayload): Promise<boolean> => {
-    if (!Number.isFinite(payload.amountBDT) || payload.amountBDT <= 0) {
+  const handleSubmitTopupRequest = async (payload: TopupRequestPayload): Promise<boolean> => {
+    if (!Number.isFinite(payload.amountBDT) || payload.amountBDT < 10) {
       setErrorMessage(
-        bi('Please enter a valid positive BDT amount.', 'সঠিক ধনাত্মক টাকার পরিমাণ লিখুন।'),
+        bi(
+          'Please enter a valid recharge amount (minimum 10 BDT).',
+          'সঠিক রিচার্জের পরিমাণ লিখুন (সর্বনিম্ন ১০ টাকা)।',
+        ),
       );
       return false;
     }
 
-    const addedPoisha = Math.round(payload.amountBDT * 100);
+    if (!payload.transactionId || payload.transactionId.trim().length < 4) {
+      setErrorMessage(
+        bi(
+          'Please enter a valid Transaction ID (at least 4 characters).',
+          'সঠিক ট্রানজেকশন আইডি (কমপক্ষে ৪ অক্ষরের) লিখুন।',
+        ),
+      );
+      return false;
+    }
+
+    const amountPoisha = Math.round(payload.amountBDT * 100);
     setIsTopupLoading(true);
     setErrorMessage(null);
     setErrorRequestId(null);
     setSuccessMessage(null);
     try {
-      const idempotencyKey = `topup-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      await apiClient.post('/api/v1/notifications/wallet/topup', {
-        amountPoisha: addedPoisha,
-        idempotencyKey,
-        description: `SMS Wallet Top-up via ${payload.method}`,
-        ...(payload.referenceId ? { referenceId: payload.referenceId } : {}),
+      await apiClient.post('/api/v1/notifications/wallet/topup-requests', {
+        amountPoisha,
+        paymentMethod: payload.paymentMethod,
+        transactionId: payload.transactionId.trim(),
+        ...(payload.senderNumber ? { senderNumber: payload.senderNumber } : {}),
+        ...(payload.paymentProofBase64 ? { paymentProofBase64: payload.paymentProofBase64 } : {}),
+        ...(payload.note ? { note: payload.note } : {}),
       });
       await reloadFresh();
       setSuccessMessage(
         bi(
-          `SMS wallet top-up of ৳ ${payload.amountBDT.toLocaleString(numberLocale)} recorded successfully.`,
-          `৳ ${payload.amountBDT.toLocaleString(numberLocale)} এসএমএস ওয়ালেট রিচার্জ সফল হয়েছে।`,
+          `Recharge request for ৳ ${payload.amountBDT.toLocaleString(numberLocale)} (TrxID: ${payload.transactionId.trim().toUpperCase()}) submitted for Super Admin approval.`,
+          `৳ ${payload.amountBDT.toLocaleString(numberLocale)} (TrxID: ${payload.transactionId.trim().toUpperCase()}) রিচার্জ অনুরোধ সুপার অ্যাডমিন অনুমোদনের জন্য পাঠানো হয়েছে।`,
         ),
       );
       return true;
     } catch (err) {
       const parsed = extractErrorMessage(
         err,
-        bi('Wallet top-up failed.', 'ওয়ালেট রিচার্জ ব্যর্থ হয়েছে।'),
+        bi('Failed to submit recharge request.', 'রিচার্জ অনুরোধ পাঠাতে ব্যর্থ হয়েছে।'),
       );
       setErrorMessage(parsed.message);
       setErrorRequestId(parsed.requestId);
@@ -308,10 +335,11 @@ export default function NotificationsPage() {
           <WalletTab
             walletBalancePoisha={walletBalancePoisha}
             ledgerHistory={ledgerHistory}
+            topupRequests={topupRequests}
             isTopupLoading={isTopupLoading}
             numberLocale={numberLocale}
             bi={bi}
-            onTopup={handleTopup}
+            onSubmitTopupRequest={handleSubmitTopupRequest}
           />
         ) : null}
 

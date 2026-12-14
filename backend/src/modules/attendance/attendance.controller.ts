@@ -47,6 +47,7 @@ import {
   swapStaffDaySchema,
   swapStudentDaySchema,
   updateAttendanceSettingSchema,
+  upsertSectionShiftSchema,
   upsertStaffScheduleSchema,
 } from './dto/attendance.dto.js';
 import {
@@ -288,6 +289,27 @@ export class AttendanceController {
     const principal = req.user!;
     const dto = upsertStaffScheduleSchema.parse(body);
     return this.staffAttendanceService.upsertStaffSchedule(principal.tenantId, dto, principal);
+  }
+
+  @Get('sections/schedules')
+  @RequireAttendancePermission('read')
+  async listSectionShiftSchedules(@Req() req: RequestWithPrincipal) {
+    const principal = req.user!;
+    return this.studentAttendanceService.listSectionShiftSchedules(principal.tenantId, principal);
+  }
+
+  @Put('sections/schedules')
+  @HttpCode(HttpStatus.OK)
+  @RequireAttendancePermission('mark')
+  @RateLimit({ ttlMs: 60000, max: 60 })
+  async upsertSectionShiftSchedule(@Req() req: RequestWithPrincipal, @Body() body: unknown) {
+    const principal = req.user!;
+    const dto = upsertSectionShiftSchema.parse(body);
+    return this.studentAttendanceService.upsertSectionShiftSchedule(
+      principal.tenantId,
+      dto,
+      principal,
+    );
   }
 
   @Get('staff/leave/balances')

@@ -6,6 +6,7 @@ import { useMarketingLanguage } from '../context/language-context';
 import { MarketingHeader } from './marketing-header';
 import { MarketingFooter } from './marketing-footer';
 import { GraduationCapIllustration } from '@/components/ui/graduation-cap-illustration';
+import { getTenantBaseDomain } from '@/lib/host-config';
 
 export function MarketingHome() {
   const { locale, t } = useMarketingLanguage();
@@ -17,7 +18,7 @@ export function MarketingHome() {
       icon: '🏢',
       title: isBn ? 'মাল্টি-টেন্যান্ট ক্লাউড আর্কিটেকচার' : 'Multi-Tenant Cloud Architecture',
       desc: isBn
-        ? 'প্রতিটি স্কুলের জন্য স্বতন্ত্র সাব-ডোমেন (যেমন: school.smartcampus.bd), কাস্টম লোগো এবং আলাদা ব্র্যান্ডিং।'
+        ? `প্রতিটি স্কুলের জন্য স্বতন্ত্র সাব-ডোমেন (যেমন: school.${getTenantBaseDomain()}), কাস্টম লোগো এবং আলাদা ব্র্যান্ডিং।`
         : 'Unique subdomain for each institution with custom theme, logo and institutional branding.',
       tag: isBn ? 'আইসোলেশন' : 'Isolation',
       color: 'bg-amber-50/80 text-amber-900 border-amber-200/80',
@@ -209,19 +210,29 @@ export function MarketingHome() {
                 {/* SaaS Architecture Trust Highlights */}
                 <div className="pt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl mx-auto lg:mx-0 border-t border-amber-900/10 text-xs text-slate-600">
                   <div className="p-2.5 bg-white/80 rounded-xl border border-amber-100 shadow-2xs">
-                    <span className="font-semibold text-slate-900 block mb-0.5 text-xs">🔒 RLS ডাটা নিরাপত্তা</span>
+                    <span className="font-semibold text-slate-900 block mb-0.5 text-xs">
+                      🔒 RLS ডাটা নিরাপত্তা
+                    </span>
                     <span className="text-[11px] text-slate-500">প্রতিটি স্কুলের ডাটা সুরক্ষিত</span>
                   </div>
                   <div className="p-2.5 bg-white/80 rounded-xl border border-amber-100 shadow-2xs">
-                    <span className="font-semibold text-slate-900 block mb-0.5 text-xs">🌐 ডেডিকেটেড সাবডোমেন</span>
-                    <span className="text-[11px] text-slate-500">school.smartcampus.bd</span>
+                    <span className="font-semibold text-slate-900 block mb-0.5 text-xs">
+                      🌐 ডেডিকেটেড সাবডোমেন
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      school.{getTenantBaseDomain()}
+                    </span>
                   </div>
                   <div className="p-2.5 bg-white/80 rounded-xl border border-amber-100 shadow-2xs">
-                    <span className="font-semibold text-slate-900 block mb-0.5 text-xs">📱 মোবাইল পোর্টাল</span>
+                    <span className="font-semibold text-slate-900 block mb-0.5 text-xs">
+                      📱 মোবাইল পোর্টাল
+                    </span>
                     <span className="text-[11px] text-slate-500">অভিভাবক ও শিক্ষক অ্যাক্সেস</span>
                   </div>
                   <div className="p-2.5 bg-white/80 rounded-xl border border-amber-100 shadow-2xs">
-                    <span className="font-semibold text-slate-900 block mb-0.5 text-xs">⚡ ক্লাউড হোস্টেড</span>
+                    <span className="font-semibold text-slate-900 block mb-0.5 text-xs">
+                      ⚡ ক্লাউড হোস্টেড
+                    </span>
                     <span className="text-[11px] text-slate-500">স্বয়ংক্রিয় ব্যাকআপ ও অডিট</span>
                   </div>
                 </div>
@@ -247,19 +258,27 @@ export function MarketingHome() {
                   {/* Live Institutional Metrics Inside Education Badge */}
                   <div className="space-y-3 bg-[#fbf9f4] p-4 rounded-2xl border border-amber-100/80 text-xs">
                     <div className="flex items-center justify-between py-1.5 border-b border-amber-200/40">
-                      <span className="text-slate-600 font-normal">🎓 {isBn ? 'সাপোর্টেড কারিকুলাম:' : 'Curriculum:'}</span>
+                      <span className="text-slate-600 font-normal">
+                        🎓 {isBn ? 'সাপোর্টেড কারিকুলাম:' : 'Curriculum:'}
+                      </span>
                       <span className="font-semibold text-slate-800">NCTB / Madrasa / BTEB</span>
                     </div>
                     <div className="flex items-center justify-between py-1.5 border-b border-amber-200/40">
-                      <span className="text-slate-600 font-normal">⚡ {isBn ? 'অনবোর্ডিং স্পিড:' : 'Tenant Provisioning:'}</span>
+                      <span className="text-slate-600 font-normal">
+                        ⚡ {isBn ? 'অনবোর্ডিং স্পিড:' : 'Tenant Provisioning:'}
+                      </span>
                       <span className="font-semibold text-emerald-800">স্বয়ংক্রিয় ইনস্ট্যান্ট রেডি</span>
                     </div>
                     <div className="flex items-center justify-between py-1.5 border-b border-amber-200/40">
-                      <span className="text-slate-600 font-normal">💳 {isBn ? 'পেমেন্ট গেটওয়ে:' : 'Payment Gateways:'}</span>
+                      <span className="text-slate-600 font-normal">
+                        💳 {isBn ? 'পেমেন্ট গেটওয়ে:' : 'Payment Gateways:'}
+                      </span>
                       <span className="font-semibold text-slate-800">বিকাশ • নগদ • রকেট</span>
                     </div>
                     <div className="flex items-center justify-between py-1.5">
-                      <span className="text-slate-600 font-normal">🛡️ {isBn ? 'ডাটাবেজ আইসোলেশন:' : 'Data Privacy:'}</span>
+                      <span className="text-slate-600 font-normal">
+                        🛡️ {isBn ? 'ডাটাবেজ আইসোলেশন:' : 'Data Privacy:'}
+                      </span>
                       <span className="font-semibold text-blue-800">RLS + AES-256</span>
                     </div>
                   </div>
@@ -287,7 +306,9 @@ export function MarketingHome() {
               SaaS Engine Architecture
             </span>
             <h2 className="text-2xl sm:text-4xl font-medium text-slate-900 tracking-normal mb-3">
-              {isBn ? 'একটি আধুনিক ক্লাউড প্ল্যাটফর্মের পূর্ণ শক্তি' : 'Engineered for Scale, Security & Performance'}
+              {isBn
+                ? 'একটি আধুনিক ক্লাউড প্ল্যাটফর্মের পূর্ণ শক্তি'
+                : 'Engineered for Scale, Security & Performance'}
             </h2>
             <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
               {isBn
@@ -305,7 +326,9 @@ export function MarketingHome() {
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span className="text-3xl">{pillar.icon}</span>
-                    <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${pillar.color}`}>
+                    <span
+                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${pillar.color}`}
+                    >
                       {pillar.tag}
                     </span>
                   </div>
@@ -325,7 +348,9 @@ export function MarketingHome() {
                 All-in-One Modules
               </span>
               <h2 className="text-2xl sm:text-4xl font-medium text-slate-900 tracking-normal mb-3">
-                {isBn ? 'প্রতিষ্ঠানের সকল কার্যক্রম পরিচালনার স্বয়ংক্রিয় মডিউল' : 'Comprehensive Operational Modules'}
+                {isBn
+                  ? 'প্রতিষ্ঠানের সকল কার্যক্রম পরিচালনার স্বয়ংক্রিয় মডিউল'
+                  : 'Comprehensive Operational Modules'}
               </h2>
               <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
                 {isBn
@@ -354,7 +379,11 @@ export function MarketingHome() {
                 href="/features"
                 className="inline-flex items-center space-x-2 text-sm font-semibold text-amber-900 hover:text-amber-950"
               >
-                <span>{isBn ? 'সকল ফিচার ও মডিউলের বিস্তারিত তালিকা দেখুন' : 'Explore Full Feature Breakdown'}</span>
+                <span>
+                  {isBn
+                    ? 'সকল ফিচার ও মডিউলের বিস্তারিত তালিকা দেখুন'
+                    : 'Explore Full Feature Breakdown'}
+                </span>
                 <span>&rarr;</span>
               </Link>
             </div>
@@ -368,7 +397,9 @@ export function MarketingHome() {
               Institution Templates
             </span>
             <h2 className="text-2xl sm:text-4xl font-medium text-slate-900 tracking-normal mb-3">
-              {isBn ? 'যেকোনো ধরনের শিক্ষা প্রতিষ্ঠানের সাথে মানানসই' : 'Tailored for Every Institution Category'}
+              {isBn
+                ? 'যেকোনো ধরনের শিক্ষা প্রতিষ্ঠানের সাথে মানানসই'
+                : 'Tailored for Every Institution Category'}
             </h2>
             <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
               {isBn
@@ -386,7 +417,9 @@ export function MarketingHome() {
                 <div>
                   <div className="flex items-center justify-between mb-4">
                     <span className="text-3xl">{card.icon}</span>
-                    <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${card.color}`}>
+                    <span
+                      className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${card.color}`}
+                    >
                       {card.tag}
                     </span>
                   </div>
@@ -406,7 +439,9 @@ export function MarketingHome() {
                 Security by Design
               </span>
               <h2 className="text-2xl sm:text-3xl font-medium tracking-normal">
-                {isBn ? 'শিক্ষার্থীদের তথ্যের সুরক্ষা আমাদের প্রধান অগ্রাধিকার' : 'Bank-Grade Data Protection'}
+                {isBn
+                  ? 'শিক্ষার্থীদের তথ্যের সুরক্ষা আমাদের প্রধান অগ্রাধিকার'
+                  : 'Bank-Grade Data Protection'}
               </h2>
               <p className="text-slate-400 text-xs sm:text-sm mt-2">
                 {isBn
@@ -421,7 +456,9 @@ export function MarketingHome() {
                   <div className="text-2xl sm:text-4xl font-bold text-amber-400 tracking-tight">
                     {s.number}
                   </div>
-                  <div className="text-xs sm:text-sm text-slate-400 font-medium mt-1">{s.label}</div>
+                  <div className="text-xs sm:text-sm text-slate-400 font-medium mt-1">
+                    {s.label}
+                  </div>
                 </div>
               ))}
             </div>

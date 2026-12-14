@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useMarketingLanguage } from '../context/language-context';
+import { getTenantBaseDomain, getTenantOrigin } from '@/lib/host-config';
 
 export default function DemoPage() {
   const { locale } = useMarketingLanguage();
@@ -9,9 +10,9 @@ export default function DemoPage() {
   // Safely detect local development across both SSR and client hydration
   const [portalUrl, setPortalUrl] = useState<string>(() => {
     if (process.env.NODE_ENV === 'development') {
-      return 'http://demo.localhost:3000/login';
+      return `${getTenantOrigin('demo', true, ':3000')}/login`;
     }
-    return 'https://demo.smartcampus.com.bd/login';
+    return `${getTenantOrigin('demo', false)}/login`;
   });
 
   useEffect(() => {
@@ -28,7 +29,7 @@ export default function DemoPage() {
         const port = window.location.port ? `:${window.location.port}` : '';
         setPortalUrl(`${protocol}//demo.localhost${port}/login`);
       } else {
-        setPortalUrl('https://demo.smartcampus.com.bd/login');
+        setPortalUrl(`${getTenantOrigin('demo', false)}/login`);
       }
     }
   }, []);
@@ -46,7 +47,7 @@ export default function DemoPage() {
       roleBn: 'অধ্যক্ষ ও প্রধান প্রশাসক',
       roleEn: 'Principal / Super Administrator',
       icon: '🏛️',
-      email: 'principal@demo.smartcampus.bd',
+      email: `principal@demo.${getTenantBaseDomain()}`,
       scopeBn: 'সম্পূর্ণ ড্যাশবোর্ড, শিক্ষক-কর্মচারী উপস্থিতি, আর্থিক রিপোর্ট ও নোটিশ প্রদান।',
       scopeEn: 'Executive analytics, attendance, fee collection, staff payroll, and governance.',
       portalUrl,
@@ -55,7 +56,7 @@ export default function DemoPage() {
       roleBn: 'শিক্ষক ও শ্রেণি শিক্ষক',
       roleEn: 'Subject & Class Teacher',
       icon: '👨‍🏫',
-      email: 'teacher@demo.smartcampus.bd',
+      email: `teacher@demo.${getTenantBaseDomain()}`,
       scopeBn: 'দৈনিক ক্লাসরুম হাজিরা, পরীক্ষা নম্বর ইনপুট, মার্কশিট তৈরি ও হোমওয়ার্ক।',
       scopeEn: 'Classroom attendance, exam grading, tabulation sheet, and dynamic routine.',
       portalUrl,
@@ -64,7 +65,7 @@ export default function DemoPage() {
       roleBn: 'হিসাবরক্ষক ও ক্যাশিয়ার',
       roleEn: 'Accountant & Finance Officer',
       icon: '💳',
-      email: 'accountant@demo.smartcampus.bd',
+      email: `accountant@demo.${getTenantBaseDomain()}`,
       scopeBn: 'কাউন্টার ফি গ্রহণ, অনলাইন পেমেন্ট রিকনসিলিয়েশন ও ব্যালেন্স শীট।',
       scopeEn: 'Fee invoices, counter receipts, waiver allocation, and expense vouchers.',
       portalUrl,
@@ -73,7 +74,7 @@ export default function DemoPage() {
       roleBn: 'অভিভাবক ও শিক্ষার্থী',
       roleEn: 'Guardian & Student Portal',
       icon: '🎒',
-      email: 'guardian@demo.smartcampus.bd',
+      email: `guardian@demo.${getTenantBaseDomain()}`,
       scopeBn: 'মোবাইল থেকে ফলাফল দর্শন, হাজিরা এলার্ট ও অনলাইন বিকাশ ফি পরিশোধ।',
       scopeEn: 'Result cards, daily gate arrival logs, fee payment, and digital notices.',
       portalUrl,

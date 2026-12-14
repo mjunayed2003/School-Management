@@ -650,6 +650,7 @@ describe('Notifications Module Security, Wallet & Segment Test Suite', () => {
         mockWalletSvc as any,
         {} as any,
         mockAbuseSvc as any,
+        {} as any,
       );
       const req = { user: { tenantId: TENANT_A, userId: 'usr-admin-1', role: 'ADMIN' } } as any;
 

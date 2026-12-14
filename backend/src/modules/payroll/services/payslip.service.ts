@@ -1,6 +1,7 @@
 import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { CipherService } from '../../../core/security/cipher.service.js';
+import { getPlatformPublicOrigin } from '../../../core/tenancy/tenant-resolver.service.js';
 import { PayslipPdfService } from './payslip-pdf.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
 import type { DecryptedPayrollItemView, DecryptedSalaryComponents } from '../payroll.types.js';
@@ -133,7 +134,7 @@ export class PayslipService {
         tenantNameBn: tenant?.name ?? 'Smart Campus Institution',
         tenantNameEn: tenant?.name ?? 'Smart Campus Institution',
         monthTitle: run?.title ?? 'Payroll Month',
-        verificationUrl: `https://verify.smartcampus.edu.bd/payslip/${item.id}`,
+        verificationUrl: `${getPlatformPublicOrigin()}/verify/payslip/${item.id}`,
       });
     });
   }

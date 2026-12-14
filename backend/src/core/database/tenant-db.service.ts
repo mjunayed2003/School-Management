@@ -122,7 +122,8 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
             set_config('app.user_id', ${userIdParam}, true),
             set_config('app.request_id', ${requestIdParam}, true),
             set_config('app.branch_ids', ${branchIdsParam}, true),
-            set_config('app.is_org_wide', ${isOrgWideParam}, true);
+            set_config('app.is_org_wide', ${isOrgWideParam}, true),
+            set_config('app.is_platform', 'false', true);
         `;
         return operation(tx);
       },
@@ -179,7 +180,8 @@ export class TenantDbService implements OnModuleInit, OnModuleDestroy {
             set_config('app.user_id', ${actorIdParam}, true),
             set_config('app.request_id', ${requestIdParam}, true),
             set_config('app.branch_ids', ${emptyTenant}, true),
-            set_config('app.is_org_wide', 'false', true);
+            set_config('app.is_org_wide', 'false', true),
+            set_config('app.is_platform', 'true', true);
         `;
         return operation(tx);
       },

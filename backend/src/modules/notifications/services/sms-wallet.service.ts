@@ -182,12 +182,13 @@ export class SmsWalletService {
       description: string;
       principal?: AuthenticatedPrincipal;
     },
+    txClient?: Prisma.TransactionClient,
   ): Promise<WalletSummary> {
     if (amountPoisha <= 0) {
       throw new BadRequestException('Top-up amount must be a positive integer in poisha');
     }
 
-    return this.tenantDb.run(tenantId, async (tx) => {
+    const runner = async (tx: Prisma.TransactionClient) => {
       // 1. Check idempotency
       const existing = await tx.smsWalletLedger.findFirst({
         where: { tenantId, idempotencyKey: options.idempotencyKey },
@@ -251,7 +252,12 @@ export class SmsWalletService {
         lowBalanceThresholdPoisha: Number(updated.lowBalanceThreshold),
         isAutoTopupEnabled: updated.isAutoTopupEnabled,
       };
-    });
+    };
+
+    if (txClient) {
+      return runner(txClient);
+    }
+    return this.tenantDb.run(tenantId, runner);
   }
 
   /**

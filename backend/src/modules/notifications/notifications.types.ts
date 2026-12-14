@@ -78,3 +78,52 @@ export interface DeliveryCallbackResult {
   deliveredAt?: Date | undefined;
   rawPayload: unknown;
 }
+
+export type SmsTopupPaymentMethod = 'BKASH' | 'NAGAD' | 'ROCKET' | 'BANK';
+
+export type SmsTopupRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface SmsTopupRequestItem {
+  id: string;
+  tenantId: string;
+  requestedBy: string;
+  amountPoisha: number;
+  paymentMethod: SmsTopupPaymentMethod;
+  transactionId: string;
+  senderNumberMasked: string | null;
+  hasPaymentProof: boolean;
+  proofMimeType: string | null;
+  proofSizeBytes: number | null;
+  note: string | null;
+  status: SmsTopupRequestStatus;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SmsTopupProofUrlResponse {
+  url: string;
+  expiresInSeconds: number;
+  mimeType: string;
+  sizeBytes: number | null;
+  provider: 'r2' | 'local';
+}
+
+export interface PlatformSmsTopupRequestItem extends SmsTopupRequestItem {
+  senderNumber: string | null;
+  tenant: {
+    id: string;
+    name: string;
+    nameBn: string | null;
+    subdomain: string;
+  };
+}
+
+export interface SmsTopupSummaryStats {
+  pendingCount: number;
+  approvedCount: number;
+  rejectedCount: number;
+  pendingAmountPoisha: number;
+}

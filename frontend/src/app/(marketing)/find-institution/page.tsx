@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMarketingLanguage } from '../context/language-context';
 import { GraduationCapIllustration } from '@/components/ui/graduation-cap-illustration';
+import { getTenantBaseDomain, getTenantHost } from '@/lib/host-config';
 
 function FindInstitutionPageContent() {
   const { locale } = useMarketingLanguage();
@@ -39,9 +40,7 @@ function FindInstitutionPageContent() {
 
     if (!cleanSubdomain) {
       setError(
-        isBn
-          ? 'অনুগ্রহ করে প্রতিষ্ঠানের সাবডোমেন লিখুন।'
-          : 'Please enter your institution subdomain.',
+        isBn ? 'অনুগ্রহ করে প্রতিষ্ঠানের সাবডোমেন লিখুন।' : 'Please enter your institution subdomain.',
       );
       return;
     }
@@ -66,8 +65,7 @@ function FindInstitutionPageContent() {
     const protocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
     const port =
       typeof window !== 'undefined' && window.location.port ? `:${window.location.port}` : ':3000';
-    const baseHost = isLocal ? `localhost${port}` : 'smartcampus.com.bd';
-    const targetUrl = `${protocol}//${cleanSubdomain}.${baseHost}/login`;
+    const targetUrl = `${protocol}//${getTenantHost(cleanSubdomain, isLocal, port)}/login`;
 
     window.location.href = targetUrl;
   };
@@ -126,7 +124,7 @@ function FindInstitutionPageContent() {
                 className="w-full pl-4 pr-32 sm:pr-40 py-3.5 rounded-2xl border border-amber-200/90 text-sm font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 bg-[#fbf9f4]/50"
               />
               <span className="absolute right-3.5 text-xs font-semibold text-slate-400 select-none font-sans bg-amber-50/80 px-2 py-1 rounded-lg border border-amber-100">
-                .smartcampus.bd
+                .{getTenantBaseDomain()}
               </span>
             </div>
             {error && (
@@ -157,8 +155,8 @@ function FindInstitutionPageContent() {
           </p>
           <p className="leading-relaxed text-[11px] text-slate-600">
             {isBn
-              ? 'শিক্ষার্থী বা স্টাফ আইডি কার্ড, ফি রসিদ অথবা প্রতিষ্ঠান থেকে পাওয়া এসএমএসে আপনার সাবডোমেন দেওয়া থাকে (যেমন: junayed.localhost:3000 হলে শুধু junayed লিখুন)।'
-              : 'Refer to your ID card, fee receipt, or official SMS sent by your institution (e.g. enter "junayed" for junayed.smartcampus.bd).'}
+              ? `শিক্ষার্থী বা স্টাফ আইডি কার্ড, ফি রসিদ অথবা প্রতিষ্ঠান থেকে পাওয়া এসএমএসে আপনার সাবডোমেন দেওয়া থাকে (যেমন: ideal.${getTenantBaseDomain()} হলে শুধু ideal লিখুন)।`
+              : `Refer to your ID card, fee receipt, or official SMS sent by your institution (e.g. enter "ideal" for ideal.${getTenantBaseDomain()}).`}
           </p>
         </div>
 

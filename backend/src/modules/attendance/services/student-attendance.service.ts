@@ -30,8 +30,13 @@ import type {
   ScanQrAttendanceDto,
   StudentCalendarQueryDto,
   SwapStudentDayDto,
+  UpsertSectionShiftDto,
 } from '../dto/attendance.dto.js';
-import { AttendanceEventListener, StudentAbsentEvent } from '../events/attendance.events.js';
+import {
+  AttendanceEventListener,
+  StudentAbsentEvent,
+  StudentPresentEvent,
+} from '../events/attendance.events.js';
 import { generateAttendanceQrToken, verifyAttendanceQrToken } from '../utils/qr-token.util.js';
 import { AttendanceCalendarService } from './attendance-calendar.service.js';
 import { AttendanceLockService } from './attendance-lock.service.js';
@@ -220,6 +225,7 @@ export class StudentAttendanceService {
     let absentNotificationDispatchedCount = 0;
     const resultRecords: MarkStudentAttendanceResult['records'] = [];
     const absentEventsToDispatch: StudentAbsentEvent[] = [];
+    const presentEventsToDispatch: StudentPresentEvent[] = [];
 
     // 3. Process records inside an isolated transaction
     await this.tenantDb.run(tenantId, async (tx) => {
@@ -378,7 +384,7 @@ export class StudentAttendanceService {
           });
         }
 
-        // Handle absent alerts (suppressed on holidays, weekly-off days, and for LEAVE students)
+        // Handle absent and present SMS alerts (suppressed on holidays, weekly-off days, and for LEAVE students)
         if (effectiveStatus === 'ABSENT') {
           absentCount++;
           if (canDispatchAbsentSms) {
@@ -410,14 +416,47 @@ export class StudentAttendanceService {
               );
             }
           }
+        } else if (effectiveStatus === 'PRESENT' && canDispatchAbsentSms) {
+          const student = await tx.student.findUnique({
+            where: { tenantId_id: { tenantId, id: item.studentId } },
+            include: {
+              guardians: {
+                where: { isEmergencyContact: true },
+                include: { guardian: true },
+                take: 1,
+              },
+            },
+          });
+
+          if (student) {
+            const primaryGuardian = student.guardians[0]?.guardian;
+            const guardianPhone = primaryGuardian?.phone;
+            const studentName = student.nameEn || student.nameBn;
+
+            presentEventsToDispatch.push(
+              new StudentPresentEvent(
+                tenantId,
+                item.studentId,
+                input.sectionId,
+                input.date,
+                studentName,
+                guardianPhone,
+              ),
+            );
+          }
         }
       }
     });
 
-    // 4. Asynchronously dispatch absent events after transaction commits
+    // 4. Asynchronously dispatch absent and present events after transaction commits
     for (const evt of absentEventsToDispatch) {
       await this.eventListener.handleStudentAbsent(evt);
       absentNotificationDispatchedCount++;
+    }
+    for (const evt of presentEventsToDispatch) {
+      if (typeof this.eventListener.handleStudentPresent === 'function') {
+        await this.eventListener.handleStudentPresent(evt);
+      }
     }
 
     return {
@@ -934,6 +973,18 @@ export class StudentAttendanceService {
         throw new NotFoundException('Student not found');
       }
 
+      const sectionWithShift =
+        student.currentSectionId && tx.section?.findFirst
+          ? await tx.section.findFirst({
+              where: { tenantId, id: student.currentSectionId, deletedAt: null },
+              select: {
+                name: true,
+                level: { select: { name: true, nameBn: true } },
+                shift: { select: { name: true, startTime: true, endTime: true } },
+              },
+            })
+          : null;
+
       if ((role === 'TEACHER' || role === 'CLASS_TEACHER') && student.currentSectionId) {
         await this.assertTeacherCanMarkSection(tenantId, student.currentSectionId, principal);
       }
@@ -1001,6 +1052,14 @@ export class StudentAttendanceService {
         },
         range: { month, from: fromStr, to: toStr },
         weeklyOffDays,
+        shift: {
+          shiftName: sectionWithShift?.shift?.name ?? 'Default Shift',
+          startTime: sectionWithShift?.shift?.startTime ?? setting?.defaultShiftStart ?? '09:00',
+          endTime: sectionWithShift?.shift?.endTime ?? setting?.defaultShiftEnd ?? '16:00',
+          weeklyOffDays,
+          useInstitutionOffDays: true,
+          isCustom: Boolean(sectionWithShift?.shift),
+        },
         holidays: holidayRows.map((h) => ({
           id: h.id,
           name: h.name,
@@ -1129,9 +1188,8 @@ export class StudentAttendanceService {
     principal: AuthenticatedPrincipal,
   ) {
     const targetDate = this.parseUtcDateOnly(dto.date);
-    const { saved, recipientUserIds, studentName } = await this.tenantDb.run(
-      tenantId,
-      async (tx) => {
+    const { saved, recipientUserIds, studentName, sectionId, guardianPhone } =
+      await this.tenantDb.run(tenantId, async (tx) => {
         const student = await tx.student.findFirst({
           where: { tenantId, id: dto.studentId, deletedAt: null },
           select: {
@@ -1142,7 +1200,10 @@ export class StudentAttendanceService {
             currentSectionId: true,
             guardians: {
               where: { deletedAt: null },
-              select: { guardian: { select: { userId: true } } },
+              select: {
+                isEmergencyContact: true,
+                guardian: { select: { userId: true, phone: true } },
+              },
             },
           },
         });
@@ -1169,13 +1230,20 @@ export class StudentAttendanceService {
         for (const link of student.guardians ?? []) {
           if (link.guardian?.userId) ids.push(link.guardian.userId);
         }
+        const emergencyLink = (student.guardians ?? []).find(
+          (l) => l.isEmergencyContact && l.guardian?.phone,
+        );
+        const fallbackLink = (student.guardians ?? []).find((l) => l.guardian?.phone);
+        const primaryPhone = emergencyLink?.guardian?.phone ?? fallbackLink?.guardian?.phone;
+
         return {
           saved: rec,
           recipientUserIds: ids,
           studentName: student.nameEn || student.nameBn || 'Student',
+          sectionId: student.currentSectionId,
+          guardianPhone: primaryPhone ?? undefined,
         };
-      },
-    );
+      });
 
     this.notifyStudentAndGuardians(tenantId, recipientUserIds, {
       title: `Attendance Updated: ${dto.status}`,
@@ -1184,6 +1252,43 @@ export class StudentAttendanceService {
       messageBn: `${dto.date} তারিখে ${studentName}-এর উপস্থিতি ${dto.status} হিসেবে রেকর্ড করা হয়েছে।`,
       category: dto.status === 'LEAVE' || dto.status === 'HOLIDAY' ? 'LEAVE' : 'ATTENDANCE',
     });
+
+    if (dto.status === 'PRESENT' || dto.status === 'ABSENT') {
+      const settings =
+        typeof this.calendarService.getOrCreateSettings === 'function'
+          ? await this.calendarService.getOrCreateSettings(tenantId)
+          : { enableAbsentSms: true };
+      const workingDayCheck =
+        typeof this.calendarService.checkDateWorkingDay === 'function'
+          ? await this.calendarService.checkDateWorkingDay(tenantId, dto.date)
+          : { isWorkingDay: true };
+
+      if (settings.enableAbsentSms && workingDayCheck.isWorkingDay) {
+        if (dto.status === 'ABSENT') {
+          await this.eventListener.handleStudentAbsent(
+            new StudentAbsentEvent(
+              tenantId,
+              dto.studentId,
+              sectionId,
+              dto.date,
+              studentName,
+              guardianPhone,
+            ),
+          );
+        } else if (typeof this.eventListener.handleStudentPresent === 'function') {
+          await this.eventListener.handleStudentPresent(
+            new StudentPresentEvent(
+              tenantId,
+              dto.studentId,
+              sectionId,
+              dto.date,
+              studentName,
+              guardianPhone,
+            ),
+          );
+        }
+      }
+    }
 
     return saved;
   }
@@ -1399,5 +1504,202 @@ export class StudentAttendanceService {
     });
 
     return result;
+  }
+
+  /**
+   * Lists all active sections with their class/level and assigned shift timing.
+   */
+  async listSectionShiftSchedules(tenantId: string, principal: AuthenticatedPrincipal) {
+    const role = (principal.role ?? '').toUpperCase();
+    if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'PRINCIPAL') {
+      throw new ForbiddenException('Only Principal/Admin can manage section shift schedules');
+    }
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const sections = await tx.section.findMany({
+        where: { tenantId, deletedAt: null },
+        include: {
+          level: { select: { id: true, name: true, nameBn: true, orderIndex: true } },
+          shift: { select: { id: true, name: true, startTime: true, endTime: true } },
+          academicYear: { select: { name: true } },
+        },
+        orderBy: [{ level: { orderIndex: 'asc' } }, { name: 'asc' }],
+      });
+
+      return {
+        sections: sections.map((sec) => ({
+          sectionId: sec.id,
+          sectionName: sec.name,
+          levelId: sec.levelId,
+          levelName: sec.level?.name ?? '',
+          levelNameBn: sec.level?.nameBn ?? null,
+          academicYearName: sec.academicYear?.name ?? null,
+          shiftId: sec.shiftId,
+          shiftName: sec.shift?.name ?? 'Default Shift',
+          startTime: sec.shift?.startTime ?? '09:00',
+          endTime: sec.shift?.endTime ?? '16:00',
+        })),
+      };
+    });
+  }
+
+  /**
+   * Principal-only upsert for a specific section's shift timing (Class -> Section)
+   * without mutating other sections that may have previously shared the same shift.
+   */
+  async upsertSectionShiftSchedule(
+    tenantId: string,
+    dto: UpsertSectionShiftDto,
+    principal: AuthenticatedPrincipal,
+  ) {
+    const role = (principal.role ?? '').toUpperCase();
+    if (role !== 'SUPER_ADMIN' && role !== 'ADMIN' && role !== 'PRINCIPAL') {
+      throw new ForbiddenException('Only Principal/Admin can update section shift schedules');
+    }
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const section = await tx.section.findFirst({
+        where: { tenantId, id: dto.sectionId, deletedAt: null },
+        include: {
+          level: { select: { name: true } },
+          shift: { select: { id: true, name: true, startTime: true, endTime: true } },
+        },
+      });
+      if (!section) {
+        throw new NotFoundException('Section not found');
+      }
+
+      const desiredName = dto.shiftName.trim();
+      const oldShift = section.shift;
+
+      // 1. Check if an active shift already matches the exact name + start + end
+      const exactMatch = await tx.shift.findFirst({
+        where: {
+          tenantId,
+          name: desiredName,
+          startTime: dto.startTime,
+          endTime: dto.endTime,
+          deletedAt: null,
+        },
+      });
+
+      let targetShiftId: string;
+      let targetShiftName: string;
+
+      if (exactMatch) {
+        targetShiftId = exactMatch.id;
+        targetShiftName = exactMatch.name;
+      } else {
+        const sharedCount = await tx.section.count({
+          where: { tenantId, shiftId: section.shiftId, deletedAt: null },
+        });
+        const nameConflict = await tx.shift.findFirst({
+          where: {
+            tenantId,
+            name: desiredName,
+            ...(sharedCount === 1 ? { id: { not: section.shiftId } } : {}),
+          },
+        });
+
+        if (sharedCount === 1 && !nameConflict) {
+          const updatedShift = await tx.shift.update({
+            where: { tenantId_id: { tenantId, id: section.shiftId } },
+            data: {
+              name: desiredName,
+              startTime: dto.startTime,
+              endTime: dto.endTime,
+            },
+          });
+          targetShiftId = updatedShift.id;
+          targetShiftName = updatedShift.name;
+        } else {
+          const sectionLabel = `${section.level?.name ?? 'Class'} ${section.name}`.trim();
+          let uniqueName = nameConflict ? `${desiredName} (${sectionLabel})` : desiredName;
+          uniqueName = uniqueName.slice(0, 100);
+
+          const existingUnique = await tx.shift.findFirst({
+            where: { tenantId, name: uniqueName },
+          });
+          if (existingUnique) {
+            if (existingUnique.deletedAt) {
+              const restored = await tx.shift.update({
+                where: { tenantId_id: { tenantId, id: existingUnique.id } },
+                data: {
+                  deletedAt: null,
+                  startTime: dto.startTime,
+                  endTime: dto.endTime,
+                },
+              });
+              targetShiftId = restored.id;
+              targetShiftName = restored.name;
+            } else {
+              const suffix = ` (${section.id.slice(0, 6)})`;
+              const fallbackName = `${desiredName.slice(0, 100 - suffix.length)}${suffix}`;
+              const created = await tx.shift.create({
+                data: {
+                  tenantId,
+                  name: fallbackName,
+                  startTime: dto.startTime,
+                  endTime: dto.endTime,
+                },
+              });
+              targetShiftId = created.id;
+              targetShiftName = created.name;
+            }
+          } else {
+            const created = await tx.shift.create({
+              data: {
+                tenantId,
+                name: uniqueName,
+                startTime: dto.startTime,
+                endTime: dto.endTime,
+              },
+            });
+            targetShiftId = created.id;
+            targetShiftName = created.name;
+          }
+        }
+      }
+
+      if (targetShiftId !== section.shiftId) {
+        await tx.section.update({
+          where: { tenantId_id: { tenantId, id: section.id } },
+          data: { shiftId: targetShiftId },
+        });
+      }
+
+      await this.auditService.record(tx, {
+        tenantId,
+        userId: principal.userId,
+        actorRole: principal.role,
+        action: 'SECTION_SHIFT_SCHEDULE_UPDATED',
+        entityType: 'Section',
+        entityId: section.id,
+        oldValues: oldShift
+          ? {
+              shiftId: oldShift.id,
+              shiftName: oldShift.name,
+              startTime: oldShift.startTime,
+              endTime: oldShift.endTime,
+            }
+          : undefined,
+        newValues: {
+          shiftId: targetShiftId,
+          shiftName: targetShiftName,
+          startTime: dto.startTime,
+          endTime: dto.endTime,
+        },
+      });
+
+      return {
+        sectionId: section.id,
+        sectionName: section.name,
+        levelName: section.level?.name ?? '',
+        shiftId: targetShiftId,
+        shiftName: targetShiftName,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+      };
+    });
   }
 }

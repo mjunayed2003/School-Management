@@ -104,6 +104,7 @@ model Tenant {
   admissionMeritLists           AdmissionMeritList[]
   smsWallets                    SmsWallet[]
   smsWalletLedgers              SmsWalletLedger[]
+  smsTopupRequests              SmsTopupRequest[]
   notificationTemplates         NotificationTemplate[]
   notificationLogs              NotificationLog[]
   notificationOptOuts           NotificationOptOut[]
@@ -10059,5 +10060,46 @@ model PlanUpgradeRequest {
   @@index([tenantId])
   @@index([status])
   @@map("plan_upgrade_requests")
+}
+
+enum SmsTopupPaymentMethod {
+  BKASH
+  NAGAD
+  ROCKET
+  BANK
+}
+
+enum SmsTopupRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model SmsTopupRequest {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId        String                @map("tenant_id") @db.Uuid
+  requestedBy     String                @map("requested_by") @db.Uuid
+  amountPoisha    BigInt                @map("amount_poisha")
+  paymentMethod   SmsTopupPaymentMethod @map("payment_method")
+  transactionId   String                @map("transaction_id") @db.VarChar(100)
+  senderNumberEnc String?               @map("sender_number_enc") @db.Text
+  proofStorageKey String?               @map("proof_storage_key") @db.VarChar(512)
+  proofMimeType   String?               @map("proof_mime_type") @db.VarChar(64)
+  proofSizeBytes  Int?                  @map("proof_size_bytes")
+  note            String?               @db.VarChar(500)
+  status          SmsTopupRequestStatus @default(PENDING)
+  reviewedBy      String?               @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?             @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote      String?               @map("review_note") @db.VarChar(500)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status])
+  @@index([status, createdAt])
+  @@map("sms_topup_requests")
 }
 

@@ -41,9 +41,12 @@ export class CmsPublicService {
     }
 
     // 1. Check if cleanHost is a subdomain of an allowed base domain
-    const isBaseDomainMatch = DEFAULT_ALLOWED_BASE_DOMAINS.some(
-      (base) => cleanHost === base || cleanHost.endsWith(`.${base}`),
-    );
+    const isBaseDomainMatch =
+      typeof this.tenantResolver.isAllowedBaseDomain === 'function'
+        ? this.tenantResolver.isAllowedBaseDomain(cleanHost)
+        : DEFAULT_ALLOWED_BASE_DOMAINS.some(
+            (base) => cleanHost === base || cleanHost.endsWith(`.${base}`),
+          );
 
     if (isBaseDomainMatch) {
       const slugOrSubdomain = this.tenantResolver.resolveSlugFromHost(cleanHost);

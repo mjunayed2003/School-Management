@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Select } from '@/components/ui/select';
+import { getTenantBaseDomain } from '@/lib/host-config';
 
 interface TenantUsageRow {
   id: string;
@@ -81,7 +82,7 @@ export default function PlatformUsagePage() {
         <div>
           <div className="font-bold text-slate-900">{row.nameBn}</div>
           <div className="text-[11px] text-slate-500 font-mono">
-            {row.subdomain}.smartcampus.edu.bd
+            {row.subdomain}.{getTenantBaseDomain()}
           </div>
         </div>
       ),

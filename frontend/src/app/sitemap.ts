@@ -1,8 +1,9 @@
 import type { MetadataRoute } from 'next';
+import { getPlatformOrigin } from '@/lib/host-config';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const isDev = process.env.NODE_ENV === 'development';
-  const baseUrl = isDev ? 'http://localhost:3000' : 'https://smartcampus.com.bd';
+  const baseUrl = getPlatformOrigin(isDev);
   const currentDate = new Date();
 
   const routes = [
