@@ -4,7 +4,7 @@
 # ==============================================================================
 
 # 1. Base stage with Node 22 Slim (full glibc compatibility for Prisma, Sharp & Argon2id)
-FROM node:22-slim AS base
+FROM node:26-slim AS base
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
@@ -36,7 +36,7 @@ RUN PRISMA_GEN="$(find /app/node_modules -type d -name '.prisma' | head -n 1)" &
     test -d /app/pruned/node_modules/.prisma/client
 
 # 4. Minimal Production Runner stage (runs smoothly on 512 MB RAM!)
-FROM node:22-slim AS runner
+FROM node:26-slim AS runner
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
