@@ -29,8 +29,11 @@ COPY packages/shared ./packages/shared
 COPY backend ./backend
 RUN pnpm --filter @smart-campus/backend build
 RUN pnpm --filter @smart-campus/backend --prod deploy --legacy /app/pruned
-# Ensure generated Prisma Client is copied into pruned production node_modules
-RUN cp -r /app/backend/node_modules/.prisma /app/pruned/node_modules/.prisma 2>/dev/null || true
+# Copy generated Prisma Client (.prisma) from pnpm store into pruned production node_modules
+RUN PRISMA_GEN="$(find /app/node_modules -type d -name '.prisma' | head -n 1)" && \
+    test -n "$PRISMA_GEN" && \
+    cp -r "$PRISMA_GEN" /app/pruned/node_modules/.prisma && \
+    test -d /app/pruned/node_modules/.prisma/client
 
 # 4. Minimal Production Runner stage (runs smoothly on 512 MB RAM!)
 FROM node:22-slim AS runner
