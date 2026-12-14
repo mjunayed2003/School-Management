@@ -52,5 +52,18 @@ export function sanitizeReturnUrl(
     return fallback;
   }
 
+  // Prevent redirect loops back into auth/2FA challenge pages
+  const lowerPath = pathPart.toLowerCase();
+  if (
+    lowerPath === '/login' ||
+    lowerPath.startsWith('/login/') ||
+    lowerPath === '/2fa' ||
+    lowerPath.startsWith('/2fa/') ||
+    lowerPath === '/reset' ||
+    lowerPath === '/platform/login'
+  ) {
+    return fallback;
+  }
+
   return trimmed;
 }

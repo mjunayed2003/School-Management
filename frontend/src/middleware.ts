@@ -208,10 +208,24 @@ export function middleware(request: NextRequest) {
     return applyHeaders(NextResponse.redirect(loginUrl));
   }
 
+  // Prepare Request Headers with Nonce & Host Routing context so every NextResponse.next() gets the CSP nonce
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', securityHeaders['Content-Security-Policy']);
+  requestHeaders.set('x-host-type', hostInfo.hostType);
+  requestHeaders.set('x-tenant-host', rawHost);
+  if (hostInfo.subdomain) {
+    requestHeaders.set('x-tenant-subdomain', hostInfo.subdomain);
+  }
+
   // If session expired flag is present on auth pages, clear stale cookies and allow login page display
   const isSessionExpired = request.nextUrl.searchParams.has('session_expired');
   if (isAuthRoute && isSessionExpired) {
-    const res = NextResponse.next();
+    const res = NextResponse.next({
+      request: {
+        headers: requestHeaders,
+      },
+    });
     res.cookies.delete('access_token');
     res.cookies.delete('accessToken');
     res.cookies.delete('refresh_token');
@@ -244,16 +258,7 @@ export function middleware(request: NextRequest) {
     }
   }
 
-  // 3. Prepare Request Headers with Nonce & Host Routing context
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set('x-nonce', nonce);
-  requestHeaders.set('Content-Security-Policy', securityHeaders['Content-Security-Policy']);
-  requestHeaders.set('x-host-type', hostInfo.hostType);
-  requestHeaders.set('x-tenant-host', rawHost);
-  if (hostInfo.subdomain) {
-    requestHeaders.set('x-tenant-subdomain', hostInfo.subdomain);
-  }
-
+  // 3. Pass through with Nonce & Host Routing context
   const response = NextResponse.next({
     request: {
       headers: requestHeaders,

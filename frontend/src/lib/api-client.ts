@@ -464,11 +464,17 @@ async function executeHttpRequest<T>(
 
   // Handle 401 Unauthorized: Silent refresh once
   if (response.status === 401) {
+    const isAuthChallengeEndpoint =
+      url.includes('/auth/login') ||
+      url.includes('/auth/2fa/verify') ||
+      url.includes('/auth/2fa/confirm') ||
+      url.includes('/auth/2fa/enroll');
+
     if (
       !isRetry &&
       !options?.skipAuthRefresh &&
       !url.includes('/auth/refresh') &&
-      !url.includes('/auth/login')
+      !isAuthChallengeEndpoint
     ) {
       const refreshed = await executeSilentRefresh();
       if (refreshed) {
@@ -478,8 +484,8 @@ async function executeHttpRequest<T>(
     }
 
     // Refresh failed, or this was already a retry, or /auth/refresh itself returned 401:
-    // Session is expired. Redirect user to login.
-    if (!url.includes('/auth/login') && !options?.skipAuthRefresh) {
+    // Session is expired. Redirect user to login (never on login/2FA challenge 401s).
+    if (!isAuthChallengeEndpoint && !options?.skipAuthRefresh) {
       handleSessionExpired();
     }
 
