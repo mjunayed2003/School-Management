@@ -7,8 +7,8 @@
 **/dist
 **/.next
 **/coverage
-**/uploads
-**/storage
+backend/uploads
+backend/storage
 frontend
 bridge-agent
 docs
