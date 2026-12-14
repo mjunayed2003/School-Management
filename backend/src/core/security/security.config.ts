@@ -2,6 +2,51 @@ import type { INestApplication } from '@nestjs/common';
 import * as helmetModule from 'helmet';
 import type { ConfigService } from '../config/config.service.js';
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export interface CorsOriginPolicy {
+  corsOrigins: string[];
+  isDev: boolean;
+  platformDomain?: string;
+  tenantBaseDomain?: string;
+}
+
+/**
+ * Strictly validates an HTTP Origin header against explicit allowlist origins,
+ * the configured platform domain, and single-label HTTPS tenant subdomains.
+ */
+export function isAllowedCorsOrigin(origin: string, policy: CorsOriginPolicy): boolean {
+  if (policy.corsOrigins.includes(origin)) {
+    return true;
+  }
+
+  const normalizedPlatformDomain = policy.platformDomain?.trim().toLowerCase();
+  if (normalizedPlatformDomain && origin === `https://${normalizedPlatformDomain}`) {
+    return true;
+  }
+
+  const normalizedTenantBase = policy.tenantBaseDomain?.trim().toLowerCase();
+  if (normalizedTenantBase) {
+    // Allow strictly single-label DNS subdomains over HTTPS (e.g. https://junayed.softdhara.com)
+    // eslint-disable-next-line security/detect-non-literal-regexp
+    const tenantOriginRegex = new RegExp(
+      `^https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.${escapeRegExp(normalizedTenantBase)}$`,
+    );
+    if (tenantOriginRegex.test(origin)) {
+      return true;
+    }
+  }
+
+  // In development mode, permit any subdomain on localhost:3000
+  if (policy.isDev && /^http:\/\/[a-z0-9-]+\.localhost:3000$/.test(origin)) {
+    return true;
+  }
+
+  return false;
+}
+
 export function configureAppSecurity(app: INestApplication, config: ConfigService): void {
   // 1. Safe Trust Proxy setup: trust specified hop count (prevents X-Forwarded-For spoofing)
   const expressApp = app.getHttpAdapter().getInstance();
@@ -41,9 +86,13 @@ export function configureAppSecurity(app: INestApplication, config: ConfigServic
     }),
   );
 
-  // 3. Strict CORS Allowlist
-  const corsOrigins = config.get('corsOrigins');
-  const isDev = config.get('isDevelopment');
+  // 3. Strict CORS Allowlist (explicit origins + platform domain + HTTPS tenant subdomains)
+  const corsPolicy: CorsOriginPolicy = {
+    corsOrigins: config.get('corsOrigins'),
+    isDev: config.get('isDevelopment'),
+    platformDomain: config.get('platformDomain'),
+    tenantBaseDomain: config.get('tenantBaseDomain'),
+  };
   app.enableCors({
     origin: (
       origin: string | undefined,
@@ -53,11 +102,7 @@ export function configureAppSecurity(app: INestApplication, config: ConfigServic
       if (!origin) {
         return callback(null, true);
       }
-      if (corsOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      // In development mode, permit any subdomain on localhost:3000
-      if (isDev && /^http:\/\/[a-z0-9-]+\.localhost:3000$/.test(origin)) {
+      if (isAllowedCorsOrigin(origin, corsPolicy)) {
         return callback(null, true);
       }
       return callback(new Error(`Origin '${origin}' not allowed by CORS`));

@@ -29,7 +29,8 @@ const nextConfig: NextConfig = {
       process.env.INTERNAL_API_URL ||
       process.env.NEXT_PUBLIC_API_URL ||
       'http://localhost:4000/api/v1';
-    const target = rawTarget.replace(/\/$/, '');
+    const trimmedTarget = rawTarget.replace(/\/+$/, '');
+    const target = trimmedTarget.endsWith('/api/v1') ? trimmedTarget : `${trimmedTarget}/api/v1`;
 
     return [
       // Direct pass-through for requests already prefixed with /api/v1/
