@@ -60,7 +60,12 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Trigger Render Deploy Hook (optional)
-        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
-          curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
-          echo "Triggered Render zero-build redeploy from GHCR image."
+          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+            echo "Triggered Render zero-build redeploy from GHCR image."
+          else
+            echo "RENDER_DEPLOY_HOOK_URL not configured; skipping Render deploy hook."
+          fi
