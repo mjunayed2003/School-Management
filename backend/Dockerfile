@@ -52,6 +52,7 @@ COPY --chown=node:node --from=builder /app/backend/package.json ./package.json
 COPY --chown=node:node --from=builder /app/backend/prisma ./prisma
 COPY --chown=node:node --from=builder /app/backend/prisma.config.ts ./prisma.config.ts
 COPY --chown=node:node --from=builder /app/backend/assets ./assets
+COPY --chown=node:node --from=builder /app/backend/src/modules/academic-structure/templates ./src/modules/academic-structure/templates
 
 # Create writable temp/storage directories for non-root node user
 RUN mkdir -p /app/uploads /app/storage && chown -R node:node /app/uploads /app/storage
