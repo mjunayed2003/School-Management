@@ -1,13 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { getServerApiBaseUrl } from '@/lib/api-url';
 
 export async function POST(request: NextRequest) {
   // 1. Forward logout to NestJS backend if reachable
-  const rawTarget =
-    process.env.INTERNAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://localhost:4000/api/v1';
-  const backendUrl = rawTarget.replace(/\/$/, '');
+  const backendUrl = getServerApiBaseUrl();
 
   try {
     const cookieHeader = request.headers.get('cookie') || '';

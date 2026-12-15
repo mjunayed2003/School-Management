@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import { getServerApiBaseUrl } from './api-url';
 
 export interface ApiClientOptions<T = unknown> {
   schema?: z.ZodType<T>;
@@ -13,9 +14,42 @@ export interface ApiClientOptions<T = unknown> {
 export interface ApiErrorResponse {
   statusCode?: number;
   code?: string;
+  errorCode?: string;
   message?: string;
   requestId?: string;
-  errors?: Array<{ field: string; message: string }>;
+  errors?: Array<{ field: string; message: string } | string>;
+}
+
+function normalizeValidationErrors(
+  rawErrors?: Array<{ field: string; message: string } | string>,
+): Array<{ field: string; message: string }> | undefined {
+  if (!Array.isArray(rawErrors) || rawErrors.length === 0) {
+    return undefined;
+  }
+
+  const normalized: Array<{ field: string; message: string }> = [];
+  for (const item of rawErrors) {
+    if (
+      item &&
+      typeof item === 'object' &&
+      typeof item.field === 'string' &&
+      typeof item.message === 'string'
+    ) {
+      normalized.push({ field: item.field, message: item.message });
+    } else if (typeof item === 'string' && item.trim().length > 0) {
+      const colonIdx = item.indexOf(':');
+      if (colonIdx > 0) {
+        normalized.push({
+          field: item.slice(0, colonIdx).trim(),
+          message: item.slice(colonIdx + 1).trim(),
+        });
+      } else {
+        normalized.push({ field: 'body', message: item.trim() });
+      }
+    }
+  }
+
+  return normalized.length > 0 ? normalized : undefined;
 }
 
 export class ApiClientError extends Error {
@@ -424,11 +458,7 @@ async function executeHttpRequest<T>(
 
   let resolvedUrl = url;
   if (typeof window === 'undefined' && url.startsWith('/')) {
-    const rawTarget =
-      process.env.INTERNAL_API_URL ||
-      process.env.NEXT_PUBLIC_API_URL ||
-      'http://localhost:4000/api/v1';
-    const base = rawTarget.replace(/\/$/, '');
+    const base = getServerApiBaseUrl();
     if (url.startsWith('/api/v1')) {
       resolvedUrl = `${base}${url.slice(7)}`;
     } else if (url.startsWith('/api')) {
@@ -512,7 +542,7 @@ async function executeHttpRequest<T>(
 
   if (!response.ok) {
     const errorData = data as ApiErrorResponse | null;
-    const errorCode = errorData?.code || `HTTP_${response.status}`;
+    const errorCode = errorData?.errorCode || errorData?.code || `HTTP_${response.status}`;
     let userMessage = errorData?.message;
 
     if (!userMessage) {
@@ -537,7 +567,7 @@ async function executeHttpRequest<T>(
       requestId,
       userMessage,
       details: sanitizeForLogging(errorData),
-      validationErrors: errorData?.errors,
+      validationErrors: normalizeValidationErrors(errorData?.errors),
     });
   }
 

@@ -16,6 +16,14 @@ import {
   type WalletLedgerEntry,
 } from './types';
 
+export type TopupFieldKey =
+  'amountBDT' | 'paymentMethod' | 'transactionId' | 'senderNumber' | 'note' | 'paymentProofBase64';
+
+export interface TopupSubmitResult {
+  ok: boolean;
+  fieldErrors?: Partial<Record<TopupFieldKey, string>>;
+}
+
 export interface TopupRequestPayload {
   amountBDT: number;
   paymentMethod: SmsTopupPaymentMethod;
@@ -32,8 +40,18 @@ interface WalletTabProps {
   isTopupLoading: boolean;
   numberLocale: string;
   bi: (en: string, bn: string) => string;
-  onSubmitTopupRequest: (payload: TopupRequestPayload) => Promise<boolean>;
+  onSubmitTopupRequest: (payload: TopupRequestPayload) => Promise<TopupSubmitResult | boolean>;
 }
+
+const VALID_PAYMENT_METHODS: readonly SmsTopupPaymentMethod[] = [
+  'BKASH',
+  'NAGAD',
+  'ROCKET',
+  'BANK',
+];
+const TRX_ID_REGEX = /^[A-Za-z0-9\-_./]+$/;
+const ERROR_INPUT_CLASS =
+  'w-full px-3 py-2 text-xs bg-red-50/40 border border-red-500 rounded-none text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-500';
 
 const QUICK_AMOUNTS_BDT = [500, 1000, 2000, 5000] as const;
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
@@ -66,6 +84,122 @@ export function WalletTab({
   const [transactionId, setTransactionId] = useState('');
   const [senderNumber, setSenderNumber] = useState('');
   const [note, setNote] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<TopupFieldKey, string>>>({});
+
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const methodInputRef = useRef<HTMLSelectElement | null>(null);
+  const trxInputRef = useRef<HTMLInputElement | null>(null);
+  const senderInputRef = useRef<HTMLInputElement | null>(null);
+  const noteInputRef = useRef<HTMLInputElement | null>(null);
+
+  const clearFieldError = (field: TopupFieldKey) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const getFieldInputClass = (field: TopupFieldKey, extraClass = '') =>
+    `${fieldErrors[field] ? ERROR_INPUT_CLASS : INPUT_CLASS}${extraClass ? ` ${extraClass}` : ''}`;
+
+  const focusFirstErrorField = (errors: Partial<Record<TopupFieldKey, string>>) => {
+    const order: Array<[TopupFieldKey, React.RefObject<HTMLElement | null>]> = [
+      ['amountBDT', amountInputRef],
+      ['paymentMethod', methodInputRef],
+      ['transactionId', trxInputRef],
+      ['senderNumber', senderInputRef],
+      ['note', noteInputRef],
+      ['paymentProofBase64', fileInputRef],
+    ];
+    for (const [key, ref] of order) {
+      if (errors[key] && ref.current) {
+        ref.current.focus();
+        break;
+      }
+    }
+  };
+
+  const validateTopupForm = (): Partial<Record<TopupFieldKey, string>> => {
+    const errors: Partial<Record<TopupFieldKey, string>> = {};
+    const trimmedAmount = topupAmountBDT.trim();
+    const numericAmount = Number(trimmedAmount);
+
+    if (!trimmedAmount || !Number.isFinite(numericAmount)) {
+      errors.amountBDT = bi(
+        'Please enter the amount you sent (in BDT).',
+        'পাঠানো টাকার পরিমাণ (BDT) লিখুন।',
+      );
+    } else if (numericAmount < 10) {
+      errors.amountBDT = bi(
+        'Minimum recharge amount is 10 BDT.',
+        'সর্বনিম্ন রিচার্জের পরিমাণ ১০ টাকা।',
+      );
+    } else if (numericAmount > 500000) {
+      errors.amountBDT = bi(
+        'Maximum single recharge request is 500,000 BDT.',
+        'সর্বোচ্চ একক রিচার্জ অনুরোধ ৫,০০,০০০ টাকা।',
+      );
+    } else if (Math.abs(numericAmount * 100 - Math.round(numericAmount * 100)) > 1e-6) {
+      errors.amountBDT = bi(
+        'Enter an amount with up to 2 decimal places.',
+        'টাকার পরিমাণ সর্বোচ্চ ২ দশমিক ঘর পর্যন্ত লিখুন।',
+      );
+    }
+
+    if (!VALID_PAYMENT_METHODS.includes(paymentMethod)) {
+      errors.paymentMethod = bi(
+        'Please select a valid payment method.',
+        'সঠিক পেমেন্ট মাধ্যম নির্বাচন করুন।',
+      );
+    }
+
+    const trimmedTrx = transactionId.trim();
+    if (!trimmedTrx) {
+      errors.transactionId = bi(
+        'Transaction ID (TrxID) is required.',
+        'ট্রানজেকশন আইডি (TrxID) আবশ্যক।',
+      );
+    } else if (trimmedTrx.length < 4) {
+      errors.transactionId = bi(
+        'Transaction ID must be at least 4 characters.',
+        'ট্রানজেকশন আইডি কমপক্ষে ৪ অক্ষরের হতে হবে।',
+      );
+    } else if (trimmedTrx.length > 100) {
+      errors.transactionId = bi(
+        'Transaction ID must be at most 100 characters.',
+        'ট্রানজেকশন আইডি সর্বোচ্চ ১০০ অক্ষরের হতে পারবে।',
+      );
+    } else if (!TRX_ID_REGEX.test(trimmedTrx)) {
+      errors.transactionId = bi(
+        'Transaction ID can only contain letters, numbers, and - _ . / (no spaces).',
+        'ট্রানজেকশন আইডিতে শুধু ইংরেজি অক্ষর, সংখ্যা এবং - _ . / ব্যবহার করা যাবে (স্পেস নয়)।',
+      );
+    }
+
+    const trimmedSender = senderNumber.trim();
+    if (trimmedSender.length > 0 && trimmedSender.length < 6) {
+      errors.senderNumber = bi(
+        'Sender number / account must be at least 6 characters (or leave it empty).',
+        'প্রেরকের নম্বর/একাউন্ট কমপক্ষে ৬ অক্ষরের হতে হবে (অথবা ঘরটি খালি রাখুন)।',
+      );
+    } else if (trimmedSender.length > 30) {
+      errors.senderNumber = bi(
+        'Sender number / account must be at most 30 characters.',
+        'প্রেরকের নম্বর/একাউন্ট সর্বোচ্চ ৩০ অক্ষরের হতে পারবে।',
+      );
+    }
+
+    if (note.trim().length > 500) {
+      errors.note = bi(
+        'Note must be at most 500 characters.',
+        'মন্তব্য সর্বোচ্চ ৫০০ অক্ষরের মধ্যে লিখুন।',
+      );
+    }
+
+    return errors;
+  };
 
   // Compressed screenshot upload state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -172,7 +306,15 @@ export function WalletTab({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await onSubmitTopupRequest({
+    const validationErrors = validateTopupForm();
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      focusFirstErrorField(validationErrors);
+      return;
+    }
+
+    setFieldErrors({});
+    const result = await onSubmitTopupRequest({
       amountBDT: parsedAmount,
       paymentMethod,
       transactionId: transactionId.trim(),
@@ -180,11 +322,22 @@ export function WalletTab({
       ...(proofBase64 ? { paymentProofBase64: proofBase64 } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
     });
-    if (ok) {
+
+    const isSuccess = typeof result === 'boolean' ? result : result.ok;
+    const serverFieldErrors = typeof result === 'boolean' ? undefined : result.fieldErrors;
+
+    if (isSuccess) {
       setTransactionId('');
       setSenderNumber('');
       setNote('');
+      setFieldErrors({});
       clearScreenshot();
+    } else if (serverFieldErrors && Object.keys(serverFieldErrors).length > 0) {
+      if (serverFieldErrors.paymentProofBase64) {
+        setProofError(serverFieldErrors.paymentProofBase64);
+      }
+      setFieldErrors(serverFieldErrors);
+      focusFirstErrorField(serverFieldErrors);
     }
   };
 
@@ -250,7 +403,7 @@ export function WalletTab({
             </p>
           }
         >
-          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
+          <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-3.5">
             {/* Quick amount presets */}
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold text-slate-500">
@@ -260,7 +413,10 @@ export function WalletTab({
                 <button
                   key={amt}
                   type="button"
-                  onClick={() => setTopupAmountBDT(String(amt))}
+                  onClick={() => {
+                    setTopupAmountBDT(String(amt));
+                    clearFieldError('amountBDT');
+                  }}
                   className={`px-2.5 py-1 text-[11px] font-mono font-semibold border transition-colors ${
                     Number(topupAmountBDT) === amt
                       ? 'bg-[#EDF7EE] border-[#2E7D32] text-[#2E7D32]'
@@ -278,17 +434,35 @@ export function WalletTab({
                   {bi('Amount Sent (BDT) *', 'পাঠানো টাকার পরিমাণ (BDT) *')}
                 </label>
                 <input
+                  ref={amountInputRef}
                   id="topupAmountBDT"
                   type="number"
                   min="10"
                   max="500000"
                   step="1"
                   required
+                  aria-invalid={Boolean(fieldErrors.amountBDT)}
+                  aria-describedby={fieldErrors.amountBDT ? 'topupAmountBDT-error' : undefined}
                   value={topupAmountBDT}
-                  onChange={(e) => setTopupAmountBDT(e.target.value)}
-                  className={`${INPUT_CLASS} font-mono`}
+                  onChange={(e) => {
+                    setTopupAmountBDT(e.target.value);
+                    clearFieldError('amountBDT');
+                  }}
+                  className={getFieldInputClass('amountBDT', 'font-mono')}
                 />
-                {estimatedNewSms > 0 ? (
+                {fieldErrors.amountBDT ? (
+                  <p
+                    id="topupAmountBDT-error"
+                    role="alert"
+                    data-testid="topup-error-amountBDT"
+                    className="mt-1 flex items-start gap-1 text-[11px] font-medium text-red-600 leading-snug"
+                  >
+                    <span aria-hidden="true" className="shrink-0 font-bold">
+                      !
+                    </span>
+                    <span>{fieldErrors.amountBDT}</span>
+                  </p>
+                ) : estimatedNewSms > 0 ? (
                   <p className="text-[10px] text-[#2E7D32] mt-1 font-mono">
                     {bi(
                       `≈ ${estimatedNewSms.toLocaleString(numberLocale)} SMS credits`,
@@ -303,16 +477,35 @@ export function WalletTab({
                   {bi('Payment Method *', 'পেমেন্ট মাধ্যম *')}
                 </label>
                 <select
+                  ref={methodInputRef}
                   id="topupMethod"
+                  aria-invalid={Boolean(fieldErrors.paymentMethod)}
+                  aria-describedby={fieldErrors.paymentMethod ? 'topupMethod-error' : undefined}
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as SmsTopupPaymentMethod)}
-                  className={INPUT_CLASS}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value as SmsTopupPaymentMethod);
+                    clearFieldError('paymentMethod');
+                  }}
+                  className={getFieldInputClass('paymentMethod')}
                 >
                   <option value="BKASH">{bi('bKash', 'বিকাশ (bKash)')}</option>
                   <option value="NAGAD">{bi('Nagad', 'নগদ (Nagad)')}</option>
                   <option value="ROCKET">{bi('Rocket', 'রকেট (Rocket)')}</option>
                   <option value="BANK">{bi('Bank Transfer', 'ব্যাংক ফান্ড ট্রান্সফার')}</option>
                 </select>
+                {fieldErrors.paymentMethod ? (
+                  <p
+                    id="topupMethod-error"
+                    role="alert"
+                    data-testid="topup-error-paymentMethod"
+                    className="mt-1 flex items-start gap-1 text-[11px] font-medium text-red-600 leading-snug"
+                  >
+                    <span aria-hidden="true" className="shrink-0 font-bold">
+                      !
+                    </span>
+                    <span>{fieldErrors.paymentMethod}</span>
+                  </p>
+                ) : null}
               </div>
 
               <div>
@@ -320,15 +513,34 @@ export function WalletTab({
                   {bi('Transaction ID (TrxID) *', 'ট্রানজেকশন আইডি (TrxID) *')}
                 </label>
                 <input
+                  ref={trxInputRef}
                   id="topupRef"
                   required
                   minLength={4}
                   maxLength={100}
+                  aria-invalid={Boolean(fieldErrors.transactionId)}
+                  aria-describedby={fieldErrors.transactionId ? 'topupRef-error' : undefined}
                   value={transactionId}
-                  onChange={(e) => setTransactionId(e.target.value)}
+                  onChange={(e) => {
+                    setTransactionId(e.target.value);
+                    clearFieldError('transactionId');
+                  }}
                   placeholder="BKS9A8X2KP"
-                  className={`${INPUT_CLASS} font-mono uppercase`}
+                  className={getFieldInputClass('transactionId', 'font-mono uppercase')}
                 />
+                {fieldErrors.transactionId ? (
+                  <p
+                    id="topupRef-error"
+                    role="alert"
+                    data-testid="topup-error-transactionId"
+                    className="mt-1 flex items-start gap-1 text-[11px] font-medium text-red-600 leading-snug"
+                  >
+                    <span aria-hidden="true" className="shrink-0 font-bold">
+                      !
+                    </span>
+                    <span>{fieldErrors.transactionId}</span>
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -341,24 +553,73 @@ export function WalletTab({
                   )}
                 </label>
                 <input
+                  ref={senderInputRef}
                   id="topupSenderNumber"
+                  maxLength={30}
+                  aria-invalid={Boolean(fieldErrors.senderNumber)}
+                  aria-describedby={
+                    fieldErrors.senderNumber ? 'topupSenderNumber-error' : undefined
+                  }
                   value={senderNumber}
-                  onChange={(e) => setSenderNumber(e.target.value)}
+                  onChange={(e) => {
+                    setSenderNumber(e.target.value);
+                    clearFieldError('senderNumber');
+                  }}
                   placeholder="017XXXXXXXX"
-                  className={`${INPUT_CLASS} font-mono`}
+                  className={getFieldInputClass('senderNumber', 'font-mono')}
                 />
+                {fieldErrors.senderNumber ? (
+                  <p
+                    id="topupSenderNumber-error"
+                    role="alert"
+                    data-testid="topup-error-senderNumber"
+                    className="mt-1 flex items-start gap-1 text-[11px] font-medium text-red-600 leading-snug"
+                  >
+                    <span aria-hidden="true" className="shrink-0 font-bold">
+                      !
+                    </span>
+                    <span>{fieldErrors.senderNumber}</span>
+                  </p>
+                ) : (
+                  <p className="text-[10px] text-slate-400 mt-1">
+                    {bi(
+                      'Optional — if entered, use at least 6 characters (e.g. 01711223344).',
+                      'ঐচ্ছিক — লিখলে কমপক্ষে ৬ অক্ষরের নম্বর/একাউন্ট দিন (যেমন: 01711223344)।',
+                    )}
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="topupNote" className={LABEL_CLASS}>
                   {bi('Note (Optional)', 'মন্তব্য (ঐচ্ছিক)')}
                 </label>
                 <input
+                  ref={noteInputRef}
                   id="topupNote"
+                  maxLength={500}
+                  aria-invalid={Boolean(fieldErrors.note)}
+                  aria-describedby={fieldErrors.note ? 'topupNote-error' : undefined}
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  onChange={(e) => {
+                    setNote(e.target.value);
+                    clearFieldError('note');
+                  }}
                   placeholder={bi('e.g. Monthly SMS recharge', 'যেমন: মাসিক এসএমএস রিচার্জ')}
-                  className={INPUT_CLASS}
+                  className={getFieldInputClass('note')}
                 />
+                {fieldErrors.note ? (
+                  <p
+                    id="topupNote-error"
+                    role="alert"
+                    data-testid="topup-error-note"
+                    className="mt-1 flex items-start gap-1 text-[11px] font-medium text-red-600 leading-snug"
+                  >
+                    <span aria-hidden="true" className="shrink-0 font-bold">
+                      !
+                    </span>
+                    <span>{fieldErrors.note}</span>
+                  </p>
+                ) : null}
               </div>
             </div>
 

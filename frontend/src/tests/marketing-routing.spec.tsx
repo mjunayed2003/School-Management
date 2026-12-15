@@ -180,8 +180,8 @@ describe('Marketing Host Routing & Security Suite', () => {
       const bn = getTranslation('bn');
       const en = getTranslation('en');
 
-      expect(bn.brandName).toBe('স্মার্ট ক্যাম্পাস');
-      expect(en.brandName).toBe('Smart Campus');
+      expect(bn.brandName).toBe('স্মার্ট এডুকেশন');
+      expect(en.brandName).toBe('Smart Education');
 
       expect(bn.navPricing).toBe('মূল্য ও প্যাকেজ');
       expect(en.navPricing).toBe('Pricing');

@@ -1,6 +1,14 @@
 'use client';
 
-import React, { createContext, useContext, useState, useMemo, useCallback, useEffect } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useMemo,
+  useCallback,
+  useEffect,
+  useRef,
+} from 'react';
 import type { CurrentUser } from './types';
 import { apiClient, clearApiCache } from '../api-client';
 
@@ -19,9 +27,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({
   children,
   initialUser = null,
+  hydratedFromServer = false,
 }: {
   children: React.ReactNode;
   initialUser?: CurrentUser | null;
+  hydratedFromServer?: boolean;
 }) {
   const normalizeUser = (u: CurrentUser | null): CurrentUser | null => {
     if (!u) return null;
@@ -34,13 +44,16 @@ export function AuthProvider({
   };
 
   const [user, setRawUser] = useState<CurrentUser | null>(() => normalizeUser(initialUser));
-  const hasInitialUser = initialUser !== null;
+  const hasRehydratedRef = useRef(Boolean(hydratedFromServer || initialUser !== null));
 
   useEffect(() => {
+    if (hasRehydratedRef.current) {
+      return;
+    }
+    hasRehydratedRef.current = true;
+
     let isMounted = true;
     async function rehydrateSession() {
-      if (hasInitialUser) return;
-      if (user && user.enabledFeatures !== undefined) return;
       try {
         // On protected areas, allow silent refresh; if the session is truly expired the
         // api-client redirects to /login. On public pages, never redirect.
@@ -60,7 +73,7 @@ export function AuthProvider({
     return () => {
       isMounted = false;
     };
-  }, [user, hasInitialUser]);
+  }, []);
 
   useEffect(() => {
     const handleExpired = () => {

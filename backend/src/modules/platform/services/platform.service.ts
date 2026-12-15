@@ -6,7 +6,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type {
+  InstitutionType,
+  PlanRequestStatus,
+  PlanTier,
+  Prisma,
+  TenantStatus,
+} from '@prisma/client';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { validateSubdomain } from '../../tenants/subdomain.validator.js';
@@ -52,8 +58,10 @@ export class PlatformService {
         const where: Prisma.TenantWhereInput = {
           deletedAt: null,
           id: { not: PLATFORM_TENANT_ID },
-          ...(query.status ? { status: query.status as any } : {}),
-          ...(query.institutionType ? { institutionType: query.institutionType as any } : {}),
+          ...(query.status ? { status: query.status as TenantStatus } : {}),
+          ...(query.institutionType
+            ? { institutionType: query.institutionType as InstitutionType }
+            : {}),
           ...(query.search
             ? {
                 OR: [
@@ -146,35 +154,55 @@ export class PlatformService {
       throw new BadRequestException(validation.error);
     }
 
+    const subdomain = validation.normalizedSubdomain;
+
     return this.tenantDb.runPlatform(
-      { reason: `Platform: Create tenant '${dto.subdomain}'`, actorId },
+      { reason: `Platform: Create tenant '${subdomain}'`, actorId },
       async (tx) => {
         const existing = await tx.tenant.findFirst({
           where: {
-            OR: [{ subdomain: dto.subdomain }, { slug: dto.subdomain }],
+            OR: [
+              { subdomain: { equals: subdomain, mode: 'insensitive' } },
+              { slug: { equals: subdomain, mode: 'insensitive' } },
+            ],
           },
+          select: { id: true },
         });
 
         if (existing) {
           throw new BadRequestException(
-            `Subdomain '${dto.subdomain}' is already taken by another institution`,
+            `Subdomain '${subdomain}' is already taken by another institution`,
           );
         }
 
-        const tenant = await tx.tenant.create({
-          data: {
-            name: dto.name,
-            nameBn: dto.nameBn ?? dto.name,
-            nameEn: dto.nameEn ?? dto.name,
-            subdomain: dto.subdomain,
-            slug: dto.subdomain,
-            institutionType: dto.institutionType as any,
-            type: dto.institutionType as any,
-            plan: dto.plan as any,
-            status: 'ACTIVE',
-            createdBy: actorId,
-          },
-        });
+        let tenant;
+        try {
+          tenant = await tx.tenant.create({
+            data: {
+              name: dto.name,
+              nameBn: dto.nameBn ?? dto.name,
+              nameEn: dto.nameEn ?? dto.name,
+              subdomain,
+              slug: subdomain,
+              institutionType: dto.institutionType as InstitutionType,
+              type: dto.institutionType as InstitutionType,
+              plan: dto.plan as PlanTier,
+              status: 'ACTIVE',
+              createdBy: actorId,
+            },
+          });
+        } catch (err: unknown) {
+          if (
+            typeof err === 'object' &&
+            err !== null &&
+            (err as { code?: string }).code === 'P2002'
+          ) {
+            throw new BadRequestException(
+              `Subdomain '${subdomain}' is already taken by another institution`,
+            );
+          }
+          throw err;
+        }
 
         // Initialize default administrator role
         await tx.role.create({
@@ -321,9 +349,9 @@ export class PlatformService {
         const updated = await tx.tenant.update({
           where: { id: tenantId },
           data: {
-            plan: dto.plan as any,
-            institutionType: dto.institutionType as any,
-            type: dto.institutionType as any,
+            plan: dto.plan as PlanTier,
+            institutionType: dto.institutionType as InstitutionType,
+            type: dto.institutionType as InstitutionType,
             updatedBy: actorId,
           },
         });
@@ -422,7 +450,7 @@ export class PlatformService {
   /**
    * Aggregates platform-wide statistics for the super admin dashboard.
    */
-  async getPlatformStats(actorId: string, ipAddress: string) {
+  async getPlatformStats(actorId: string, _ipAddress: string) {
     return this.tenantDb.runPlatform(
       { reason: 'Platform: View platform-wide statistics', actorId },
       async (tx) => {
@@ -676,7 +704,7 @@ export class PlatformService {
   /**
    * Lists all active impersonation sessions.
    */
-  async listActiveImpersonations(actorId: string, ipAddress: string) {
+  async listActiveImpersonations(actorId: string, _ipAddress: string) {
     return this.tenantDb.runPlatform(
       { reason: 'Platform: List active impersonations', actorId },
       async (tx) => {
@@ -794,7 +822,7 @@ export class PlatformService {
       { reason: 'Platform: List plan upgrade requests', actorId },
       async (tx) => {
         return tx.planUpgradeRequest.findMany({
-          where: status ? { status: status as any } : undefined,
+          where: status ? { status: status as PlanRequestStatus } : undefined,
           orderBy: { createdAt: 'desc' },
           include: {
             tenant: {
@@ -841,7 +869,7 @@ export class PlatformService {
           data: {
             institutionType: req.requestedType,
             type: req.requestedType,
-            plan: req.requestedPlan as any,
+            plan: req.requestedPlan as PlanTier,
             updatedBy: actorId,
           },
         });
@@ -933,4 +961,3 @@ export class PlatformService {
     );
   }
 }
-

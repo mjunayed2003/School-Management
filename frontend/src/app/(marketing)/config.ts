@@ -20,9 +20,9 @@ export const MARKETING_CONFIG = {
 
   // Social & branding links
   META: {
-    APP_NAME_EN: 'Smart Campus Management Platform',
-    APP_NAME_BN: 'স্মার্ট ক্যাম্পাস ম্যানেজমেন্ট প্ল্যাটফর্ম',
-    SLOGAN_BN: 'বাংলাদেশের শিক্ষা প্রতিষ্ঠান ব্যবস্থাপনার আধুনিক, নিরাপদ ও পূর্ণাঙ্গ প্ল্যাটফর্ম',
-    SLOGAN_EN: 'Modern, Secure & Complete Multi-tenant Campus Management for Bangladesh',
+    APP_NAME_EN: 'Smart Education Management Platform',
+    APP_NAME_BN: 'স্মার্ট এডুকেশন ম্যানেজমেন্ট প্ল্যাটফর্ম',
+    SLOGAN_BN: 'বাংলাদেশের শিক্ষাপ্রতিষ্ঠান ব্যবস্থাপনার আধুনিক, নিরাপদ ও পূর্ণাঙ্গ প্ল্যাটফর্ম',
+    SLOGAN_EN: 'Modern, Secure & Complete Multi-tenant Education Management for Bangladesh',
   },
 } as const;

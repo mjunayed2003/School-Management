@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { getApiConnectOrigins } from '@/lib/api-url';
 import { getPlatformOrigin, getTenantHost, parseHost } from '@/lib/host-config';
 
 export interface CspOptions {
@@ -12,10 +13,11 @@ export interface CspOptions {
  * Disallows unsafe-inline and unsafe-eval.
  */
 export function buildCspHeader({ nonce, isDev = false }: CspOptions): string {
+  const apiConnectSources = getApiConnectOrigins(process.env.NEXT_PUBLIC_API_URL).join(' ');
+
   if (isDev) {
-    const apiOrigin = process.env.NEXT_PUBLIC_API_URL ? process.env.NEXT_PUBLIC_API_URL : '';
     const devConnectSrc =
-      `'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:* ${apiOrigin}`.trim();
+      `'self' http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:* ${apiConnectSources}`.trim();
     return [
       `default-src 'self'`,
       `script-src 'self' 'unsafe-inline' 'unsafe-eval' https: http:`,
@@ -33,9 +35,8 @@ export function buildCspHeader({ nonce, isDev = false }: CspOptions): string {
   const scriptSrc = `'self' 'nonce-${nonce}' 'strict-dynamic'`;
   const styleSrc = `'self' 'nonce-${nonce}'`;
 
-  // Strictly constrain connect-src to self and dev localhost; never allow wildcard https://*
-  const apiOrigin = process.env.NEXT_PUBLIC_API_URL ? process.env.NEXT_PUBLIC_API_URL : '';
-  const connectSrc = `'self' ${apiOrigin}`.trim();
+  // Strictly constrain connect-src to self and configured backend origin (http/https + ws/wss); never allow wildcard https://*
+  const connectSrc = `'self' ${apiConnectSources}`.trim();
 
   const directives = [
     `default-src 'self'`,

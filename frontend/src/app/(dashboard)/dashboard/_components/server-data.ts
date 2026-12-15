@@ -1,12 +1,9 @@
 import { cookies, headers } from 'next/headers';
+import { getServerApiBaseUrl } from '@/lib/api-url';
 import type { DashboardAssignedSection, DashboardInitialData, DashboardNotice } from './types';
 
 function getInternalApiBaseUrl(): string {
-  const raw =
-    process.env.INTERNAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://localhost:4000/api/v1';
-  return raw.replace(/\/$/, '');
+  return getServerApiBaseUrl();
 }
 
 async function serverFetchJson<T>(

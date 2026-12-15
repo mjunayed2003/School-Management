@@ -1,61 +1,82 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { usePlatformAuth } from '@/lib/platform/platform-context';
 import { ImpersonationBanner } from '@/components/platform/impersonation-banner';
 import { Button } from '@/components/ui/button';
-import { apiClient } from '@/lib/api-client';
+import { apiClient, clearApiCache } from '@/lib/api-client';
 
-export function PlatformLayoutInner({ children }: { children: React.ReactNode }) {
+interface PlatformLayoutInnerProps {
+  children: React.ReactNode;
+  initialPendingAppsCount?: number | null;
+  initialPendingSmsTopupsCount?: number | null;
+  countsHydratedFromServer?: boolean;
+}
+
+export function PlatformLayoutInner({
+  children,
+  initialPendingAppsCount = null,
+  initialPendingSmsTopupsCount = null,
+  countsHydratedFromServer = false,
+}: PlatformLayoutInnerProps) {
   const pathname = usePathname();
   const { user, isForbidden, remainingInactivityMs, enableInactivityTimeout, logout } =
     usePlatformAuth();
 
-  const [pendingAppsCount, setPendingAppsCount] = useState<number | null>(null);
-  const [pendingSmsTopupsCount, setPendingSmsTopupsCount] = useState<number | null>(null);
+  const [pendingAppsCount, setPendingAppsCount] = useState<number | null>(initialPendingAppsCount);
+  const [pendingSmsTopupsCount, setPendingSmsTopupsCount] = useState<number | null>(
+    initialPendingSmsTopupsCount,
+  );
+
+  const fetchPendingCounts = useCallback(async (bustCache = false) => {
+    try {
+      if (bustCache) {
+        clearApiCache('/api/v1/platform/applications');
+        clearApiCache('/api/v1/platform/sms-topup-requests');
+      }
+      const [appsRes, smsTopupsRes] = await Promise.allSettled([
+        apiClient.get<{
+          items?: Array<{ status: string }>;
+          pagination?: { total: number };
+        }>('/api/v1/platform/applications?status=PENDING&limit=1', { skipAuthRefresh: true }),
+        apiClient.get<{
+          summary?: { pendingCount: number };
+        }>('/api/v1/platform/sms-topup-requests?status=PENDING&limit=1', {
+          skipAuthRefresh: true,
+        }),
+      ]);
+      if (appsRes.status === 'fulfilled' && appsRes.value?.pagination?.total !== undefined) {
+        setPendingAppsCount(appsRes.value.pagination.total);
+      }
+      if (
+        smsTopupsRes.status === 'fulfilled' &&
+        smsTopupsRes.value?.summary?.pendingCount !== undefined
+      ) {
+        setPendingSmsTopupsCount(smsTopupsRes.value.summary.pendingCount);
+      }
+    } catch {
+      // Ignore fallback
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    async function fetchPendingCounts() {
-      try {
-        const [appsRes, smsTopupsRes] = await Promise.allSettled([
-          apiClient.get<{
-            items?: Array<{ status: string }>;
-            pagination?: { total: number };
-          }>('/api/v1/platform/applications?status=PENDING&limit=1', { skipAuthRefresh: true }),
-          apiClient.get<{
-            summary?: { pendingCount: number };
-          }>('/api/v1/platform/sms-topup-requests?status=PENDING&limit=1', {
-            skipAuthRefresh: true,
-          }),
-        ]);
-        if (
-          isMounted &&
-          appsRes.status === 'fulfilled' &&
-          appsRes.value?.pagination?.total !== undefined
-        ) {
-          setPendingAppsCount(appsRes.value.pagination.total);
-        }
-        if (
-          isMounted &&
-          smsTopupsRes.status === 'fulfilled' &&
-          smsTopupsRes.value?.summary?.pendingCount !== undefined
-        ) {
-          setPendingSmsTopupsCount(smsTopupsRes.value.summary.pendingCount);
-        }
-      } catch {
-        // Ignore fallback
-      }
+    if (pathname === '/platform/login' || isForbidden) {
+      return;
     }
-    if (!isForbidden) {
-      fetchPendingCounts();
+    if (!countsHydratedFromServer) {
+      void fetchPendingCounts(false);
     }
-    return () => {
-      isMounted = false;
+
+    const handleCountsChanged = () => {
+      void fetchPendingCounts(true);
     };
-  }, [isForbidden]);
+    window.addEventListener('platform:counts-changed', handleCountsChanged);
+    return () => {
+      window.removeEventListener('platform:counts-changed', handleCountsChanged);
+    };
+  }, [countsHydratedFromServer, fetchPendingCounts, isForbidden, pathname]);
 
   // On login page, render full screen without the platform sidebar/header
   if (pathname === '/platform/login') {
@@ -293,7 +314,7 @@ export function PlatformLayoutInner({ children }: { children: React.ReactNode })
             </div>
             <div>
               <span className="font-black text-lg block text-slate-900 tracking-tight">
-                SmartCampus
+                Smart Education
               </span>
               <span className="text-[10px] text-blue-600 block font-mono font-bold tracking-wider">
                 ADMIN CONSOLE

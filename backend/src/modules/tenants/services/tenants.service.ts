@@ -45,9 +45,14 @@ export class TenantsService {
         actorId: actor.actorId,
       },
       async (tx) => {
-        // Check uniqueness of subdomain
-        const existing = await tx.tenant.findUnique({
-          where: { subdomain },
+        // Check uniqueness of subdomain & slug (case-insensitive)
+        const existing = await tx.tenant.findFirst({
+          where: {
+            OR: [
+              { subdomain: { equals: subdomain, mode: 'insensitive' } },
+              { slug: { equals: subdomain, mode: 'insensitive' } },
+            ],
+          },
           select: { id: true },
         });
 
@@ -55,20 +60,32 @@ export class TenantsService {
           throw new ConflictException(`Subdomain '${subdomain}' is already taken`);
         }
 
-        // Create tenant
-        const tenant = await tx.tenant.create({
-          data: {
-            name: dto.nameEn,
-            nameEn: dto.nameEn,
-            nameBn: dto.nameBn,
-            subdomain,
-            slug: subdomain,
-            type: dto.institutionType,
-            institutionType: dto.institutionType,
-            plan: dto.plan,
-            createdBy: actor.actorId,
-          },
-        });
+        // Create tenant (also guard against concurrent unique-constraint race)
+        let tenant: Tenant;
+        try {
+          tenant = await tx.tenant.create({
+            data: {
+              name: dto.nameEn,
+              nameEn: dto.nameEn,
+              nameBn: dto.nameBn,
+              subdomain,
+              slug: subdomain,
+              type: dto.institutionType,
+              institutionType: dto.institutionType,
+              plan: dto.plan,
+              createdBy: actor.actorId,
+            },
+          });
+        } catch (err: unknown) {
+          if (
+            typeof err === 'object' &&
+            err !== null &&
+            (err as { code?: string }).code === 'P2002'
+          ) {
+            throw new ConflictException(`Subdomain '${subdomain}' is already taken`);
+          }
+          throw err;
+        }
 
         // Seed initial system roles for this tenant (excluding platform-only roles like SUPER_ADMIN)
         const rolesData = TENANT_ROLES.map((roleName) => ({

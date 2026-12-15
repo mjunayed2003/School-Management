@@ -605,6 +605,45 @@ describe('Super Admin Platform Layer (backend/src/modules/platform)', () => {
       ).rejects.toThrow();
     });
 
+    it('rejects duplicate subdomain (including case-insensitive variant) so no two tenants can claim the same subdomain', async () => {
+      mockTx.tenant.findFirst.mockResolvedValueOnce({ id: 'existing-tenant-id' });
+
+      await expect(
+        pService.createTenant('super-admin-1', '127.0.0.1', {
+          name: 'Duplicate School',
+          subdomain: 'Junayed',
+          institutionType: 'SCHOOL',
+          plan: 'STANDARD',
+        }),
+      ).rejects.toThrow("Subdomain 'junayed' is already taken");
+
+      expect(mockTx.tenant.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: [
+              { subdomain: { equals: 'junayed', mode: 'insensitive' } },
+              { slug: { equals: 'junayed', mode: 'insensitive' } },
+            ],
+          },
+        }),
+      );
+      expect(mockTx.tenant.create).not.toHaveBeenCalled();
+    });
+
+    it('handles concurrent DB unique-constraint violation (P2002) cleanly when creating a subdomain', async () => {
+      mockTx.tenant.findFirst.mockResolvedValueOnce(null);
+      mockTx.tenant.create.mockRejectedValueOnce({ code: 'P2002' });
+
+      await expect(
+        pService.createTenant('super-admin-1', '127.0.0.1', {
+          name: 'Race Condition School',
+          subdomain: 'race-school',
+          institutionType: 'SCHOOL',
+          plan: 'STANDARD',
+        }),
+      ).rejects.toThrow("Subdomain 'race-school' is already taken");
+    });
+
     it('suspends and reactivates a tenant with written reason and audit records', async () => {
       await pService.suspendTenant(
         'super-admin-1',

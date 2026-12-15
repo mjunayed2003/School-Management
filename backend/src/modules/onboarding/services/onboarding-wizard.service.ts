@@ -10,6 +10,7 @@ import {
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { AcademicTemplateService } from '../../academic-structure/services/template.service.js';
+import { validateSubdomain } from '../../tenants/subdomain.validator.js';
 import { ONBOARDING_AUDIT_ACTIONS, type OnboardingStepType } from '../onboarding.constants.js';
 import type {
   ApproveGoLiveDto,
@@ -458,35 +459,65 @@ export class OnboardingWizardService {
    * Super Admin tenant creation & principal provisioning.
    */
   async provisionTenant(adminUserId: string, dto: ProvisionTenantDto) {
+    const validation = validateSubdomain(dto.subdomain);
+    if (!validation.isValid) {
+      throw new BadRequestException(validation.error);
+    }
+
+    const subdomain = validation.normalizedSubdomain;
     const isDemo = dto.isDemo ?? false;
 
     return this.tenantDb.runPlatform(
       { actorId: adminUserId, reason: 'Super Admin provisioning new tenant' },
       async (tx) => {
-        // 1. Verify subdomain uniqueness
-        const existing = await tx.tenant.findUnique({
-          where: { subdomain: dto.subdomain },
-        });
+        // 1. Verify subdomain & slug uniqueness (case-insensitive)
+        const existing =
+          typeof tx.tenant.findFirst === 'function'
+            ? await tx.tenant.findFirst({
+                where: {
+                  OR: [
+                    { subdomain: { equals: subdomain, mode: 'insensitive' } },
+                    { slug: { equals: subdomain, mode: 'insensitive' } },
+                  ],
+                },
+                select: { id: true },
+              })
+            : await tx.tenant.findUnique({
+                where: { subdomain },
+                select: { id: true },
+              });
         if (existing) {
-          throw new BadRequestException(`Subdomain '${dto.subdomain}' is already taken`);
+          throw new BadRequestException(`Subdomain '${subdomain}' is already taken`);
         }
 
-        // 2. Create Tenant
-        const tenant = await tx.tenant.create({
-          data: {
-            name: dto.name,
-            nameBn: dto.nameBn || dto.name,
-            nameEn: dto.name,
-            subdomain: dto.subdomain,
-            slug: dto.subdomain,
-            type: dto.type,
-            institutionType: dto.type,
-            plan: dto.plan,
-            status: isDemo ? TenantStatus.ACTIVE : TenantStatus.ONBOARDING,
-            isDemo,
-            createdBy: adminUserId,
-          },
-        });
+        // 2. Create Tenant (also guard against concurrent unique-constraint race)
+        let tenant;
+        try {
+          tenant = await tx.tenant.create({
+            data: {
+              name: dto.name,
+              nameBn: dto.nameBn || dto.name,
+              nameEn: dto.name,
+              subdomain,
+              slug: subdomain,
+              type: dto.type,
+              institutionType: dto.type,
+              plan: dto.plan,
+              status: isDemo ? TenantStatus.ACTIVE : TenantStatus.ONBOARDING,
+              isDemo,
+              createdBy: adminUserId,
+            },
+          });
+        } catch (err: unknown) {
+          if (
+            typeof err === 'object' &&
+            err !== null &&
+            (err as { code?: string }).code === 'P2002'
+          ) {
+            throw new BadRequestException(`Subdomain '${subdomain}' is already taken`);
+          }
+          throw err;
+        }
 
         // 3. Create Default Branch
         const branch = await tx.branch.create({
@@ -582,7 +613,7 @@ export class OnboardingWizardService {
           action: ONBOARDING_AUDIT_ACTIONS.CHECKLIST_INITIALIZED,
           entityType: 'tenants',
           entityId: tenant.id,
-          newValues: { subdomain: dto.subdomain, isDemo, principalEmail: dto.principalEmail },
+          newValues: { subdomain, isDemo, principalEmail: dto.principalEmail },
         });
 
         this.eventBus.emitTenantProvisioned(

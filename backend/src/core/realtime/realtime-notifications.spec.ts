@@ -162,6 +162,51 @@ describe('RealtimeNotificationsService & WebPushService Security', () => {
     });
   });
 
+  describe('Socket.IO CORS Policy', () => {
+    it('allows explicit allowlist, platform domain, and single-label HTTPS tenant subdomains in production', () => {
+      const config = createMockConfig({
+        isDevelopment: false,
+        corsOrigins: ['https://education.softdhara.com'],
+        platformDomain: 'education.softdhara.com',
+        tenantBaseDomain: 'softdhara.com',
+      });
+      const service = new RealtimeNotificationsService(config, new WebPushService(config));
+
+      expect(service.isAllowedSocketOrigin(undefined)).toBe(true);
+      expect(service.isAllowedSocketOrigin('https://education.softdhara.com')).toBe(true);
+      expect(service.isAllowedSocketOrigin('https://junayed.softdhara.com')).toBe(true);
+    });
+
+    it('rejects HTTP, spoofed, multi-level, and localhost origins in production', () => {
+      const config = createMockConfig({
+        isDevelopment: false,
+        corsOrigins: ['https://education.softdhara.com'],
+        platformDomain: 'education.softdhara.com',
+        tenantBaseDomain: 'softdhara.com',
+      });
+      const service = new RealtimeNotificationsService(config, new WebPushService(config));
+
+      expect(service.isAllowedSocketOrigin('http://junayed.softdhara.com')).toBe(false);
+      expect(service.isAllowedSocketOrigin('https://a.b.softdhara.com')).toBe(false);
+      expect(service.isAllowedSocketOrigin('https://softdhara.com.evil.com')).toBe(false);
+      expect(service.isAllowedSocketOrigin('http://localhost:3000')).toBe(false);
+      expect(service.isAllowedSocketOrigin('http://demo.localhost:3000')).toBe(false);
+    });
+
+    it('allows localhost tenant subdomains in development mode', () => {
+      const config = createMockConfig({
+        isDevelopment: true,
+        corsOrigins: ['http://localhost:3000'],
+        platformDomain: 'education.softdhara.com',
+        tenantBaseDomain: 'softdhara.com',
+      });
+      const service = new RealtimeNotificationsService(config, new WebPushService(config));
+
+      expect(service.isAllowedSocketOrigin('http://localhost:3000')).toBe(true);
+      expect(service.isAllowedSocketOrigin('http://demo.localhost:3000')).toBe(true);
+    });
+  });
+
   describe('WebPushService Validation', () => {
     it('rejects non-HTTPS push subscription endpoints', async () => {
       const config = createMockConfig();

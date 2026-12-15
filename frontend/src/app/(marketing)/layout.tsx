@@ -11,8 +11,8 @@ const PLATFORM_URL = getPlatformOrigin(false);
 const ORG_STRUCTURED_DATA = {
   '@context': 'https://schema.org',
   '@type': 'EducationalOrganization',
-  name: 'Smart Campus Management Platform',
-  alternateName: 'স্মার্ট ক্যাম্পাস ম্যানেজমেন্ট প্ল্যাটফর্ম',
+  name: 'Smart Education Management Platform',
+  alternateName: 'স্মার্ট এডুকেশন ম্যানেজমেন্ট প্ল্যাটফর্ম',
   url: PLATFORM_URL,
   logo: `${PLATFORM_URL}/icon.png`,
   contactPoint: {

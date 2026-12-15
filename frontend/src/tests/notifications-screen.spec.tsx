@@ -1,7 +1,8 @@
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
-import NotificationsPage from '../app/(dashboard)/dashboard/notifications/page';
+import { NotificationsClient } from '../app/(dashboard)/dashboard/notifications/_components/notifications-client';
+import type { NotificationsInitialData } from '../app/(dashboard)/dashboard/notifications/_components/server-data';
 import { calculateSmsSegments } from '../app/(dashboard)/dashboard/notifications/_components/types';
 import { I18nProvider } from '../lib/i18n/i18n-context';
 import { DashboardLanguageProvider } from '../lib/i18n/dashboard-i18n';
@@ -9,7 +10,7 @@ import { AuthProvider } from '../lib/auth/auth-context';
 import { BrandingProvider } from '../lib/branding/branding-context';
 import { PlatformProvider } from '../lib/platform/platform-context';
 import type { CurrentUser } from '../lib/auth/types';
-import { apiClient, clearApiCache } from '../lib/api-client';
+import { ApiClientError, apiClient, clearApiCache } from '../lib/api-client';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -38,14 +39,14 @@ const STUDENT: CurrentUser = {
   permissions: [],
 };
 
-function renderPage(user: CurrentUser) {
+function renderPage(user: CurrentUser, initialData?: NotificationsInitialData) {
   return render(
     <I18nProvider initialLocale="en">
       <DashboardLanguageProvider defaultLocale="en">
         <BrandingProvider>
           <AuthProvider initialUser={user}>
             <PlatformProvider>
-              <NotificationsPage />
+              <NotificationsClient initialData={initialData} />
             </PlatformProvider>
           </AuthProvider>
         </BrandingProvider>
@@ -229,5 +230,100 @@ describe('Notifications & SMS Gateway Page (/dashboard/notifications)', () => {
       expect(screen.getByText('017****5678')).toBeTruthy();
       expect(screen.getByText('DELIVERED')).toBeTruthy();
     });
+  });
+
+  it('displays clear inline errors under invalid top-up inputs and clears them on edit', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ success: true });
+
+    renderPage(ADMIN);
+
+    await waitFor(() => expect(screen.getByTestId('wallet-topup-submit-btn')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText(/Amount Sent \(BDT\)/i), {
+      target: { value: '5' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('BKS9A8X2KP'), {
+      target: { value: 'AB 1' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('017XXXXXXXX'), {
+      target: { value: '123' },
+    });
+
+    fireEvent.click(screen.getByTestId('wallet-topup-submit-btn'));
+
+    expect(postSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('topup-error-amountBDT').textContent).toContain('Minimum recharge');
+    expect(screen.getByTestId('topup-error-transactionId').textContent).toContain(
+      'only contain letters, numbers',
+    );
+    expect(screen.getByTestId('topup-error-senderNumber').textContent).toContain(
+      'at least 6 characters',
+    );
+    expect(screen.getByPlaceholderText('017XXXXXXXX').getAttribute('aria-invalid')).toBe('true');
+
+    // Editing clears that specific field's inline error immediately
+    fireEvent.change(screen.getByPlaceholderText('017XXXXXXXX'), {
+      target: { value: '01711223344' },
+    });
+    expect(screen.queryByTestId('topup-error-senderNumber')).toBeNull();
+  });
+
+  it('maps server-side 400 validation errors directly under the corresponding inputs', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+    vi.spyOn(apiClient, 'post').mockRejectedValue(
+      new ApiClientError({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        requestId: 'req-val-123',
+        userMessage: 'Validation failed',
+        validationErrors: [
+          {
+            field: 'senderNumber',
+            message: 'Sender number / account must be at least 6 characters',
+          },
+          {
+            field: 'amountPoisha',
+            message: 'Minimum recharge amount is 10 BDT (1000 poisha)',
+          },
+        ],
+      }),
+    );
+
+    renderPage(ADMIN);
+
+    await waitFor(() => expect(screen.getByTestId('wallet-topup-submit-btn')).toBeTruthy());
+
+    fireEvent.change(screen.getByPlaceholderText('BKS9A8X2KP'), {
+      target: { value: 'BKS998877' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('017XXXXXXXX'), {
+      target: { value: '01711223344' },
+    });
+    fireEvent.click(screen.getByTestId('wallet-topup-submit-btn'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('topup-error-senderNumber').textContent).toContain(
+        'Sender number / account must be at least 6 characters',
+      );
+      expect(screen.getByTestId('topup-error-amountBDT').textContent).toContain(
+        'Minimum recharge amount is 10 BDT',
+      );
+    });
+  });
+
+  it('hydrates from SSR initialData with zero client GET calls on mount', () => {
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue([]);
+    renderPage(ADMIN, {
+      hydratedFromServer: true,
+      walletBalancePoisha: 75000,
+      ledgerHistory: [],
+      topupRequests: [],
+      templates: [],
+      sendLogs: [],
+    });
+
+    expect(screen.getByTestId('wallet-balance-value').textContent).toContain('750.00');
+    expect(getSpy).not.toHaveBeenCalled();
   });
 });

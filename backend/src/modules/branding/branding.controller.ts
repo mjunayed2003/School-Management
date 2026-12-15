@@ -44,13 +44,13 @@ export class BrandingController {
     @Headers('x-forwarded-host') xForwardedHost?: string,
     @Query('tenantId') tenantQuery?: string,
   ) {
-    const effectiveHost = xForwardedHost || hostHeader;
+    const effectiveHost = (xForwardedHost || hostHeader || '').split(',')[0]?.trim();
     let identifier = tenantQuery;
     if (!identifier && effectiveHost) {
-      // Extract subdomain from host
-      const hostWithoutPort = effectiveHost.split(':')[0] ?? '';
+      // Extract subdomain from host (supports both <slug>.localhost and <slug>.domain.tld)
+      const hostWithoutPort = (effectiveHost.split(':')[0] ?? '').toLowerCase();
       const parts = hostWithoutPort.split('.');
-      if (parts.length > 2 && parts[0]) {
+      if ((parts.length > 2 || (parts.length === 2 && parts[1] === 'localhost')) && parts[0]) {
         identifier = parts[0];
       }
     }

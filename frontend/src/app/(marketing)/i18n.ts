@@ -5,8 +5,8 @@ const TENANT_DOMAIN_LABEL = getTenantBaseDomain();
 
 export const MARKETING_TRANSLATIONS = {
   bn: {
-    brandName: 'স্মার্ট ক্যাম্পাস',
-    brandTagline: 'শিক্ষা প্রতিষ্ঠান ব্যবস্থাপনা সফটওয়্যার',
+    brandName: 'স্মার্ট এডুকেশন',
+    brandTagline: 'শিক্ষাপ্রতিষ্ঠান ব্যবস্থাপনা সফটওয়্যার',
     navFeatures: 'ফিচার',
     navInstitutions: 'প্রতিষ্ঠান',
     navPricing: 'মূল্য ও প্যাকেজ',
@@ -114,11 +114,11 @@ export const MARKETING_TRANSLATIONS = {
     footerLegal: 'আইনি ও নীতিমালা',
     privacyPolicy: 'গোপনীয়তা নীতিমালা',
     termsOfService: 'ব্যবহারের শর্তাবলী',
-    copyright: 'সর্বস্বত্ব সংরক্ষিত © ২০২৬ স্মার্ট ক্যাম্পাস ম্যানেজমেন্ট প্ল্যাটফর্ম।',
+    copyright: 'সর্বস্বত্ব সংরক্ষিত © ২০২৬ স্মার্ট এডুকেশন ম্যানেজমেন্ট প্ল্যাটফর্ম।',
   },
   en: {
-    brandName: 'Smart Campus',
-    brandTagline: 'Campus Management Software',
+    brandName: 'Smart Education',
+    brandTagline: 'Education Management Software',
     navFeatures: 'Features',
     navInstitutions: 'Categories',
     navPricing: 'Pricing',
@@ -227,7 +227,7 @@ export const MARKETING_TRANSLATIONS = {
     footerLegal: 'Legal & Policies',
     privacyPolicy: 'Privacy Policy',
     termsOfService: 'Terms of Service',
-    copyright: 'All rights reserved © 2026 Smart Campus Management Platform.',
+    copyright: 'All rights reserved © 2026 Smart Education Management Platform.',
   },
 } as const;
 

@@ -12,6 +12,7 @@ import { Server as SocketIOServer, type Socket } from 'socket.io';
 import { ConfigService } from '../config/config.service.js';
 import { appLogger } from '../logging/pino.logger.js';
 import { RedisService } from '../security/redis.service.js';
+import { type CorsOriginPolicy, isAllowedCorsOrigin } from '../security/security.config.js';
 import { WebPushService } from './web-push.service.js';
 
 export type RealtimeNotificationCategory =
@@ -86,6 +87,23 @@ export class RealtimeNotificationsService implements OnApplicationBootstrap, OnM
     private readonly redisService?: RedisService,
   ) {}
 
+  isAllowedSocketOrigin(origin: string | undefined): boolean {
+    if (!origin) {
+      return true;
+    }
+
+    const platformDomain = this.configService.get('platformDomain');
+    const tenantBaseDomain = this.configService.get('tenantBaseDomain');
+    const corsPolicy: CorsOriginPolicy = {
+      corsOrigins: this.configService.get('corsOrigins') ?? ['http://localhost:3000'],
+      isDev: Boolean(this.configService.get('isDevelopment')),
+      ...(platformDomain ? { platformDomain } : {}),
+      ...(tenantBaseDomain ? { tenantBaseDomain } : {}),
+    };
+
+    return isAllowedCorsOrigin(origin, corsPolicy);
+  }
+
   onApplicationBootstrap(): void {
     if (this.configService.get('isTest') || process.env.VERCEL) {
       return;
@@ -96,22 +114,11 @@ export class RealtimeNotificationsService implements OnApplicationBootstrap, OnM
       return;
     }
 
-    const corsOrigins = this.configService.get('corsOrigins') ?? ['http://localhost:3000'];
-
     this.io = new SocketIOServer(httpServer, {
       path: '/api/v1/socket.io',
       cors: {
         origin: (origin, cb) => {
-          if (!origin) return cb(null, true);
-          let isLocal = false;
-          try {
-            const parsed = new URL(origin);
-            const host = parsed.hostname.toLowerCase();
-            isLocal = host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
-          } catch {
-            isLocal = false;
-          }
-          if (isLocal || corsOrigins.includes(origin)) {
+          if (this.isAllowedSocketOrigin(origin)) {
             return cb(null, true);
           }
           return cb(new Error('Origin not allowed by Socket.IO CORS'), false);

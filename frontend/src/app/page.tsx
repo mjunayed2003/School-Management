@@ -1,8 +1,12 @@
 import React from 'react';
 import { headers } from 'next/headers';
+import { TenantPublicShell } from '@/components/public/tenant-public-shell';
+import { fetchTenantPublicHomeData } from '@/lib/tenant-public-server';
 import { TenantHome } from './components/tenant-home';
 import { MarketingHome } from './(marketing)/components/marketing-home';
 import { LanguageProvider } from './(marketing)/context/language-context';
+
+export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
   let hostType = 'marketing';
@@ -16,7 +20,12 @@ export default async function HomePage() {
   }
 
   if (hostType === 'tenant') {
-    return <TenantHome />;
+    const homeData = await fetchTenantPublicHomeData();
+    return (
+      <TenantPublicShell site={homeData.site}>
+        <TenantHome data={homeData} />
+      </TenantPublicShell>
+    );
   }
 
   return (

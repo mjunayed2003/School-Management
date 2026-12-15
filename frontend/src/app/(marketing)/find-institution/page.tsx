@@ -162,7 +162,7 @@ function FindInstitutionPageContent() {
 
         {/* Footer Link */}
         <div className="mt-6 text-center text-xs text-slate-500">
-          <span>{isBn ? 'আপনার প্রতিষ্ঠান এখনো যুক্ত হয়নি?' : 'Not yet on Smart Campus?'} </span>
+          <span>{isBn ? 'আপনার প্রতিষ্ঠান এখনো যুক্ত হয়নি?' : 'Not yet on Smart Education?'} </span>
           <Link href="/apply" className="text-amber-800 font-semibold hover:underline">
             {isBn ? 'নতুন নিবন্ধনের জন্য আবেদন করুন' : 'Apply for Registration'} &rarr;
           </Link>

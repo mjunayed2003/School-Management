@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { tenantApplicationInputSchema } from '@smart-campus/shared';
+import { getPublicApiBaseUrl } from '@/lib/api-url';
 import { useMarketingLanguage } from '../context/language-context';
 import { CaptchaPlaceholder } from '../components/captcha-placeholder';
 
@@ -127,7 +128,7 @@ function ApplyFormContent() {
     setIsSubmitting(true);
 
     try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+      const apiBase = getPublicApiBaseUrl();
       const res = await fetch(`${apiBase}/public/v1/tenant-applications`, {
         method: 'POST',
         headers: {
@@ -239,8 +240,8 @@ function ApplyFormContent() {
         </span>
         <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mt-3 mb-3">
           {locale === 'bn'
-            ? 'স্মার্ট ক্যাম্পাসে আপনার প্রতিষ্ঠানের যাত্রা শুরু করুন'
-            : 'Begin Your Smart Campus Journey'}
+            ? 'স্মার্ট এডুকেশনে আপনার প্রতিষ্ঠানের যাত্রা শুরু করুন'
+            : 'Begin Your Smart Education Journey'}
         </h1>
         <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
           {locale === 'bn'
@@ -542,7 +543,7 @@ function ApplyFormContent() {
               <span className="text-xs text-slate-600 leading-relaxed">
                 {locale === 'bn' ? (
                   <>
-                    আমি স্মার্ট ক্যাম্পাস প্ল্যাটফর্মের{' '}
+                    আমি স্মার্ট এডুকেশন প্ল্যাটফর্মের{' '}
                     <Link
                       href="/privacy"
                       target="_blank"

@@ -103,13 +103,25 @@ export class GlobalExceptionsFilter implements ExceptionFilter {
       statusCode = HttpStatus.BAD_REQUEST;
       errorCode = ErrorCode.VALIDATION_ERROR;
       clientMessage = 'Validation failed';
-      validationErrors = Array.isArray(
-        (exception as { errors?: Array<{ path?: unknown[]; message: string }> }).errors,
-      )
-        ? (exception as { errors: Array<{ path?: unknown[]; message: string }> }).errors.map(
-            (e) => `${e.path?.join('.') || 'body'}: ${e.message}`,
-          )
-        : ['Validation failed'];
+      const zodErr = exception as {
+        issues?: Array<{ path?: unknown[]; message?: string }>;
+        errors?: Array<{ path?: unknown[]; message?: string }>;
+      };
+      const rawIssues = Array.isArray(zodErr.issues)
+        ? zodErr.issues
+        : Array.isArray(zodErr.errors)
+          ? zodErr.errors
+          : null;
+      validationErrors =
+        rawIssues && rawIssues.length > 0
+          ? rawIssues.map((issue) => ({
+              field:
+                Array.isArray(issue.path) && issue.path.length > 0
+                  ? issue.path.map(String).join('.')
+                  : 'body',
+              message: typeof issue.message === 'string' ? issue.message : 'Invalid value',
+            }))
+          : [{ field: 'body', message: 'Validation failed' }];
     } else if (
       typeof exception === 'object' &&
       exception !== null &&

@@ -1,10 +1,11 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import { getServerApiBaseUrl } from '@/lib/api-url';
 import type { PublicSubscriptionPlan } from '../types';
 import { PricingView } from './pricing-view';
 
 export const metadata: Metadata = {
-  title: 'মূল্যতালিকা ও প্যাকেজ | স্মার্ট ক্যাম্পাস প্ল্যাটফর্ম',
+  title: 'মূল্যতালিকা ও প্যাকেজ | স্মার্ট এডুকেশন প্ল্যাটফর্ম',
   description:
     'কেজি, স্কুল, মাদ্রাসা, কলেজ ও পলিটেকনিকের জন্য সাশ্রয়ী সাবস্ক্রিপশন মূল্যতালিকা। কোনো গোপন চার্জ নেই। ১৪ দিনের ফ্রি ট্রায়াল।',
 };
@@ -81,10 +82,7 @@ const FALLBACK_PLANS: PublicSubscriptionPlan[] = [
 ];
 
 async function fetchPlans(): Promise<PublicSubscriptionPlan[]> {
-  const apiUrl =
-    process.env.INTERNAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://localhost:4000/api/v1';
+  const apiUrl = getServerApiBaseUrl();
 
   try {
     const res = await fetch(`${apiUrl}/public/v1/plans`, {

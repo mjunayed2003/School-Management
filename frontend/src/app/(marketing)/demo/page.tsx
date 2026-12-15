@@ -96,8 +96,8 @@ export default function DemoPage() {
         </span>
         <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight mt-4 mb-4">
           {locale === 'bn'
-            ? 'স্মার্ট ক্যাম্পাস প্ল্যাটফর্ম স্বচক্ষে যাচাই করুন'
-            : 'Explore Smart Campus Live'}
+            ? 'স্মার্ট এডুকেশন প্ল্যাটফর্ম স্বচক্ষে যাচাই করুন'
+            : 'Explore Smart Education Live'}
         </h1>
         <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
           {locale === 'bn'

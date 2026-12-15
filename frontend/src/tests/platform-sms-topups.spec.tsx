@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import PlatformSmsTopupsPage from '../app/(platform)/platform/sms-topups/page';
+import { PlatformSmsTopupsClient } from '../app/(platform)/platform/sms-topups/_components/sms-topups-client';
 import { apiClient, clearApiCache } from '../lib/api-client';
 
 const SAMPLE_PENDING_REQUEST = {
@@ -70,7 +70,7 @@ describe('Platform Super Admin SMS Top-up Approval Page (/platform/sms-topups)',
       },
     });
 
-    render(<PlatformSmsTopupsPage />);
+    render(<PlatformSmsTopupsClient />);
 
     await waitFor(() => {
       expect(screen.getByTestId('platform-sms-topups-table').textContent).toContain('BKS9A8X2KP');
@@ -117,7 +117,7 @@ describe('Platform Super Admin SMS Top-up Approval Page (/platform/sms-topups)',
       status: 'REJECTED',
     });
 
-    render(<PlatformSmsTopupsPage />);
+    render(<PlatformSmsTopupsClient />);
 
     await waitFor(() =>
       expect(screen.getByTestId(`reject-topup-${SAMPLE_PENDING_REQUEST.id}`)).toBeTruthy(),
@@ -140,5 +140,43 @@ describe('Platform Super Admin SMS Top-up Approval Page (/platform/sms-topups)',
         { skipAuthRefresh: true },
       ),
     );
+  });
+
+  it('hydrates from SSR initialData with zero client GET calls until filters change', async () => {
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
+      items: [],
+      summary: {
+        pendingCount: 0,
+        approvedCount: 5,
+        rejectedCount: 1,
+        pendingAmountPoisha: 0,
+      },
+      pagination: { page: 1, limit: 20, total: 0, totalPages: 1 },
+    });
+
+    render(
+      <PlatformSmsTopupsClient
+        initialData={{
+          hydratedFromServer: true,
+          items: [SAMPLE_PENDING_REQUEST],
+          summary: {
+            pendingCount: 1,
+            approvedCount: 4,
+            rejectedCount: 1,
+            pendingAmountPoisha: 100000,
+          },
+          page: 1,
+          totalPages: 1,
+          totalCount: 1,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('platform-sms-topups-table').textContent).toContain('BKS9A8X2KP');
+    expect(getSpy).not.toHaveBeenCalled();
+
+    // Only fetches when user explicitly changes filter
+    fireEvent.click(screen.getByRole('button', { name: /অনুমোদিত/i }));
+    await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(1));
   });
 });
