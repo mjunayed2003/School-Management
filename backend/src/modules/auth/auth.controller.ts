@@ -37,6 +37,8 @@ import {
   createCustomRoleSchema,
   type CreateInvitationDto,
   createInvitationSchema,
+  type DemoLoginDto,
+  demoLoginSchema,
   type DisableTwoFactorDto,
   disableTwoFactorSchema,
   type LoginDto,
@@ -246,6 +248,44 @@ export class AuthController {
       }
       if (result.user?.role === 'SUPER_ADMIN') {
         this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      }
+    }
+
+    return {
+      success: true,
+      user: result.user,
+    };
+  }
+
+  @Post('demo-login')
+  @RateLimit({ isSensitive: true })
+  @HttpCode(HttpStatus.OK)
+  async demoLogin(
+    @Headers('host') host: string | undefined,
+    @Headers('x-forwarded-host') xForwardedHost: string | undefined,
+    @Headers('user-agent') userAgent: string | undefined,
+    @Ip() ipAddress: string,
+    @Body() body: DemoLoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const validated = demoLoginSchema.parse(body);
+    const effectiveHost = xForwardedHost || host;
+    this.logger.log(
+      `[AUTH] Demo login API request received for host '${effectiveHost || 'unknown'}' role '${validated.role}' from IP ${ipAddress}`,
+    );
+    const result = await this.authService.demoLogin(effectiveHost, validated, ipAddress, userAgent);
+
+    if (result.tokens) {
+      this.clearPlatformCookies(res);
+      this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
+      if (result.user?.role && result.user.role !== 'SUPER_ADMIN') {
+        res.cookie('auth_role', result.user.role, {
+          httpOnly: false,
+          secure: this.isProduction,
+          sameSite: 'strict',
+          path: '/',
+          maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
+        });
       }
     }
 

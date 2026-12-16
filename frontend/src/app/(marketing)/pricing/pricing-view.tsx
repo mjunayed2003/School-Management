@@ -12,316 +12,365 @@ interface PricingViewProps {
 
 export function PricingView({ plans }: PricingViewProps) {
   const { locale } = useMarketingLanguage();
+  const isBn = locale === 'bn';
   const [isAnnual, setIsAnnual] = useState(false);
 
   const formatTaka = (amount: number) => {
-    return amount.toLocaleString(locale === 'bn' ? 'bn-BD' : 'en-US');
+    return amount.toLocaleString(isBn ? 'bn-BD' : 'en-US');
   };
 
+  const faqs = [
+    {
+      qBn: 'কোনো লুকানো বা অতিরিক্ত মাসিক চার্জ আছে কি?',
+      qEn: 'Are there any hidden monthly charges?',
+      aBn: 'না, কোনো গোপন চার্জ নেই। শুধুমাত্র সক্রিয় শিক্ষার্থীর সংখ্যা অনুযায়ী মাসিক সাবস্ক্রিপশন এবং আপনি অতিরিক্ত যে পরিমাণ SMS ব্যবহার করবেন তার খরচ প্রযোজ্য।',
+      aEn: 'No hidden charges. Billing covers only your per-student subscription tier and pay-as-you-go SMS usage.',
+    },
+    {
+      qBn: 'শিক্ষার্থী সংখ্যা কমলে বা বাড়লে বিল কীভাবে হিসাব হয়?',
+      qEn: 'How does billing adjust as enrollment changes?',
+      aBn: 'প্রতি মাসের শুরুতে কেবল সক্রিয় (Active) শিক্ষার্থীর সংখ্যার ওপর ভিত্তি করে ইনভয়েস তৈরি হয়, সর্বনিম্ন মাসিক ফি সাপেক্ষে।',
+      aEn: 'Monthly invoices are calculated strictly from active enrolled students at the start of the cycle, subject to the tier minimum.',
+    },
+    {
+      qBn: 'পরবর্তীতে কি প্ল্যান আপগ্রেড করা যাবে?',
+      qEn: 'Can our institution upgrade plans later?',
+      aBn: 'হ্যাঁ, যেকোনো সময় আপনার ড্যাশবোর্ড থেকে প্ল্যান আপগ্রেড অনুরোধ পাঠাতে পারবেন; কোনো ডেটা হারানো ছাড়াই নতুন মডিউল সক্রিয় হবে।',
+      aEn: 'Yes. Request a plan upgrade from your admin dashboard at any time—new modules unlock seamlessly without data migration.',
+    },
+  ];
+
   return (
-    <div className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      {/* 1. Page Header */}
-      <div className="text-center max-w-3xl mx-auto mb-12">
-        <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold mb-4">
-          <span>{locale === 'bn' ? '💎 সম্পূর্ণ স্বচ্ছ মূল্য' : '💎 Transparent Pricing'}</span>
-        </div>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight mb-4">
-          {locale === 'bn'
-            ? 'প্রতিষ্ঠান অনুযায়ী সাশ্রয়ী সাবস্ক্রিপশন প্ল্যান'
-            : 'Affordable Subscription Plans'}
-        </h1>
-        <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-          {locale === 'bn'
-            ? 'কোনো গোপন চার্জ নেই। শিক্ষার্থী সংখ্যা অনুযায়ী মাসিক বা বার্ষিক সাবস্ক্রিপশন নির্বাচন করুন। ১৪ দিনের সম্পূর্ণ ফ্রি ট্রায়াল উপভোগ করুন।'
-            : 'No hidden fees. Pay per student monthly or annually with generous discounts. Enjoy a 14-day free trial.'}
-        </p>
+    <div className="bg-white text-slate-900">
+      {/* 1. Editorial Page Header */}
+      <section className="bg-white border-b border-slate-200 py-12 sm:py-16 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+          <div className="max-w-2xl space-y-4">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#1B5E20]">
+              {isBn ? 'স্বচ্ছ ও সহজ সাবস্ক্রিপশন মূল্য' : 'Transparent Subscription Pricing'}
+            </p>
+            <h1 className="text-3xl sm:text-5xl font-bold text-slate-950 tracking-tight leading-[1.16]">
+              {isBn
+                ? 'প্রতিষ্ঠানের আকার অনুযায়ী সাশ্রয়ী সাবস্ক্রিপশন প্ল্যান'
+                : 'Predictable Pricing Scaled by Enrollment'}
+            </h1>
+            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+              {isBn
+                ? 'কোনো গোপন চার্জ নেই। সক্রিয় শিক্ষার্থী অনুযায়ী মাসিক বা বার্ষিক বিলিং নির্বাচন করুন। প্রতিটি প্ল্যানে রয়েছে ১৪ দিনের ফ্রি ট্রায়াল।'
+                : 'No hidden fees. Choose monthly or annual billing based on active student headcount, backed by a 14-day free trial.'}
+            </p>
+          </div>
 
-        {/* Monthly / Annual Toggle */}
-        <div className="mt-8 inline-flex items-center p-1.5 rounded-2xl bg-slate-100 border border-slate-200">
-          <button
-            type="button"
-            onClick={() => setIsAnnual(false)}
-            className={`px-5 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all ${
-              !isAnnual
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {locale === 'bn' ? 'মাসিক বিলিং' : 'Monthly Billing'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsAnnual(true)}
-            className={`px-5 py-2 text-xs sm:text-sm font-bold rounded-xl transition-all flex items-center space-x-1.5 ${
-              isAnnual
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <span>{locale === 'bn' ? 'বার্ষিক বিলিং' : 'Annual Billing'}</span>
-            <span
-              className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${
-                isAnnual ? 'bg-emerald-800 text-emerald-100' : 'bg-emerald-100 text-emerald-800'
+          {/* Segmented Billing Cycle Switch */}
+          <div className="inline-flex items-center p-1 rounded border border-slate-300 bg-[#F9FAFB] self-start lg:self-end shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsAnnual(false)}
+              className={`px-4 py-2 text-xs font-semibold rounded-sm transition-colors cursor-pointer ${
+                !isAnnual
+                  ? 'bg-white text-slate-950 border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-950 border border-transparent'
               }`}
             >
-              {locale === 'bn' ? '১৫% ছাড়' : '15% OFF'}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Pricing Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16 items-stretch">
-        {plans.map((plan) => {
-          const isStandard = plan.code.toUpperCase() === 'STANDARD';
-          const perStudentTaka = Math.round(plan.perStudentMonthlyPoisha / 100);
-          const minMonthlyTaka = Math.round(plan.minimumMonthlyFeePoisha / 100);
-          const setupFeeTaka = Math.round(plan.oneTimeSetupFeePoisha / 100);
-
-          // Discount if annual
-          const discountMultiplier = isAnnual
-            ? (10000 - plan.annualDiscountBasisPoints) / 10000
-            : 1;
-          const effectivePerStudent = Math.round(perStudentTaka * discountMultiplier);
-          const effectiveMinMonthly = Math.round(minMonthlyTaka * discountMultiplier);
-
-          return (
-            <div
-              key={plan.code}
-              className={`rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition-all ${
-                isStandard
-                  ? 'bg-white border-2 border-emerald-500 shadow-xl relative'
-                  : 'bg-white border border-slate-200 shadow-xs hover:shadow-md'
+              {isBn ? 'মাসিক বিলিং' : 'Monthly'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsAnnual(true)}
+              className={`px-4 py-2 text-xs font-semibold rounded-sm transition-colors flex items-center gap-2 cursor-pointer ${
+                isAnnual ? 'bg-[#1B5E20] text-white' : 'text-slate-600 hover:text-slate-950'
               }`}
             >
-              {isStandard && (
-                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-emerald-600 text-white text-[11px] font-extrabold px-4 py-1 rounded-full uppercase tracking-wider shadow-sm">
-                  {locale === 'bn' ? 'সবচেয়ে জনপ্রিয়' : 'Most Popular'}
-                </div>
-              )}
-
-              <div>
-                {/* Plan Header */}
-                <div className="border-b border-slate-100 pb-5 mb-5">
-                  <h3 className="text-xl font-bold text-slate-900 mb-1">
-                    {locale === 'bn' ? plan.nameBn : plan.name}
-                  </h3>
-                  <p className="text-xs text-slate-500 min-h-[32px] leading-relaxed">
-                    {plan.description ||
-                      (locale === 'bn'
-                        ? 'প্রতিষ্ঠানের জন্য আদর্শ প্যাকেজ'
-                        : 'Ideal tier for your campus')}
-                  </p>
-                </div>
-
-                {/* Price Display */}
-                <div className="mb-6">
-                  <div className="flex items-baseline space-x-1">
-                    <span className="text-4xl font-extrabold text-slate-900">
-                      ৳{formatTaka(effectivePerStudent)}
-                    </span>
-                    <span className="text-xs text-slate-500 font-medium">
-                      {locale === 'bn' ? '/শিক্ষার্থী/মাস' : '/student/mo'}
-                    </span>
-                  </div>
-                  {isAnnual && (
-                    <p className="text-[11px] text-emerald-600 font-semibold mt-1">
-                      {locale === 'bn'
-                        ? `মূল মূল্য ৳${formatTaka(perStudentTaka)} (১৫% বাৎসরিক ছাড় সহ)`
-                        : `Orig. ৳${formatTaka(perStudentTaka)} (15% annual discount)`}
-                    </p>
-                  )}
-                  <p className="text-xs text-slate-500 mt-2">
-                    {locale === 'bn' ? 'সর্বনিম্ন মাসিক ফি:' : 'Minimum monthly fee:'}{' '}
-                    <strong className="text-slate-800">৳{formatTaka(effectiveMinMonthly)}</strong>
-                  </p>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    {locale === 'bn' ? 'এককালীন সেটআপ ও ডাটা মাইগ্রেশন ফি:' : 'One-time setup fee:'}{' '}
-                    <span className="text-slate-600">৳{formatTaka(setupFeeTaka)}</span>
-                  </p>
-                </div>
-
-                {/* Included Features */}
-                <div className="space-y-2.5 mb-8">
-                  <p className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    {locale === 'bn' ? 'অন্তর্ভুক্ত মডিউলসমূহ:' : 'Included Modules:'}
-                  </p>
-                  {plan.includedModules.map((mod) => (
-                    <div key={mod} className="flex items-start text-xs text-slate-600 space-x-2">
-                      <span className="text-emerald-500 font-bold shrink-0">✓</span>
-                      <span>{mod}</span>
-                    </div>
-                  ))}
-                  <div className="flex items-start text-xs text-slate-600 space-x-2">
-                    <span className="text-emerald-500 font-bold shrink-0">✓</span>
-                    <span>
-                      {plan.trialPeriodDays}{' '}
-                      {locale === 'bn' ? 'দিনের ফ্রি ট্রায়াল' : 'days free trial'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Button */}
-              <Link
-                href={`/apply?plan=${plan.code}`}
-                className={`w-full py-3.5 rounded-xl font-bold text-sm text-center block transition-all shadow-xs ${
-                  isStandard
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-md'
-                    : 'bg-slate-900 text-white hover:bg-slate-800'
+              <span>{isBn ? 'বার্ষিক বিলিং' : 'Annual'}</span>
+              <span
+                className={`text-[10px] font-mono px-1.5 py-0.5 rounded-sm ${
+                  isAnnual ? 'bg-white/15 text-white' : 'bg-slate-200 text-slate-800'
                 }`}
               >
-                {locale === 'bn' ? 'এই প্ল্যানে আবেদন করুন' : 'Apply for this Plan'} &rarr;
-              </Link>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* 3. Estimator Section */}
-      <div className="mb-16">
-        <PricingEstimator plans={plans} isAnnual={isAnnual} />
-      </div>
-
-      {/* 4. SMS & Hardware Addons Section */}
-      <div className="bg-slate-900 text-white rounded-3xl p-8 sm:p-12 mb-16 shadow-xl">
-        <div className="max-w-3xl mb-8">
-          <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold">
-            {locale === 'bn' ? 'অতিরিক্ত সেবা ও হার্ডওয়্যার' : 'Optional Add-ons & Hardware'}
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-extrabold mt-3">
-            {locale === 'bn'
-              ? 'এসএমএস প্যাকেজ এবং বায়োমেট্রিক হার্ডওয়্যার'
-              : 'SMS Packages & Biometric Hardware'}
-          </h2>
-          <p className="text-slate-400 text-sm mt-2 leading-relaxed">
-            {locale === 'bn'
-              ? 'স্কুলের প্রয়োজন অনুযায়ী যেকোনো সময় রিচার্জ করুন। কোনো লুকানো চার্জ বা মেয়াদ শেষ হওয়ার ঝামেলা নেই।'
-              : 'Recharge anytime according to school requirements. No hidden charges or arbitrary expirations.'}
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* SMS Addon Card */}
-          <div className="bg-slate-800/80 border border-slate-700 rounded-2xl p-6">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/20 text-blue-400 flex items-center justify-center text-xl mb-4">
-              💬
-            </div>
-            <h3 className="text-lg font-bold mb-2">
-              {locale === 'bn' ? 'ব্র্যান্ডেড / নন-মাস্কিং SMS' : 'Branded / Non-Masking SMS'}
-            </h3>
-            <p className="text-slate-400 text-xs leading-relaxed mb-4">
-              {locale === 'bn'
-                ? 'উপস্থিতি এলার্ট, ফি নোটিশ ও জরুরি ঘোষণার জন্য তাৎক্ষণিক ডায়নামিক বাংলা/ইংরেজি মেসেজ।'
-                : 'Instant dynamic SMS alerts for attendance, fee receipts, and institutional notices.'}
-            </p>
-            <ul className="text-xs text-slate-300 space-y-2 mb-4 border-t border-slate-700/60 pt-4">
-              <li className="flex justify-between">
-                <span>{locale === 'bn' ? 'নন-মাস্কিং SMS:' : 'Non-masking SMS:'}</span>
-                <strong className="text-white">৳০.৩৫ / SMS</strong>
-              </li>
-              <li className="flex justify-between">
-                <span>
-                  {locale === 'bn'
-                    ? 'অফিসিয়াল মাস্কিং (স্কুলের নাম সহ):'
-                    : 'Official Masking (Sender ID):'}
-                </span>
-                <strong className="text-white">৳০.৫৫ / SMS</strong>
-              </li>
-              <li className="flex justify-between">
-                <span>{locale === 'bn' ? 'মেয়াদ:' : 'Validity:'}</span>
-                <span className="text-emerald-400 font-semibold">
-                  {locale === 'bn' ? 'আজীবন (আনলিমিটেড)' : 'Lifetime (No Expiry)'}
-                </span>
-              </li>
-            </ul>
-          </div>
-
-          {/* Hardware Card */}
-          <div className="bg-slate-800/80 border border-slate-700 rounded-2xl p-6">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl mb-4">
-              🔒
-            </div>
-            <h3 className="text-lg font-bold mb-2">
-              {locale === 'bn' ? 'বায়োমেট্রিক ও RFID ডিভাইস' : 'Biometric & RFID Hardware'}
-            </h3>
-            <p className="text-slate-400 text-xs leading-relaxed mb-4">
-              {locale === 'bn'
-                ? 'আঙুলের ছাপ ও ফেস রিকগনিশন মেশিন। গেট দিয়ে প্রবেশ করলেই অটোমেটিক রিয়েল-টাইম ক্লাউড সিঙ্ক ও অভিভাবকের ফোনে মেসেজ।'
-                : 'Fingerprint & face recognition machines with automatic real-time cloud sync and parent SMS trigger.'}
-            </p>
-            <ul className="text-xs text-slate-300 space-y-2 mb-4 border-t border-slate-700/60 pt-4">
-              <li className="flex justify-between">
-                <span>
-                  {locale === 'bn'
-                    ? 'বায়োমেট্রিক ফিঙ্গারপ্রিন্ট ও কার্ড মেশিন:'
-                    : 'Fingerprint + Card Device:'}
-                </span>
-                <strong className="text-white">৳৮,৫০০ - ১২,৫০০</strong>
-              </li>
-              <li className="flex justify-between">
-                <span>
-                  {locale === 'bn'
-                    ? 'স্মার্ট ফেস রিকগনিশন গেট টার্মিনাল:'
-                    : 'Face Recognition Terminal:'}
-                </span>
-                <strong className="text-white">৳১৮,০০০ - ২৫,০০০</strong>
-              </li>
-              <li className="flex justify-between">
-                <span>
-                  {locale === 'bn' ? 'কাস্টম প্রিন্টেড RFID স্মার্টকার্ড:' : 'Custom RFID Student Cards:'}
-                </span>
-                <strong className="text-white">৳৩৫ / কার্ড</strong>
-              </li>
-            </ul>
+                {isBn ? '-১৫%' : '-15%'}
+              </span>
+            </button>
           </div>
         </div>
-      </div>
+      </section>
+
+      {/* 2. Flat Hairline 3-Column Plan Matrix */}
+      <section className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8 bg-[#F9FAFB] border-b border-slate-200">
+        <div className="max-w-7xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-3 border-t border-l border-slate-200 bg-white">
+            {plans.map((plan) => {
+              const isStandard = plan.code.toUpperCase() === 'STANDARD';
+              const perStudentTaka = Math.round(plan.perStudentMonthlyPoisha / 100);
+              const minMonthlyTaka = Math.round(plan.minimumMonthlyFeePoisha / 100);
+              const setupFeeTaka = Math.round(plan.oneTimeSetupFeePoisha / 100);
+
+              const discountMultiplier = isAnnual
+                ? (10000 - plan.annualDiscountBasisPoints) / 10000
+                : 1;
+              const effectivePerStudent = Math.round(perStudentTaka * discountMultiplier);
+              const effectiveMinMonthly = Math.round(minMonthlyTaka * discountMultiplier);
+
+              return (
+                <div
+                  key={plan.code}
+                  className={`p-6 sm:p-8 border-r border-b border-slate-200 flex flex-col justify-between ${
+                    isStandard ? 'border-t-2 border-t-[#1B5E20] bg-white' : 'bg-white'
+                  }`}
+                >
+                  <div>
+                    {/* Plan Header */}
+                    <div className="pb-5 mb-6 border-b border-slate-200">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <h2 className="text-lg font-bold text-slate-950">
+                          {isBn ? plan.nameBn : plan.name}
+                        </h2>
+                        {isStandard ? (
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#1B5E20] bg-[#1B5E20]/10 px-2 py-0.5 rounded-sm">
+                            {isBn ? 'প্রস্তাবিত' : 'Recommended'}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-slate-600 min-h-[34px] leading-relaxed">
+                        {plan.description ||
+                          (isBn
+                            ? 'প্রতিষ্ঠানের নিয়মিত একাডেমিক ও প্রশাসনিক কার্যক্রমের জন্য আদর্শ'
+                            : 'Structured plan for institutional operations')}
+                      </p>
+                    </div>
+
+                    {/* Price Block */}
+                    <div className="mb-6 pb-6 border-b border-slate-200">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-4xl font-bold font-mono text-slate-950 tracking-tight">
+                          ৳{formatTaka(effectivePerStudent)}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {isBn ? '/ শিক্ষার্থী / মাস' : '/ student / mo'}
+                        </span>
+                      </div>
+                      {isAnnual ? (
+                        <p className="text-[11px] text-[#1B5E20] font-medium mt-1.5">
+                          {isBn
+                            ? `মূল হার ৳${formatTaka(perStudentTaka)} (বার্ষিক ১৫% ছাড় প্রযোজ্য)`
+                            : `Standard ৳${formatTaka(perStudentTaka)} (15% annual discount applied)`}
+                        </p>
+                      ) : null}
+
+                      <dl className="mt-4 space-y-1.5 text-xs">
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-slate-500">
+                            {isBn ? 'সর্বনিম্ন মাসিক ফি' : 'Minimum monthly fee'}
+                          </dt>
+                          <dd className="font-mono font-semibold text-slate-900">
+                            ৳{formatTaka(effectiveMinMonthly)}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-2">
+                          <dt className="text-slate-500">
+                            {isBn ? 'এককালীন সেটআপ ফি' : 'One-time setup fee'}
+                          </dt>
+                          <dd className="font-mono text-slate-700">৳{formatTaka(setupFeeTaka)}</dd>
+                        </div>
+                      </dl>
+                    </div>
+
+                    {/* Included Modules */}
+                    <div className="space-y-2.5 mb-8">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        {isBn ? 'অন্তর্ভুক্ত মডিউলসমূহ' : 'Included Modules'}
+                      </p>
+                      <ul className="space-y-2">
+                        {plan.includedModules.map((mod) => (
+                          <li key={mod} className="flex items-start gap-2 text-xs text-slate-700">
+                            <svg
+                              className="w-3.5 h-3.5 text-[#1B5E20] shrink-0 mt-0.5"
+                              fill="none"
+                              viewBox="0 0 24 24"
+                              stroke="currentColor"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2.2}
+                                d="M5 13l4 4L19 7"
+                              />
+                            </svg>
+                            <span>{mod}</span>
+                          </li>
+                        ))}
+                        <li className="flex items-start gap-2 text-xs text-slate-700">
+                          <svg
+                            className="w-3.5 h-3.5 text-[#1B5E20] shrink-0 mt-0.5"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2.2}
+                              d="M5 13l4 4L19 7"
+                            />
+                          </svg>
+                          <span>
+                            {plan.trialPeriodDays} {isBn ? 'দিনের ফ্রি ট্রায়াল' : 'days free trial'}
+                          </span>
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  <Link
+                    href={`/apply?plan=${plan.code}`}
+                    className={`w-full py-2.5 px-4 rounded font-semibold text-xs sm:text-sm text-center block transition-colors ${
+                      isStandard
+                        ? 'bg-[#1B5E20] hover:bg-[#154A19] text-white'
+                        : 'bg-slate-900 hover:bg-slate-800 text-white'
+                    }`}
+                  >
+                    {isBn ? 'এই প্ল্যানে আবেদন করুন' : 'Select Plan'} &rarr;
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Interactive Cost Estimator */}
+      <section className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8 bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto">
+          <PricingEstimator plans={plans} isAnnual={isAnnual} />
+        </div>
+      </section>
+
+      {/* 4. Understated Charcoal Add-ons & Hardware Band */}
+      <section className="py-16 px-4 sm:px-6 lg:px-8 bg-slate-950 text-white">
+        <div className="max-w-7xl mx-auto">
+          <div className="max-w-2xl mb-10 space-y-2.5">
+            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+              {isBn ? 'অতিরিক্ত সেবা ও হার্ডওয়্যার' : 'Optional Add-Ons & Hardware'}
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+              {isBn
+                ? 'এসএমএস প্যাকেজ ও বায়োমেট্রিক হার্ডওয়্যার'
+                : 'SMS Gateway Credits & Biometric Devices'}
+            </h2>
+            <p className="text-slate-400 text-xs sm:text-sm leading-relaxed">
+              {isBn
+                ? 'প্রয়োজন অনুযায়ী যেকোনো সময় এসএমএস রিচার্জ করুন। কোনো লুকানো চার্জ বা ক্রেডিট মেয়াদোত্তীর্ণের ঝামেলা নেই।'
+                : 'Top up SMS credits on demand with no expiration. Compatible biometric and RFID terminals integrate directly with cloud attendance.'}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 border-t border-l border-slate-800">
+            <div className="p-6 sm:p-8 border-r border-b border-slate-800 space-y-4">
+              <div className="flex items-center justify-between text-xs font-mono text-slate-500">
+                <span>ADD-ON 01</span>
+                <span className="text-emerald-400">PAY-AS-YOU-GO</span>
+              </div>
+              <h3 className="text-lg font-bold text-white">
+                {isBn ? 'মাস্কিং ও নন-মাস্কিং SMS' : 'Branded & Non-Masking SMS'}
+              </h3>
+              <p className="text-slate-400 text-xs leading-relaxed">
+                {isBn
+                  ? 'হাজিরা এলার্ট, ফি রসিদ ও জরুরি ঘোষণার জন্য তাৎক্ষণিক বাংলা ও ইংরেজি এসএমএস।'
+                  : 'Automated Bangla and English notifications for attendance, fee receipts, and notices.'}
+              </p>
+              <dl className="text-xs text-slate-300 divide-y divide-slate-800 border-t border-slate-800 pt-2">
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-slate-400">{isBn ? 'নন-মাস্কিং SMS' : 'Non-masking SMS'}</dt>
+                  <dd className="font-mono font-semibold text-white">
+                    {isBn ? '৳০.৩৫ / SMS' : '৳0.35 / SMS'}
+                  </dd>
+                </div>
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-slate-400">
+                    {isBn ? 'অফিসিয়াল মাস্কিং (প্রতিষ্ঠানের নামসহ)' : 'Official Masking (Sender ID)'}
+                  </dt>
+                  <dd className="font-mono font-semibold text-white">
+                    {isBn ? '৳০.৫৫ / SMS' : '৳0.55 / SMS'}
+                  </dd>
+                </div>
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-slate-400">{isBn ? 'মেয়াদ' : 'Credit validity'}</dt>
+                  <dd className="font-semibold text-emerald-400">
+                    {isBn ? 'আজীবন (মেয়াদোত্তীর্ণ নয়)' : 'Lifetime (No expiry)'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="p-6 sm:p-8 border-r border-b border-slate-800 space-y-4">
+              <div className="flex items-center justify-between text-xs font-mono text-slate-500">
+                <span>ADD-ON 02</span>
+                <span className="text-slate-400">OPTIONAL HARDWARE</span>
+              </div>
+              <h3 className="text-lg font-bold text-white">
+                {isBn ? 'বায়োমেট্রিক ও RFID ডিভাইস' : 'Biometric & RFID Attendance Hardware'}
+              </h3>
+              <p className="text-slate-400 text-xs leading-relaxed">
+                {isBn
+                  ? 'আঙুলের ছাপ ও ফেস রিকগনিশন টার্মিনাল; গেটে পাঞ্চ করার সাথে সাথেই ক্লাউড সিঙ্ক ও অভিভাবক SMS।'
+                  : 'Fingerprint, card, and facial terminals with automatic cloud sync and instant parent SMS triggers.'}
+              </p>
+              <dl className="text-xs text-slate-300 divide-y divide-slate-800 border-t border-slate-800 pt-2">
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-slate-400">
+                    {isBn ? 'ফিঙ্গারপ্রিন্ট ও RFID মেশিন' : 'Fingerprint + Card Terminal'}
+                  </dt>
+                  <dd className="font-mono font-semibold text-white">
+                    {isBn ? '৳৮,৫০০ - ১২,৫০০' : '৳8,500 - 12,500'}
+                  </dd>
+                </div>
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-slate-400">
+                    {isBn ? 'ফেস রিকগনিশন গেট টার্মিনাল' : 'Face Recognition Gate Terminal'}
+                  </dt>
+                  <dd className="font-mono font-semibold text-white">
+                    {isBn ? '৳১৮,০০০ - ২৫,০০০' : '৳18,000 - 25,000'}
+                  </dd>
+                </div>
+                <div className="py-2.5 flex justify-between gap-4">
+                  <dt className="text-slate-400">
+                    {isBn ? 'কাস্টম প্রিন্টেড RFID কার্ড' : 'Custom Printed RFID Cards'}
+                  </dt>
+                  <dd className="font-mono font-semibold text-white">
+                    {isBn ? '৳৩৫ / কার্ড' : '৳35 / card'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* 5. Pricing FAQ */}
-      <div className="max-w-3xl mx-auto">
-        <h2 className="text-2xl font-bold text-center text-slate-900 mb-8">
-          {locale === 'bn' ? 'সাবস্ক্রিপশন সংক্রান্ত সাধারণ প্রশ্নোত্তর' : 'Frequently Asked Questions'}
-        </h2>
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <h4 className="font-bold text-slate-900 text-sm mb-1">
-              {locale === 'bn'
-                ? 'কোনো লুকানো বা অতিরিক্ত মাসিক চার্জ আছে কি?'
-                : 'Are there any hidden monthly charges?'}
-            </h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {locale === 'bn'
-                ? 'না, কোনো গোপন চার্জ নেই। শুধুমাত্র প্রতি শিক্ষার্থীর জন্য নির্ধারিত মাসিক সাবস্ক্রিপশন এবং আপনি অতিরিক্ত যে পরিমাণ SMS ব্যবহার করবেন তার খরচ দিতে হবে।'
-                : 'No hidden charges. You only pay the per-student subscription fee and pay-as-you-go SMS costs.'}
+      <section className="py-14 sm:py-16 px-4 sm:px-6 lg:px-8 bg-white">
+        <div className="max-w-4xl mx-auto">
+          <div className="mb-8 space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#1B5E20]">
+              {isBn ? 'প্রশ্নোত্তর' : 'Billing FAQ'}
             </p>
+            <h2 className="text-2xl font-bold text-slate-950 tracking-tight">
+              {isBn ? 'সাবস্ক্রিপশন সংক্রান্ত সাধারণ প্রশ্ন' : 'Frequently Asked Questions'}
+            </h2>
           </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <h4 className="font-bold text-slate-900 text-sm mb-1">
-              {locale === 'bn'
-                ? 'ট্রায়াল পিরিয়ডে কি সব ফিচার পরীক্ষা করা যায়?'
-                : 'Can we test all features during the trial period?'}
-            </h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {locale === 'bn'
-                ? 'হ্যাঁ, ১৪ দিনের ফ্রি ট্রায়ালে আপনার পছন্দের প্ল্যানের সব ফিচার সম্পূর্ণ ফ্রিতে ব্যবহার করে দেখতে পারবেন। কোনো পেমেন্ট মেথড বা কার্ডের প্রয়োজন নেই।'
-                : 'Yes! During the 14-day trial, you have full access to all features included in your chosen tier without entering credit card information.'}
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-slate-200 p-5">
-            <h4 className="font-bold text-slate-900 text-sm mb-1">
-              {locale === 'bn'
-                ? 'বিকাশ, নগদ বা ব্যাংক ট্রান্সফারে ফি পরিশোধ করা যাবে কি?'
-                : 'Can we pay via bKash, Nagad, or Bank Transfer?'}
-            </h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {locale === 'bn'
-                ? 'হ্যাঁ, বিকাশ, নগদ, রকেট এবং যেকোনো বাংলাদেশি ব্যাংক অ্যাকাউন্ট থেকে সরাসরি বা ইনভয়েসের মাধ্যমে ফি পরিশোধ করা যায়।'
-                : 'Yes, bKash, Nagad, Rocket, debit/credit cards, and direct bank transfers are fully supported with instant digital invoice receipts.'}
-            </p>
+
+          <div className="divide-y divide-slate-200 border-t border-b border-slate-200">
+            {faqs.map((item) => (
+              <div key={item.qEn} className="py-5">
+                <h3 className="font-bold text-slate-950 text-sm mb-1.5">
+                  {isBn ? item.qBn : item.qEn}
+                </h3>
+                <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">
+                  {isBn ? item.aBn : item.aEn}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

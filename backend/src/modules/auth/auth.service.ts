@@ -17,7 +17,10 @@ import {
   type TenantTx,
   UUID_REGEX,
 } from '../../core/database/tenant-db.service.js';
-import { TenantResolverService } from '../../core/tenancy/tenant-resolver.service.js';
+import {
+  getDefaultTenantBaseDomain,
+  TenantResolverService,
+} from '../../core/tenancy/tenant-resolver.service.js';
 import { PLAN_FEATURE_ENTITLEMENTS } from '../../core/feature-flags/feature-flags.types.js';
 import {
   AUTH_AUDIT_ACTIONS,
@@ -39,6 +42,7 @@ import type {
   AcceptInvitationDto,
   ChangePasswordDto,
   CreateInvitationDto,
+  DemoLoginDto,
   LoginDto,
   ResetPasswordDto,
 } from './dto/auth.dto.js';
@@ -565,6 +569,135 @@ export class AuthService implements AuthPublicService {
       }
 
       // 3. Regular user without 2FA -> issue full tokens and session
+      return this.issueFullSession(
+        tx,
+        tenantId,
+        user,
+        userRole,
+        ipAddress,
+        userAgent,
+        false,
+        permissions,
+      );
+    });
+  }
+
+  /**
+   * Passwordless one-click login strictly limited to the 4 allowlisted sandbox accounts
+   * on the dedicated `demo` tenant (`slug === 'demo'` AND `isDemo === true` AND `status === 'ACTIVE'`).
+   *
+   * Security guarantees:
+   * - Never works on apex/platform host (Super Admin is strictly excluded).
+   * - Never works on any non-demo or production tenant.
+   * - Only authenticates the 4 allowlisted demo sandbox emails; arbitrary users cannot be targeted.
+   * - Issues a standard RLS-scoped rotating session with append-only audit logging in the same transaction.
+   */
+  async demoLogin(
+    hostHeader: string | undefined,
+    dto: DemoLoginDto,
+    ipAddress: string,
+    userAgent?: string,
+  ): Promise<LoginResult> {
+    let slug: string | null = null;
+    try {
+      slug = this.tenantResolver.resolveSlugFromHost(hostHeader);
+    } catch {
+      throw new ForbiddenException('Demo login is only available on the sandbox demo portal');
+    }
+
+    if (!slug || slug !== 'demo') {
+      throw new ForbiddenException('Demo login is only available on the sandbox demo portal');
+    }
+
+    const tenant = await this.tenantDb.runPlatform(
+      { reason: 'Resolve demo sandbox tenant for one-click login', actorId: 'auth_demo_login' },
+      async (tx) => {
+        return tx.tenant.findUnique({
+          where: { slug: 'demo' },
+          select: { id: true, status: true, isDemo: true },
+        });
+      },
+    );
+
+    if (!tenant || tenant.isDemo !== true || tenant.status !== 'ACTIVE') {
+      throw new ForbiddenException('Demo login is only available on the sandbox demo portal');
+    }
+
+    const tenantId = tenant.id;
+    const rolePrefixMap: Record<DemoLoginDto['role'], string> = {
+      PRINCIPAL: 'principal',
+      TEACHER: 'teacher',
+      ACCOUNTANT: 'accountant',
+      GUARDIAN: 'guardian',
+    };
+    const prefix = rolePrefixMap[dto.role];
+    const configuredBaseDomain = getDefaultTenantBaseDomain();
+    const candidateEmails = Array.from(
+      new Set([
+        `${prefix}@demo.${configuredBaseDomain}`,
+        `${prefix}@demo.softdhara.com`,
+        `${prefix}@demo.smartcampus.bd`,
+      ]),
+    );
+
+    return this.tenantDb.run(tenantId, async (tx) => {
+      const user = await tx.user.findFirst({
+        where: {
+          tenantId,
+          email: { in: candidateEmails },
+          status: 'ACTIVE',
+          deletedAt: null,
+        },
+      });
+
+      if (!user || user.status !== 'ACTIVE') {
+        throw new UnauthorizedException('Demo account is currently unavailable');
+      }
+
+      const userRoles = await tx.userRole.findMany({
+        where: { tenantId, userId: user.id },
+        include: {
+          role: {
+            include: {
+              rolePermissions: {
+                include: { permission: true },
+              },
+            },
+          },
+        },
+      });
+
+      const roleNames = userRoles.map((ur) => ur.role.name.toUpperCase());
+      if (roleNames.includes('SUPER_ADMIN')) {
+        throw new ForbiddenException('Demo login cannot authenticate platform operators');
+      }
+
+      const rawPermissions = Array.from(
+        new Set(
+          userRoles.flatMap((ur) =>
+            (ur.role.rolePermissions || [])
+              .map((rp) => rp.permission?.code)
+              .filter((p): p is string => Boolean(p)),
+          ),
+        ),
+      );
+
+      const fallbackRole = dto.role === 'PRINCIPAL' ? 'ADMIN' : dto.role;
+      const userRole = roleNames[0] || fallbackRole;
+      const isSuperOrAdmin =
+        userRole === 'ADMIN' || userRole === 'PRINCIPAL' || userRole === 'HEADMASTER';
+      const basePermissions = isSuperOrAdmin
+        ? ['*']
+        : rawPermissions.length > 0
+          ? rawPermissions
+          : (DEFAULT_ROLE_PERMISSIONS[userRole] ?? []);
+      const isStaffRole =
+        userRole !== 'STUDENT' && userRole !== 'GUARDIAN' && userRole !== 'PARENT';
+      const permissions =
+        isSuperOrAdmin || !isStaffRole
+          ? basePermissions
+          : Array.from(new Set([...basePermissions, 'staff.attendance.self.read']));
+
       return this.issueFullSession(
         tx,
         tenantId,

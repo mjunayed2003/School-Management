@@ -9,6 +9,7 @@ import { TenantAuthGuard } from '../../../core/tenancy/tenant-auth.guard.js';
 import { TenantResolverService } from '../../../core/tenancy/tenant-resolver.service.js';
 import { TEST_TENANT_A, TEST_TENANT_B } from '../../../core/tenancy/test-utils/tenant-fixture.js';
 import { AUTH_AUDIT_ACTIONS } from '../auth.constants.js';
+import { demoLoginSchema } from '../dto/auth.dto.js';
 import { AuthService } from '../auth.service.js';
 import type { FakeMailService } from '../fake-mail.service.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
@@ -36,7 +37,7 @@ describe('AuthModule Security & Compliance Test Suite', () => {
   let mockAuditService: AuditService;
 
   // In-memory test store per tenant
-  let tenantsStore: Map<string, { id: string; slug: string; status: string }>;
+  let tenantsStore: Map<string, { id: string; slug: string; status: string; isDemo?: boolean }>;
   let usersStore: Map<
     string,
     {
@@ -183,6 +184,16 @@ describe('AuthModule Security & Compliance Test Suite', () => {
               for (const u of usersStore.values()) {
                 if (u.tenantId === tenantId && u.email === email) return u;
               }
+            }
+            return null;
+          }),
+          findFirst: vi.fn().mockImplementation(async ({ where }) => {
+            for (const u of usersStore.values()) {
+              if (where.tenantId && u.tenantId !== where.tenantId) continue;
+              if (where.status && u.status !== where.status) continue;
+              if (where.email?.in && !where.email.in.includes(u.email)) continue;
+              if (typeof where.email === 'string' && u.email !== where.email) continue;
+              return u;
             }
             return null;
           }),
@@ -771,6 +782,98 @@ describe('AuthModule Security & Compliance Test Suite', () => {
           '127.0.0.1',
         ),
       ).rejects.toThrowError(UnauthorizedException);
+    });
+  });
+
+  describe('11. Passwordless Demo Sandbox Login Security & Isolation', () => {
+    const DEMO_TENANT_ID = '33333333-3333-4333-8333-333333333333';
+
+    beforeEach(async () => {
+      const dummyHash = await passwordService.hashPassword('DemoPassword123!');
+      tenantsStore.set(DEMO_TENANT_ID, {
+        id: DEMO_TENANT_ID,
+        slug: 'demo',
+        status: 'ACTIVE',
+        isDemo: true,
+      });
+      usersStore.set('demo-principal', {
+        id: 'demo-principal',
+        tenantId: DEMO_TENANT_ID,
+        email: 'principal@demo.smartcampus.bd',
+        fullName: 'Demo Principal',
+        passwordHash: dummyHash,
+        status: 'ACTIVE',
+        twoFactorEnabled: false,
+      });
+      usersStore.set('demo-guardian', {
+        id: 'demo-guardian',
+        tenantId: DEMO_TENANT_ID,
+        email: 'guardian@demo.softdhara.com',
+        fullName: 'Demo Guardian',
+        passwordHash: dummyHash,
+        status: 'ACTIVE',
+        twoFactorEnabled: false,
+      });
+    });
+
+    it('authenticates allowlisted demo accounts on demo host without password and records audit log', async () => {
+      const principalRes = await authService.demoLogin(
+        'demo.localhost:3000',
+        { role: 'PRINCIPAL' },
+        '127.0.0.1',
+      );
+      expect(principalRes.tokens?.accessToken).toBeDefined();
+      expect(principalRes.user.email).toBe('principal@demo.smartcampus.bd');
+      expect(principalRes.user.role).toBe('ADMIN');
+      expect(
+        recordedAudits.some(
+          (a) => a.action === AUTH_AUDIT_ACTIONS.LOGIN_SUCCESS && a.entityId === 'demo-principal',
+        ),
+      ).toBe(true);
+
+      const guardianRes = await authService.demoLogin(
+        'demo.localhost:3000',
+        { role: 'GUARDIAN' },
+        '127.0.0.1',
+      );
+      expect(guardianRes.tokens?.accessToken).toBeDefined();
+      expect(guardianRes.user.email).toBe('guardian@demo.softdhara.com');
+      expect(guardianRes.user.role).toBe('GUARDIAN');
+    });
+
+    it('rejects demo login on real non-demo tenant subdomains (cross-tenant protection)', async () => {
+      await expect(
+        authService.demoLogin('dhaka-school.localhost:3000', { role: 'PRINCIPAL' }, '127.0.0.1'),
+      ).rejects.toThrowError(ForbiddenException);
+    });
+
+    it('rejects demo login on apex platform host (Super Admin protection)', async () => {
+      await expect(
+        authService.demoLogin('localhost:3000', { role: 'PRINCIPAL' }, '127.0.0.1'),
+      ).rejects.toThrowError(ForbiddenException);
+    });
+
+    it('rejects demo login when tenant isDemo flag is false even if slug is demo', async () => {
+      tenantsStore.set(DEMO_TENANT_ID, {
+        id: DEMO_TENANT_ID,
+        slug: 'demo',
+        status: 'ACTIVE',
+        isDemo: false,
+      });
+
+      await expect(
+        authService.demoLogin('demo.localhost:3000', { role: 'PRINCIPAL' }, '127.0.0.1'),
+      ).rejects.toThrowError(ForbiddenException);
+    });
+
+    it('rejects invalid roles, escalation attempts, and unknown fields via strict schema', () => {
+      expect(demoLoginSchema.safeParse({ role: 'SUPER_ADMIN' }).success).toBe(false);
+      expect(
+        demoLoginSchema.safeParse({ role: 'PRINCIPAL', tenantId: TEST_TENANT_A.tenantId }).success,
+      ).toBe(false);
+      expect(demoLoginSchema.safeParse({ email: 'principal@demo.softdhara.com' }).success).toBe(
+        false,
+      );
     });
   });
 });

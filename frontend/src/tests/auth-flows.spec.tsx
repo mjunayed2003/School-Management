@@ -153,4 +153,64 @@ describe('Auth Security & Public Flows', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
   });
+
+  describe('Passwordless Demo Portal One-Click Launch', () => {
+    it('automatically signs in without password on demo.localhost when demoRole=PRINCIPAL is provided', async () => {
+      window.location.href = 'http://demo.localhost:3000/login?demoRole=PRINCIPAL';
+      mockSearchParams = new URLSearchParams('demoRole=PRINCIPAL');
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        success: true,
+        user: {
+          id: 'demo-principal-1',
+          email: 'principal@demo.softdhara.com',
+          fullName: 'Professor M. A. Rahman',
+          role: 'ADMIN',
+          permissions: ['*'],
+        },
+      });
+
+      renderWithProviders(<LoginPage />);
+
+      await waitFor(() => {
+        expect(postSpy).toHaveBeenCalledWith('/api/auth/demo-login', { role: 'PRINCIPAL' });
+        expect(mockReplace).toHaveBeenCalledWith('/dashboard');
+      });
+    });
+
+    it('redirects directly to /portal without password when demoRole=GUARDIAN on demo.localhost', async () => {
+      window.location.href = 'http://demo.localhost:3000/login?demoRole=GUARDIAN';
+      mockSearchParams = new URLSearchParams('demoRole=GUARDIAN');
+
+      const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+        success: true,
+        user: {
+          id: 'demo-guardian-1',
+          email: 'guardian@demo.softdhara.com',
+          fullName: 'Zahirul Islam',
+          role: 'GUARDIAN',
+          permissions: ['portal.view'],
+        },
+      });
+
+      renderWithProviders(<LoginPage />);
+
+      await waitFor(() => {
+        expect(postSpy).toHaveBeenCalledWith('/api/auth/demo-login', { role: 'GUARDIAN' });
+        expect(mockReplace).toHaveBeenCalledWith('/portal');
+      });
+    });
+
+    it('does NOT trigger passwordless demo login on non-demo tenant subdomains', async () => {
+      window.location.href = 'http://dhaka.localhost:3000/login?demoRole=PRINCIPAL';
+      mockSearchParams = new URLSearchParams('demoRole=PRINCIPAL');
+
+      const postSpy = vi.spyOn(apiClient, 'post');
+
+      renderWithProviders(<LoginPage />);
+
+      expect(screen.getByLabelText(/পাসওয়ার্ড/i)).toBeDefined();
+      expect(postSpy).not.toHaveBeenCalled();
+    });
+  });
 });

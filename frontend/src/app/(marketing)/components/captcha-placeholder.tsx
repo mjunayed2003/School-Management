@@ -13,7 +13,6 @@ export function CaptchaPlaceholder({ onVerify, isVerified }: CaptchaPlaceholderP
   const handleCheck = () => {
     if (isVerified || loading) return;
     setLoading(true);
-    // Simulate brief client-side anti-bot verification challenge
     setTimeout(() => {
       setLoading(false);
       onVerify('valid-test-captcha-token');
@@ -24,42 +23,42 @@ export function CaptchaPlaceholder({ onVerify, isVerified }: CaptchaPlaceholderP
     <div
       role="region"
       aria-label="Anti-bot CAPTCHA verification"
-      className="p-3.5 bg-slate-50 border border-slate-300 rounded-xl flex items-center justify-between max-w-sm"
+      className="p-3.5 bg-[#F9FAFB] border border-slate-300 rounded flex items-center justify-between max-w-sm"
     >
-      <div className="flex items-center space-x-3">
+      <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={handleCheck}
           disabled={isVerified || loading}
           aria-label="Verify you are human"
-          className={`w-6 h-6 rounded border flex items-center justify-center transition-all ${
+          className={`w-5 h-5 rounded-sm border flex items-center justify-center transition-colors ${
             isVerified
-              ? 'bg-emerald-600 border-emerald-600 text-white cursor-default'
-              : 'bg-white border-slate-400 hover:border-emerald-600 cursor-pointer'
+              ? 'bg-[#1B5E20] border-[#1B5E20] text-white cursor-default'
+              : 'bg-white border-slate-400 hover:border-[#1B5E20] cursor-pointer'
           }`}
         >
-          {loading && (
-            <div className="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
-          )}
-          {isVerified && (
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          {loading ? (
+            <div className="w-3 h-3 border-2 border-[#1B5E20] border-t-transparent rounded-full animate-spin" />
+          ) : null}
+          {isVerified ? (
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                strokeWidth={3}
+                strokeWidth={2.5}
                 d="M5 13l4 4L19 7"
               />
             </svg>
-          )}
+          ) : null}
         </button>
         <span className="text-xs font-semibold text-slate-800">
-          {isVerified ? 'যাচাই সম্পন্ন হয়েছে (Verified)' : 'আমি রোবট নই (I am not a robot)'}
+          {isVerified ? 'যাচাই সম্পন্ন হয়েছে (Verified)' : 'আমি রোবট নই (I am not a robot)'}
         </span>
       </div>
 
-      <div className="flex flex-col items-center">
-        <span className="text-[10px] text-slate-400 font-medium">Smart Shield</span>
-        <span className="text-[8px] text-slate-400">Anti-Bot Protection</span>
+      <div className="text-right">
+        <span className="text-[10px] font-mono text-slate-500 block">Smart Shield</span>
+        <span className="text-[9px] text-slate-400 block">Anti-Bot Check</span>
       </div>
     </div>
   );

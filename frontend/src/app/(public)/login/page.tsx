@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Input } from '@/components/ui/index';
@@ -19,18 +19,36 @@ interface LoginApiResponse {
   setupToken?: string;
 }
 
+const ALLOWED_DEMO_ROLES = new Set(['PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'GUARDIAN']);
+type AllowedDemoRole = 'PRINCIPAL' | 'TEACHER' | 'ACCOUNTANT' | 'GUARDIAN';
+
+function isDemoSubdomainHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().trim();
+  return normalized === 'demo.localhost' || normalized.startsWith('demo.');
+}
+
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const returnUrl = searchParams.get('returnUrl') || '';
   const reason = searchParams.get('reason');
   const sessionExpired = searchParams.get('session_expired');
+  const rawDemoRole = (searchParams.get('demoRole') || '').toUpperCase();
+  const demoRole: AllowedDemoRole | null = ALLOWED_DEMO_ROLES.has(rawDemoRole)
+    ? (rawDemoRole as AllowedDemoRole)
+    : null;
 
   const { setUser } = useAuth();
+  const demoLaunchAttemptedRef = useRef<string | null>(null);
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isDemoLaunching, setIsDemoLaunching] = useState<boolean>(() => {
+    if (!demoRole) return false;
+    if (typeof window === 'undefined') return true;
+    return isDemoSubdomainHost(window.location.hostname);
+  });
   const [errorMessage, setErrorMessage] = useState<string | null>(
     reason === 'inactivity'
       ? 'নিষ্ক্রিয়তার কারণে আপনার সেশনের মেয়াদ শেষ হয়েছে। অনুগ্রহ করে আবার লগইন করুন।'
@@ -39,6 +57,70 @@ function LoginContent() {
         : null,
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
+
+  useEffect(() => {
+    if (!demoRole || typeof window === 'undefined') {
+      return;
+    }
+    if (!isDemoSubdomainHost(window.location.hostname)) {
+      setIsDemoLaunching(false);
+      return;
+    }
+    if (demoLaunchAttemptedRef.current === demoRole) {
+      return;
+    }
+    demoLaunchAttemptedRef.current = demoRole;
+
+    let isCancelled = false;
+    setIsDemoLaunching(true);
+    setErrorMessage(null);
+
+    async function launchDemoPortal() {
+      try {
+        const response = await apiClient.post<LoginApiResponse>('/api/auth/demo-login', {
+          role: demoRole,
+        });
+
+        if (isCancelled) return;
+
+        if (response && response.user) {
+          setUser(response.user);
+          const defaultTarget =
+            response.user.role === 'STUDENT' || response.user.role === 'GUARDIAN'
+              ? '/portal'
+              : '/dashboard';
+          const destination = returnUrl
+            ? sanitizeReturnUrl(returnUrl, defaultTarget)
+            : defaultTarget;
+          router.replace(destination);
+          if (typeof (router as { refresh?: () => void }).refresh === 'function') {
+            (router as { refresh?: () => void }).refresh?.();
+          }
+          return;
+        }
+
+        setErrorMessage('Demo portal is temporarily unavailable. Please try again.');
+        setIsDemoLaunching(false);
+      } catch (err: unknown) {
+        if (isCancelled) return;
+        if (err instanceof ApiClientError) {
+          if (err.status === 429) {
+            setErrorMessage('Too many requests. Please wait a few moments before trying again.');
+          } else {
+            setErrorMessage(err.userMessage);
+          }
+        } else {
+          setErrorMessage('Demo portal is temporarily unavailable. Please try again.');
+        }
+        setIsDemoLaunching(false);
+      }
+    }
+
+    void launchDemoPortal();
+    return () => {
+      isCancelled = true;
+    };
+  }, [demoRole, returnUrl, router, setUser]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,6 +210,40 @@ function LoginContent() {
       setIsLoading(false);
     }
   };
+
+  if (isDemoLaunching) {
+    return (
+      <div className="min-h-[85vh] flex items-center justify-center bg-gradient-to-b from-[#fbf8f2] via-white to-[#f6f2ea] px-4 py-8 sm:px-6">
+        <div
+          role="status"
+          aria-live="polite"
+          className="max-w-md w-full bg-white border border-slate-100/80 p-8 sm:p-10 rounded-3xl shadow-xl shadow-amber-950/5 text-center space-y-4"
+        >
+          <div className="flex justify-center">
+            <svg className="animate-spin h-10 w-10 text-[#1B5E20]" fill="none" viewBox="0 0 24 24">
+              <circle
+                className="opacity-25"
+                cx="12"
+                cy="12"
+                r="10"
+                stroke="currentColor"
+                strokeWidth="4"
+              />
+              <path
+                className="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+              />
+            </svg>
+          </div>
+          <h1 className="text-xl font-extrabold text-slate-900">ডেমো পোর্টালে প্রবেশ করা হচ্ছে...</h1>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Launching sandbox demo portal automatically without password...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[85vh] flex items-center justify-center bg-gradient-to-b from-[#fbf8f2] via-white to-[#f6f2ea] px-4 py-8 sm:px-6">

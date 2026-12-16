@@ -4,174 +4,189 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMarketingLanguage } from '../context/language-context';
 
+type RoleTab = 'all' | 'management' | 'teachers' | 'accountants' | 'guardians';
+
 export default function FeaturesPage() {
   const { locale } = useMarketingLanguage();
-  const [activeTab, setActiveTab] = useState<
-    'all' | 'management' | 'teachers' | 'accountants' | 'guardians'
-  >('all');
+  const isBn = locale === 'bn';
+  const [activeTab, setActiveTab] = useState<RoleTab>('all');
 
   const roles = [
     {
-      id: 'management',
+      id: 'management' as const,
+      code: '01',
+      kickerBn: 'প্রশাসন ও গভর্ন্যান্স',
+      kickerEn: 'GOVERNANCE & ADMINISTRATION',
       titleBn: 'ম্যানেজমেন্ট ও অধ্যক্ষ',
       titleEn: 'Management & Principals',
-      icon: '🏛️',
-      color: 'border-emerald-500 bg-emerald-50/30 text-emerald-900',
-      descriptionBn: 'প্রতিষ্ঠানের সম্পূর্ণ নিয়ন্ত্রণ, রিয়েল-টাইম উপস্থিতি ও অর্থনৈতিক অন্তর্দৃষ্টি।',
+      descriptionBn:
+        'প্রতিষ্ঠানের সার্বিক পরিচালনা, রিয়েল-টাইম উপস্থিতি ও আর্থিক বিশ্লেষণ এবং অপরিবর্তনীয় অডিট লগ।',
       descriptionEn:
-        'Full campus governance, real-time analytics, daily financials, and strict audit logs.',
+        'Institutional oversight, real-time attendance and financial visibility, and immutable audit trails.',
       features: [
         {
-          titleBn: 'রিয়েল-টাইম ড্যাশবোর্ড ও রিপোর্ট',
-          titleEn: 'Real-time Executive Dashboard',
-          descBn: 'এক নজরে ছাত্র-শিক্ষক দৈনিক উপস্থিতি, আজকের ফি আদায় ও মাসিক খরচের সার্বিক চিত্র।',
+          titleBn: 'রিয়েল-টাইম এক্সিকিউটিভ ড্যাশবোর্ড',
+          titleEn: 'Real-Time Executive Dashboard',
+          descBn: 'এক নজরে শিক্ষার্থী-শিক্ষক দৈনিক উপস্থিতি, আজকের ফি আদায় ও মাসিক ব্যয়ের সার্বিক চিত্র।',
           descEn:
-            'Instant overview of daily student-teacher attendance, fees collected today, and expenses.',
+            'Live overview of daily student and staff attendance, fee collections, dues, and operating expenses.',
         },
         {
           titleBn: 'ডিজিটাল ভর্তি ও শিক্ষার্থী ডাটাবেজ',
-          titleEn: 'Online Admissions & Student Information',
-          descBn: 'অনলাইন আবেদন গ্রহণ, স্ক্রুটিনি, লটারি বা মেধা তালিকা এবং এনআইডি/জন্মনিবন্ধন যাচাই।',
+          titleEn: 'Online Admissions & Student Records',
+          descBn:
+            'অনলাইন আবেদন গ্রহণ, যাচাই, লটারি বা মেধা তালিকা এবং জন্মনিবন্ধন/এনআইডি রেকর্ড সংরক্ষণ।',
           descEn:
-            'Paperless application workflow, applicant screening, and identity record tracking.',
+            'Paperless admission cycles, applicant screening, merit lists, and encrypted identity records.',
         },
         {
-          titleBn: 'কর্মচারী পে-রোল ও ছুটি ব্যবস্থাপনা',
+          titleBn: 'কর্মচারী পেরোল ও ছুটি ব্যবস্থাপনা',
           titleEn: 'Staff Payroll & Leave Automation',
-          descBn: 'বায়োমেট্রিক উপস্থিতি অনুযায়ী স্বয়ংক্রিয় বেতন শীট, প্রভিডেন্ট ফান্ড ও ছুটির হিসাব।',
+          descBn: 'বায়োমেট্রিক হাজিরার ভিত্তিতে স্বয়ংক্রিয় বেতন শিট, প্রভিডেন্ট ফান্ড ও ছুটির হিসাব।',
           descEn:
-            'Automated salary calculation based on biometric punch-in, leave balances, and payslips.',
+            'Automated monthly payroll derived from biometric attendance, leave balances, and printable payslips.',
         },
         {
-          titleBn: 'নিরাপত্তা, রোল-বেসড এক্সেস ও অডিট ট্রেইল',
-          titleEn: 'RBAC, 2FA & Immutable Audit Trails',
-          descBn: 'কাউকে অতিরিক্ত ক্ষমতা নয়। প্রতিটি পরিবর্তনের অপরিবর্তনীয় অডিট লগ সংরক্ষিত থাকে।',
+          titleBn: 'রোল-বেসড এক্সেস, ২এফএ ও অডিট ট্রেইল',
+          titleEn: 'RBAC, Mandatory 2FA & Audit Trails',
+          descBn:
+            'ন্যূনতম প্রয়োজনীয় অনুমতি নীতি, অ্যাডমিনদের জন্য বাধ্যতামূলক ২এফএ এবং প্রতিটি পরিবর্তনের লগ।',
           descEn:
-            'Granular permissions, mandatory 2FA for admins, and append-only tamper-proof audit trails.',
+            'Deny-by-default permissions, mandatory two-factor authentication for admins, and append-only audit logs.',
         },
       ],
     },
     {
-      id: 'teachers',
-      titleBn: 'শিক্ষকমণ্ডলী',
+      id: 'teachers' as const,
+      code: '02',
+      kickerBn: 'শিক্ষা ও মূল্যায়ন',
+      kickerEn: 'ACADEMICS & ASSESSMENT',
+      titleBn: 'শিক্ষকমণ্ডলী ও একাডেমিক স্টাফ',
       titleEn: 'Teachers & Academic Staff',
-      icon: '👨‍🏫',
-      color: 'border-blue-500 bg-blue-50/30 text-blue-900',
-      descriptionBn: 'সহজেই পিরিয়ডভিত্তিক হাজিরা গ্রহণ, ফলাফল মূল্যায়ন এবং ক্লাস রুটিন পরিচালনা।',
+      descriptionBn:
+        'দ্রুত পিরিয়ডভিত্তিক হাজিরা গ্রহণ, বোর্ডমানসম্মত ফলাফল মূল্যায়ন এবং কনফ্লিক্ট-মুক্ত ক্লাস রুটিন।',
       descriptionEn:
-        'Fast period attendance, grading and marksheet generation, and automated routines.',
+        'Rapid period-wise attendance, standardized grading and marksheets, and conflict-free class scheduling.',
       features: [
         {
-          titleBn: 'মোবাইল ফ্রেন্ডলি হাজিরা গ্রহণ',
-          titleEn: 'Fast Period-wise Attendance',
-          descBn: 'ক্লাসরুমে দাঁড়িয়ে ১ মিনিটে মোবাইল বা ট্যাবলেট দিয়ে সেকশনের শিক্ষার্থীদের হাজিরা গ্রহণ।',
+          titleBn: 'দ্রুত পিরিয়ডভিত্তিক হাজিরা গ্রহণ',
+          titleEn: 'Fast Period-Wise Attendance',
+          descBn:
+            'ক্লাসরুমে দাঁড়িয়ে ১ মিনিটের কম সময়ে মোবাইল বা ট্যাবলেট থেকে সেকশনভিত্তিক হাজিরা এন্ট্রি।',
           descEn:
-            'Mark classroom attendance in under 60 seconds with offline-resilient local sync.',
+            'Record section attendance in under 60 seconds from mobile or desktop with automated absence alerts.',
         },
         {
-          titleBn: 'পরীক্ষা ও ফলাফল প্রসেসিং',
+          titleBn: 'পরীক্ষা, ধারাবাহিক মূল্যায়ন ও গ্রেডিং',
           titleEn: 'Exams, Continuous Assessment & Grading',
           descBn:
-            'বোর্ড কারিকুলাম ও মাদ্রাসার নিয়ম অনুযায়ী নম্বর ইনপুট, জিপিএ এবং স্বয়ংক্রিয় গ্রেড শীট তৈরি।',
+            'NCTB, মাদরাসা ও BTEB নিয়ম অনুযায়ী নম্বর এন্ট্রি, জিপিএ হিসাব, মেধা তালিকা ও মার্কশিট।',
           descEn:
-            'Continuous assessment (PI/BI), GPA calculation, merit lists, and auto-generated marksheets.',
+            'Configurable GPA scales, continuous assessment rubrics, tabulation sheets, and printable marksheets.',
         },
         {
-          titleBn: 'ডায়নামিক ক্লাস রুটিন ও সাবস্টিটিউট শিক্ষক',
-          titleEn: 'Dynamic Timetable & Teacher Substitution',
-          descBn: 'কোনো শিক্ষক ছুটিতে থাকলে স্বয়ংক্রিয়ভাবে বদলি শিক্ষকের কাছে নোটিফিকেশন পৌঁছে যায়।',
+          titleBn: 'ডায়নামিক ক্লাস রুটিন ও বদলি শিক্ষক',
+          titleEn: 'Dynamic Timetable & Substitution',
+          descBn: 'কনফ্লিক্ট-মুক্ত ক্লাস রুটিন এবং কোনো শিক্ষক ছুটিতে থাকলে তাৎক্ষণিক বিকল্প শিক্ষক নির্ধারণ।',
           descEn:
-            'Conflict-free period scheduling and instant replacement assignment when teachers take leave.',
+            'Conflict-free period allocation with automated substitute assignment and notifications during staff leave.',
         },
         {
-          titleBn: 'ডিজিটাল লেসন প্ল্যান ও হোমওয়ার্ক',
+          titleBn: 'পাঠ পরিকল্পনা ও হোমওয়ার্ক ট্র্যাকিং',
           titleEn: 'Lesson Planning & Homework Tracking',
-          descBn: 'দৈনিক পাঠ পরিকল্পনা আপলোড এবং শিক্ষার্থীদের জন্য হোমওয়ার্ক ও পড়ার শিট তৈরি।',
+          descBn: 'সিলেবাস অগ্রগতি, দৈনিক পাঠ পরিকল্পনা এবং শিক্ষার্থীদের জন্য নির্ধারিত হোমওয়ার্ক বিতরণ।',
           descEn:
-            'Daily lesson plans, student assignment distribution, and classroom progress records.',
+            'Track syllabus completion, publish daily lesson plans, and distribute classroom assignments cleanly.',
         },
       ],
     },
     {
-      id: 'accountants',
+      id: 'accountants' as const,
+      code: '03',
+      kickerBn: 'অ্যাকাউন্টিং ও বিলিং',
+      kickerEn: 'FINANCE & BILLING',
       titleBn: 'অ্যাকাউন্টস ও ফিন্যান্স',
       titleEn: 'Accountants & Cashiers',
-      icon: '💳',
-      color: 'border-amber-500 bg-amber-50/30 text-amber-900',
-      descriptionBn: 'বকেয়া ফি নিয়ন্ত্রণ, অনলাইন গেটওয়ে অটোমেশন এবং স্বচ্ছ ডাবল-এন্ট্রি হিসাবরক্ষণ।',
+      descriptionBn:
+        'বকেয়া ফি নিয়ন্ত্রণ, অনলাইন গেটওয়ে অটো-রিকনসিলিয়েশন এবং স্বচ্ছ ডাবল-এন্ট্রি সাধারণ খতিয়ান।',
       descriptionEn:
-        'Automated fee heads, online payment reconciliation, counter receipts, and cashflow.',
+        'Automated fee structures, online payment reconciliation, counter POS receipts, and double-entry ledgers.',
       features: [
         {
-          titleBn: 'অনলাইন ফি পেমেন্ট ও অটো-রিকনসিলিয়েশন',
-          titleEn: 'bKash/Nagad Online Fee Collection',
+          titleBn: 'বিকাশ ও নগদে অনলাইন ফি সংগ্রহ',
+          titleEn: 'bKash & Nagad Online Fee Collection',
           descBn:
-            'বিকাশ, নগদ বা কার্ডে অভিভাবকরা ঘরে বসেই ফি দিতে পারেন; টাকা সরাসরি ব্যাংকে চলে যায়।',
+            'অভিভাবকরা ঘরে বসেই অনলাইন পেমেন্ট করতে পারবেন; পেমেন্ট যাচাই হয়ে স্বয়ংক্রিয় রসিদ তৈরি হয়।',
           descEn:
-            'Direct integration with MFS and payment gateways. Instant digital counter-receipt generation.',
+            'Direct MFS integration with signature-verified webhooks, idempotent settlement, and digital receipts.',
         },
         {
-          titleBn: 'স্বয়ংক্রিয় জরিমানা ও ওয়েভার নির্ধারণ',
-          titleEn: 'Automated Fines, Concessions & Waivers',
+          titleBn: 'স্বয়ংক্রিয় জরিমানা, ছাড় ও বৃত্তি',
+          titleEn: 'Automated Fines, Waivers & Scholarships',
           descBn:
-            'নির্দিষ্ট তারিখ পার হলে স্বয়ংক্রিয় বিলম্ব ফি যোগ এবং স্কলারশিপ ডিসকাউন্ট এক ক্লিকে প্রয়োগ।',
+            'নির্দিষ্ট তারিখ পার হলে স্বয়ংক্রিয় বিলম্ব ফি, ভাই-বোন ছাড় এবং মেধাবৃত্তি নির্ভুলভাবে প্রয়োগ।',
           descEn:
-            'Configurable grace periods, late payment rules, sibling discounts, and merit scholarships.',
+            'Configurable grace periods, late-fee rules, sibling concessions, and approved scholarship adjustments.',
         },
         {
-          titleBn: 'কাউন্টার ক্যাশ কালেকশন ও পিওএস রসিদ',
-          titleEn: 'Counter POS & Fast Thermal Receipts',
-          descBn: 'স্কুল কাউন্টারে দ্রুত বারকোড বা আইডি স্ক্যান করে মুহূর্তের মধ্যে থার্মাল রসিদ প্রিন্ট।',
+          titleBn: 'কাউন্টার ক্যাশ ও থার্মাল পিওএস রসিদ',
+          titleEn: 'Counter POS & Thermal Receipts',
+          descBn: 'শিক্ষার্থী আইডি বা বারকোড স্ক্যান করে মুহূর্তের মধ্যে বাংলা-ইংরেজি থার্মাল রসিদ প্রিন্ট।',
           descEn:
-            'Barcode or student ID lookup with instant POS thermal receipt printing in Bengali.',
+            'Fast student ID or barcode lookup at the counter with instant bilingual thermal receipt printing.',
         },
         {
-          titleBn: 'ডাবল এন্ট্রি সাধারণ জাবেদা ও ক্যাশ বুক',
-          titleEn: 'Double-entry Accounting & Financial Reports',
+          titleBn: 'ডাবল-এন্ট্রি জাবেদা ও আর্থিক প্রতিবেদন',
+          titleEn: 'Double-Entry Ledger & Financial Reports',
           descBn:
-            'প্রতিদিনের আয়-ব্যয় ভাউচার, লেজার, ট্রায়াল ব্যালেন্স এবং ইনকাম স্টেটমেন্ট স্বয়ংক্রিয় তৈরি।',
+            'চার্ট অব অ্যাকাউন্টস, দৈনিক আয়-ব্যয় ভাউচার, ট্রায়াল ব্যালেন্স এবং অডিট-প্রস্তুত ব্যালেন্স শিট।',
           descEn:
-            'Full standard chart of accounts, debit/credit vouchers, cash flow, and audit-ready balance sheets.',
+            'Structured chart of accounts, debit/credit vouchers, cashflow summaries, and audit-ready statements.',
         },
       ],
     },
     {
-      id: 'guardians',
+      id: 'guardians' as const,
+      code: '04',
+      kickerBn: 'অভিভাবক ও শিক্ষার্থী সেবা',
+      kickerEn: 'FAMILY & STUDENT PORTAL',
       titleBn: 'অভিভাবক ও শিক্ষার্থী',
       titleEn: 'Parents & Students',
-      icon: '🎒',
-      color: 'border-purple-500 bg-purple-50/30 text-purple-900',
-      descriptionBn: 'সন্তানের সুরক্ষা, ডিজিটাল ফলাফল, ফি পেমেন্ট ও উপস্থিতি এখন আঙুলের ডগায়।',
+      descriptionBn:
+        'সন্তানের নিরাপত্তা, প্রবেশ-প্রস্থানের এসএমএস, ডিজিটাল ফলাফল এবং সহজ অনলাইন ফি পরিশোধ।',
       descriptionEn:
-        'Child safety, instant gate arrival SMS, progress cards, and simple fee payments.',
+        'Student safety, automated arrival alerts, verified report cards, and convenient online fee payment.',
       features: [
         {
-          titleBn: 'সন্তান স্কুলে প্রবেশ ও প্রস্থানের SMS এলার্ট',
+          titleBn: 'প্রতিষ্ঠানে প্রবেশ ও প্রস্থানের SMS এলার্ট',
           titleEn: 'Instant Arrival & Departure SMS',
-          descBn: 'শিক্ষার্থী ক্যাম্পাসে পা রাখা মাত্রই অভিভাবকের ফোনে স্বয়ংক্রিয় বাংলা এসএমএস পৌঁছে যায়।',
+          descBn: 'শিক্ষার্থী গেটে পাঞ্চ করা মাত্রই অভিভাবকের নম্বরে স্বয়ংক্রিয় বাংলা এসএমএস পৌঁছে যায়।',
           descEn:
-            'Automated Bengali SMS delivered to parents immediately when child scans at school gate.',
+            'Automated Bangla SMS alerts dispatched to guardians as soon as attendance is scanned at the gate.',
         },
         {
-          titleBn: 'ডিজিটাল প্রগ্রেস রিপোর্ট ও ফলাফল যাচাই',
-          titleEn: 'Online Result Portal & Marksheet Download',
-          descBn: 'পরীক্ষা শেষ হতেই ঘরে বসেই প্রতি বিষয়ে নম্বর ও গ্রেড সহ ডিজিটাল মার্কশীট দেখা যায়।',
+          titleBn: 'অনলাইন ফলাফল ও মার্কশিট ডাউনলোড',
+          titleEn: 'Online Result Portal & Marksheets',
+          descBn:
+            'ফলাফল প্রকাশের সাথে সাথেই বিষয়ভিত্তিক নম্বর, গ্রেড ও কিউআর-যাচাইযোগ্য পিডিএফ ডাউনলোড।',
           descEn:
-            'Instant access to subject-wise marks, remarks, position in class, and verified PDF download.',
+            'Immediate access to subject-wise marks, class position, teacher remarks, and QR-verifiable PDFs.',
         },
         {
-          titleBn: 'মোবাইল থেকে সরাসরি স্কুল ফি পরিশোধ',
-          titleEn: 'Hassle-free Fee Payment via bKash/Nagad',
-          descBn: 'লাইনে না দাঁড়িয়ে যেকোনো স্থান থেকে বকেয়া মাসের বেতন ও পরীক্ষার ফি পরিশোধের সুবিধা।',
+          titleBn: 'মোবাইল থেকে সরাসরি ফি পরিশোধ',
+          titleEn: 'Direct Fee Payment via bKash & Nagad',
+          descBn:
+            'লাইনে দাঁড়ানো ছাড়াই যেকোনো স্থান থেকে বকেয়া টিউশন ও পরীক্ষার ফি পরিশোধ ও অফিসিয়াল রসিদ।',
           descEn:
-            'No waiting in bank queues. Pay all dues directly with instant downloadable official receipt.',
+            'Clear monthly tuition and examination dues remotely with instant downloadable official receipts.',
         },
         {
-          titleBn: 'ছুটির আবেদন ও শিক্ষক যোগাযোগ',
-          titleEn: 'Digital Leave Applications & Notice Board',
-          descBn: 'অসুস্থতা বা প্রয়োজনে অ্যাপ থেকে ছুটির আবেদন এবং জরুরি ছুটির বিজ্ঞপ্তি দেখার সুযোগ।',
+          titleBn: 'ডিজিটাল ছুটির আবেদন ও নোটিশ বোর্ড',
+          titleEn: 'Digital Leave Requests & Notices',
+          descBn:
+            'অসুস্থতা বা জরুরি প্রয়োজনে পোর্টাল থেকে ছুটির আবেদন এবং প্রতিষ্ঠানের সব নোটিশ তাৎক্ষণিক দেখা।',
           descEn:
-            'Submit medical or emergency leave notes to the class teacher and receive real-time approval.',
+            'Submit leave notes directly to class teachers and receive official announcements in real time.',
         },
       ],
     },
@@ -180,136 +195,164 @@ export default function FeaturesPage() {
   const filteredRoles = activeTab === 'all' ? roles : roles.filter((r) => r.id === activeTab);
 
   return (
-    <div className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      {/* 1. Header */}
-      <div className="text-center max-w-3xl mx-auto mb-12">
-        <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-          {locale === 'bn' ? '🌟 পূর্ণাঙ্গ প্ল্যাটফর্ম ফিচার' : '🌟 Platform Features by Role'}
-        </span>
-        <h1 className="text-3xl sm:text-5xl font-extrabold text-slate-900 tracking-tight mt-4 mb-4">
-          {locale === 'bn'
-            ? 'প্রতিষ্ঠানের প্রতিটি অংশীদারদের জন্য আধুনিক ফিচার'
-            : 'Designed for Every Campus Stakeholder'}
-        </h1>
-        <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-          {locale === 'bn'
-            ? 'ম্যানেজমেন্ট থেকে শুরু করে শিক্ষক, হিসাবরক্ষক ও অভিভাবক—সবার প্রয়োজন অনুযায়ী তৈরি একটি সমন্বিত ক্লাউড সল্যুশন।'
-            : 'From governing bodies and teachers to finance officers and parents, every role has dedicated tools.'}
-        </p>
+    <div className="bg-white text-slate-900">
+      {/* 1. Editorial Page Header */}
+      <section
+        data-testid="features-hero"
+        className="bg-white border-b border-slate-200 pt-12 sm:pt-16 pb-0 px-4 sm:px-6 lg:px-8"
+      >
+        <div className="max-w-7xl mx-auto">
+          <div className="max-w-3xl space-y-4 pb-10">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#1B5E20]">
+              {isBn ? 'ভূমিকাভিত্তিক প্ল্যাটফর্ম ফিচার' : 'Platform Capabilities by Role'}
+            </p>
+            <h1 className="text-3xl sm:text-5xl font-bold text-slate-950 tracking-tight leading-[1.16]">
+              {isBn
+                ? 'প্রতিষ্ঠানের প্রতিটি অংশীদারের জন্য সুনির্দিষ্ট ওয়ার্কফ্লো'
+                : 'Built for Every Role in Your Institution'}
+            </h1>
+            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+              {isBn
+                ? 'ম্যানেজমেন্ট, শিক্ষক, হিসাবরক্ষক ও অভিভাবক—প্রতিটি ভূমিকার জন্য আলাদা নির্ধারিত টুলস, কঠোর এক্সেস কন্ট্রোল এবং একই সমন্বিত ডাটাবেজ।'
+                : 'From governing bodies and teachers to finance officers and parents, every stakeholder gets a focused workspace backed by one unified system.'}
+            </p>
+          </div>
 
-        {/* Role Tabs */}
-        <div className="mt-8 flex flex-wrap justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('all')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
-              activeTab === 'all'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-            }`}
+          {/* Underline Role Filter Bar */}
+          <div
+            role="tablist"
+            aria-label={isBn ? 'ভূমিকা অনুযায়ী ফিল্টার' : 'Filter features by role'}
+            className="flex flex-wrap gap-1 border-t border-slate-200 pt-2 -mb-px"
           >
-            {locale === 'bn' ? 'সব ফিচার' : 'All Roles'}
-          </button>
-          {roles.map((r) => (
             <button
-              key={r.id}
               type="button"
-              onClick={() => setActiveTab(r.id as typeof activeTab)}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center space-x-1.5 ${
-                activeTab === r.id
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+              role="tab"
+              aria-selected={activeTab === 'all'}
+              onClick={() => setActiveTab('all')}
+              className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                activeTab === 'all'
+                  ? 'border-[#1B5E20] text-slate-950'
+                  : 'border-transparent text-slate-500 hover:text-slate-900'
               }`}
             >
-              <span>{r.icon}</span>
-              <span>{locale === 'bn' ? r.titleBn : r.titleEn}</span>
+              {isBn ? 'সকল ভূমিকা' : 'All Roles'}
             </button>
-          ))}
+            {roles.map((r) => {
+              const active = activeTab === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(r.id)}
+                  className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors cursor-pointer ${
+                    active
+                      ? 'border-[#1B5E20] text-slate-950'
+                      : 'border-transparent text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {isBn ? r.titleBn : r.titleEn}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* 2. Feature Sections by Role */}
-      <div className="space-y-16 mb-16">
-        {filteredRoles.map((role) => (
-          <div
+      {/* 2. Role Capability Sections */}
+      <div className="divide-y divide-slate-200">
+        {filteredRoles.map((role, sectionIdx) => (
+          <section
             key={role.id}
-            className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-10 shadow-xs"
+            className={`py-14 sm:py-16 px-4 sm:px-6 lg:px-8 ${
+              sectionIdx % 2 === 0 ? 'bg-white' : 'bg-[#F9FAFB]'
+            }`}
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 mb-8 border-b border-slate-100 gap-4">
-              <div className="flex items-center space-x-4">
-                <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-3xl shadow-xs">
-                  {role.icon}
+            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+              {/* Left Sticky Role Column */}
+              <div className="lg:col-span-4 space-y-3">
+                <div className="flex items-center gap-2.5 text-xs font-mono text-slate-400">
+                  <span className="font-semibold text-[#1B5E20]">{role.code}</span>
+                  <span>/</span>
+                  <span className="font-sans font-semibold uppercase tracking-wider text-slate-500">
+                    {isBn ? role.kickerBn : role.kickerEn}
+                  </span>
                 </div>
-                <div>
-                  <h2 className="text-2xl font-bold text-slate-900">
-                    {locale === 'bn' ? role.titleBn : role.titleEn}
-                  </h2>
-                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                    {locale === 'bn' ? role.descriptionBn : role.descriptionEn}
-                  </p>
+                <h2 className="text-2xl font-bold text-slate-950 tracking-tight">
+                  {isBn ? role.titleBn : role.titleEn}
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  {isBn ? role.descriptionBn : role.descriptionEn}
+                </p>
+                <div className="pt-2">
+                  <Link
+                    href="/apply"
+                    className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#1B5E20] hover:underline"
+                  >
+                    <span>{isBn ? '১৪ দিনের ফ্রি ট্রায়াল শুরু করুন' : 'Start 14-day free trial'}</span>
+                    <span aria-hidden="true">&rarr;</span>
+                  </Link>
                 </div>
               </div>
-              <Link
-                href="/apply"
-                className="inline-flex items-center justify-center px-4 py-2 text-xs font-bold rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-all self-start sm:self-auto"
-              >
-                {locale === 'bn' ? 'ফ্রি ট্রায়াল শুরু করুন' : 'Start Free Trial'} &rarr;
-              </Link>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {role.features.map((feat, idx) => (
-                <div
-                  key={idx}
-                  className="p-5 rounded-2xl bg-slate-50 border border-slate-100 hover:border-emerald-200 transition-all group"
-                >
-                  <div className="flex items-start space-x-3">
-                    <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs shrink-0 mt-0.5">
-                      {idx + 1}
-                    </span>
-                    <div>
-                      <h3 className="font-bold text-sm text-slate-900 group-hover:text-emerald-700 transition-colors">
-                        {locale === 'bn' ? feat.titleBn : feat.titleEn}
+              {/* Right Flat Hairline 2x2 Capability Grid */}
+              <div className="lg:col-span-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 border-t border-l border-slate-200 bg-white">
+                  {role.features.map((feat, idx) => (
+                    <div
+                      key={feat.titleEn}
+                      className="p-6 border-r border-b border-slate-200 hover:bg-[#F9FAFB] transition-colors"
+                    >
+                      <span className="text-[11px] font-mono text-slate-400 block mb-2">
+                        {role.code}.{String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <h3 className="font-bold text-sm sm:text-[15px] text-slate-950 mb-2">
+                        {isBn ? feat.titleBn : feat.titleEn}
                       </h3>
-                      <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-                        {locale === 'bn' ? feat.descBn : feat.descEn}
+                      <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed">
+                        {isBn ? feat.descBn : feat.descEn}
                       </p>
                     </div>
-                  </div>
+                  ))}
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
+          </section>
         ))}
       </div>
 
-      {/* 3. Bottom CTA */}
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-700 text-white rounded-3xl p-8 sm:p-12 text-center shadow-xl">
-        <h2 className="text-2xl sm:text-4xl font-extrabold mb-4">
-          {locale === 'bn'
-            ? 'আপনার ক্যাম্পাসেও চালু করুন স্মার্ট ডিজিটালাইজেশন'
-            : 'Ready to Transform Your Campus Operations?'}
-        </h2>
-        <p className="text-emerald-100 text-sm sm:text-base max-w-2xl mx-auto mb-8 leading-relaxed">
-          {locale === 'bn'
-            ? 'সহজ সেটআপ, ২৪/৭ বাংলা সাপোর্ট এবং ১৪ দিনের সম্পূর্ণ ফ্রি ট্রায়াল। কোনো ক্রেডিট কার্ডের প্রয়োজন নেই।'
-            : 'Fast onboarding, 24/7 dedicated local support in Bengali, and a 14-day free trial. No credit card required.'}
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <Link
-            href="/apply"
-            className="px-6 py-3.5 rounded-xl bg-white text-emerald-900 font-bold text-sm hover:bg-slate-100 shadow-md transition-all"
-          >
-            📝 {locale === 'bn' ? 'প্রতিষ্ঠান নিবন্ধনের আবেদন' : 'Apply for Registration'}
-          </Link>
-          <Link
-            href="/demo"
-            className="px-6 py-3.5 rounded-xl border border-emerald-300 text-white hover:bg-emerald-800 font-semibold text-sm transition-all"
-          >
-            🖥️ {locale === 'bn' ? 'ডেমো পোর্টাল দেখুন' : 'Explore Live Demo'}
-          </Link>
+      {/* 3. Restrained Horizontal CTA Strip */}
+      <section className="py-12 sm:py-14 px-4 sm:px-6 lg:px-8 bg-[#F9FAFB] border-t border-slate-200">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="max-w-2xl space-y-1.5">
+            <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight">
+              {isBn
+                ? 'আপনার প্রতিষ্ঠানে স্মার্ট এডুকেশন চালু করতে প্রস্তুত?'
+                : 'Ready to standardize operations across your institution?'}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600">
+              {isBn
+                ? 'সহজ সেটআপ, বাংলা সাপোর্ট এবং ১৪ দিনের ফ্রি ট্রায়াল—কোনো ক্রেডিট কার্ডের প্রয়োজন নেই।'
+                : 'Guided onboarding, dedicated local support in Bangla, and a 14-day free trial with no card required.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <Link
+              href="/apply"
+              className="px-6 py-2.5 rounded bg-[#1B5E20] hover:bg-[#154A19] text-white font-semibold text-xs sm:text-sm transition-colors"
+            >
+              {isBn ? 'প্রতিষ্ঠান নিবন্ধনের আবেদন' : 'Apply for Registration'}
+            </Link>
+            <Link
+              href="/demo"
+              className="px-5 py-2.5 rounded border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm transition-colors"
+            >
+              {isBn ? 'লাইভ ডেমো দেখুন' : 'Explore Live Demo'}
+            </Link>
+          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

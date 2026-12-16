@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useMarketingLanguage } from '../context/language-context';
-import { GraduationCapIllustration } from '@/components/ui/graduation-cap-illustration';
 import { getTenantBaseDomain, getTenantHost } from '@/lib/host-config';
 
 function FindInstitutionPageContent() {
@@ -12,6 +11,7 @@ function FindInstitutionPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState<number[]>([]);
   const isBn = locale === 'bn';
+  const tenantBaseDomain = getTenantBaseDomain();
 
   const isValidSubdomain = (str: string) => {
     if (str.length < 2 || str.length > 63) return false;
@@ -40,7 +40,7 @@ function FindInstitutionPageContent() {
 
     if (!cleanSubdomain) {
       setError(
-        isBn ? 'অনুগ্রহ করে প্রতিষ্ঠানের সাবডোমেন লিখুন।' : 'Please enter your institution subdomain.',
+        isBn ? 'অনুগ্রহ করে প্রতিষ্ঠানের সাবডোমেইন লিখুন।' : 'Please enter your institution subdomain.',
       );
       return;
     }
@@ -48,8 +48,8 @@ function FindInstitutionPageContent() {
     if (!isValidSubdomain(cleanSubdomain)) {
       setError(
         isBn
-          ? 'সাবডোমেনটিতে শুধুমাত্র ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও হাইফেন (-) ব্যবহার করা যাবে।'
-          : 'Subdomain must contain only lowercase letters, numbers, and hyphens (no spaces or special symbols).',
+          ? 'সাবডোমেইনটিতে শুধুমাত্র ছোট হাতের ইংরেজি অক্ষর, সংখ্যা ও হাইফেন (-) ব্যবহার করা যাবে।'
+          : 'Subdomain must contain only lowercase letters, numbers, and hyphens.',
       );
       return;
     }
@@ -71,104 +71,92 @@ function FindInstitutionPageContent() {
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center bg-gradient-to-b from-[#fbf8f2] via-white to-[#f6f2ea] px-4 py-12 sm:px-6 relative overflow-hidden font-bengali">
-      {/* Subtle Warm Top Glow like Login Card */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-96 h-48 bg-gradient-to-b from-amber-100/50 via-amber-50/20 to-transparent blur-3xl pointer-events-none" />
-
-      {/* Central Login-Styled Portal Finder Card */}
-      <div className="max-w-lg w-full bg-white border border-amber-100/90 p-8 sm:p-10 rounded-3xl shadow-xl shadow-amber-950/5 relative overflow-hidden">
-        {/* Subtle decorative top warm glow */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-48 h-20 bg-gradient-to-b from-amber-100/60 to-transparent blur-2xl pointer-events-none" />
-
-        {/* Academic Vector Illustration */}
-        <div className="flex flex-col items-center text-center">
-          <GraduationCapIllustration size={120} className="mb-2" />
-
-          <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-900 text-[11px] font-semibold mb-3">
-            <span>🔍</span>
-            <span>{isBn ? 'ক্যাম্পাস লগইন গেটওয়ে' : 'Institution Portal Finder'}</span>
+    <section className="min-h-[78vh] flex items-center justify-center bg-[#F9FAFB] px-4 py-14 sm:px-6 font-bengali">
+      <div className="max-w-lg w-full bg-white border border-slate-200 divide-y divide-slate-200">
+        {/* Header & Form */}
+        <div className="p-6 sm:p-8 space-y-6">
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#1B5E20]">
+              {isBn ? 'প্রতিষ্ঠান লগইন গেটওয়ে' : 'Institution Portal Access'}
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">
+              {isBn ? 'আপনার প্রতিষ্ঠানে প্রবেশ করুন' : 'Sign In to Your Institution'}
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {isBn
+                ? 'স্কুল, মাদরাসা, কলেজ বা পলিটেকনিকের নিবন্ধিত সাবডোমেইন দিয়ে সরাসরি আপনার পোর্টাল লগইনে যান।'
+                : 'Enter your registered institution subdomain to proceed directly to your isolated login workspace.'}
+            </p>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-medium tracking-normal text-slate-900 leading-tight">
-            {isBn ? 'আপনার প্রতিষ্ঠান খুঁজুন' : 'Find Your Institution'}
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1.5 font-normal max-w-sm leading-relaxed">
-            {isBn
-              ? 'স্কুল, মাদ্রাসা বা কলেজের সাবডোমেন দিয়ে সরাসরি ক্যাম্পাসের নির্দিষ্ট ড্যাশবোর্ডে প্রবেশ করুন'
-              : 'Enter your unique campus subdomain to access your portal login directly'}
-          </p>
-        </div>
-
-        {/* Subdomain Search Form */}
-        <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-4">
-          <div>
-            <label
-              htmlFor="subdomain-input"
-              className="block text-xs font-semibold text-slate-700 mb-2 font-sans"
-            >
-              {isBn ? 'প্রতিষ্ঠানের সাবডোমেন (Subdomain)' : 'Institution Subdomain'}
-            </label>
-            <div className="relative flex items-center">
-              <input
-                id="subdomain-input"
-                type="text"
-                autoComplete="off"
-                spellCheck="false"
-                required
-                placeholder="e.g. ideal-school"
-                value={subdomain}
-                onChange={(e) => {
-                  setSubdomain(e.target.value.toLowerCase());
-                  if (error) setError(null);
-                }}
-                className="w-full pl-4 pr-32 sm:pr-40 py-3.5 rounded-2xl border border-amber-200/90 text-sm font-sans text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 bg-[#fbf9f4]/50"
-              />
-              <span className="absolute right-3.5 text-xs font-semibold text-slate-400 select-none font-sans bg-amber-50/80 px-2 py-1 rounded-lg border border-amber-100">
-                .{getTenantBaseDomain()}
-              </span>
-            </div>
-            {error && (
-              <div className="mt-2.5 p-2.5 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-center space-x-2">
-                <span>⚠️</span>
-                <span>{error}</span>
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <div>
+              <label
+                htmlFor="subdomain-input"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                {isBn ? 'প্রতিষ্ঠানের সাবডোমেইন (Subdomain)' : 'Institution Subdomain'}
+              </label>
+              <div className="flex rounded border border-slate-300 bg-white focus-within:border-[#1B5E20] focus-within:ring-1 focus-within:ring-[#1B5E20] overflow-hidden">
+                <input
+                  id="subdomain-input"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck="false"
+                  required
+                  placeholder="ideal-school"
+                  value={subdomain}
+                  onChange={(e) => {
+                    setSubdomain(e.target.value.toLowerCase());
+                    if (error) setError(null);
+                  }}
+                  className="flex-1 min-w-0 px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                />
+                <span className="px-3 py-2.5 bg-[#F9FAFB] border-l border-slate-200 text-xs font-mono text-slate-500 select-none shrink-0">
+                  .{tenantBaseDomain}
+                </span>
               </div>
-            )}
-          </div>
 
-          <div className="pt-2">
+              {error ? (
+                <p
+                  role="alert"
+                  className="mt-2 p-2.5 rounded bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
+                >
+                  {error}
+                </p>
+              ) : null}
+            </div>
+
             <button
               type="submit"
-              className="w-full bg-[#fce5b8] hover:bg-[#f6d99f] active:bg-[#f3ce8e] text-slate-900 font-semibold py-3.5 px-6 rounded-2xl border border-[#f3ce8e] shadow-xs hover:shadow active:scale-[0.99] transition-all text-sm flex items-center justify-center space-x-2 cursor-pointer font-sans"
+              className="w-full py-2.5 px-4 rounded bg-[#1B5E20] hover:bg-[#154A19] text-white font-semibold text-sm transition-colors cursor-pointer"
             >
-              <span>🔐</span>
-              <span>{isBn ? 'ক্যাম্পাস পোর্টালে যান' : 'Go to Campus Portal'}</span>
-              <span>&rarr;</span>
+              {isBn ? 'পোর্টাল লগইনে এগিয়ে যান' : 'Continue to Portal Login'} &rarr;
             </button>
-          </div>
-        </form>
-
-        {/* Helpful Guidance Box matching Login style */}
-        <div className="mt-7 pt-5 border-t border-amber-950/10 text-xs text-slate-500 space-y-2 bg-[#fbf9f4]/60 p-4 rounded-2xl border border-amber-100/60">
-          <p className="font-semibold text-amber-950 flex items-center space-x-1.5">
-            <span>💡</span>
-            <span>{isBn ? 'সাবডোমেন কিভাবে জানবেন?' : 'How to find your subdomain?'}</span>
-          </p>
-          <p className="leading-relaxed text-[11px] text-slate-600">
-            {isBn
-              ? `শিক্ষার্থী বা স্টাফ আইডি কার্ড, ফি রসিদ অথবা প্রতিষ্ঠান থেকে পাওয়া এসএমএসে আপনার সাবডোমেন দেওয়া থাকে (যেমন: ideal.${getTenantBaseDomain()} হলে শুধু ideal লিখুন)।`
-              : `Refer to your ID card, fee receipt, or official SMS sent by your institution (e.g. enter "ideal" for ideal.${getTenantBaseDomain()}).`}
-          </p>
+          </form>
         </div>
 
-        {/* Footer Link */}
-        <div className="mt-6 text-center text-xs text-slate-500">
-          <span>{isBn ? 'আপনার প্রতিষ্ঠান এখনো যুক্ত হয়নি?' : 'Not yet on Smart Education?'} </span>
-          <Link href="/apply" className="text-amber-800 font-semibold hover:underline">
-            {isBn ? 'নতুন নিবন্ধনের জন্য আবেদন করুন' : 'Apply for Registration'} &rarr;
-          </Link>
+        {/* Guidance & Registration Footer */}
+        <div className="p-6 sm:px-8 bg-[#F9FAFB] space-y-3 text-xs text-slate-600">
+          <p className="font-semibold text-slate-900">
+            {isBn ? 'সাবডোমেইন কোথায় পাবেন?' : 'Where do I find my subdomain?'}
+          </p>
+          <p className="leading-relaxed">
+            {isBn
+              ? `শিক্ষার্থী বা স্টাফ আইডি কার্ড, ফি রসিদ অথবা প্রতিষ্ঠান থেকে পাওয়া এসএমএসে আপনার সাবডোমেইন দেওয়া থাকে (যেমন: ideal.${tenantBaseDomain} হলে শুধু ideal লিখুন)।`
+              : `Check your ID card, fee receipt, or official institution SMS (for example, enter "ideal" for ideal.${tenantBaseDomain}).`}
+          </p>
+          <div className="pt-2 border-t border-slate-200 text-slate-600">
+            <span>
+              {isBn ? 'আপনার প্রতিষ্ঠান এখনো নিবন্ধিত নয়?' : 'Institution not registered yet?'}{' '}
+            </span>
+            <Link href="/apply" className="text-[#1B5E20] font-semibold hover:underline">
+              {isBn ? 'নিবন্ধনের জন্য আবেদন করুন' : 'Apply for Registration'} &rarr;
+            </Link>
+          </div>
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 

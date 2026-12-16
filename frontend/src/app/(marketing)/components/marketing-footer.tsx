@@ -133,6 +133,11 @@ export function MarketingFooter() {
                 </a>
               </li>
               <li className="pt-2 border-t border-slate-100">
+                <Link href="/contact" className="hover:text-slate-950 transition-colors block">
+                  {t.navContact}
+                </Link>
+              </li>
+              <li>
                 <Link href="/privacy" className="hover:text-slate-950 transition-colors block">
                   {t.privacyPolicy}
                 </Link>

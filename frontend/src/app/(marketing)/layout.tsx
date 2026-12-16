@@ -34,7 +34,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       >
         {JSON.stringify(ORG_STRUCTURED_DATA)}
       </script>
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 font-bengali">
+      <div className="min-h-screen flex flex-col bg-white text-slate-900 font-bengali">
         <MarketingHeader />
         <main className="flex-1">{children}</main>
         <MarketingFooter />

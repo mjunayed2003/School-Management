@@ -97,6 +97,32 @@ describe('Marketing Host Routing & Security Suite', () => {
       expect(res.headers.get('Content-Security-Policy')).toBeDefined();
       expect(res.headers.get('X-Frame-Options')).toBe('DENY');
     });
+
+    it('allows authenticated demo role switch on demo.localhost/login?demoRole=ACCOUNTANT but blocks on real tenants', () => {
+      const demoReq = new NextRequest('http://demo.localhost:3000/login?demoRole=ACCOUNTANT', {
+        headers: {
+          host: 'demo.localhost:3000',
+        },
+      });
+      demoReq.cookies.set('access_token', 'existing-demo-token');
+      demoReq.cookies.set('auth_role', 'ADMIN');
+      const demoRes = middleware(demoReq);
+      expect(demoRes.status).toBe(200);
+
+      const realTenantReq = new NextRequest(
+        'http://school1.localhost:3000/login?demoRole=ACCOUNTANT',
+        {
+          headers: {
+            host: 'school1.localhost:3000',
+          },
+        },
+      );
+      realTenantReq.cookies.set('access_token', 'existing-real-token');
+      realTenantReq.cookies.set('auth_role', 'ADMIN');
+      const realTenantRes = middleware(realTenantReq);
+      expect(realTenantRes.status).toBe(307);
+      expect(realTenantRes.headers.get('location')).toBe('http://school1.localhost:3000/dashboard');
+    });
   });
 
   describe('3. Pricing Estimator Formulas & Backend Match', () => {

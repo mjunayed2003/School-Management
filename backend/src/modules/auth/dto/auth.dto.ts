@@ -139,7 +139,16 @@ export const adminSetTwoFactorSchema = z
   })
   .strict();
 
+export const DEMO_LOGIN_ROLES = ['PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'GUARDIAN'] as const;
+
+export const demoLoginSchema = z
+  .object({
+    role: z.enum(DEMO_LOGIN_ROLES),
+  })
+  .strict();
+
 export type LoginDto = z.infer<typeof loginSchema>;
+export type DemoLoginDto = z.infer<typeof demoLoginSchema>;
 export type CreateInvitationDto = z.infer<typeof createInvitationSchema>;
 export type AcceptInvitationDto = z.infer<typeof acceptInvitationSchema>;
 export type RequestPasswordResetDto = z.infer<typeof requestPasswordResetSchema>;

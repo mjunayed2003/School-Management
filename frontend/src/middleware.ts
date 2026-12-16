@@ -238,8 +238,17 @@ export function middleware(request: NextRequest) {
     return applyHeaders(res);
   }
 
+  // Allow passwordless one-click role switching strictly on the dedicated `demo` sandbox subdomain
+  const ALLOWED_DEMO_ROLES = new Set(['PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'GUARDIAN']);
+  const requestedDemoRole = request.nextUrl.searchParams.get('demoRole')?.toUpperCase() || '';
+  const isDemoRoleSwitch =
+    hostInfo.hostType === 'tenant' &&
+    hostInfo.subdomain === 'demo' &&
+    pathname === '/login' &&
+    ALLOWED_DEMO_ROLES.has(requestedDemoRole);
+
   // Redirect authenticated users away from public auth pages
-  if (isAuthenticated && isAuthRoute) {
+  if (isAuthenticated && isAuthRoute && !isDemoRoleSwitch) {
     if (userRole === 'SUPER_ADMIN') {
       return applyHeaders(NextResponse.redirect(new URL('/platform', request.url)));
     }
