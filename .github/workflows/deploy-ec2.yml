@@ -46,17 +46,6 @@ jobs:
       - name: Build shared package, Prisma Client & NestJS backend
         run: pnpm --filter @smart-campus/backend build
 
-      - name: Run Prisma database migrations (owner role via DIRECT_URL)
-        env:
-          DIRECT_URL: ${{ secrets.DIRECT_URL }}
-        run: |
-          set -euo pipefail
-          if [ -z "$DIRECT_URL" ]; then
-            echo "ERROR: GitHub secret DIRECT_URL is not set. Configure DIRECT_URL (owner role) so migrations run without storing owner DB credentials on EC2." >&2
-            exit 1
-          fi
-          pnpm --filter @smart-campus/backend exec prisma migrate deploy
-
       - name: Package pruned production bundle
         run: |
           set -euo pipefail
@@ -174,6 +163,15 @@ jobs:
             if [ ! -f .env ]; then
               echo "ERROR: $APP_DIR/.env is missing on EC2. Create it with runtime DATABASE_URL (app_runtime role) and required secrets." >&2
               exit 1
+            fi
+
+            # Run Prisma migrations on EC2 (supports self-hosted localhost PostgreSQL).
+            # prisma.config.ts reads .env and uses DIRECT_URL if present, otherwise DATABASE_URL.
+            echo "Running Prisma migrations on EC2..."
+            if [ -x ./node_modules/.bin/prisma ]; then
+              ./node_modules/.bin/prisma migrate deploy
+            else
+              npx --yes prisma@7.10.1 migrate deploy
             fi
 
             # Recreate PM2 process from ecosystem.config.cjs so entrypoint & node_args are always up to date
