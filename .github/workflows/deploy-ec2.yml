@@ -167,11 +167,18 @@ jobs:
 
             # Run Prisma migrations on EC2 (supports self-hosted localhost PostgreSQL).
             # prisma.config.ts reads .env and uses DIRECT_URL if present, otherwise DATABASE_URL.
+            # Keep prisma CLI cached under $HOME/.prisma-cli (outside prod node_modules) and expose
+            # it via NODE_PATH so prisma.config.ts can resolve 'prisma/config'.
             echo "Running Prisma migrations on EC2..."
             if [ -x ./node_modules/.bin/prisma ]; then
               ./node_modules/.bin/prisma migrate deploy
             else
-              npx --yes prisma@7.10.1 migrate deploy
+              PRISMA_TOOL_DIR="$HOME/.prisma-cli"
+              mkdir -p "$PRISMA_TOOL_DIR"
+              if [ ! -x "$PRISMA_TOOL_DIR/node_modules/.bin/prisma" ] || ! grep -q '"version": "7.10.1"' "$PRISMA_TOOL_DIR/node_modules/prisma/package.json" 2>/dev/null; then
+                npm --prefix "$PRISMA_TOOL_DIR" install --no-save --no-audit --no-fund prisma@7.10.1
+              fi
+              NODE_PATH="$PRISMA_TOOL_DIR/node_modules" "$PRISMA_TOOL_DIR/node_modules/.bin/prisma" migrate deploy
             fi
 
             # Recreate PM2 process from ecosystem.config.cjs so entrypoint & node_args are always up to date
