@@ -8,16 +8,18 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { DeviceEventDirection } from '../devices.types.js';
 
 export class DeviceEventItemDto {
+  @ValidateIf((o: DeviceEventItemDto) => !o.rawCardUid || o.personId !== undefined)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
-  personId!: string;
+  personId?: string;
 
   @IsDateString()
   @IsNotEmpty()
@@ -32,8 +34,9 @@ export class DeviceEventItemDto {
   @MaxLength(50)
   verifyMode?: string;
 
+  @ValidateIf((o: DeviceEventItemDto) => !o.personId || o.rawCardUid !== undefined)
   @IsString()
-  @IsOptional()
+  @IsNotEmpty()
   @MaxLength(128)
   rawCardUid?: string;
 }

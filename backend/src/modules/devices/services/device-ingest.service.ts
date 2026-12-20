@@ -147,6 +147,19 @@ export class DeviceIngestService {
     // Process each event inside tenant transaction
     for (const item of dto.events) {
       const eventDate = new Date(item.time);
+      const trimmedPersonId = item.personId?.trim();
+      const trimmedCardUid = item.rawCardUid?.trim();
+
+      if (!trimmedPersonId && !trimmedCardUid) {
+        throw new BadRequestException(
+          'Each device event must include at least personId or rawCardUid',
+        );
+      }
+
+      // Never persist raw RFID UID; derive a non-reversible opaque identifier when RFID-only
+      const effectivePersonId =
+        trimmedPersonId ||
+        `CARD:${this.cardService.calculateCardHash(trimmedCardUid!).cardHash.slice(0, 16)}`;
 
       await this.tenantDb.run(tenantId, async (tx) => {
         // A. Idempotency check: (tenant_id, device_id, person_id, event_time)
@@ -155,7 +168,7 @@ export class DeviceIngestService {
             tenantId_deviceId_personId_eventTime: {
               tenantId,
               deviceId: device.id,
-              personId: item.personId,
+              personId: effectivePersonId,
               eventTime: eventDate,
             },
           },
@@ -169,27 +182,31 @@ export class DeviceIngestService {
         // B. Resolve person identity (PIN mapping or RFID Card)
         let resolvedTarget: { targetType: 'STUDENT' | 'TEACHER'; targetId: string } | null = null;
 
-        // Try direct personId mapping
-        const personMapping = await tx.devicePersonMapping.findUnique({
-          where: {
-            tenantId_personId: {
-              tenantId,
-              personId: item.personId,
+        // Try direct personId mapping when an explicit terminal PIN was provided
+        if (trimmedPersonId) {
+          const personMapping = await tx.devicePersonMapping.findUnique({
+            where: {
+              tenantId_personId: {
+                tenantId,
+                personId: trimmedPersonId,
+              },
             },
-          },
-        });
+          });
 
-        if (personMapping) {
-          const targetId = personMapping.studentId || personMapping.teacherId;
-          if (targetId) {
-            resolvedTarget = {
-              targetType: personMapping.targetType as 'STUDENT' | 'TEACHER',
-              targetId,
-            };
+          if (personMapping) {
+            const targetId = personMapping.studentId || personMapping.teacherId;
+            if (targetId) {
+              resolvedTarget = {
+                targetType: personMapping.targetType as 'STUDENT' | 'TEACHER',
+                targetId,
+              };
+            }
           }
-        } else if (item.rawCardUid) {
+        }
+
+        if (!resolvedTarget && trimmedCardUid) {
           // Try RFID card lookup
-          const card = await this.cardService.resolveCard(tenantId, item.rawCardUid);
+          const card = await this.cardService.resolveCard(tenantId, trimmedCardUid);
           if (card) {
             const targetId = card.studentId || card.teacherId;
             if (targetId) {
@@ -205,10 +222,10 @@ export class DeviceIngestService {
         const anomalies = await this.anomalyService.detectAnomalies(tx, {
           tenantId,
           device,
-          personId: item.personId,
+          personId: effectivePersonId,
           eventTime: eventDate,
           direction: item.direction,
-          rawCardUid: item.rawCardUid,
+          rawCardUid: trimmedCardUid,
           isResolvedPerson: !!resolvedTarget,
         });
 
@@ -220,7 +237,7 @@ export class DeviceIngestService {
               tx,
               tenantId,
               device.id,
-              item.personId,
+              effectivePersonId,
               eventDate,
               anom,
             );
@@ -255,7 +272,7 @@ export class DeviceIngestService {
             }
           } catch (err) {
             this.logger.error(
-              `Failed to record attendance for person ${item.personId} at ${eventDate.toISOString()}: ${(err as Error).message}`,
+              `Failed to record attendance for person ${effectivePersonId} at ${eventDate.toISOString()}: ${(err as Error).message}`,
             );
           }
         }
@@ -265,7 +282,7 @@ export class DeviceIngestService {
           data: {
             tenantId,
             deviceId: device.id,
-            personId: item.personId,
+            personId: effectivePersonId,
             eventTime: eventDate,
             direction: item.direction,
             isProcessed: true,
@@ -274,7 +291,7 @@ export class DeviceIngestService {
             isAnomaly: hasAnomalies,
             rawPayload: {
               verifyMode: item.verifyMode,
-              hasCardUid: !!item.rawCardUid,
+              hasCardUid: !!trimmedCardUid,
             },
           },
         });

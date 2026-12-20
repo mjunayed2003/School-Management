@@ -35,7 +35,13 @@ export class DeviceCardService {
     private readonly auditService: AuditService,
   ) {
     const key = this.configService.get('blindIndexKey');
-    this.pepper = key ? key.unwrap() : 'device-rfid-card-pepper-default-salt-minimum-32-chars';
+    const unwrapped = key?.unwrap().trim();
+    if (!unwrapped || unwrapped.length < 32) {
+      throw new Error(
+        'FATAL CONFIGURATION ERROR: BLIND_INDEX_KEY (min 32 chars) is required for RFID card hashing',
+      );
+    }
+    this.pepper = unwrapped;
   }
 
   /**

@@ -1,0 +1,199 @@
+name: Deploy NestJS Backend to EC2
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - 'packages/shared/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+      - '.nvmrc'
+      - '.github/workflows/deploy-ec2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ec2-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    name: Build, Migrate & Deploy Backend to EC2
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832e0b1 # v4.0.3
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install backend workspace dependencies
+        run: pnpm install --frozen-lockfile --filter @smart-campus/backend...
+
+      - name: Build shared package, Prisma Client & NestJS backend
+        run: pnpm --filter @smart-campus/backend build
+
+      - name: Run Prisma database migrations (owner role via DIRECT_URL)
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DIRECT_URL" ]; then
+            echo "ERROR: GitHub secret DIRECT_URL is not set. Configure DIRECT_URL (owner role) so migrations run without storing owner DB credentials on EC2." >&2
+            exit 1
+          fi
+          pnpm --filter @smart-campus/backend exec prisma migrate deploy
+
+      - name: Package pruned production bundle
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="/tmp/deploy-bundle"
+          rm -rf "$BUNDLE_DIR" /tmp/backend-release.tar.gz
+
+          # Create standalone production node_modules (resolves @smart-campus/shared workspace dep)
+          pnpm --filter @smart-campus/backend --prod deploy --legacy "$BUNDLE_DIR"
+
+          # Copy generated Prisma Client (.prisma) into pruned node_modules
+          PRISMA_GEN="$(find node_modules -type d -name '.prisma' | head -n 1)"
+          test -n "$PRISMA_GEN"
+          cp -r "$PRISMA_GEN" "$BUNDLE_DIR/node_modules/.prisma"
+          test -d "$BUNDLE_DIR/node_modules/.prisma/client"
+
+          # Copy compiled backend output, Prisma schema/config, Bangla fonts, and academic templates
+          cp -r backend/dist "$BUNDLE_DIR/dist"
+          cp -r backend/prisma "$BUNDLE_DIR/prisma"
+          cp backend/prisma.config.ts "$BUNDLE_DIR/prisma.config.ts"
+          cp -r backend/assets "$BUNDLE_DIR/assets"
+          mkdir -p "$BUNDLE_DIR/src/modules/academic-structure"
+          cp -r backend/src/modules/academic-structure/templates "$BUNDLE_DIR/src/modules/academic-structure/templates"
+
+          test -f "$BUNDLE_DIR/dist/src/main.js"
+
+          # Generate PM2 ecosystem config for deterministic entrypoint and env handling
+          cat << 'EOF' > "$BUNDLE_DIR/ecosystem.config.cjs"
+          module.exports = {
+            apps: [
+              {
+                name: 'school-management',
+                script: 'dist/src/main.js',
+                cwd: '/var/www/school-management',
+                exec_mode: 'fork',
+                instances: 1,
+                autorestart: true,
+                max_memory_restart: '512M',
+                node_args: '--env-file=.env --max-old-space-size=512',
+                env: {
+                  NODE_ENV: 'production',
+                },
+              },
+            ],
+          };
+          EOF
+
+          tar -czf /tmp/backend-release.tar.gz -C "$BUNDLE_DIR" .
+
+      - name: Deploy bundle to EC2 and restart PM2
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER || 'ubuntu' }}
+          EC2_SSH_KNOWN_HOSTS: ${{ secrets.EC2_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$SSH_PRIVATE_KEY" ] || [ -z "$EC2_HOST" ]; then
+            echo "ERROR: EC2_SSH_KEY and EC2_HOST secrets must be configured." >&2
+            exit 1
+          fi
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          trap 'rm -f ~/.ssh/deploy_key /tmp/backend-release.tar.gz' EXIT
+
+          printf "%s\n" "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          if [ -n "$EC2_SSH_KNOWN_HOSTS" ]; then
+            printf "%s\n" "$EC2_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::EC2_SSH_KNOWN_HOSTS secret is not set; using ssh-keyscan (pin EC2_SSH_KNOWN_HOSTS to prevent MITM)."
+            ssh-keyscan -H "$EC2_HOST" > ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
+
+          SSH_OPTS="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o BatchMode=yes"
+
+          # Upload compressed production bundle
+          scp $SSH_OPTS /tmp/backend-release.tar.gz "${EC2_USER}@${EC2_HOST}:/tmp/backend-release.tar.gz"
+
+          # Unpack cleanly, preserve .env & uploads, restart PM2, and verify /api/v1/health/live
+          ssh $SSH_OPTS "${EC2_USER}@${EC2_HOST}" 'bash -s' << 'EOF'
+            set -euo pipefail
+
+            APP_DIR="/var/www/school-management"
+            STAGE_DIR="$APP_DIR/.release-staging"
+
+            # Verify Node.js 22+ and PM2 are installed on EC2
+            NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
+            if [ "$NODE_MAJOR" -lt 22 ]; then
+              echo "ERROR: Node.js 22+ is required on EC2 (found $(node -v))." >&2
+              exit 1
+            fi
+            command -v pm2 >/dev/null 2>&1 || { echo "ERROR: pm2 is not installed on EC2." >&2; exit 1; }
+
+            mkdir -p "$APP_DIR" "$APP_DIR/uploads" "$APP_DIR/storage"
+            rm -rf "$STAGE_DIR"
+            mkdir -p "$STAGE_DIR"
+
+            tar -xzf /tmp/backend-release.tar.gz -C "$STAGE_DIR"
+            rm -f /tmp/backend-release.tar.gz
+
+            # Replace application artifacts cleanly without touching .env, uploads/, or storage/
+            for item in dist node_modules prisma prisma.config.ts assets src package.json ecosystem.config.cjs; do
+              rm -rf "$APP_DIR/$item"
+              if [ -e "$STAGE_DIR/$item" ]; then
+                mv "$STAGE_DIR/$item" "$APP_DIR/$item"
+              fi
+            done
+            rm -rf "$STAGE_DIR"
+
+            cd "$APP_DIR"
+            if [ ! -f .env ]; then
+              echo "ERROR: $APP_DIR/.env is missing on EC2. Create it with runtime DATABASE_URL (app_runtime role) and required secrets." >&2
+              exit 1
+            fi
+
+            # Recreate PM2 process from ecosystem.config.cjs so entrypoint & node_args are always up to date
+            pm2 delete school-management >/dev/null 2>&1 || true
+            pm2 start "$APP_DIR/ecosystem.config.cjs" --update-env
+            pm2 save
+
+            # Verify backend liveness endpoint
+            APP_PORT="$(grep -E '^PORT=' .env | tail -n 1 | cut -d= -f2 | tr -d '"\r ' || true)"
+            APP_PORT="${APP_PORT:-4000}"
+
+            for i in $(seq 1 10); do
+              if curl -fsS "http://127.0.0.1:${APP_PORT}/api/v1/health/live" >/dev/null 2>&1; then
+                echo "Backend is live on port ${APP_PORT}."
+                exit 0
+              fi
+              sleep 2
+            done
+
+            echo "ERROR: Backend failed liveness check on port ${APP_PORT}." >&2
+            pm2 logs school-management --lines 50 --nostream || true
+            exit 1
+          EOF

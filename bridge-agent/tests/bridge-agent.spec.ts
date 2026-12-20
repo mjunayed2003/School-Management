@@ -1,11 +1,27 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
+import * as net from 'net';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import {
   EncryptedQueue,
   FakeDeviceDriver,
   SecureConfig,
+  ZKTecoDeviceAdapter,
+  ZK_ATTLOG_RECORD_SIZE,
+  ZK_CMD_ACK_OK,
+  ZK_CMD_ACK_UNAUTH,
+  ZK_CMD_ATTLOG_RRQ,
+  ZK_CMD_AUTH,
+  ZK_CMD_CONNECT,
+  ZK_CMD_DATA,
+  ZK_CMD_EXIT,
+  ZK_CMD_FREE_DATA,
+  ZK_CMD_PREPARE_DATA,
+  buildZkTcpPacket,
+  buildBridgeCliConfig,
+  encodeZkTimestamp,
+  parseZkPacket,
   type RawDeviceEvent,
 } from '../src/index.js';
 
@@ -215,5 +231,182 @@ describe('Bridge Agent Tests', () => {
 
     await driver.disconnect();
     expect(driver.isConnected()).toBe(false);
+  });
+
+  it('ZKTecoDeviceAdapter connects over TCP, parses 40-byte attendance logs, converts Asia/Dhaka time, and deduplicates polls', async () => {
+    function buildAttendanceRecord(
+      uid: number,
+      pin: string,
+      verifyType: number,
+      dateUtc: Date,
+      state: number,
+    ): Buffer {
+      const rec = Buffer.alloc(ZK_ATTLOG_RECORD_SIZE, 0);
+      rec.writeUInt16LE(uid, 0);
+      rec.write(pin, 2, 'ascii');
+      rec.writeUInt8(verifyType, 26);
+      rec.writeUInt32LE(encodeZkTimestamp(dateUtc, 360), 27);
+      rec.writeUInt8(state, 31);
+      return rec;
+    }
+
+    const punch1Time = new Date('2026-12-19T02:15:30.000Z'); // 08:15:30 Asia/Dhaka
+    const punch2Time = new Date('2026-12-19T08:05:00.000Z'); // 14:05:00 Asia/Dhaka
+    const recordsBuf = Buffer.concat([
+      buildAttendanceRecord(1, '1001', 1, punch1Time, 0), // Fingerprint IN
+      buildAttendanceRecord(2, '1002', 4, punch2Time, 1), // RFID Card OUT
+    ]);
+    const sizePrefix = Buffer.alloc(4);
+    sizePrefix.writeUInt32LE(recordsBuf.length, 0);
+    const fullAttLogPayload = Buffer.concat([sizePrefix, recordsBuf]);
+
+    const receivedCommands: number[] = [];
+    const sessionId = 4242;
+
+    const mockTerminal = net.createServer((socket) => {
+      let rx = Buffer.alloc(0);
+      socket.on('data', (chunk) => {
+        rx = Buffer.concat([rx, chunk]);
+        while (rx.length >= 8) {
+          const zkLen = rx.readUInt32LE(4);
+          if (rx.length < 8 + zkLen) break;
+          const pkt = parseZkPacket(rx.subarray(8, 8 + zkLen));
+          rx = rx.subarray(8 + zkLen);
+          if (!pkt) continue;
+
+          receivedCommands.push(pkt.command);
+
+          if (pkt.command === ZK_CMD_CONNECT) {
+            // Require CommKey auth handshake
+            socket.write(buildZkTcpPacket(ZK_CMD_ACK_UNAUTH, sessionId, pkt.replyId));
+          } else if (pkt.command === ZK_CMD_AUTH) {
+            socket.write(buildZkTcpPacket(ZK_CMD_ACK_OK, sessionId, pkt.replyId));
+          } else if (pkt.command === ZK_CMD_ATTLOG_RRQ) {
+            // Multi-packet transfer: PREPARE_DATA followed by two DATA chunks
+            const totalSizeBuf = Buffer.alloc(4);
+            totalSizeBuf.writeUInt32LE(fullAttLogPayload.length, 0);
+            socket.write(
+              buildZkTcpPacket(ZK_CMD_PREPARE_DATA, sessionId, pkt.replyId, totalSizeBuf),
+            );
+            const mid = Math.floor(fullAttLogPayload.length / 2);
+            socket.write(
+              buildZkTcpPacket(
+                ZK_CMD_DATA,
+                sessionId,
+                pkt.replyId,
+                fullAttLogPayload.subarray(0, mid),
+              ),
+            );
+            socket.write(
+              buildZkTcpPacket(
+                ZK_CMD_DATA,
+                sessionId,
+                pkt.replyId,
+                fullAttLogPayload.subarray(mid),
+              ),
+            );
+          } else if (pkt.command === ZK_CMD_FREE_DATA || pkt.command === ZK_CMD_EXIT) {
+            socket.write(buildZkTcpPacket(ZK_CMD_ACK_OK, sessionId, pkt.replyId));
+          }
+        }
+      });
+    });
+
+    await new Promise<void>((resolve) => mockTerminal.listen(0, '127.0.0.1', resolve));
+    const address = mockTerminal.address() as net.AddressInfo;
+
+    const queue = new EncryptedQueue({
+      queueDir: TEST_DIR,
+      encryptionPassphrase: PASSPHRASE,
+    });
+
+    const adapter = new ZKTecoDeviceAdapter({
+      deviceId: 'dev-zk-01',
+      ip: '127.0.0.1',
+      port: address.port,
+      commKey: 1234,
+      pollingIntervalMs: 60_000, // Trigger polls manually in test
+      timezoneOffsetMinutes: 360,
+    });
+
+    adapter.onEvent(async (event) => {
+      await queue.enqueue(event);
+    });
+
+    try {
+      await adapter.connect();
+      expect(adapter.isConnected()).toBe(true);
+
+      const firstPollCount = await adapter.pollAttendanceLogs();
+      expect(firstPollCount).toBe(2);
+
+      // Second poll returns the same buffer; deduplication prevents re-emitting
+      const secondPollCount = await adapter.pollAttendanceLogs();
+      expect(secondPollCount).toBe(0);
+
+      const items = await queue.peekBatch(10);
+      expect(items).toHaveLength(2);
+      expect(items[0]?.event.personId).toBe('1001');
+      expect(items[0]?.event.direction).toBe('IN');
+      expect(items[0]?.event.verifyMode).toBe('FINGERPRINT');
+      expect(items[0]?.event.time.toISOString()).toBe(punch1Time.toISOString());
+
+      expect(items[1]?.event.personId).toBe('1002');
+      expect(items[1]?.event.direction).toBe('OUT');
+      expect(items[1]?.event.verifyMode).toBe('CARD');
+      expect(items[1]?.event.time.toISOString()).toBe(punch2Time.toISOString());
+
+      await adapter.disconnect();
+      expect(adapter.isConnected()).toBe(false);
+      expect(receivedCommands).toContain(ZK_CMD_CONNECT);
+      expect(receivedCommands).toContain(ZK_CMD_AUTH);
+      expect(receivedCommands).toContain(ZK_CMD_ATTLOG_RRQ);
+      expect(receivedCommands).toContain(ZK_CMD_FREE_DATA);
+      expect(receivedCommands).toContain(ZK_CMD_EXIT);
+    } finally {
+      await adapter.disconnect();
+      await new Promise<void>((resolve) => mockTerminal.close(() => resolve()));
+    }
+  });
+
+  it('rejects corrupted ZKTeco packets with invalid checksums', () => {
+    const validFrame = buildZkTcpPacket(ZK_CMD_ACK_OK, 100, 1, Buffer.from('hello'));
+    const zkBody = Buffer.from(validFrame.subarray(8));
+    expect(parseZkPacket(zkBody)).not.toBeNull();
+
+    // Flip a payload byte without recomputing checksum
+    zkBody[zkBody.length - 1] = zkBody[zkBody.length - 1]! ^ 0xff;
+    expect(parseZkPacket(zkBody)).toBeNull();
+  });
+
+  it('validates bridge-agent CLI environment config and rejects insecure or missing settings', () => {
+    const validEnv: NodeJS.ProcessEnv = {
+      TENANT_ID: '11111111-1111-1111-1111-111111111111',
+      DEVICE_ID: '33333333-3333-3333-3333-333333333333',
+      DEVICE_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      ENDPOINT_URL: 'https://api.smartcampus.edu.bd/api/v1/devices/events',
+      ENCRYPTION_PASSPHRASE: 'strong-passphrase-at-least-16-chars',
+      DRIVER_TYPE: 'zkteco',
+      ZKTECO_IP: '192.168.10.201',
+      ZKTECO_PORT: '4370',
+      ZKTECO_COMM_KEY: '0',
+    };
+
+    const parsed = buildBridgeCliConfig(validEnv);
+    expect(parsed.driverType).toBe('zkteco');
+    expect(parsed.zkteco?.ip).toBe('192.168.10.201');
+    expect(parsed.zkteco?.port).toBe(4370);
+
+    // Negative: missing ZKTECO_IP
+    const { ZKTECO_IP: _omit, ...missingIpEnv } = validEnv;
+    expect(() => buildBridgeCliConfig(missingIpEnv)).toThrow(/ZKTECO_IP/);
+
+    // Negative: insecure non-HTTPS remote URL
+    expect(() =>
+      buildBridgeCliConfig({
+        ...validEnv,
+        ENDPOINT_URL: 'http://api.smartcampus.edu.bd/api/v1/devices/events',
+      }),
+    ).toThrow(/Insecure endpointUrl/i);
   });
 });

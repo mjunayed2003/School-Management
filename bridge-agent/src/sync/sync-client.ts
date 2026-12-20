@@ -5,7 +5,7 @@ import type { EncryptedQueue, EncryptedQueueItem } from '../queue/encrypted-queu
 import type { LocalAuditLogger } from '../audit/local-audit-logger.js';
 
 export interface SyncClientConfig {
-  endpointUrl: string; // e.g. https://api.smartcampus.edu.bd/devices/events
+  endpointUrl: string; // e.g. https://api.smartcampus.edu.bd/api/v1/devices/events
   tenantId: string;
   deviceId: string;
   deviceSecret: string;

@@ -11,6 +11,7 @@ export * from './queue/encrypted-queue.js';
 export * from './sync/sync-client.js';
 export * from './config/secure-config.js';
 export * from './audit/local-audit-logger.js';
+export * from './cli.js';
 
 export class BridgeAgentApplication {
   private readonly queue: EncryptedQueue;

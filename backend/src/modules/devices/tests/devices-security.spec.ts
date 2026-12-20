@@ -1,11 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as crypto from 'crypto';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { DeviceAuthGuard } from '../guards/device-auth.guard.js';
 import { DeviceIngestService } from '../services/device-ingest.service.js';
 import { DeviceRegistryService } from '../services/device-registry.service.js';
 import { DeviceCardService } from '../services/device-card.service.js';
 import { DeviceAnomalyService } from '../services/device-anomaly.service.js';
 import { DevicePersonMappingService } from '../services/device-person-mapping.service.js';
+import { IngestDeviceEventsBatchDto } from '../dto/ingest-events.dto.js';
+import { AttendancePublicServiceImpl } from '../../attendance/attendance.public-api.js';
 import type { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import type { CipherService } from '../../../core/security/cipher.service.js';
 import type { ConfigService } from '../../../core/config/config.service.js';
@@ -475,6 +479,240 @@ describe('Devices Module Security & Functionality Tests', () => {
       );
 
       await expect(registry.getDevice(tenantB, deviceAId)).rejects.toThrow(/not found/i);
+    });
+  });
+
+  describe('Audit Fixes: rawBody HMAC, Pepper Enforcement, RFID-Only Ingest & Asia/Dhaka Dates', () => {
+    it('DeviceAuthGuard verifies HMAC against exact rawBody Buffer even with non-canonical JSON formatting', async () => {
+      mockTenantDb = {
+        run: vi.fn(async (_tid, fn: any) => {
+          const tx = {
+            device: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: deviceAId,
+                tenantId: tenantA,
+                status: 'ACTIVE',
+                credentialCipher: `encrypted:${rawSecretA}`,
+              }),
+              update: vi.fn().mockResolvedValue({}),
+            },
+            deviceNonce: {
+              findUnique: vi.fn().mockResolvedValue(null),
+              create: vi.fn().mockResolvedValue({ id: 'nonce-raw' }),
+            },
+          };
+          return fn(tx);
+        }),
+      };
+
+      const guard = new DeviceAuthGuard(
+        mockTenantDb as TenantDbService,
+        mockCipherService as CipherService,
+      );
+
+      const timestamp = new Date().toISOString();
+      const nonce = crypto.randomUUID();
+      const path = '/api/v1/devices/events';
+      // Pretty-printed JSON with extra whitespace that differs from JSON.stringify(parsed)
+      const prettyRawBody = `{\n  "events": [ { "rawCardUid": "A1B2C3D4", "direction": "IN", "time": "${timestamp}" } ]\n}`;
+      const bodyHash = crypto.createHash('sha256').update(prettyRawBody).digest('hex');
+      const sig = crypto
+        .createHmac('sha256', rawSecretA)
+        .update(`POST\n${path}\n${timestamp}\n${nonce}\n${bodyHash}`)
+        .digest('hex');
+
+      const req: any = {
+        headers: {
+          'x-device-id': deviceAId,
+          'x-tenant-id': tenantA,
+          'x-timestamp': timestamp,
+          'x-nonce': nonce,
+          'x-signature': sig,
+        },
+        method: 'POST',
+        originalUrl: path,
+        body: JSON.parse(prettyRawBody),
+        rawBody: Buffer.from(prettyRawBody, 'utf8'),
+      };
+
+      const ok = await guard.canActivate({
+        switchToHttp: () => ({ getRequest: () => req }),
+      } as any);
+      expect(ok).toBe(true);
+    });
+
+    it('DeviceCardService fails fast when BLIND_INDEX_KEY is missing (no hardcoded secret fallback)', () => {
+      const missingKeyConfig = {
+        get: vi.fn(() => undefined),
+      } as unknown as ConfigService;
+
+      expect(
+        () =>
+          new DeviceCardService(
+            mockTenantDb as TenantDbService,
+            missingKeyConfig,
+            mockAuditService as AuditService,
+          ),
+      ).toThrow(/BLIND_INDEX_KEY/i);
+    });
+
+    it('DeviceIngestService accepts RFID-only event without personId, never persists raw UID, and records attendance', async () => {
+      const createdEvents: any[] = [];
+      const cardService = new DeviceCardService(
+        {
+          run: vi.fn(async (_tid, fn: any) =>
+            fn({
+              deviceCardEnrollment: {
+                findFirst: vi.fn().mockResolvedValue({
+                  id: 'card-enroll-1',
+                  targetType: 'STUDENT',
+                  studentId: 'stu-101',
+                  teacherId: null,
+                  status: 'ACTIVE',
+                }),
+              },
+            }),
+          ),
+        } as unknown as TenantDbService,
+        mockConfigService as ConfigService,
+        mockAuditService as AuditService,
+      );
+
+      const tenantDbForIngest = {
+        run: vi.fn(async (_tid, fn: any) =>
+          fn({
+            deviceAttendanceEvent: {
+              findUnique: vi.fn().mockResolvedValue(null),
+              findFirst: vi.fn().mockResolvedValue(null),
+              create: vi.fn().mockImplementation(async ({ data }) => {
+                createdEvents.push(data);
+                return { id: 'evt-1', ...data };
+              }),
+            },
+            devicePersonMapping: {
+              findUnique: vi.fn(),
+            },
+            device: {
+              update: vi.fn().mockResolvedValue({}),
+            },
+          }),
+        ),
+      } as unknown as TenantDbService;
+
+      const anomalyService = new DeviceAnomalyService(
+        tenantDbForIngest,
+        mockAuditService as AuditService,
+      );
+      const mappingService = new DevicePersonMappingService(
+        tenantDbForIngest,
+        mockAuditService as AuditService,
+      );
+
+      const ingestService = new DeviceIngestService(
+        tenantDbForIngest,
+        anomalyService,
+        mappingService,
+        cardService,
+        mockAttendanceService as AttendancePublicService,
+      );
+
+      const rawUid = 'E0040150AABBCCDD';
+      const result = await ingestService.ingestBatch(
+        tenantA,
+        { id: deviceAId, name: 'RFID Gate', location: 'Main Gate' } as any,
+        {
+          events: [
+            {
+              rawCardUid: rawUid,
+              time: new Date().toISOString(),
+              direction: 'IN' as any,
+              verifyMode: 'CARD',
+            },
+          ],
+        },
+      );
+
+      expect(result.processed).toBe(1);
+      expect(result.attendanceRecorded).toBe(1);
+      expect(createdEvents).toHaveLength(1);
+      expect(createdEvents[0].personId).toMatch(/^CARD:[0-9a-f]{16}$/);
+      expect(createdEvents[0].personId).not.toContain(rawUid);
+      expect(JSON.stringify(createdEvents[0])).not.toContain(rawUid);
+    });
+
+    it('rejects device event missing both personId and rawCardUid (DTO and service validation)', async () => {
+      const dto = plainToInstance(IngestDeviceEventsBatchDto, {
+        events: [{ time: new Date().toISOString(), direction: 'IN' }],
+      });
+      const errors = await validate(dto);
+      expect(errors.length).toBeGreaterThan(0);
+
+      const cardService = new DeviceCardService(
+        mockTenantDb as TenantDbService,
+        mockConfigService as ConfigService,
+        mockAuditService as AuditService,
+      );
+      const ingestService = new DeviceIngestService(
+        mockTenantDb as TenantDbService,
+        {} as any,
+        {} as any,
+        cardService,
+      );
+
+      await expect(
+        ingestService.ingestBatch(
+          tenantA,
+          { id: deviceAId, name: 'Gate 1', location: 'Gate 1' } as any,
+          { events: [{ time: new Date().toISOString(), direction: 'IN' as any }] },
+        ),
+      ).rejects.toThrow(/must include at least personId or rawCardUid/i);
+    });
+
+    it('AttendancePublicServiceImpl maps early-morning Asia/Dhaka punches (05:30 BST) to the local Dhaka calendar date', async () => {
+      const checkWorkingDaySpy = vi.fn().mockResolvedValue({ isWorkingDay: true });
+      const isLockedSpy = vi.fn().mockResolvedValue(false);
+      let recordedDate: Date | null = null;
+
+      const attendanceTenantDb = {
+        run: vi.fn(async (_tid, fn: any) =>
+          fn({
+            student: {
+              findFirst: vi.fn().mockResolvedValue({
+                id: 'stu-1',
+                currentSectionId: 'sec-1',
+              }),
+            },
+            studentAttendanceRecord: {
+              findUnique: vi.fn().mockResolvedValue(null),
+              create: vi.fn().mockImplementation(async ({ data }) => {
+                recordedDate = data.date;
+                return { id: 'att-dhaka-1', ...data };
+              }),
+            },
+          }),
+        ),
+      } as unknown as TenantDbService;
+
+      const attendancePublic = new AttendancePublicServiceImpl(
+        {} as any,
+        { checkDateWorkingDay: checkWorkingDaySpy } as any,
+        { isDateLocked: isLockedSpy } as any,
+        attendanceTenantDb,
+      );
+
+      // 2026-12-18T23:30:00.000Z === 2026-12-19 05:30:00 Asia/Dhaka (UTC+6)
+      const res = await attendancePublic.recordDeviceAttendance(tenantA, {
+        personType: 'STUDENT',
+        personId: 'stu-1',
+        eventTime: new Date('2026-12-18T23:30:00.000Z'),
+        direction: 'IN',
+        deviceId: deviceAId,
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.action).toBe('RECORDED');
+      expect(checkWorkingDaySpy).toHaveBeenCalledWith(tenantA, '2026-12-19');
+      expect((recordedDate as unknown as Date).toISOString()).toBe('2026-12-19T00:00:00.000Z');
     });
   });
 });

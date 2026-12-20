@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { formatDateToDhaka } from '@smart-campus/shared';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
 import { TenantDbService, type TenantTx } from '../../core/database/tenant-db.service.js';
 import type { StudentAttendancePercentageReport } from './attendance.types.js';
@@ -102,8 +103,8 @@ export class AttendancePublicServiceImpl implements AttendancePublicService {
     event: DeviceAttendanceEventInput,
   ): Promise<DeviceAttendanceResult> {
     const eventDate = new Date(event.eventTime);
-    const dateStr = eventDate.toISOString().split('T')[0]!;
-    const targetDate = new Date(dateStr);
+    const dateStr = formatDateToDhaka(eventDate);
+    const targetDate = new Date(`${dateStr}T00:00:00.000Z`);
 
     // 1. Holiday / Weekly-off check
     const workingDay = await this.calendarService.checkDateWorkingDay(tenantId, dateStr);

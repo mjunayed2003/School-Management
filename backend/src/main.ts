@@ -50,7 +50,12 @@ async function bootstrap(): Promise<void> {
   app.use('/api/v1/assets', uploadJsonParser15mb);
   app.use('/api/v1/visitors', uploadJsonParser15mb);
   app.use('/api/v1/notifications/wallet/topup-requests', uploadJsonParser15mb);
-  app.use(express.json({ limit: bodyLimit }));
+  const captureRawBody = (req: express.Request, _res: express.Response, buf: Buffer): void => {
+    if (buf && buf.length > 0) {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+    }
+  };
+  app.use(express.json({ limit: bodyLimit, verify: captureRawBody }));
   app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 
   // 4. Global Validation Pipe & Exception Filter
