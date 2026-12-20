@@ -49,7 +49,7 @@ jobs:
       - name: Package pruned production bundle
         run: |
           set -euo pipefail
-          BUNDLE_DIR="/tmp/deploy-bundle"
+          BUNDLE_DIR="$(dirname "$PWD")/deploy-bundle"
           rm -rf "$BUNDLE_DIR" /tmp/backend-release.tar.gz
 
           # Create standalone production node_modules (resolves @smart-campus/shared workspace dep)
