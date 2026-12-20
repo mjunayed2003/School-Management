@@ -25,61 +25,22 @@ export interface TenantRow {
   createdAt: string;
 }
 
-const INITIAL_TENANTS: TenantRow[] = [
-  {
-    id: 't-1001',
-    nameBn: 'ঢাকা আইডিয়াল মডেল স্কুল',
-    nameEn: 'Dhaka Ideal Model School',
-    institutionType: 'SCHOOL',
-    plan: 'PREMIUM',
-    subdomain: 'dhaka-ideal',
-    status: 'ACTIVE',
-    studentsCount: 1250,
-    createdAt: '2026-01-10T10:00:00Z',
-  },
-  {
-    id: 't-1002',
-    nameBn: 'দারুল উলুম কামিল মাদ্রাসা',
-    nameEn: 'Darul Uloom Kamil Madrasa',
-    institutionType: 'MADRASA',
-    plan: 'STANDARD',
-    subdomain: 'darul-uloom',
-    status: 'ACTIVE',
-    studentsCount: 840,
-    createdAt: '2026-02-15T09:30:00Z',
-  },
-  {
-    id: 't-1003',
-    nameBn: 'সরকারি পলিটেকনিক ইনস্টিটিউট',
-    nameEn: 'Government Polytechnic Institute',
-    institutionType: 'POLYTECHNIC',
-    plan: 'PREMIUM',
-    subdomain: 'dhaka-poly',
-    status: 'ACTIVE',
-    studentsCount: 2100,
-    createdAt: '2026-03-01T11:00:00Z',
-  },
-  {
-    id: 't-1004',
-    nameBn: 'উত্তরপাড়া মডেল কিন্ডারগার্টেন',
-    nameEn: 'Uttorpara Model Kindergarten',
-    institutionType: 'KG',
-    plan: 'BASIC',
-    subdomain: 'uttorpara-kg',
-    status: 'SUSPENDED',
-    studentsCount: 180,
-    createdAt: '2026-04-20T14:00:00Z',
-  },
-];
-
 export default function PlatformTenantsPage() {
   const { startImpersonation } = usePlatformAuth();
-  const [tenants, setTenants] = useState<TenantRow[]>(INITIAL_TENANTS);
+  const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [page, setPage] = useState(1);
   const pageSize = 10;
+
+  // Initialize search from URL query param (e.g. from top header search bar)
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search).get('search');
+      if (q) setSearch(q);
+    }
+  }, []);
 
   // Load real tenants from backend
   useEffect(() => {
@@ -100,9 +61,9 @@ export default function PlatformTenantsPage() {
             _count?: { users?: number };
           }>;
           pagination?: { total: number };
-        }>('/api/v1/platform/tenants?limit=50', { skipAuthRefresh: true });
+        }>('/api/v1/platform/tenants?limit=100', { skipAuthRefresh: true });
 
-        if (isMounted && res?.items && res.items.length > 0) {
+        if (isMounted && Array.isArray(res?.items)) {
           const liveRows: TenantRow[] = res.items.map((t) => ({
             id: t.id,
             nameBn: t.nameBn || t.name || 'শিক্ষাপ্রতিষ্ঠান',
@@ -117,16 +78,14 @@ export default function PlatformTenantsPage() {
             createdAt: t.createdAt || new Date().toISOString(),
           }));
 
-          const existingSubdomains = new Set(liveRows.map((r) => r.subdomain));
-          const missingMocks = INITIAL_TENANTS.filter((m) => !existingSubdomains.has(m.subdomain));
-          setTenants([...liveRows, ...missingMocks]);
+          setTenants(liveRows);
         }
-      } catch (err) {
-        console.warn('[Platform Tenants] Using default fallback tenants:', err);
+      } catch {
+        // Keep fallback only when offline/test without backend
       }
     }
 
-    loadLiveTenants();
+    void loadLiveTenants();
 
     return () => {
       isMounted = false;
@@ -197,15 +156,16 @@ export default function PlatformTenantsPage() {
     return filteredData.slice(start, start + pageSize);
   }, [filteredData, page, pageSize]);
 
-  // Handle Create Tenant
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  // Handle Create Tenant (wired to real backend API)
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErrors({});
 
+    const normalizedSubdomain = formSubdomain.toLowerCase().trim();
     const result = createTenantSchema.safeParse({
       nameBn: formNameBn,
       nameEn: formNameEn,
-      subdomain: formSubdomain.toLowerCase().trim(),
+      subdomain: normalizedSubdomain,
       institutionType: formType,
       plan: formPlan,
     });
@@ -221,31 +181,60 @@ export default function PlatformTenantsPage() {
     }
 
     // Check duplicate subdomain
-    if (tenants.some((t) => t.subdomain === formSubdomain.toLowerCase().trim())) {
+    if (tenants.some((t) => t.subdomain === normalizedSubdomain)) {
       setFormErrors({ subdomain: 'এই সাবডোমেইনটি ইতিমধ্যে ব্যবহৃত হয়েছে' });
       return;
     }
 
-    const newTenant: TenantRow = {
-      id: 't-' + Math.floor(1000 + Math.random() * 9000),
-      nameBn: formNameBn.trim(),
-      nameEn: formNameEn.trim(),
-      subdomain: formSubdomain.toLowerCase().trim(),
-      institutionType: formType,
-      plan: formPlan,
-      status: 'ACTIVE',
-      studentsCount: 0,
-      createdAt: new Date().toISOString(),
-    };
+    try {
+      const created = await apiClient.post<{
+        id: string;
+        nameBn?: string;
+        nameEn?: string;
+        name?: string;
+        subdomain: string;
+        institutionType?: string;
+        plan?: string;
+        status?: string;
+        createdAt?: string;
+      }>('/api/v1/platform/tenants', {
+        name: formNameEn.trim() || formNameBn.trim(),
+        nameBn: formNameBn.trim(),
+        nameEn: formNameEn.trim(),
+        subdomain: normalizedSubdomain,
+        institutionType: formType,
+        plan: formPlan,
+      });
 
-    setTenants((prev) => [newTenant, ...prev]);
-    setIsCreateOpen(false);
-    // Reset form
-    setFormNameBn('');
-    setFormNameEn('');
-    setFormSubdomain('');
-    setFormType('SCHOOL');
-    setFormPlan('STANDARD');
+      const newTenant: TenantRow = {
+        id: created?.id || 't-' + Math.floor(1000 + Math.random() * 9000),
+        nameBn: created?.nameBn || formNameBn.trim(),
+        nameEn: created?.nameEn || formNameEn.trim(),
+        subdomain: created?.subdomain || normalizedSubdomain,
+        institutionType: formType,
+        plan: formPlan,
+        status: created?.status === 'SUSPENDED' ? 'SUSPENDED' : 'ACTIVE',
+        studentsCount: 0,
+        createdAt: created?.createdAt || new Date().toISOString(),
+      };
+
+      setTenants((prev) => [newTenant, ...prev]);
+      setIsCreateOpen(false);
+      setWizardStep(1);
+      setNotification(`${newTenant.nameBn} সফলভাবে তৈরি করা হয়েছে।`);
+      // Reset form
+      setFormNameBn('');
+      setFormNameEn('');
+      setFormSubdomain('');
+      setFormType('SCHOOL');
+      setFormPlan('STANDARD');
+    } catch (err: unknown) {
+      const msg =
+        (err as { userMessage?: string; message?: string })?.userMessage ||
+        (err as Error)?.message ||
+        'প্রতিষ্ঠান তৈরি করতে ব্যর্থ হয়েছে।';
+      setFormErrors({ subdomain: msg });
+    }
   };
 
   // Open Suspend/Reactivate confirmation modal
@@ -257,8 +246,8 @@ export default function PlatformTenantsPage() {
     setIsReasonModalOpen(true);
   };
 
-  // Submit Suspend / Reactivate with mandatory reason
-  const handleActionSubmit = () => {
+  // Submit Suspend / Reactivate with mandatory reason (wired to real backend API)
+  const handleActionSubmit = async () => {
     if (!selectedTenant || !reasonAction) return;
 
     if (!actionReason.trim() || actionReason.trim().length < 5) {
@@ -266,16 +255,35 @@ export default function PlatformTenantsPage() {
       return;
     }
 
-    const updatedStatus: 'ACTIVE' | 'SUSPENDED' =
-      reasonAction === 'SUSPEND' ? 'SUSPENDED' : 'ACTIVE';
+    const endpoint =
+      reasonAction === 'SUSPEND'
+        ? `/api/v1/platform/tenants/${selectedTenant.id}/suspend`
+        : `/api/v1/platform/tenants/${selectedTenant.id}/reactivate`;
 
-    setTenants((prev) =>
-      prev.map((t) => (t.id === selectedTenant.id ? { ...t, status: updatedStatus } : t)),
-    );
+    try {
+      await apiClient.post(endpoint, { reason: actionReason.trim() });
 
-    setIsReasonModalOpen(false);
-    setSelectedTenant(null);
-    setReasonAction(null);
+      const updatedStatus: 'ACTIVE' | 'SUSPENDED' =
+        reasonAction === 'SUSPEND' ? 'SUSPENDED' : 'ACTIVE';
+
+      setTenants((prev) =>
+        prev.map((t) => (t.id === selectedTenant.id ? { ...t, status: updatedStatus } : t)),
+      );
+
+      setIsReasonModalOpen(false);
+      setNotification(
+        reasonAction === 'SUSPEND'
+          ? `${selectedTenant.nameBn} স্থগিত করা হয়েছে।`
+          : `${selectedTenant.nameBn} পুনরায় সক্রিয় করা হয়েছে।`,
+      );
+      setSelectedTenant(null);
+      setReasonAction(null);
+    } catch (err: unknown) {
+      setReasonError(
+        (err as { userMessage?: string; message?: string })?.userMessage ||
+          'অ্যাকশন সম্পন্ন করতে সমস্যা হয়েছে।',
+      );
+    }
   };
 
   // Open Impersonate Modal
@@ -319,8 +327,8 @@ export default function PlatformTenantsPage() {
       header: 'প্রতিষ্ঠানের নাম',
       render: (row) => (
         <div>
-          <div className="font-semibold text-white">{row.nameBn}</div>
-          <div className="text-xs text-slate-400 font-mono">{row.nameEn}</div>
+          <div className="font-semibold text-slate-900">{row.nameBn}</div>
+          <div className="text-xs text-slate-500 font-mono">{row.nameEn}</div>
         </div>
       ),
     },
@@ -345,7 +353,7 @@ export default function PlatformTenantsPage() {
           KG: 'কিন্ডারগার্টেন',
         };
         return (
-          <span className="text-xs text-slate-300">
+          <span className="text-xs font-medium text-slate-700">
             {typeMap[row.institutionType] || row.institutionType}
           </span>
         );
@@ -481,8 +489,8 @@ export default function PlatformTenantsPage() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-white">শিক্ষাপ্রতিষ্ঠান তালিকা (Tenants)</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h2 className="text-xl font-bold text-slate-900">শিক্ষাপ্রতিষ্ঠান তালিকা (Tenants)</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
             মাল্টি-টেন্যান্ট প্ল্যাটফর্মে নিবন্ধিত সকল প্রতিষ্ঠানের ব্যবস্থাপনা ও নিরাপত্তা নিরীক্ষা
           </p>
         </div>
@@ -930,11 +938,23 @@ export default function PlatformTenantsPage() {
                 </Button>
                 <Button
                   type="button"
-                  onClick={() =>
-                    setExportGeneratedUrl(
-                      `https://storage.smartcampus.gov.bd/exports/${selectedTenant.subdomain}-archive.zip?sig=mocked-token-expires-in-24h`,
-                    )
-                  }
+                  onClick={async () => {
+                    try {
+                      const res = await apiClient.post<{
+                        downloadUrl?: string;
+                        exportPath?: string;
+                      }>(`/api/v1/platform/onboarding/tenants/${selectedTenant.id}/export`, {
+                        packageType: exportPackageType,
+                      });
+                      setExportGeneratedUrl(res?.downloadUrl || res?.exportPath || '#');
+                    } catch (err: unknown) {
+                      setNotification(
+                        (err as { userMessage?: string })?.userMessage ||
+                          'এক্সপোর্ট প্যাকেজ তৈরি করতে ব্যর্থ হয়েছে।',
+                      );
+                      setIsExportOpen(false);
+                    }
+                  }}
                   className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs"
                 >
                   এক্সপোর্ট প্যাকেজ তৈরি করুন
@@ -1005,7 +1025,7 @@ export default function PlatformTenantsPage() {
               </Button>
               <Button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (offboardConfirmSubdomain !== selectedTenant.subdomain) {
                     setOffboardError('সাবডোমেইন হুবহু মেলেনি।');
                     return;
@@ -1014,11 +1034,24 @@ export default function PlatformTenantsPage() {
                     setOffboardError('সুপার অ্যাডমিন পাসওয়ার্ড প্রদান আবশ্যক।');
                     return;
                   }
-                  setTenants((prev) => prev.filter((t) => t.id !== selectedTenant.id));
-                  setIsOffboardOpen(false);
-                  setNotification(
-                    `${selectedTenant.nameBn} প্রতিষ্ঠানটির অফবোর্ডিং প্রক্রিয়া শুরু হয়েছে এবং এটি তালিকা থেকে অপসারিত হয়েছে।`,
-                  );
+                  try {
+                    await apiClient.post(
+                      `/api/v1/platform/onboarding/tenants/${selectedTenant.id}/offboard/initiate`,
+                      {
+                        reason: `Super admin offboarding requested for ${selectedTenant.subdomain}`,
+                      },
+                    );
+                    setTenants((prev) => prev.filter((t) => t.id !== selectedTenant.id));
+                    setIsOffboardOpen(false);
+                    setNotification(
+                      `${selectedTenant.nameBn} প্রতিষ্ঠানটির অফবোর্ডিং প্রক্রিয়া শুরু হয়েছে (৩০ দিনের কুলিং-অফ পিরিয়ড চালু)।`,
+                    );
+                  } catch (err: unknown) {
+                    setOffboardError(
+                      (err as { userMessage?: string })?.userMessage ||
+                        'অফবোর্ডিং শুরু করতে সমস্যা হয়েছে।',
+                    );
+                  }
                 }}
                 className="bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs"
               >

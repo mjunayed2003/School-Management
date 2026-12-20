@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
 import { usePlatformAuth } from '@/lib/platform/platform-context';
+import { apiClient } from '@/lib/api-client';
 
 export interface TicketRow {
   id: string;
@@ -30,129 +31,9 @@ export interface TicketRow {
   }>;
 }
 
-const INITIAL_TICKETS: TicketRow[] = [
-  {
-    id: 'tkt-4521',
-    ticketNumber: 'TKT-2026-04521',
-    tenantId: 't-1001',
-    tenantName: 'ঢাকা আইডিয়াল মডেল স্কুল',
-    subject: 'গ্রেডিং পলিসি সেকশন সি এর ফলাফল গণনায় অমিল',
-    category: 'ACADEMIC',
-    priority: 'HIGH',
-    status: 'IN_PROGRESS',
-    slaBreachStatus: 'WARNING',
-    slaRemainingText: '২৩ মিনিট বাকি',
-    assignedAgent: 'শরীফুল হাসান (L2 Support)',
-    createdAt: '2026-11-22T08:15:00Z',
-    messages: [
-      {
-        id: 'msg-1',
-        sender: 'Principal (Dhaka Ideal)',
-        role: 'TENANT',
-        body: 'আমাদের নবম শ্রেণির মানবিক শাখার হিসাববিজ্ঞান বিষয়ের মোট জিপিএ গণনায় ২ জন শিক্ষার্থীর জন্য অমিল দেখাচ্ছে। অনুগ্রহ করে যাচাই করুন।',
-        sentAt: '2026-11-22T08:15:00Z',
-      },
-    ],
-  },
-  {
-    id: 'tkt-4520',
-    ticketNumber: 'TKT-2026-04520',
-    tenantId: 't-1005',
-    tenantName: 'নোভা ক্যাডেট একাডেমি',
-    subject: 'বকেয়া বিল পরিশোধের রসিদ যাচাই',
-    category: 'BILLING',
-    priority: 'URGENT',
-    status: 'OPEN',
-    slaBreachStatus: 'BREACHED',
-    slaRemainingText: 'SLA লঙ্ঘিত (+৪০ মিনিট)',
-    assignedAgent: 'অনির্ধারিত',
-    createdAt: '2026-11-22T06:00:00Z',
-    messages: [
-      {
-        id: 'msg-4',
-        sender: 'মেজর (অব.) ইকবাল',
-        role: 'TENANT',
-        body: 'আমরা ব্যাংক স্লিপ আপলোড করেছি। একাউন্ট স্থগিতাদেশ তুলে নেওয়ার অনুরোধ করছি।',
-        sentAt: '2026-11-22T06:00:00Z',
-      },
-    ],
-  },
-  {
-    id: 'tkt-4522',
-    tenantId: 't-1002',
-    ticketNumber: 'TKT-2026-04522',
-    tenantName: 'দারুল উলুম কামিল মাদ্রাসা',
-    subject: 'আরবি হরফে পরীক্ষার নম্বর এন্ট্রি ফন্ট রেন্ডারিং সমস্যা',
-    category: 'ACADEMIC',
-    priority: 'HIGH',
-    status: 'IN_PROGRESS',
-    slaBreachStatus: 'OK',
-    slaRemainingText: '২ ঘণ্টা ৩০ মিনিট অবশিষ্ট',
-    assignedAgent: 'Support Team L2',
-    createdAt: '2026-11-18T07:15:00Z',
-    messages: [
-      {
-        id: 'msg-2',
-        sender: 'Academic In-charge',
-        role: 'TENANT',
-        body: 'কুরআন ও হাদিস পরীক্ষার মার্কশিট প্রিন্ট করার সময় আরবি ফন্টের হরফগুলো বিচ্ছিন্ন হয়ে আসছে।',
-        sentAt: '2026-11-18T07:15:00Z',
-      },
-      {
-        id: 'msg-3',
-        sender: 'Support Team L2',
-        role: 'AGENT',
-        body: 'আমরা ফন্ট রেন্ডারিং সিডিএন পাথ নিরীক্ষা করছি। অতি দ্রুত আপডেট জানানো হবে।',
-        sentAt: '2026-11-18T07:45:00Z',
-      },
-    ],
-  },
-  {
-    id: 'tkt-4523',
-    tenantId: 't-1003',
-    ticketNumber: 'TKT-2026-04523',
-    tenantName: 'সরকারি পলিটেকনিক ইনস্টিটিউট',
-    subject: 'অনলাইন সেমিস্টার ফি পেমেন্ট ভেরিফিকেশন কলব্যাক ফেইল',
-    category: 'BILLING',
-    priority: 'NORMAL',
-    status: 'WAITING_ON_CUSTOMER',
-    slaBreachStatus: 'OK',
-    slaRemainingText: '৬ ঘণ্টা অবশিষ্ট',
-    assignedAgent: 'Billing Ops',
-    createdAt: '2026-11-17T16:20:00Z',
-    messages: [
-      {
-        id: 'msg-5',
-        sender: 'Accounts Officer',
-        role: 'TENANT',
-        body: 'কয়েকজন শিক্ষার্থীর পেমেন্ট সম্পন্ন হলেও স্ট্যাটাস পেইড হয়নি।',
-        sentAt: '2026-11-17T16:20:00Z',
-      },
-    ],
-  },
-];
-
-const CANNED_REPLIES = [
-  {
-    id: 'can-1',
-    title: 'গ্রেডিং পলিসি নিরীক্ষা সূচনা',
-    text: 'আমরা আপনার প্রতিষ্ঠানের গ্রেডিং কনফিগারেশন রুলস অডিট করে দেখছি। অনুগ্রহ করে কিছু সময় অপেক্ষা করুন।',
-  },
-  {
-    id: 'can-2',
-    title: 'পেমেন্ট গেটওয়ে স্টেটাস চেক',
-    text: 'আপনার উল্লেখিত ট্রানজেকশনসমূহ ব্যাংক ও গেটওয়ে এপিআই কলব্যাক অ্যান্ডপয়েন্টে পুনরায় ভেরিফাই করা হচ্ছে।',
-  },
-  {
-    id: 'can-3',
-    title: 'ইম্পারসনেশন সেশন আরম্ভ অবহিতকরণ',
-    text: 'সমস্যাটি সরাসরি অনুসন্ধানের সুবিধার্থে সাপোর্ট প্রোটোকল অনুযায়ী একটি নিরাপদ নিরীক্ষা ইম্পারসনেশন সেশন আরম্ভ করা হচ্ছে।',
-  },
-];
-
 export default function PlatformSupportQueuePage() {
   const { startImpersonation } = usePlatformAuth();
-  const [tickets, setTickets] = useState<TicketRow[]>(INITIAL_TICKETS);
+  const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -161,6 +42,104 @@ export default function PlatformSupportQueuePage() {
   const [replyText, setReplyText] = useState('');
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
+  const [cannedReplies, setCannedReplies] = useState<
+    Array<{ id: string; title: string; text: string }>
+  >([]);
+
+  // Load live support ticket queue and canned replies from backend
+  useEffect(() => {
+    let isMounted = true;
+    async function loadSupportData() {
+      const [ticketsRes, cannedRes] = await Promise.allSettled([
+        apiClient.get<{
+          items?: Array<{
+            id: string;
+            ticketNumber: string;
+            tenantId: string;
+            tenant?: { name?: string; nameBn?: string };
+            subject: string;
+            category: string;
+            priority: string;
+            status: string;
+            isSlaBreached?: boolean;
+            slaDueAt?: string | null;
+            assignedAgentId?: string | null;
+            createdAt: string;
+            messages?: Array<{
+              id: string;
+              senderName?: string;
+              senderRole?: string;
+              body: string;
+              createdAt: string;
+              isInternalNote?: boolean;
+            }>;
+          }>;
+        }>('/api/v1/platform/support/tickets?limit=50', { skipAuthRefresh: true }),
+        apiClient.get<Array<{ id: string; title: string; body: string }>>(
+          '/api/v1/platform/support/canned-replies',
+          { skipAuthRefresh: true },
+        ),
+      ]);
+
+      if (
+        isMounted &&
+        ticketsRes.status === 'fulfilled' &&
+        Array.isArray(ticketsRes.value?.items)
+      ) {
+        setTickets(
+          ticketsRes.value.items.map((t) => ({
+            id: t.id,
+            ticketNumber: t.ticketNumber,
+            tenantId: t.tenantId,
+            tenantName: t.tenant?.nameBn || t.tenant?.name || t.tenantId,
+            subject: t.subject,
+            category: (['BILLING', 'ACADEMIC', 'GRADING', 'TECHNICAL', 'SECURITY'].includes(
+              t.category,
+            )
+              ? t.category
+              : 'TECHNICAL') as TicketRow['category'],
+            priority: (['LOW', 'NORMAL', 'HIGH', 'URGENT'].includes(t.priority)
+              ? t.priority
+              : 'NORMAL') as TicketRow['priority'],
+            status: (['OPEN', 'IN_PROGRESS', 'WAITING_ON_CUSTOMER', 'RESOLVED'].includes(t.status)
+              ? t.status
+              : 'OPEN') as TicketRow['status'],
+            slaBreachStatus: t.isSlaBreached ? 'BREACHED' : 'OK',
+            slaRemainingText: t.isSlaBreached ? 'SLA লঙ্ঘিত' : 'SLA সক্রিয়',
+            assignedAgent: t.assignedAgentId || 'অনির্ধারিত',
+            createdAt: t.createdAt,
+            messages: (t.messages ?? []).map((m) => ({
+              id: m.id,
+              sender: m.senderName || m.senderRole || 'User',
+              role:
+                m.senderRole === 'SUPER_ADMIN'
+                  ? 'SUPER_ADMIN'
+                  : m.senderRole === 'AGENT'
+                    ? 'AGENT'
+                    : 'TENANT',
+              body: m.body,
+              sentAt: m.createdAt,
+              isInternalNote: m.isInternalNote,
+            })),
+          })),
+        );
+      }
+
+      if (isMounted && cannedRes.status === 'fulfilled' && Array.isArray(cannedRes.value)) {
+        setCannedReplies(
+          cannedRes.value.map((c) => ({
+            id: c.id,
+            title: c.title,
+            text: c.body,
+          })),
+        );
+      }
+    }
+    void loadSupportData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const filteredTickets = useMemo(() => {
     return tickets.filter((t) => {
@@ -176,6 +155,12 @@ export default function PlatformSupportQueuePage() {
 
   const handleLaunchTicketImpersonation = async (ticket: TicketRow) => {
     const reason = `সাপোর্ট টিকিট #${ticket.ticketNumber} অনুসন্ধান: ${ticket.subject}`;
+    await apiClient
+      .post(`/api/v1/platform/support/tickets/${ticket.id}/impersonate`, {
+        reason,
+        durationMinutes: 15,
+      })
+      .catch(() => null);
     await startImpersonation({
       tenantId: ticket.tenantId,
       tenantName: ticket.tenantName,
@@ -192,15 +177,31 @@ export default function PlatformSupportQueuePage() {
     setReplyText((prev) => (prev ? `${prev}\n\n${text}` : text));
   };
 
-  const handleSendReply = (e: React.FormEvent) => {
+  const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTicket || !replyText.trim()) return;
 
+    const trimmedBody = replyText.trim();
+    try {
+      await apiClient.post(`/api/v1/platform/support/tickets/${selectedTicket.id}/messages`, {
+        body: trimmedBody,
+        isInternalNote,
+      });
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status && status >= 400 && status < 500) {
+        setNotification(
+          (err as { userMessage?: string })?.userMessage || 'বার্তা পাঠাতে সমস্যা হয়েছে।',
+        );
+        return;
+      }
+    }
+
     const newMessage = {
       id: `msg-${Date.now()}`,
-      sender: isInternalNote ? 'Super Admin (Internal Note)' : 'Md. Junayed (Super Admin)',
+      sender: isInternalNote ? 'Super Admin (Internal Note)' : 'Super Admin',
       role: 'SUPER_ADMIN' as const,
-      body: replyText.trim(),
+      body: trimmedBody,
       sentAt: new Date().toISOString(),
       isInternalNote,
     };
@@ -453,7 +454,7 @@ export default function PlatformSupportQueuePage() {
                 প্রস্তুতকৃত উত্তর (Canned Replies):
               </span>
               <div className="flex flex-wrap gap-1.5">
-                {CANNED_REPLIES.map((c) => (
+                {cannedReplies.map((c) => (
                   <button
                     key={c.id}
                     type="button"

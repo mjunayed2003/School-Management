@@ -1,14 +1,18 @@
 import { getServerRequestContext, serverFetchApi } from '@/lib/server-fetch';
 import {
   mapApplicationsToDisplayRows,
+  mapAuditLogsToActivities,
   type LiveApplicationItem,
   type PlatformOverviewInitialData,
+  type PlatformStatsSummary,
 } from './types';
 
 export type {
   DisplayApplicationRow,
   LiveApplicationItem,
+  PlatformActivityItem,
   PlatformOverviewInitialData,
+  PlatformStatsSummary,
 } from './types';
 
 export async function fetchPlatformOverviewInitialData(): Promise<PlatformOverviewInitialData> {
@@ -18,11 +22,13 @@ export async function fetchPlatformOverviewInitialData(): Promise<PlatformOvervi
       hydratedFromServer: false,
       totalInstitutionsCount: null,
       totalApplicationsCount: null,
-      recentApplications: null,
+      recentApplications: [],
+      recentActivities: [],
+      stats: null,
     };
   }
 
-  const [appsRes, tenantsRes] = await Promise.all([
+  const [appsRes, tenantsRes, statsRes, auditRes] = await Promise.all([
     serverFetchApi<{ items?: LiveApplicationItem[]; pagination?: { total?: number } }>(
       '/platform/applications?limit=5',
       ctx,
@@ -31,24 +37,36 @@ export async function fetchPlatformOverviewInitialData(): Promise<PlatformOvervi
       '/platform/tenants?limit=1',
       ctx,
     ),
+    serverFetchApi<PlatformStatsSummary>('/platform/stats', ctx),
+    serverFetchApi<{
+      items?: Array<{
+        id: string;
+        action: string;
+        entityType: string;
+        actorRole?: string | null;
+        tenant?: { name?: string | null } | null;
+        createdAt: string;
+      }>;
+    }>('/platform/audit?limit=5', ctx),
   ]);
 
-  if (!appsRes && !tenantsRes) {
+  if (!appsRes && !tenantsRes && !statsRes && !auditRes) {
     return {
       hydratedFromServer: false,
       totalInstitutionsCount: null,
       totalApplicationsCount: null,
-      recentApplications: null,
+      recentApplications: [],
+      recentActivities: [],
+      stats: null,
     };
   }
 
   return {
     hydratedFromServer: true,
-    totalInstitutionsCount: tenantsRes?.pagination?.total ?? null,
-    totalApplicationsCount: appsRes?.pagination?.total ?? null,
-    recentApplications:
-      appsRes?.items && appsRes.items.length > 0
-        ? mapApplicationsToDisplayRows(appsRes.items)
-        : null,
+    totalInstitutionsCount: statsRes?.tenants?.total ?? tenantsRes?.pagination?.total ?? 0,
+    totalApplicationsCount: appsRes?.pagination?.total ?? statsRes?.applications?.total ?? 0,
+    recentApplications: appsRes?.items ? mapApplicationsToDisplayRows(appsRes.items) : [],
+    recentActivities: auditRes?.items ? mapAuditLogsToActivities(auditRes.items) : [],
+    stats: statsRes ?? null,
   };
 }

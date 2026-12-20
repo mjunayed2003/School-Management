@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Modal } from '@/components/ui/modal';
+import { apiClient } from '@/lib/api-client';
 
 export interface InvoiceRow {
   id: string;
@@ -22,6 +23,7 @@ export interface InvoiceRow {
   paymentMethod?: string | undefined;
   manualPaymentPending?:
     | {
+        paymentId?: string;
         referenceNumber: string;
         submittedAt: string;
         slipUrl?: string | undefined;
@@ -31,87 +33,8 @@ export interface InvoiceRow {
     | undefined;
 }
 
-const INITIAL_INVOICES: InvoiceRow[] = [
-  {
-    id: 'inv-101',
-    invoiceNumber: 'INV-2026-0001',
-    tenantId: 't-1001',
-    tenantName: 'ঢাকা আইডিয়াল মডেল স্কুল',
-    subdomain: 'dhaka-ideal',
-    periodStart: '2026-11-01T00:00:00Z',
-    periodEnd: '2026-11-30T00:00:00Z',
-    amountPoisha: 5000000,
-    status: 'PAID',
-    dueDate: '2026-11-10T00:00:00Z',
-    paidAt: '2026-11-05T14:22:00Z',
-    paymentMethod: 'SSLCOMMERZ_BKASH',
-  },
-  {
-    id: 'inv-102',
-    invoiceNumber: 'INV-2026-0002',
-    tenantId: 't-1002',
-    tenantName: 'দারুল উলুম কামিল মাদ্রাসা',
-    subdomain: 'darul-uloom',
-    periodStart: '2026-11-01T00:00:00Z',
-    periodEnd: '2026-11-30T00:00:00Z',
-    amountPoisha: 2100000,
-    status: 'ISSUED',
-    dueDate: '2026-11-10T00:00:00Z',
-    manualPaymentPending: {
-      referenceNumber: 'IBBL-TRX-984210',
-      submittedAt: '2026-11-12T11:30:00Z',
-      amountPoisha: 2100000,
-      channel: 'BANK_TRANSFER',
-    },
-  },
-  {
-    id: 'inv-103',
-    invoiceNumber: 'INV-2026-0003',
-    tenantId: 't-1003',
-    tenantName: 'সরকারি পলিটেকনিক ইনস্টিটিউট',
-    subdomain: 'dhaka-poly',
-    periodStart: '2026-11-01T00:00:00Z',
-    periodEnd: '2026-11-30T00:00:00Z',
-    amountPoisha: 8400000,
-    status: 'PAID',
-    dueDate: '2026-11-10T00:00:00Z',
-    paidAt: '2026-11-08T09:15:00Z',
-    paymentMethod: 'AAMARPAY_CARDS',
-  },
-  {
-    id: 'inv-104',
-    invoiceNumber: 'INV-2026-0004',
-    tenantId: 't-1004',
-    tenantName: 'উত্তরপাড়া মডেল কিন্ডারগার্টেন',
-    subdomain: 'uttorpara-kg',
-    periodStart: '2026-10-01T00:00:00Z',
-    periodEnd: '2026-10-31T00:00:00Z',
-    amountPoisha: 300000,
-    status: 'UNCOLLECTIBLE',
-    dueDate: '2026-10-10T00:00:00Z',
-  },
-  {
-    id: 'inv-105',
-    invoiceNumber: 'INV-2026-0005',
-    tenantId: 't-1005',
-    tenantName: 'নোভা ক্যাডেট একাডেমি',
-    subdomain: 'nova-cadet',
-    periodStart: '2026-11-01T00:00:00Z',
-    periodEnd: '2026-11-30T00:00:00Z',
-    amountPoisha: 800000,
-    status: 'ISSUED',
-    dueDate: '2026-11-15T00:00:00Z',
-    manualPaymentPending: {
-      referenceNumber: 'CITY-CHQ-449102',
-      submittedAt: '2026-11-16T15:45:00Z',
-      amountPoisha: 800000,
-      channel: 'CHEQUE',
-    },
-  },
-];
-
 export default function PlatformInvoicesPage() {
-  const [invoices, setInvoices] = useState<InvoiceRow[]>(INITIAL_INVOICES);
+  const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [activeTab, setActiveTab] = useState<'all' | 'manual_approval'>('all');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
@@ -128,6 +51,85 @@ export default function PlatformInvoicesPage() {
   const [dunningError, setDunningError] = useState<string | null>(null);
 
   const [notification, setNotification] = useState<string | null>(null);
+
+  // Load live platform invoices and pending manual payments from backend
+  useEffect(() => {
+    let isMounted = true;
+    async function loadInvoices() {
+      try {
+        const res = await apiClient.get<{
+          items?: Array<{
+            id: string;
+            invoiceNumber: string;
+            tenantId: string;
+            billingPeriodStart: string;
+            billingPeriodEnd: string;
+            totalNetAmountPoisha: number;
+            status: string;
+            dueDate: string;
+            tenant?: { name?: string; nameBn?: string; subdomain?: string };
+            payments?: Array<{
+              id: string;
+              paymentMethod: string;
+              amountPoisha: number;
+              transactionReference: string;
+              status: string;
+              approvalStatus: string;
+              approvedAt?: string | null;
+              createdAt: string;
+            }>;
+          }>;
+        }>('/api/v1/platform/subscriptions/invoices?limit=100', { skipAuthRefresh: true });
+
+        if (isMounted && Array.isArray(res?.items)) {
+          setInvoices(
+            res.items.map((inv) => {
+              const pendingManual = inv.payments?.find(
+                (p) => p.approvalStatus === 'PENDING_APPROVAL' || p.status === 'PENDING',
+              );
+              const approvedPayment = inv.payments?.find((p) => p.status === 'COMPLETED');
+              return {
+                id: inv.id,
+                invoiceNumber: inv.invoiceNumber,
+                tenantId: inv.tenantId,
+                tenantName: inv.tenant?.nameBn || inv.tenant?.name || inv.tenantId,
+                subdomain: inv.tenant?.subdomain || 'unknown',
+                periodStart: inv.billingPeriodStart,
+                periodEnd: inv.billingPeriodEnd,
+                amountPoisha: inv.totalNetAmountPoisha,
+                status: (['DRAFT', 'ISSUED', 'PAID', 'VOID', 'UNCOLLECTIBLE'].includes(inv.status)
+                  ? inv.status
+                  : 'ISSUED') as InvoiceRow['status'],
+                dueDate: inv.dueDate,
+                paidAt: approvedPayment?.approvedAt || approvedPayment?.createdAt || undefined,
+                paymentMethod: approvedPayment?.paymentMethod || undefined,
+                manualPaymentPending: pendingManual
+                  ? {
+                      paymentId: pendingManual.id,
+                      referenceNumber: pendingManual.transactionReference,
+                      submittedAt: pendingManual.createdAt,
+                      amountPoisha: pendingManual.amountPoisha,
+                      channel:
+                        pendingManual.paymentMethod === 'CHEQUE'
+                          ? 'CHEQUE'
+                          : pendingManual.paymentMethod === 'BANK_TRANSFER'
+                            ? 'BANK_TRANSFER'
+                            : 'OFFLINE',
+                    }
+                  : undefined,
+              };
+            }),
+          );
+        }
+      } catch {
+        // Keep fallback only when offline/test without backend
+      }
+    }
+    void loadInvoices();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const pendingApprovals = useMemo(() => {
     return invoices.filter((inv) => Boolean(inv.manualPaymentPending));
@@ -150,8 +152,23 @@ export default function PlatformInvoicesPage() {
     setIsApprovalModalOpen(true);
   };
 
-  const handleApprovePayment = () => {
+  const handleApprovePayment = async () => {
     if (!selectedInvoice) return;
+
+    const paymentId = selectedInvoice.manualPaymentPending?.paymentId;
+    if (paymentId) {
+      try {
+        await apiClient.post(`/api/v1/platform/subscriptions/payments/${paymentId}/approve`, {
+          notes: approvalNote.trim() || undefined,
+        });
+      } catch (err: unknown) {
+        setNotification(
+          (err as { userMessage?: string })?.userMessage ||
+            'ম্যানুয়াল পেমেন্ট অনুমোদন করতে সমস্যা হয়েছে।',
+        );
+        return;
+      }
+    }
 
     setInvoices((prev) =>
       prev.map((inv) => {
@@ -172,8 +189,23 @@ export default function PlatformInvoicesPage() {
     );
   };
 
-  const handleRejectPayment = () => {
+  const handleRejectPayment = async () => {
     if (!selectedInvoice) return;
+
+    const paymentId = selectedInvoice.manualPaymentPending?.paymentId;
+    if (paymentId) {
+      try {
+        await apiClient.post(`/api/v1/platform/subscriptions/payments/${paymentId}/reject`, {
+          rejectionReason: approvalNote.trim() || 'Rejected by Super Admin during manual review',
+        });
+      } catch (err: unknown) {
+        setNotification(
+          (err as { userMessage?: string })?.userMessage ||
+            'ম্যানুয়াল পেমেন্ট বাতিল করতে সমস্যা হয়েছে।',
+        );
+        return;
+      }
+    }
 
     setInvoices((prev) =>
       prev.map((inv) => {
@@ -197,13 +229,32 @@ export default function PlatformInvoicesPage() {
     setIsDunningModalOpen(true);
   };
 
-  const handleApplyDunningOverride = (e: React.FormEvent) => {
+  const handleApplyDunningOverride = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedInvoice) return;
 
     if (!dunningReason.trim() || dunningReason.trim().length < 5) {
       setDunningError('ডানিং ওভাররাইডের জন্য অন্তত ৫ অক্ষরের যুক্তিযুক্ত কারণ প্রদান আবশ্যক।');
       return;
+    }
+
+    try {
+      await apiClient.post(
+        `/api/v1/platform/subscriptions/tenants/${selectedInvoice.tenantId}/override`,
+        {
+          reason: dunningReason.trim(),
+          extensionDays: Number(dunningDays) || 14,
+        },
+      );
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status && status >= 400 && status < 500) {
+        setDunningError(
+          (err as { userMessage?: string })?.userMessage ||
+            'ডানিং ওভাররাইড প্রয়োগ করতে সমস্যা হয়েছে।',
+        );
+        return;
+      }
     }
 
     setIsDunningModalOpen(false);

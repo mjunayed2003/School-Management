@@ -91,7 +91,7 @@ export function PlatformProvider({
 
   const handleLogout = useCallback(async () => {
     try {
-      await apiClient.post('/api/auth/logout', {}, { skipAuthRefresh: true }).catch(() => {});
+      await apiClient.post('/api/v1/auth/logout', {}, { skipAuthRefresh: true }).catch(() => {});
     } finally {
       setUser(null);
       setImpersonation(DEFAULT_IMPERSONATION);
@@ -159,21 +159,32 @@ export function PlatformProvider({
       }
 
       const durationMinutes = params.durationMinutes ?? 15;
-      const expiresAt = Date.now() + durationMinutes * 60 * 1000;
-      const sessionId = 'imp-' + crypto.randomUUID();
+      let expiresAt = Date.now() + durationMinutes * 60 * 1000;
+      let sessionId = 'imp-' + crypto.randomUUID();
 
       try {
-        await apiClient
-          .post('/api/platform/impersonate', {
-            tenantId: params.tenantId,
-            targetUserId: params.targetUserId || '00000000-0000-0000-0000-000000000000',
-            reason,
-            durationMinutes,
-            isReadOnly: params.isReadOnly ?? true,
-          })
-          .catch(() => {
-            // Keep local state in case dev/offline
-          });
+        const res = await apiClient
+          .post<{ impersonationSessionId?: string; expiresAt?: string }>(
+            '/api/v1/platform/impersonate',
+            {
+              tenantId: params.tenantId,
+              userId: params.targetUserId || '00000000-0000-0000-0000-000000000000',
+              reason,
+              durationMinutes,
+              isReadOnly: params.isReadOnly ?? true,
+            },
+          )
+          .catch(() => null);
+
+        if (res?.impersonationSessionId) {
+          sessionId = res.impersonationSessionId;
+        }
+        if (res?.expiresAt) {
+          const parsedExpiry = Date.parse(res.expiresAt);
+          if (Number.isFinite(parsedExpiry)) {
+            expiresAt = parsedExpiry;
+          }
+        }
 
         setImpersonation({
           isImpersonating: true,
@@ -199,7 +210,7 @@ export function PlatformProvider({
   const endImpersonation = useCallback(async (): Promise<void> => {
     if (impersonation.sessionId) {
       await apiClient
-        .post(`/api/platform/impersonate/${impersonation.sessionId}/revoke`, {})
+        .post(`/api/v1/platform/impersonate/${impersonation.sessionId}/revoke`, {})
         .catch(() => {});
     }
     setImpersonation(DEFAULT_IMPERSONATION);

@@ -478,7 +478,14 @@ export class PlatformService {
           }),
         ]);
 
-        const [institutionsByType, tenantsByPlan] = await Promise.all([
+        const [
+          institutionsByType,
+          tenantsByPlan,
+          paidInvoicesAgg,
+          dueInvoicesAgg,
+          totalApplications,
+          pendingApplications,
+        ] = await Promise.all([
           tx.tenant.groupBy({
             by: ['institutionType'],
             _count: { id: true },
@@ -489,6 +496,21 @@ export class PlatformService {
             _count: { id: true },
             where: { deletedAt: null, id: { not: PLATFORM_TENANT_ID } },
           }),
+          tx.platformInvoice?.aggregate
+            ? tx.platformInvoice.aggregate({
+                _sum: { paidAmountPoisha: true },
+              })
+            : Promise.resolve({ _sum: { paidAmountPoisha: 0 } }),
+          tx.platformInvoice?.aggregate
+            ? tx.platformInvoice.aggregate({
+                _sum: { dueAmountPoisha: true },
+                where: { status: { in: ['ISSUED', 'PAST_DUE'] } },
+              })
+            : Promise.resolve({ _sum: { dueAmountPoisha: 0 } }),
+          tx.tenantApplication?.count ? tx.tenantApplication.count() : Promise.resolve(0),
+          tx.tenantApplication?.count
+            ? tx.tenantApplication.count({ where: { status: 'PENDING' } })
+            : Promise.resolve(0),
         ]);
 
         return {
@@ -506,8 +528,115 @@ export class PlatformService {
           users: {
             total: totalUsers,
           },
+          revenue: {
+            paidPoisha: paidInvoicesAgg._sum?.paidAmountPoisha ?? 0,
+            duePoisha: dueInvoicesAgg._sum?.dueAmountPoisha ?? 0,
+          },
+          applications: {
+            total: totalApplications,
+            pending: pendingApplications,
+          },
           security: {
             activeImpersonationSessions: activeImpersonations,
+          },
+        };
+      },
+    );
+  }
+
+  /**
+   * Aggregates per-tenant resource usage metrics (students, teachers, SMS, payment volume, storage)
+   * for the Super Admin usage dashboard.
+   */
+  async getPlatformUsage(
+    actorId: string,
+    query: {
+      period?: string | undefined;
+      page?: number | undefined;
+      limit?: number | undefined;
+    },
+  ) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 50));
+    const skip = (page - 1) * limit;
+
+    const now = new Date();
+    let sinceDate: Date | undefined;
+    if (query.period === 'CURRENT_MONTH') {
+      sinceDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    } else if (query.period === 'LAST_MONTH') {
+      sinceDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    }
+
+    return this.tenantDb.runPlatform(
+      { reason: 'Platform: View per-tenant usage metrics', actorId },
+      async (tx) => {
+        const where: Prisma.TenantWhereInput = {
+          deletedAt: null,
+          id: { not: PLATFORM_TENANT_ID },
+        };
+
+        const [total, tenants] = await Promise.all([
+          tx.tenant.count({ where }),
+          tx.tenant.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              name: true,
+              nameBn: true,
+              subdomain: true,
+              plan: true,
+              _count: {
+                select: {
+                  students: true,
+                  teachers: true,
+                  notificationLogs: sinceDate ? { where: { createdAt: { gte: sinceDate } } } : true,
+                },
+              },
+              platformInvoices: {
+                where: sinceDate ? { issueDate: { gte: sinceDate } } : undefined,
+                select: { paidAmountPoisha: true },
+              },
+            },
+          }),
+        ]);
+
+        const PLAN_QUOTAS: Record<string, { smsQuota: number; storageLimitMb: number }> = {
+          BASIC: { smsQuota: 5000, storageLimitMb: 25000 },
+          STANDARD: { smsQuota: 10000, storageLimitMb: 50000 },
+          PREMIUM: { smsQuota: 20000, storageLimitMb: 100000 },
+        };
+
+        const items = tenants.map((t) => {
+          const quotas = PLAN_QUOTAS[t.plan] ?? PLAN_QUOTAS.STANDARD!;
+          const paymentVolumePoisha = t.platformInvoices.reduce(
+            (sum, inv) => sum + (inv.paidAmountPoisha ?? 0),
+            0,
+          );
+          return {
+            id: t.id,
+            nameBn: t.nameBn || t.name,
+            subdomain: t.subdomain,
+            studentsCount: t._count.students,
+            teachersCount: t._count.teachers,
+            smsSent: t._count.notificationLogs,
+            smsQuota: quotas.smsQuota,
+            paymentVolumePoisha: String(paymentVolumePoisha),
+            storageMb: 0,
+            storageLimitMb: quotas.storageLimitMb,
+          };
+        });
+
+        return {
+          items,
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
           },
         };
       },

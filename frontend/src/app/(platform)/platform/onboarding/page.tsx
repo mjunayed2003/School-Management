@@ -58,84 +58,9 @@ export interface PlatformApplication {
   notes?: Array<{ id: string; authorName: string; content: string; createdAt: string }>;
 }
 
-const INITIAL_ONBOARDING_TENANTS: OnboardingTenantRow[] = [
-  {
-    tenantId: 't-1005',
-    nameBn: 'নোভা ক্যাডেট একাডেমি',
-    subdomain: 'nova-cadet',
-    institutionType: 'SCHOOL',
-    progressPercent: 88,
-    currentStep: 'go_live_review',
-    stepsCompleted: {
-      branding: true,
-      academicTemplate: true,
-      gradingPolicy: true,
-      feeStructure: true,
-      dataImport: true,
-      smsWallet: true,
-      testNotification: true,
-      goLiveReview: false,
-    },
-    goLiveRequested: true,
-    goLiveApproved: false,
-  },
-  {
-    tenantId: 't-1006',
-    nameBn: 'গ্রিন ভ্যালি স্কুল অ্যান্ড কলেজ',
-    subdomain: 'green-valley',
-    institutionType: 'COLLEGE',
-    progressPercent: 37,
-    currentStep: 'fee_structure',
-    stepsCompleted: {
-      branding: true,
-      academicTemplate: true,
-      gradingPolicy: true,
-      feeStructure: false,
-      dataImport: false,
-      smsWallet: false,
-      testNotification: false,
-      goLiveReview: false,
-    },
-    goLiveRequested: false,
-    goLiveApproved: false,
-  },
-];
-
-const INITIAL_DEMO_TENANTS: DemoTenantRow[] = [
-  {
-    tenantId: 'demo-school-01',
-    nameBn: 'স্মার্ট একাডেমি (বিক্রয় ডেমো স্যান্ডবক্স - স্কুল)',
-    subdomain: 'demo-school',
-    type: 'SCHOOL',
-    lastResetAt: '2026-11-15T04:00:00Z',
-    studentsCount: 250,
-    isIsolatedSandbox: true,
-  },
-  {
-    tenantId: 'demo-madrasa-02',
-    nameBn: 'আল-হিকমাহ মডেল মাদ্রাসা (বিক্রয় ডেমো - মাদ্রাসা)',
-    subdomain: 'demo-madrasa',
-    type: 'MADRASA',
-    lastResetAt: '2026-11-15T04:00:00Z',
-    studentsCount: 180,
-    isIsolatedSandbox: true,
-  },
-  {
-    tenantId: 'demo-poly-03',
-    nameBn: 'ডেমো পলিটেকনিক ইনস্টিটিউট (স্যান্ডবক্স)',
-    subdomain: 'demo-poly',
-    type: 'POLYTECHNIC',
-    lastResetAt: '2026-11-15T04:00:00Z',
-    studentsCount: 320,
-    isIsolatedSandbox: true,
-  },
-];
-
 export default function PlatformOnboardingPage() {
-  const [onboardingTenants, setOnboardingTenants] = useState<OnboardingTenantRow[]>(
-    INITIAL_ONBOARDING_TENANTS,
-  );
-  const [demoTenants, setDemoTenants] = useState<DemoTenantRow[]>(INITIAL_DEMO_TENANTS);
+  const [onboardingTenants, setOnboardingTenants] = useState<OnboardingTenantRow[]>([]);
+  const [demoTenants, setDemoTenants] = useState<DemoTenantRow[]>([]);
   const [applications, setApplications] = useState<PlatformApplication[]>([]);
   const [isLoadingApps, setIsLoadingApps] = useState(false);
   const [activeTab, setActiveTab] = useState<'onboarding' | 'applications' | 'demo'>('onboarding');
@@ -201,9 +126,28 @@ export default function PlatformOnboardingPage() {
     }
   }, []);
 
+  const loadOnboardingAndDemos = useCallback(async () => {
+    const [tenantsRes, demosRes] = await Promise.allSettled([
+      apiClient.get<OnboardingTenantRow[]>('/api/v1/platform/onboarding/tenants?limit=50', {
+        skipAuthRefresh: true,
+      }),
+      apiClient.get<DemoTenantRow[]>('/api/v1/platform/onboarding/demos?limit=50', {
+        skipAuthRefresh: true,
+      }),
+    ]);
+
+    if (tenantsRes.status === 'fulfilled' && Array.isArray(tenantsRes.value)) {
+      setOnboardingTenants(tenantsRes.value);
+    }
+    if (demosRes.status === 'fulfilled' && Array.isArray(demosRes.value)) {
+      setDemoTenants(demosRes.value);
+    }
+  }, []);
+
   useEffect(() => {
-    loadApplications();
-  }, [loadApplications]);
+    void loadApplications();
+    void loadOnboardingAndDemos();
+  }, [loadApplications, loadOnboardingAndDemos]);
 
   // Filtered applications
   const filteredApplications = useMemo(() => {
@@ -227,15 +171,14 @@ export default function PlatformOnboardingPage() {
   // Open Approve Modal
   const handleOpenApproveModal = (app: PlatformApplication) => {
     setSelectedApp(app);
-    const suggestedSubdomain =
-      app.nameEn
-        ? app.nameEn
-            .toLowerCase()
-            .replace(/[^a-z0-9]/g, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-|-$/g, '')
-            .slice(0, 30)
-        : `school-${app.id.slice(0, 6)}`;
+    const suggestedSubdomain = app.nameEn
+      ? app.nameEn
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '-')
+          .replace(/-+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 30)
+      : `school-${app.id.slice(0, 6)}`;
     setApproveSubdomain(suggestedSubdomain);
     setApproveNote('');
     setIsApproveModalOpen(true);
@@ -256,6 +199,7 @@ export default function PlatformOnboardingPage() {
       setNotification(
         `✓ ${selectedApp.nameBn || selectedApp.nameEn} এর আবেদন সফলভাবে অনুমোদিত হয়েছে! প্রতিষ্ঠানটির জন্য ডাটাবেজ আইসোলেশন ও ট্রায়াল টেন্যান্ট প্রোভিশন সম্পন্ন হয়েছে।`,
       );
+      window.dispatchEvent(new Event('platform:counts-changed'));
       await loadApplications();
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'অনুমোদন প্রক্রিয়া ব্যর্থ হয়েছে।';
@@ -289,6 +233,7 @@ export default function PlatformOnboardingPage() {
 
       setIsRejectModalOpen(false);
       setNotification(`✓ ${selectedApp.nameBn || selectedApp.nameEn} এর আবেদন বাতিল করা হয়েছে।`);
+      window.dispatchEvent(new Event('platform:counts-changed'));
       await loadApplications();
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'আবেদন বাতিল প্রক্রিয়া ব্যর্থ হয়েছে।';
@@ -304,7 +249,9 @@ export default function PlatformOnboardingPage() {
       await apiClient.patch(`/api/v1/platform/applications/${app.id}/status`, {
         status: 'CONTACTED',
       });
-      setNotification(`✓ ${app.nameBn || app.nameEn} এর সাথে যোগাযোগ সম্পন্ন হিসেবে চিহ্নিত করা হয়েছে।`);
+      setNotification(
+        `✓ ${app.nameBn || app.nameEn} এর সাথে যোগাযোগ সম্পন্ন হিসেবে চিহ্নিত করা হয়েছে।`,
+      );
       await loadApplications();
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message || 'স্ট্যাটাস আপডেট ব্যর্থ হয়েছে।';
@@ -357,8 +304,24 @@ export default function PlatformOnboardingPage() {
     }
   };
 
-  const handleApproveGoLive = () => {
+  const handleApproveGoLive = async () => {
     if (!selectedTenant) return;
+
+    try {
+      await apiClient.post(
+        `/api/v1/platform/onboarding/tenants/${selectedTenant.tenantId}/go-live/approve`,
+        { notes: 'Approved by Platform Super Admin' },
+      );
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status && status >= 400 && status < 500) {
+        setNotification(
+          (err as { userMessage?: string })?.userMessage || 'গো-লাইভ অনুমোদন করতে সমস্যা হয়েছে।',
+        );
+        setIsGoLiveModalOpen(false);
+        return;
+      }
+    }
 
     setOnboardingTenants((prev) =>
       prev.map((t) => {
@@ -378,8 +341,24 @@ export default function PlatformOnboardingPage() {
     );
   };
 
-  const handleResetDemoTenant = () => {
+  const handleResetDemoTenant = async () => {
     if (!selectedDemo) return;
+
+    try {
+      await apiClient.post(
+        `/api/v1/platform/onboarding/tenants/${selectedDemo.tenantId}/demo/reset`,
+        {},
+      );
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status && status >= 400 && status < 500) {
+        setNotification(
+          (err as { userMessage?: string })?.userMessage || 'ডেমো রিসেট করতে সমস্যা হয়েছে।',
+        );
+        setIsDemoResetModalOpen(false);
+        return;
+      }
+    }
 
     setDemoTenants((prev) =>
       prev.map((d) => {
@@ -637,8 +616,11 @@ export default function PlatformOnboardingPage() {
               <span className="text-4xl block mb-2">📋</span>
               <h4 className="text-base font-bold text-slate-800">কোনো আবেদন পাওয়া যায়নি</h4>
               <p className="text-xs text-slate-500 mt-1">
-                পাবলিক পোর্টাল (<Link href="/apply" className="text-blue-600 underline font-semibold">/apply</Link>)
-                থেকে প্রতিষ্ঠান আবেদন করলে এখানে প্রদর্শিত হবে।
+                পাবলিক পোর্টাল (
+                <Link href="/apply" className="text-blue-600 underline font-semibold">
+                  /apply
+                </Link>
+                ) থেকে প্রতিষ্ঠান আবেদন করলে এখানে প্রদর্শিত হবে।
               </p>
             </div>
           ) : (
@@ -757,12 +739,16 @@ export default function PlatformOnboardingPage() {
                     <div className="p-4 bg-slate-50/70 rounded-2xl border border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                       <div>
                         <span className="text-slate-400 block text-[11px]">জেলা</span>
-                        <span className="font-bold text-slate-800">{app.district || 'উল্লেখ নেই'}</span>
+                        <span className="font-bold text-slate-800">
+                          {app.district || 'উল্লেখ নেই'}
+                        </span>
                       </div>
                       <div>
                         <span className="text-slate-400 block text-[11px]">শিক্ষার্থী সংখ্যা</span>
                         <span className="font-bold font-mono text-slate-800">
-                          {app.studentCountEstimate ? `${app.studentCountEstimate} জন` : 'নির্দিষ্ট নয়'}
+                          {app.studentCountEstimate
+                            ? `${app.studentCountEstimate} জন`
+                            : 'নির্দিষ্ট নয়'}
                         </span>
                       </div>
                       <div>
@@ -773,7 +759,9 @@ export default function PlatformOnboardingPage() {
                       </div>
                       <div>
                         <span className="text-slate-400 block text-[11px]">পছন্দের প্যাকেজ</span>
-                        <span className="font-bold text-blue-700 uppercase">{app.preferredPlan}</span>
+                        <span className="font-bold text-blue-700 uppercase">
+                          {app.preferredPlan}
+                        </span>
                       </div>
                     </div>
 
@@ -941,7 +929,9 @@ export default function PlatformOnboardingPage() {
             )}
 
             <div>
-              <label className="block text-slate-700 font-bold mb-1">বাতিলের কারণ (বাধ্যতামূলক)</label>
+              <label className="block text-slate-700 font-bold mb-1">
+                বাতিলের কারণ (বাধ্যতামূলক)
+              </label>
               <Textarea
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
@@ -989,11 +979,15 @@ export default function PlatformOnboardingPage() {
             ) : (
               <>
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2">
-                  <h5 className="font-bold text-slate-900 border-b pb-1.5">যোগাযোগ ও প্রতিষ্ঠান তথ্য</h5>
+                  <h5 className="font-bold text-slate-900 border-b pb-1.5">
+                    যোগাযোগ ও প্রতিষ্ঠান তথ্য
+                  </h5>
                   <div className="grid grid-cols-2 gap-2 text-slate-700">
                     <div>
                       <span className="text-slate-400 block text-[11px]">যোগাযোগকারী:</span>
-                      <span className="font-bold">{detailedApp.contactName} ({detailedApp.contactRole})</span>
+                      <span className="font-bold">
+                        {detailedApp.contactName} ({detailedApp.contactRole})
+                      </span>
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[11px]">ফোন নম্বর:</span>
@@ -1020,11 +1014,16 @@ export default function PlatformOnboardingPage() {
 
                 {/* Internal Notes Section */}
                 <div className="space-y-2">
-                  <h5 className="font-bold text-slate-900">অভ্যন্তরীণ নোটসমূহ ({detailedApp.notes?.length || 0})</h5>
+                  <h5 className="font-bold text-slate-900">
+                    অভ্যন্তরীণ নোটসমূহ ({detailedApp.notes?.length || 0})
+                  </h5>
                   {detailedApp.notes && detailedApp.notes.length > 0 ? (
                     <div className="space-y-2 max-h-40 overflow-y-auto">
                       {detailedApp.notes.map((note) => (
-                        <div key={note.id} className="p-3 bg-white rounded-xl border border-slate-200">
+                        <div
+                          key={note.id}
+                          className="p-3 bg-white rounded-xl border border-slate-200"
+                        >
                           <div className="flex justify-between text-[10px] text-slate-400 mb-1">
                             <span className="font-bold text-slate-700">{note.authorName}</span>
                             <span>{new Date(note.createdAt).toLocaleDateString('bn-BD')}</span>

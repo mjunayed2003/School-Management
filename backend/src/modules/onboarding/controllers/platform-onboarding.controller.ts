@@ -1,5 +1,17 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
+import { PlatformCorsGuard } from '../../platform/guards/platform-cors.guard.js';
+import { SuperAdminGuard } from '../../platform/guards/super-admin.guard.js';
 import { approveGoLiveSchema } from '../dto/checklist.dto.js';
 import {
   executeVerifiedDeletionSchema,
@@ -21,13 +33,26 @@ interface RequestWithPrincipal {
 }
 
 @Controller('platform/onboarding')
-@UseGuards(PlatformProvisionGuard)
+@UseGuards(PlatformCorsGuard, SuperAdminGuard, PlatformProvisionGuard)
 export class PlatformOnboardingController {
   constructor(
     private readonly wizardService: OnboardingWizardService,
     private readonly demoService: DemoTenantService,
     private readonly offboardingService: TenantOffboardingService,
   ) {}
+
+  @Get('tenants')
+  async listOnboardingTenants(@Req() req: RequestWithPrincipal, @Query('limit') limit?: string) {
+    return this.wizardService.listPlatformOnboardingChecklists(
+      req.user!.userId,
+      limit ? Number(limit) : undefined,
+    );
+  }
+
+  @Get('demos')
+  async listDemoTenants(@Req() req: RequestWithPrincipal, @Query('limit') limit?: string) {
+    return this.demoService.listDemoTenants(req.user!.userId, limit ? Number(limit) : undefined);
+  }
 
   @Post('tenants/provision')
   @RequirePlatformOnboardingPermission(ONBOARDING_PERMISSIONS.PROVISION)

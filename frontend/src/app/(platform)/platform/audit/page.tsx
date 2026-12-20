@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Select } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { apiClient } from '@/lib/api-client';
 
 export interface AuditRecord {
   id: string;
@@ -23,94 +24,67 @@ export interface AuditRecord {
   createdAt: string;
 }
 
-const SAMPLE_AUDIT_LOGS: AuditRecord[] = [
-  {
-    id: 'audit-001',
-    tenantId: 't-1001',
-    tenantName: 'ঢাকা আইডিয়াল মডেল স্কুল',
-    actorRole: 'SUPER_ADMIN',
-    actorId: 'super-admin-root',
-    action: 'IMPERSONATION_STARTED',
-    entityType: 'ImpersonationSession',
-    entityId: 'imp-8841-a201',
-    oldValues: null,
-    newValues: {
-      reason: 'গ্রেডিং কনফিগারেশন টিকিটের অনুসন্ধান',
-      durationMinutes: 15,
-      isReadOnly: true,
-    },
-    ipAddress: '103.205.180.12',
-    hash: 'a4b1c2d3e4f50123456789abcdef0123456789abcdef0123456789abcdef0123',
-    createdAt: '2026-11-18T09:30:15Z',
-  },
-  {
-    id: 'audit-002',
-    tenantId: 't-1002',
-    tenantName: 'দারুল উলুম কামিল মাদ্রাসা',
-    actorRole: 'SUPER_ADMIN',
-    actorId: 'super-admin-root',
-    action: 'FEATURE_FLAGS_UPDATED',
-    entityType: 'TenantFeatureFlags',
-    entityId: 't-1002',
-    oldValues: { biometric_attendance: false },
-    newValues: { biometric_attendance: true },
-    ipAddress: '103.205.180.12',
-    hash: 'b5c2d3e4f5a60123456789abcdef0123456789abcdef0123456789abcdef0124',
-    createdAt: '2026-11-18T08:15:20Z',
-  },
-  {
-    id: 'audit-003',
-    tenantId: 't-1004',
-    tenantName: 'উত্তরপাড়া মডেল কিন্ডারগার্টেন',
-    actorRole: 'SUPER_ADMIN',
-    actorId: 'super-admin-root',
-    action: 'TENANT_SUSPENDED',
-    entityType: 'Tenant',
-    entityId: 't-1004',
-    oldValues: { status: 'ACTIVE' },
-    newValues: { status: 'SUSPENDED', reason: 'সাবস্ক্রিপশন ফি অপরিশোধিত' },
-    ipAddress: '103.205.180.12',
-    hash: 'c6d3e4f5a6b70123456789abcdef0123456789abcdef0123456789abcdef0125',
-    createdAt: '2026-11-17T14:22:10Z',
-  },
-  {
-    id: 'audit-004',
-    tenantId: 't-1003',
-    tenantName: 'সরকারি পলিটেকনিক ইনস্টিটিউট',
-    actorRole: 'SUPER_ADMIN',
-    actorId: 'super-admin-root',
-    action: 'TENANT_PLAN_UPDATED',
-    entityType: 'Tenant',
-    entityId: 't-1003',
-    oldValues: { plan: 'STANDARD' },
-    newValues: { plan: 'PREMIUM', reason: 'শিক্ষার্থী সংখ্যা বৃদ্ধি' },
-    ipAddress: '103.205.180.12',
-    hash: 'd7e4f5a6b7c80123456789abcdef0123456789abcdef0123456789abcdef0126',
-    createdAt: '2026-11-16T11:05:40Z',
-  },
-  {
-    id: 'audit-005',
-    tenantId: 't-1001',
-    tenantName: 'ঢাকা আইডিয়াল মডেল স্কুল',
-    actorRole: 'SUPER_ADMIN',
-    actorId: 'super-admin-root',
-    action: 'IMPERSONATION_REVOKED',
-    entityType: 'ImpersonationSession',
-    entityId: 'imp-8841-a201',
-    oldValues: { isRevoked: false },
-    newValues: { isRevoked: true },
-    ipAddress: '103.205.180.12',
-    hash: 'e8f5a6b7c8d90123456789abcdef0123456789abcdef0123456789abcdef0127',
-    createdAt: '2026-11-18T09:45:00Z',
-  },
-];
-
 export default function PlatformAuditPage() {
-  const [data] = useState<AuditRecord[]>(SAMPLE_AUDIT_LOGS);
+  const [data, setData] = useState<AuditRecord[]>([]);
   const [actionFilter, setActionFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 10;
+
+  // Fetch live platform audit logs from backend
+  useEffect(() => {
+    let isMounted = true;
+    async function loadAuditLogs() {
+      try {
+        const params = new URLSearchParams({ limit: '100' });
+        if (actionFilter !== 'ALL') params.set('action', actionFilter);
+        const res = await apiClient.get<{
+          items?: Array<{
+            id: string;
+            tenantId: string;
+            tenant?: { name?: string; subdomain?: string } | null;
+            actorRole?: string | null;
+            userId?: string | null;
+            action: string;
+            entityType: string;
+            entityId?: string | null;
+            oldValues?: Record<string, unknown> | null;
+            newValues?: Record<string, unknown> | null;
+            ipAddress?: string | null;
+            entryHash?: string | null;
+            hash?: string | null;
+            createdAt: string;
+          }>;
+        }>(`/api/v1/platform/audit?${params.toString()}`, { skipAuthRefresh: true });
+
+        if (isMounted && Array.isArray(res?.items)) {
+          setData(
+            res.items.map((item) => ({
+              id: item.id,
+              tenantId: item.tenantId,
+              tenantName: item.tenant?.name || item.tenant?.subdomain || item.tenantId,
+              actorRole: item.actorRole || 'SYSTEM',
+              actorId: item.userId || 'system',
+              action: item.action,
+              entityType: item.entityType,
+              entityId: item.entityId || '—',
+              oldValues: item.oldValues ?? null,
+              newValues: item.newValues ?? null,
+              ipAddress: item.ipAddress || '—',
+              hash: item.entryHash || item.hash || '—',
+              createdAt: item.createdAt,
+            })),
+          );
+        }
+      } catch {
+        // Keep fallback only when offline/test without backend
+      }
+    }
+    void loadAuditLogs();
+    return () => {
+      isMounted = false;
+    };
+  }, [actionFilter]);
 
   // Selected Log for detail diff modal
   const [selectedRecord, setSelectedRecord] = useState<AuditRecord | null>(null);

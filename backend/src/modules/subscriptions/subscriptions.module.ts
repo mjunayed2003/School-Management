@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../core/database/database.module.js';
 import { AuditModule } from '../../core/audit/audit.module.js';
+import { PlatformModule } from '../platform/platform.module.js';
 import { SubscriptionEventBusService } from './events/subscription-event-bus.service.js';
 import { BillingLedgerService } from './services/billing-ledger.service.js';
 import { PlansService } from './services/plans.service.js';
@@ -16,7 +17,7 @@ import { BillingPermissionGuard } from './guards/billing-permission.guard.js';
 import { SuperAdminBillingGuard } from './guards/super-admin-billing.guard.js';
 
 @Module({
-  imports: [DatabaseModule, AuditModule],
+  imports: [DatabaseModule, AuditModule, PlatformModule],
   controllers: [PlatformSubscriptionsController, TenantBillingController],
   providers: [
     SubscriptionEventBusService,

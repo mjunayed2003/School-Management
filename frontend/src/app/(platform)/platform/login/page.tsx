@@ -50,13 +50,10 @@ export default function PlatformLoginPage() {
     setIsLoading(true);
 
     try {
-      console.log(
-        `[Platform Login] Dispatching API request to /api/auth/login for ${cleanIdentifier}...`,
-      );
       // Direct call to platform super admin login
       // Passes both email and identifier so backend loginSchema is fully satisfied
       const res = await apiClient.post<{ requireTwoFactor?: boolean }>(
-        '/api/auth/login',
+        '/api/v1/auth/login',
         {
           email: cleanIdentifier,
           identifier: cleanIdentifier,
@@ -73,8 +70,6 @@ export default function PlatformLoginPage() {
         setIsLoading(false);
         return;
       }
-
-      console.log('[Platform Login] API responded successfully!');
 
       // Set platform_token indicator cookie for middleware route protection (persistent session)
       if (typeof window !== 'undefined') {

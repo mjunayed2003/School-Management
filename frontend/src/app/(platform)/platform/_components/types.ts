@@ -22,11 +22,80 @@ export interface DisplayApplicationRow {
   statusColor: string;
 }
 
+export interface PlatformStatsSummary {
+  tenants: {
+    total: number;
+    active: number;
+    suspended: number;
+    pending: number;
+    byInstitutionType?: Record<string, number>;
+    byPlan?: Record<string, number>;
+  };
+  users: {
+    total: number;
+  };
+  revenue?: {
+    paidPoisha: number;
+    duePoisha: number;
+  };
+  applications?: {
+    total: number;
+    pending: number;
+  };
+  security?: {
+    activeImpersonationSessions: number;
+  };
+}
+
+export interface PlatformActivityItem {
+  id: string;
+  time: string;
+  actor: string;
+  action: string;
+  entityType: string;
+  color: string;
+}
+
 export interface PlatformOverviewInitialData {
   hydratedFromServer: boolean;
   totalInstitutionsCount: number | null;
   totalApplicationsCount: number | null;
   recentApplications: DisplayApplicationRow[] | null;
+  recentActivities?: PlatformActivityItem[] | null;
+  stats?: PlatformStatsSummary | null;
+}
+
+export function mapAuditLogsToActivities(
+  items: Array<{
+    id: string;
+    action: string;
+    entityType: string;
+    actorRole?: string | null;
+    tenant?: { name?: string | null } | null;
+    createdAt: string;
+  }>,
+): PlatformActivityItem[] {
+  return items.map((log) => {
+    const time = new Date(log.createdAt).toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Dhaka',
+    });
+    const tenantLabel = log.tenant?.name ? ` (${log.tenant.name})` : '';
+    let color = 'bg-blue-500';
+    if (log.action.includes('SUSPEND') || log.action.includes('REJECT')) color = 'bg-rose-500';
+    else if (log.action.includes('APPROV') || log.action.includes('CREAT'))
+      color = 'bg-emerald-500';
+    else if (log.action.includes('IMPERSONAT')) color = 'bg-amber-500';
+    return {
+      id: log.id,
+      time,
+      actor: log.actorRole || 'SUPER_ADMIN',
+      action: `${log.action}${tenantLabel}`,
+      entityType: log.entityType,
+      color,
+    };
+  });
 }
 
 export function mapApplicationsToDisplayRows(

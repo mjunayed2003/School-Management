@@ -1,5 +1,14 @@
 import { ForbiddenException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PlatformCorsGuard } from '../guards/platform-cors.guard.js';
+import { SuperAdminGuard } from '../guards/super-admin.guard.js';
+import { PlatformController } from '../controllers/platform.controller.js';
+import { PlatformSubscriptionsController } from '../../subscriptions/controllers/platform-subscriptions.controller.js';
+import { PlatformSupportController } from '../../support-tickets/controllers/platform-support.controller.js';
+import { PlatformOnboardingController } from '../../onboarding/controllers/platform-onboarding.controller.js';
+import { PlatformSmsTopupController } from '../../notifications/controllers/platform-sms-topup.controller.js';
+import { TenantApplicationsPlatformController } from '../../tenant-applications/controllers/tenant-applications-platform.controller.js';
 import { AccessService } from '../../../core/access/access.service.js';
 import { StudentAccessPolicy } from '../../../core/access/example/student-example.policy.js';
 import { StudentExampleService } from '../../../core/access/example/student-example.service.js';
@@ -8,13 +17,11 @@ import type {
   StudentScopeProvider,
 } from '../../../core/access/example/student-example.types.js';
 import { ConfigService } from '../../../core/config/config.service.js';
-import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { TenantAuthGuard } from '../../../core/tenancy/tenant-auth.guard.js';
 import { AuthController } from '../../auth/auth.controller.js';
 import { AuthService } from '../../auth/auth.service.js';
 import { TokenService } from '../../auth/token.service.js';
 import { TenantsController } from '../../tenants/controllers/tenants.controller.js';
-import { TenantsService } from '../../tenants/services/tenants.service.js';
 
 describe('RBAC, Access Policies & Platform Adversarial Security Review', () => {
   let tokenService: TokenService;
@@ -369,6 +376,25 @@ describe('RBAC, Access Policies & Platform Adversarial Security Review', () => {
       const branding = await tenantsController.getTenantBySubdomain('dhaka-ideal');
       expect(branding.subdomain).toBe('dhaka-ideal');
       expect((branding as any).sensitiveInternalAuditKey).toBeUndefined();
+    });
+  });
+
+  describe('4. Super Admin Platform Controller Guard-Chain Enforcement', () => {
+    it('enforces PlatformCorsGuard and SuperAdminGuard on every platform controller', () => {
+      const platformControllers = [
+        PlatformController,
+        PlatformSubscriptionsController,
+        PlatformSupportController,
+        PlatformOnboardingController,
+        PlatformSmsTopupController,
+        TenantApplicationsPlatformController,
+      ];
+
+      for (const Ctrl of platformControllers) {
+        const guards = (Reflect.getMetadata(GUARDS_METADATA, Ctrl) as unknown[]) ?? [];
+        expect(guards, `${Ctrl.name} must enforce PlatformCorsGuard`).toContain(PlatformCorsGuard);
+        expect(guards, `${Ctrl.name} must enforce SuperAdminGuard`).toContain(SuperAdminGuard);
+      }
     });
   });
 });

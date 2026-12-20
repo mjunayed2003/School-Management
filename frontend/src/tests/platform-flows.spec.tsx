@@ -7,6 +7,8 @@ import { PlatformLayoutInner } from '../components/platform/platform-layout-inne
 import PlatformTenantsPage from '../app/(platform)/platform/tenants/page';
 import PlatformLoginPage from '../app/(platform)/platform/login/page';
 import { apiClient } from '../lib/api-client';
+import { middleware } from '../middleware';
+import { NextRequest } from 'next/server';
 
 // Mock next/navigation
 const mockPush = vi.fn();
@@ -265,7 +267,26 @@ describe('Platform Route Group Security & Flows', () => {
 
   describe('4. Impersonation Mandatory Reason Validation', () => {
     it('requires minimum 5 characters reason before starting impersonation', async () => {
-      vi.spyOn(apiClient, 'post').mockResolvedValue({});
+      vi.spyOn(apiClient, 'get').mockResolvedValue({
+        items: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            nameBn: 'ঢাকা আইডিয়াল মডেল স্কুল',
+            nameEn: 'Dhaka Ideal Model School',
+            institutionType: 'SCHOOL',
+            plan: 'PREMIUM',
+            subdomain: 'dhaka-ideal',
+            status: 'ACTIVE',
+            createdAt: '2026-01-10T10:00:00Z',
+            _count: { users: 42 },
+          },
+        ],
+        pagination: { total: 1 },
+      });
+      vi.spyOn(apiClient, 'post').mockResolvedValue({
+        impersonationSessionId: 'imp-live-1',
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      });
 
       render(
         <PlatformProvider>
@@ -274,8 +295,8 @@ describe('Platform Route Group Security & Flows', () => {
         </PlatformProvider>,
       );
 
-      // Find impersonate button for first tenant
-      const impBtn = screen.getByTestId('impersonate-btn-dhaka-ideal');
+      // Find impersonate button for tenant loaded from API
+      const impBtn = await screen.findByTestId('impersonate-btn-dhaka-ideal');
       fireEvent.click(impBtn);
 
       // Impersonation modal opens
@@ -333,6 +354,42 @@ describe('Platform Route Group Security & Flows', () => {
       // Never reveal which specific factor failed
       expect(errorMsg.textContent).not.toContain('password');
       expect(errorMsg.textContent).not.toContain('email not found');
+    });
+  });
+
+  describe('6. Super Admin Audit Regression Tests (Middleware Session Expiry & Dynamic Header)', () => {
+    it('does not redirect-loop on /platform/login?session_expired=1 when stale platform cookies exist', () => {
+      const req = new NextRequest(
+        'http://localhost:3000/platform/login?returnUrl=%2Fplatform&session_expired=1',
+        {
+          headers: {
+            host: 'localhost:3000',
+            cookie:
+              'platform_token=verified_super_admin; sc_plat_access_token=expired.jwt.token; auth_role=SUPER_ADMIN',
+          },
+        },
+      );
+
+      const res = middleware(req);
+      // Must NOT redirect back to /platform (status 307/302)
+      expect(res.status).toBe(200);
+      const setCookieHeader = res.headers.get('set-cookie') || '';
+      expect(setCookieHeader).toContain('sc_plat_access_token=;');
+      expect(setCookieHeader).toContain('platform_token=;');
+    });
+
+    it('renders route-specific title in PlatformLayoutInner header instead of hardcoded Dashboard', () => {
+      mockPathname = '/platform/tenants';
+      render(
+        <PlatformProvider>
+          <PlatformLayoutInner countsHydratedFromServer={true}>
+            <div>Tenants Body</div>
+          </PlatformLayoutInner>
+        </PlatformProvider>,
+      );
+
+      const heading = screen.getByRole('heading', { level: 1 });
+      expect(heading.textContent).toBe('শিক্ষাপ্রতিষ্ঠান (Tenants)');
     });
   });
 });

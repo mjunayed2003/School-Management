@@ -12,6 +12,8 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { PlatformCorsGuard } from '../../platform/guards/platform-cors.guard.js';
+import { SuperAdminGuard } from '../../platform/guards/super-admin.guard.js';
 import { PlatformSupportGuard } from '../guards/platform-support.guard.js';
 import { PlatformSupportService } from '../services/platform-support.service.js';
 import { SupportSlaService } from '../services/support-sla.service.js';
@@ -24,7 +26,7 @@ import type { RequestWithPrincipal } from '../support-tickets.types.js';
 import type { TicketCategory, TicketPriority, TicketStatus } from '@prisma/client';
 
 @Controller('platform/support')
-@UseGuards(PlatformSupportGuard)
+@UseGuards(PlatformCorsGuard, SuperAdminGuard, PlatformSupportGuard)
 export class PlatformSupportController {
   constructor(
     private readonly platformSupportService: PlatformSupportService,

@@ -186,7 +186,30 @@ export function middleware(request: NextRequest) {
   }
 
   // Platform route checks (isolated console)
+  const isSessionExpired = request.nextUrl.searchParams.has('session_expired');
+
   if (isPlatformLogin) {
+    if (isSessionExpired) {
+      const requestHeaders = new Headers(request.headers);
+      requestHeaders.set('x-nonce', nonce);
+      requestHeaders.set('Content-Security-Policy', securityHeaders['Content-Security-Policy']);
+      requestHeaders.set('x-host-type', hostInfo.hostType);
+      requestHeaders.set('x-tenant-host', rawHost);
+      const res = NextResponse.next({
+        request: { headers: requestHeaders },
+      });
+      res.cookies.delete('sc_plat_access_token');
+      res.cookies.delete('sc_plat_refresh_token');
+      res.cookies.delete('platform_token');
+      res.cookies.delete('access_token');
+      res.cookies.delete('accessToken');
+      res.cookies.delete('refresh_token');
+      res.cookies.delete('refreshToken');
+      res.cookies.delete('auth_role');
+      res.cookies.delete('session_id');
+      res.cookies.delete('sessionId');
+      return applyHeaders(res);
+    }
     if (isPlatformAuthenticated) {
       return applyHeaders(NextResponse.redirect(new URL('/platform', request.url)));
     }
@@ -220,7 +243,6 @@ export function middleware(request: NextRequest) {
   }
 
   // If session expired flag is present on auth pages, clear stale cookies and allow login page display
-  const isSessionExpired = request.nextUrl.searchParams.has('session_expired');
   if (isAuthRoute && isSessionExpired) {
     const res = NextResponse.next({
       request: {
@@ -231,6 +253,8 @@ export function middleware(request: NextRequest) {
     res.cookies.delete('accessToken');
     res.cookies.delete('refresh_token');
     res.cookies.delete('refreshToken');
+    res.cookies.delete('sc_plat_access_token');
+    res.cookies.delete('sc_plat_refresh_token');
     res.cookies.delete('auth_role');
     res.cookies.delete('platform_token');
     res.cookies.delete('session_id');

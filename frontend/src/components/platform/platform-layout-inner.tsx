@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { usePlatformAuth } from '@/lib/platform/platform-context';
 import { ImpersonationBanner } from '@/components/platform/impersonation-banner';
 import { Button } from '@/components/ui/button';
@@ -22,13 +22,30 @@ export function PlatformLayoutInner({
   countsHydratedFromServer = false,
 }: PlatformLayoutInnerProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, isForbidden, remainingInactivityMs, enableInactivityTimeout, logout } =
     usePlatformAuth();
+  const [headerSearch, setHeaderSearch] = useState('');
+
+  const pageTitleMap: Record<string, string> = {
+    '/platform': 'Dashboard',
+    '/platform/tenants': 'শিক্ষাপ্রতিষ্ঠান (Tenants)',
+    '/platform/onboarding': 'আবেদন ও অনবোর্ডিং',
+    '/platform/subscriptions': 'সাবস্ক্রিপশন ও বিলিং',
+    '/platform/invoices': 'ইনভয়েস অনুমোদন',
+    '/platform/sms-topups': 'SMS টপ-আপ অনুমোদন',
+    '/platform/support': 'সাপোর্ট কিউ (SLA)',
+    '/platform/plans': 'প্ল্যান ও প্যাকেজ',
+    '/platform/usage': 'ব্যবহার ও মেট্রিক্স',
+    '/platform/audit': 'প্ল্যাটফর্ম অডিট লগ',
+  };
+  const currentPageTitle = pageTitleMap[pathname] || 'Dashboard';
 
   const [pendingAppsCount, setPendingAppsCount] = useState<number | null>(initialPendingAppsCount);
   const [pendingSmsTopupsCount, setPendingSmsTopupsCount] = useState<number | null>(
     initialPendingSmsTopupsCount,
   );
+  const totalPendingAlerts = (pendingAppsCount ?? 0) + (pendingSmsTopupsCount ?? 0);
 
   const fetchPendingCounts = useCallback(async (bustCache = false) => {
     try {
@@ -435,7 +452,7 @@ export function PlatformLayoutInner({
             <div>
               <div className="flex items-center space-x-2">
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  Dashboard
+                  {currentPageTitle}
                 </h1>
                 <span className="text-[10px] text-blue-600 bg-blue-50 border border-blue-100 font-bold px-2 py-0.5 rounded-full">
                   সুপার অ্যাডমিন
@@ -449,7 +466,16 @@ export function PlatformLayoutInner({
             {/* Right Controls: Search, Notifications, Avatar */}
             <div className="flex items-center space-x-4 rtl:space-x-reverse">
               {/* Rounded Search Bar */}
-              <div className="hidden sm:flex items-center relative">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const q = headerSearch.trim();
+                  router.push(
+                    q ? `/platform/tenants?search=${encodeURIComponent(q)}` : '/platform/tenants',
+                  );
+                }}
+                className="hidden sm:flex items-center relative"
+              >
                 <svg
                   className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"
                   viewBox="0 0 24 24"
@@ -462,17 +488,19 @@ export function PlatformLayoutInner({
                 </svg>
                 <input
                   type="text"
-                  placeholder="Search something..."
+                  value={headerSearch}
+                  onChange={(e) => setHeaderSearch(e.target.value)}
+                  placeholder="প্রতিষ্ঠান খুঁজুন..."
                   className="bg-[#f8fafd] border border-slate-200/80 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all w-56"
                 />
-              </div>
+              </form>
 
-              {/* Action Buttons: Message, Notification */}
+              {/* Action Buttons: Support Messages, Pending Notifications */}
               <div className="flex items-center space-x-2 rtl:space-x-reverse">
-                <button
-                  type="button"
+                <Link
+                  href="/platform/support"
                   className="w-9 h-9 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/60 flex items-center justify-center text-slate-500 transition-colors"
-                  title="Messages"
+                  title="সাপোর্ট কিউ (Support)"
                 >
                   <svg
                     className="w-4 h-4"
@@ -484,11 +512,15 @@ export function PlatformLayoutInner({
                     <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
                     <polyline points="22,6 12,13 2,6" />
                   </svg>
-                </button>
-                <button
-                  type="button"
+                </Link>
+                <Link
+                  href={
+                    (pendingSmsTopupsCount ?? 0) > 0 && (pendingAppsCount ?? 0) === 0
+                      ? '/platform/sms-topups'
+                      : '/platform/onboarding?tab=applications'
+                  }
                   className="w-9 h-9 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/60 flex items-center justify-center text-slate-500 relative transition-colors"
-                  title="Notifications"
+                  title="পেন্ডিং আবেদন ও টপ-আপ নোটিফিকেশন"
                 >
                   <svg
                     className="w-4 h-4"
@@ -500,8 +532,10 @@ export function PlatformLayoutInner({
                     <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                     <path d="M13.73 21a2 2 0 0 1-3.46 0" />
                   </svg>
-                  <span className="w-2 h-2 rounded-full bg-blue-600 absolute top-2 right-2 ring-2 ring-white" />
-                </button>
+                  {totalPendingAlerts > 0 && (
+                    <span className="w-2 h-2 rounded-full bg-blue-600 absolute top-2 right-2 ring-2 ring-white" />
+                  )}
+                </Link>
               </div>
 
               {/* User Profile Chip */}

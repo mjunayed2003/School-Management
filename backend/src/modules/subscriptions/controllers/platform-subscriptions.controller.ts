@@ -6,10 +6,13 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import type { RequestWithPrincipal } from '../subscriptions.types.js';
+import { PlatformCorsGuard } from '../../platform/guards/platform-cors.guard.js';
+import { SuperAdminGuard } from '../../platform/guards/super-admin.guard.js';
 import { SuperAdminBillingGuard } from '../guards/super-admin-billing.guard.js';
 import { PlansService } from '../services/plans.service.js';
 import { TenantSubscriptionsService } from '../services/tenant-subscriptions.service.js';
@@ -23,7 +26,7 @@ import { approvePaymentSchema, rejectPaymentSchema } from '../dto/payment.dto.js
 import { approveRefundSchema, rejectRefundSchema } from '../dto/refund.dto.js';
 
 @Controller('platform/subscriptions')
-@UseGuards(SuperAdminBillingGuard)
+@UseGuards(PlatformCorsGuard, SuperAdminGuard, SuperAdminBillingGuard)
 export class PlatformSubscriptionsController {
   constructor(
     @Inject(PlansService)
@@ -78,6 +81,20 @@ export class PlatformSubscriptionsController {
       validated.extensionDays,
       req.user?.userId ?? 'super-admin',
     );
+  }
+
+  @Get('invoices')
+  async listPlatformInvoices(
+    @Req() req: RequestWithPrincipal,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.invoiceGeneratorService.listPlatformInvoices(req.user?.userId ?? 'super-admin', {
+      status,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 
   @Post('invoices/generate-batch')

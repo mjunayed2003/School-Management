@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { DataTable, type Column } from '@/components/ui/data-table';
 import { Select } from '@/components/ui/select';
+import { apiClient } from '@/lib/api-client';
 import { getTenantBaseDomain } from '@/lib/host-config';
 
 interface TenantUsageRow {
@@ -18,50 +19,50 @@ interface TenantUsageRow {
   storageLimitMb: number;
 }
 
-const SAMPLE_USAGE: TenantUsageRow[] = [
-  {
-    id: 't-1001',
-    nameBn: 'ঢাকা আইডিয়াল মডেল স্কুল',
-    subdomain: 'dhaka-ideal',
-    studentsCount: 1250,
-    teachersCount: 65,
-    smsSent: 8200,
-    smsQuota: 10000,
-    paymentVolumePoisha: 650000000n, // 6,500,000.00 BDT
-    storageMb: 14200,
-    storageLimitMb: 50000,
-  },
-  {
-    id: 't-1002',
-    nameBn: 'দারুল উলুম কামিল মাদ্রাসা',
-    subdomain: 'darul-uloom',
-    studentsCount: 840,
-    teachersCount: 42,
-    smsSent: 3400,
-    smsQuota: 5000,
-    paymentVolumePoisha: 280000000n, // 2,800,000.00 BDT
-    storageMb: 8500,
-    storageLimitMb: 25000,
-  },
-  {
-    id: 't-1003',
-    nameBn: 'সরকারি পলিটেকনিক ইনস্টিটিউট',
-    subdomain: 'dhaka-poly',
-    studentsCount: 2100,
-    teachersCount: 95,
-    smsSent: 15400,
-    smsQuota: 20000,
-    paymentVolumePoisha: 520000000n, // 5,200,000.00 BDT
-    storageMb: 32000,
-    storageLimitMb: 100000,
-  },
-];
-
 export default function PlatformUsagePage() {
-  const [data] = useState<TenantUsageRow[]>(SAMPLE_USAGE);
+  const [data, setData] = useState<TenantUsageRow[]>([]);
   const [period, setPeriod] = useState('CURRENT_MONTH');
   const [page, setPage] = useState(1);
   const pageSize = 10;
+
+  useEffect(() => {
+    let isMounted = true;
+    async function loadUsage() {
+      try {
+        const res = await apiClient.get<{
+          items?: Array<{
+            id: string;
+            nameBn: string;
+            subdomain: string;
+            studentsCount: number;
+            teachersCount: number;
+            smsSent: number;
+            smsQuota: number;
+            paymentVolumePoisha: string | number;
+            storageMb: number;
+            storageLimitMb: number;
+          }>;
+        }>(`/api/v1/platform/usage?period=${encodeURIComponent(period)}&limit=100`, {
+          skipAuthRefresh: true,
+        });
+
+        if (isMounted && Array.isArray(res?.items)) {
+          setData(
+            res.items.map((item) => ({
+              ...item,
+              paymentVolumePoisha: BigInt(item.paymentVolumePoisha || 0),
+            })),
+          );
+        }
+      } catch {
+        // Keep fallback only when offline/test without backend
+      }
+    }
+    void loadUsage();
+    return () => {
+      isMounted = false;
+    };
+  }, [period]);
 
   // Aggregate stats
   const totalStudents = data.reduce((acc, row) => acc + row.studentsCount, 0);

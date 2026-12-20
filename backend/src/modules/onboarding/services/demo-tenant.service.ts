@@ -191,4 +191,45 @@ export class DemoTenantService {
       };
     });
   }
+
+  /**
+   * Lists all isolated demo sandbox tenants for Super Admin console.
+   */
+  async listDemoTenants(actorId: string, limit = 50) {
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+
+    return this.tenantDb.runPlatform(
+      { reason: 'Platform: List isolated demo sandbox tenants', actorId },
+      async (tx) => {
+        const demos = await tx.tenant.findMany({
+          where: { isDemo: true, deletedAt: null },
+          take: safeLimit,
+          orderBy: { updatedAt: 'desc' },
+          select: {
+            id: true,
+            name: true,
+            nameBn: true,
+            subdomain: true,
+            institutionType: true,
+            updatedAt: true,
+            _count: {
+              select: {
+                students: true,
+              },
+            },
+          },
+        });
+
+        return demos.map((d) => ({
+          tenantId: d.id,
+          nameBn: d.nameBn || d.name,
+          subdomain: d.subdomain,
+          type: d.institutionType,
+          lastResetAt: d.updatedAt.toISOString(),
+          studentsCount: d._count.students,
+          isIsolatedSandbox: true,
+        }));
+      },
+    );
+  }
 }

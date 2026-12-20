@@ -34,7 +34,7 @@ interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
 }
 
-@Controller(['platform/applications', 'api/v1/platform/applications'])
+@Controller('platform/applications')
 @UseGuards(PlatformCorsGuard, SuperAdminGuard, ApplicationPermissionsGuard)
 export class TenantApplicationsPlatformController {
   constructor(

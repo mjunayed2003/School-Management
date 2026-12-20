@@ -1,12 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-  Optional,
-} from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   PlatformInvoiceLineType,
@@ -137,8 +129,7 @@ export class InvoiceGeneratorService {
     issueDate: Date,
   ): Promise<string> {
     const yearMonth =
-      issueDate.getUTCFullYear().toString() +
-      String(issueDate.getUTCMonth() + 1).padStart(2, '0');
+      issueDate.getUTCFullYear().toString() + String(issueDate.getUTCMonth() + 1).padStart(2, '0');
 
     // Atomic increment using raw query on sequence table
     const result = await tx.$queryRaw<{ last_sequence: number }[]>`
@@ -264,7 +255,8 @@ export class InvoiceGeneratorService {
 
         // Base plan line
         const tierName = planVersion.plan.name;
-        const cycleText = subscription.billingCycle === SubscriptionBillingCycle.ANNUAL ? 'Annual' : 'Monthly';
+        const cycleText =
+          subscription.billingCycle === SubscriptionBillingCycle.ANNUAL ? 'Annual' : 'Monthly';
         lineDrafts.push({
           description: `${tierName} Plan (${cycleText}) - ${calc.studentCount} active students (Min: ৳${(calc.minimumMonthlyFeePoisha / 100).toFixed(0)})`,
           descriptionBn: `${planVersion.plan.nameBn} প্ল্যান (${cycleText === 'Annual' ? 'বার্ষিক' : 'মাসিক'}) - ${calc.studentCount} সক্রিয় শিক্ষার্থী`,
@@ -352,8 +344,12 @@ export class InvoiceGeneratorService {
             },
             include: { lines: true },
           });
-        } catch (err: any) {
-          if (err?.code === 'P2002') {
+        } catch (err: unknown) {
+          if (
+            typeof err === 'object' &&
+            err !== null &&
+            (err as { code?: string }).code === 'P2002'
+          ) {
             // Concurrent execution created invoice for this period; recover existing invoice idempotently
             const conflictInvoice = await tx.platformInvoice.findUnique({
               where: {
@@ -457,7 +453,11 @@ export class InvoiceGeneratorService {
     periodStart: Date,
     periodEnd: Date,
     actorId = 'system-batch-worker',
-  ): Promise<{ processed: number; generated: number; errors: { tenantId: string; error: string }[] }> {
+  ): Promise<{
+    processed: number;
+    generated: number;
+    errors: { tenantId: string; error: string }[];
+  }> {
     const subscriptions = await this.tenantDb.runPlatform(
       { reason: 'Fetch active subscriptions for invoice batch', actorId },
       async (tx) => {
@@ -550,5 +550,59 @@ export class InvoiceGeneratorService {
         take: limit,
       });
     });
+  }
+
+  /**
+   * Lists all platform invoices across tenants (with payments and tenant info) for super admin review.
+   */
+  async listPlatformInvoices(
+    actorId: string,
+    query?: { status?: string | undefined; page?: number | undefined; limit?: number | undefined },
+  ) {
+    const page = Math.max(1, Number(query?.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query?.limit) || 50));
+    const skip = (page - 1) * limit;
+
+    return this.tenantDb.runPlatform(
+      { reason: 'Platform: List all platform invoices', actorId },
+      async (tx) => {
+        const where: Prisma.PlatformInvoiceWhereInput = query?.status
+          ? { status: query.status as PlatformInvoiceStatus }
+          : {};
+
+        const [total, items] = await Promise.all([
+          tx.platformInvoice.count({ where }),
+          tx.platformInvoice.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: { issueDate: 'desc' },
+            include: {
+              tenant: {
+                select: {
+                  id: true,
+                  name: true,
+                  nameBn: true,
+                  subdomain: true,
+                },
+              },
+              payments: {
+                orderBy: { createdAt: 'desc' },
+              },
+            },
+          }),
+        ]);
+
+        return {
+          items,
+          pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit),
+          },
+        };
+      },
+    );
   }
 }

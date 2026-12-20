@@ -29,7 +29,6 @@ import {
   type UpdateTenantPlanAndTypeDto,
   updateTenantPlanAndTypeSchema,
   reviewPlanRequestSchema,
-  type ReviewPlanRequestDto,
 } from '../dto/platform.dto.js';
 import { PlatformCorsGuard } from '../guards/platform-cors.guard.js';
 import { SuperAdminGuard } from '../guards/super-admin.guard.js';
@@ -163,6 +162,22 @@ export class PlatformController {
     return this.platformService.getPlatformStats(actorId, ipAddress);
   }
 
+  @Get('usage')
+  @RateLimit({ max: 30, ttlMs: 60000 })
+  async getPlatformUsage(
+    @Req() req: RequestWithPrincipal,
+    @Query('period') period?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    const actorId = req.user!.userId;
+    return this.platformService.getPlatformUsage(actorId, {
+      period,
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+    });
+  }
+
   @Post('impersonate')
   @RateLimit({ max: 10, ttlMs: 60000 })
   @HttpCode(HttpStatus.OK)
@@ -262,12 +277,6 @@ export class PlatformController {
     const actorId = req.user!.userId;
     const validated = reviewPlanRequestSchema.safeParse(body);
     const reviewNote = validated.success ? validated.data.reviewNote : undefined;
-    return this.platformService.rejectPlanUpgradeRequest(
-      actorId,
-      ipAddress,
-      requestId,
-      reviewNote,
-    );
+    return this.platformService.rejectPlanUpgradeRequest(actorId, ipAddress, requestId, reviewNote);
   }
 }
-

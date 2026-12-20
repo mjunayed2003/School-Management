@@ -641,4 +641,62 @@ export class OnboardingWizardService {
       },
     );
   }
+
+  /**
+   * Lists onboarding checklists across all tenants for the Super Admin console.
+   */
+  async listPlatformOnboardingChecklists(actorId: string, limit = 50) {
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 50));
+
+    return this.tenantDb.runPlatform(
+      { reason: 'Platform: List tenant onboarding checklists', actorId },
+      async (tx) => {
+        const checklists = await tx.tenantOnboardingChecklist.findMany({
+          take: safeLimit,
+          orderBy: { updatedAt: 'desc' },
+          include: {
+            tenant: {
+              select: {
+                id: true,
+                name: true,
+                nameBn: true,
+                subdomain: true,
+                institutionType: true,
+                status: true,
+                isDemo: true,
+              },
+            },
+          },
+        });
+
+        return checklists
+          .filter((c) => c.tenant && !c.tenant.isDemo)
+          .map((c) => {
+            const completed = Array.isArray(c.completedSteps) ? (c.completedSteps as string[]) : [];
+            const progressPercent = Math.round((completed.length / STEP_ORDER.length) * 100);
+            return {
+              tenantId: c.tenantId,
+              nameBn: c.tenant.nameBn || c.tenant.name,
+              subdomain: c.tenant.subdomain,
+              institutionType: c.tenant.institutionType,
+              progressPercent,
+              currentStep: c.currentStep,
+              stepsCompleted: {
+                branding: completed.includes(OnboardingStep.BRANDING),
+                academicTemplate: completed.includes(OnboardingStep.ACADEMIC_TEMPLATE),
+                gradingPolicy: completed.includes(OnboardingStep.GRADING_SYSTEM),
+                feeStructure: completed.includes(OnboardingStep.FEE_STRUCTURE),
+                dataImport: completed.includes(OnboardingStep.DATA_IMPORT),
+                smsWallet: completed.includes(OnboardingStep.SMS_WALLET),
+                testNotification: completed.includes(OnboardingStep.TEST_NOTIFICATION),
+                goLiveReview: completed.includes(OnboardingStep.GO_LIVE_REVIEW),
+              },
+              goLiveRequested:
+                c.status === OnboardingStatus.PENDING_APPROVAL || Boolean(c.submittedForReviewAt),
+              goLiveApproved: c.status === OnboardingStatus.APPROVED,
+            };
+          });
+      },
+    );
+  }
 }

@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { apiClient } from '@/lib/api-client';
 
 export interface PlanVersionRow {
   id: string;
+  planId?: string | undefined;
   planCode: string;
   nameBn: string;
   versionNumber: number;
@@ -34,106 +36,79 @@ const AVAILABLE_MODULES = [
   { id: 'api_access', label: 'ডেডিকেটেড ওয়েবহুক ও এপিআই' },
 ];
 
-const INITIAL_PLANS: PlanVersionRow[] = [
-  {
-    id: 'pv-basic-1',
-    planCode: 'BASIC',
-    nameBn: 'বেসিক প্ল্যান (Basic)',
-    versionNumber: 1,
-    effectiveFrom: '2025-01-01T00:00:00Z',
-    perStudentMonthlyPoisha: 1500, // 15.00 BDT
-    minMonthlyFeePoisha: 200000, // 2,000.00 BDT
-    annualDiscountPercent: 10,
-    setupFeePoisha: 500000,
-    trialDays: 14,
-    isCurrent: false,
-    grandfatheredTenantsCount: 3,
-    includedModules: ['attendance', 'fee_management', 'sms_push'],
-  },
-  {
-    id: 'pv-basic-2',
-    planCode: 'BASIC',
-    nameBn: 'বেসিক প্ল্যান (Basic)',
-    versionNumber: 2,
-    effectiveFrom: '2026-01-01T00:00:00Z',
-    perStudentMonthlyPoisha: 2000, // 20.00 BDT
-    minMonthlyFeePoisha: 300000, // 3,000.00 BDT
-    annualDiscountPercent: 12,
-    setupFeePoisha: 500000,
-    trialDays: 14,
-    isCurrent: true,
-    grandfatheredTenantsCount: 0,
-    includedModules: ['attendance', 'fee_management', 'grading', 'sms_push'],
-  },
-  {
-    id: 'pv-standard-1',
-    planCode: 'STANDARD',
-    nameBn: 'স্ট্যান্ডার্ড প্ল্যান (Standard)',
-    versionNumber: 1,
-    effectiveFrom: '2025-06-01T00:00:00Z',
-    perStudentMonthlyPoisha: 2500, // 25.00 BDT
-    minMonthlyFeePoisha: 500000, // 5,000.00 BDT
-    annualDiscountPercent: 15,
-    setupFeePoisha: 1000000,
-    trialDays: 14,
-    isCurrent: false,
-    grandfatheredTenantsCount: 5,
-    includedModules: [
-      'attendance',
-      'fee_management',
-      'grading',
-      'sms_push',
-      'library',
-      'madrasa_arabic',
-    ],
-  },
-  {
-    id: 'pv-standard-2',
-    planCode: 'STANDARD',
-    nameBn: 'স্ট্যান্ডার্ড প্ল্যান (Standard)',
-    versionNumber: 2,
-    effectiveFrom: '2026-03-01T00:00:00Z',
-    perStudentMonthlyPoisha: 3000, // 30.00 BDT
-    minMonthlyFeePoisha: 600000, // 6,000.00 BDT
-    annualDiscountPercent: 15,
-    setupFeePoisha: 1000000,
-    trialDays: 14,
-    isCurrent: true,
-    grandfatheredTenantsCount: 0,
-    includedModules: [
-      'attendance',
-      'fee_management',
-      'grading',
-      'sms_push',
-      'library',
-      'madrasa_arabic',
-      'polytechnic_semesters',
-    ],
-  },
-  {
-    id: 'pv-premium-1',
-    planCode: 'PREMIUM',
-    nameBn: 'প্রিমিয়াম এন্টারপ্রাইজ (Premium)',
-    versionNumber: 1,
-    effectiveFrom: '2025-01-01T00:00:00Z',
-    perStudentMonthlyPoisha: 4000, // 40.00 BDT
-    minMonthlyFeePoisha: 1200000, // 12,000.00 BDT
-    annualDiscountPercent: 20,
-    setupFeePoisha: 2500000,
-    trialDays: 30,
-    isCurrent: true,
-    grandfatheredTenantsCount: 0,
-    includedModules: AVAILABLE_MODULES.map((m) => m.id),
-  },
-];
-
 export default function PlatformPlansPage() {
-  const [plans, setPlans] = useState<PlanVersionRow[]>(INITIAL_PLANS);
+  const [plans, setPlans] = useState<PlanVersionRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedPlanCode, setSelectedPlanCode] = useState<'BASIC' | 'STANDARD' | 'PREMIUM'>(
     'STANDARD',
   );
   const [activeTab, setActiveTab] = useState<'editor' | 'history'>('editor');
   const [notificationMsg, setNotificationMsg] = useState<string | null>(null);
+
+  // Load live plans & immutable versions from backend
+  useEffect(() => {
+    let isMounted = true;
+    async function loadPlans() {
+      setIsLoading(true);
+      try {
+        const res = await apiClient.get<
+          Array<{
+            id: string;
+            tier: string;
+            name: string;
+            nameBn?: string;
+            versions?: Array<{
+              id: string;
+              version: number;
+              effectiveFrom: string;
+              effectiveTo?: string | null;
+              perStudentMonthlyPoisha: number;
+              minimumMonthlyFeePoisha: number;
+              annualDiscountBasisPoints?: number;
+              oneTimeSetupFeePoisha?: number;
+              trialPeriodDays?: number;
+              includedModules?: unknown;
+            }>;
+          }>
+        >('/api/v1/platform/subscriptions/plans', { skipAuthRefresh: true });
+
+        if (isMounted && Array.isArray(res)) {
+          const rows: PlanVersionRow[] = [];
+          for (const plan of res) {
+            const versions = plan.versions ?? [];
+            versions.forEach((v, idx) => {
+              const mods = Array.isArray(v.includedModules) ? (v.includedModules as string[]) : [];
+              rows.push({
+                id: v.id,
+                planId: plan.id,
+                planCode: plan.tier,
+                nameBn: plan.nameBn || plan.name,
+                versionNumber: v.version,
+                effectiveFrom: v.effectiveFrom,
+                perStudentMonthlyPoisha: v.perStudentMonthlyPoisha,
+                minMonthlyFeePoisha: v.minimumMonthlyFeePoisha,
+                annualDiscountPercent: Math.round((v.annualDiscountBasisPoints ?? 0) / 100),
+                setupFeePoisha: v.oneTimeSetupFeePoisha ?? 0,
+                trialDays: v.trialPeriodDays ?? 14,
+                isCurrent: idx === 0 && !v.effectiveTo,
+                grandfatheredTenantsCount: 0,
+                includedModules: mods,
+              });
+            });
+          }
+          setPlans(rows);
+        }
+      } catch {
+        if (isMounted) setPlans([]);
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+    void loadPlans();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // New Version Modal State
   const [isVersionModalOpen, setIsVersionModalOpen] = useState(false);
@@ -145,10 +120,10 @@ export default function PlatformPlansPage() {
   const [newTrialDays, setNewTrialDays] = useState('14');
   const [selectedModules, setSelectedModules] = useState<string[]>([]);
 
-  const currentPlanVersion = useMemo(() => {
+  const currentPlanVersion = useMemo<PlanVersionRow | undefined>(() => {
     return (
       plans.find((p) => p.planCode === selectedPlanCode && p.isCurrent) ||
-      plans.filter((p) => p.planCode === selectedPlanCode).slice(-1)[0]!
+      plans.filter((p) => p.planCode === selectedPlanCode).slice(-1)[0]
     );
   }, [plans, selectedPlanCode]);
 
@@ -159,6 +134,7 @@ export default function PlatformPlansPage() {
   }, [plans, selectedPlanCode]);
 
   const handleOpenNewVersionModal = () => {
+    if (!currentPlanVersion) return;
     setNewEffectiveDate(new Date().toISOString().split('T')[0] || '');
     setNewPerStudentBDT((currentPlanVersion.perStudentMonthlyPoisha / 100).toFixed(0));
     setNewMinFeeBDT((currentPlanVersion.minMonthlyFeePoisha / 100).toFixed(0));
@@ -169,10 +145,48 @@ export default function PlatformPlansPage() {
     setIsVersionModalOpen(true);
   };
 
-  const handleCreateNewVersion = (e: React.FormEvent) => {
+  const handleCreateNewVersion = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentPlanVersion) return;
+
+    const perStudentMonthlyPoisha = Math.round(parseFloat(newPerStudentBDT) * 100);
+    const minimumMonthlyFeePoisha = Math.round(parseFloat(newMinFeeBDT) * 100);
+    const annualDiscountPercent = parseInt(newDiscountPct, 10);
+    const oneTimeSetupFeePoisha = Math.round(parseFloat(newSetupFeeBDT) * 100);
+    const trialPeriodDays = parseInt(newTrialDays, 10);
+    const effectiveFromIso = new Date(newEffectiveDate).toISOString();
+
+    let createdId: string | undefined;
+    let createdVersionNum: number | undefined;
+
+    if (currentPlanVersion.planId) {
+      try {
+        const created = await apiClient.post<{ id?: string; version?: number }>(
+          '/api/v1/platform/subscriptions/plan-versions',
+          {
+            planId: currentPlanVersion.planId,
+            perStudentMonthlyPoisha,
+            minimumMonthlyFeePoisha,
+            annualDiscountBasisPoints: annualDiscountPercent * 100,
+            oneTimeSetupFeePoisha,
+            trialPeriodDays,
+            includedModules: selectedModules,
+            effectiveFrom: effectiveFromIso,
+          },
+        );
+        createdId = created?.id;
+        createdVersionNum = created?.version;
+      } catch (err: unknown) {
+        setNotificationMsg(
+          (err as { userMessage?: string })?.userMessage ||
+            'নতুন প্ল্যান ভার্সন সংরক্ষণ করতে ব্যর্থ হয়েছে।',
+        );
+        return;
+      }
+    }
 
     const nextVerNumber =
+      createdVersionNum ??
       Math.max(
         ...plans.filter((p) => p.planCode === selectedPlanCode).map((p) => p.versionNumber),
         0,
@@ -184,7 +198,6 @@ export default function PlatformPlansPage() {
         return {
           ...p,
           isCurrent: false,
-          grandfatheredTenantsCount: p.grandfatheredTenantsCount + 2,
         };
       }
       return p;
@@ -192,16 +205,17 @@ export default function PlatformPlansPage() {
 
     // 2. Add brand new immutable version
     const newVersion: PlanVersionRow = {
-      id: `pv-${selectedPlanCode.toLowerCase()}-${nextVerNumber}`,
+      id: createdId || `pv-${selectedPlanCode.toLowerCase()}-${nextVerNumber}`,
+      planId: currentPlanVersion.planId,
       planCode: selectedPlanCode,
       nameBn: currentPlanVersion.nameBn,
       versionNumber: nextVerNumber,
-      effectiveFrom: new Date(newEffectiveDate).toISOString(),
-      perStudentMonthlyPoisha: Math.round(parseFloat(newPerStudentBDT) * 100),
-      minMonthlyFeePoisha: Math.round(parseFloat(newMinFeeBDT) * 100),
-      annualDiscountPercent: parseInt(newDiscountPct, 10),
-      setupFeePoisha: Math.round(parseFloat(newSetupFeeBDT) * 100),
-      trialDays: parseInt(newTrialDays, 10),
+      effectiveFrom: effectiveFromIso,
+      perStudentMonthlyPoisha,
+      minMonthlyFeePoisha: minimumMonthlyFeePoisha,
+      annualDiscountPercent,
+      setupFeePoisha: oneTimeSetupFeePoisha,
+      trialDays: trialPeriodDays,
       isCurrent: true,
       grandfatheredTenantsCount: 0,
       includedModules: selectedModules,
@@ -311,13 +325,27 @@ export default function PlatformPlansPage() {
         </div>
 
         <div className="text-xs text-slate-500 font-medium">
-          <span className="font-bold text-slate-900">বর্তমান ভার্সন:</span> v
-          {currentPlanVersion.versionNumber} (কার্যকর:{' '}
-          {new Date(currentPlanVersion.effectiveFrom).toLocaleDateString('bn-BD')})
+          {currentPlanVersion ? (
+            <>
+              <span className="font-bold text-slate-900">বর্তমান ভার্সন:</span> v
+              {currentPlanVersion.versionNumber} (কার্যকর:{' '}
+              {new Date(currentPlanVersion.effectiveFrom).toLocaleDateString('bn-BD')})
+            </>
+          ) : (
+            <span>{isLoading ? 'লোড হচ্ছে...' : 'কোনো ভার্সন পাওয়া যায়নি'}</span>
+          )}
         </div>
       </div>
 
-      {activeTab === 'editor' && (
+      {activeTab === 'editor' && !currentPlanVersion && (
+        <div className="p-10 bg-white rounded-3xl border border-slate-200/80 text-center text-xs text-slate-500">
+          {isLoading
+            ? 'প্ল্যানের তথ্য লোড হচ্ছে...'
+            : 'এই প্ল্যানের কোনো অ্যাক্টিভ ভার্সন ডাটাবেসে পাওয়া যায়নি।'}
+        </div>
+      )}
+
+      {activeTab === 'editor' && currentPlanVersion && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Card 1: Pricing Rules */}
           <div className="p-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 space-y-4">
@@ -411,7 +439,7 @@ export default function PlatformPlansPage() {
         <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm shadow-amber-950/5 overflow-hidden">
           <div className="p-5 border-b border-slate-100">
             <h3 className="text-sm font-extrabold text-slate-900">
-              {currentPlanVersion.nameBn} - সম্পূর্ণ ভার্সন ইতিহাস
+              {currentPlanVersion?.nameBn || selectedPlanCode} - সম্পূর্ণ ভার্সন ইতিহাস
             </h3>
           </div>
           <div className="overflow-x-auto">
@@ -475,7 +503,7 @@ export default function PlatformPlansPage() {
       <Modal
         isOpen={isVersionModalOpen}
         onClose={() => setIsVersionModalOpen(false)}
-        title={`${currentPlanVersion.nameBn} - নতুন ভার্সন প্রকাশ`}
+        title={`${currentPlanVersion?.nameBn || selectedPlanCode} - নতুন ভার্সন প্রকাশ`}
         size="lg"
       >
         <form onSubmit={handleCreateNewVersion} className="space-y-4 text-xs">

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../core/database/database.module.js';
 import { AuditModule } from '../../core/audit/audit.module.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { PlatformModule } from '../platform/platform.module.js';
 import { SupportEventBusService } from './events/support-event-bus.service.js';
 import { SupportSlaService } from './services/support-sla.service.js';
 import { SupportAttachmentService } from './services/support-attachment.service.js';
@@ -15,7 +16,7 @@ import { PlatformSupportGuard } from './guards/platform-support.guard.js';
 import { SupportTicketsPublicServiceImpl } from './support-tickets.public-api.js';
 
 @Module({
-  imports: [DatabaseModule, AuditModule, AuthModule],
+  imports: [DatabaseModule, AuditModule, AuthModule, PlatformModule],
   controllers: [TenantSupportController, PlatformSupportController],
   providers: [
     SupportEventBusService,

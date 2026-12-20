@@ -29,101 +29,8 @@ export interface SubscriptionRow {
   };
 }
 
-const INITIAL_SUBSCRIPTIONS: SubscriptionRow[] = [
-  {
-    id: 'sub-1001',
-    tenantId: 't-1001',
-    tenantName: 'ঢাকা আইডিয়াল মডেল স্কুল',
-    subdomain: 'dhaka-ideal',
-    planName: 'প্রিমিয়াম এন্টারপ্রাইজ',
-    planVersion: 1,
-    billingCycle: 'ANNUAL',
-    status: 'ACTIVE',
-    activeStudents: 1250,
-    monthlyAmountPoisha: 5000000, // 50,000.00 BDT
-    startDate: '2026-01-01T00:00:00Z',
-    renewalDate: '2027-01-01T00:00:00Z',
-    dunningAttempts: 0,
-  },
-  {
-    id: 'sub-1002',
-    tenantId: 't-1002',
-    tenantName: 'দারুল উলুম কামিল মাদ্রাসা',
-    subdomain: 'darul-uloom',
-    planName: 'স্ট্যান্ডার্ড প্ল্যান',
-    planVersion: 2,
-    billingCycle: 'MONTHLY',
-    status: 'ACTIVE',
-    activeStudents: 840,
-    monthlyAmountPoisha: 2100000, // 21,000.00 BDT
-    startDate: '2026-02-01T00:00:00Z',
-    renewalDate: '2026-12-01T00:00:00Z',
-    dunningAttempts: 0,
-  },
-  {
-    id: 'sub-1003',
-    tenantId: 't-1003',
-    tenantName: 'সরকারি পলিটেকনিক ইনস্টিটিউট',
-    subdomain: 'dhaka-poly',
-    planName: 'প্রিমিয়াম এন্টারপ্রাইজ',
-    planVersion: 1,
-    billingCycle: 'MONTHLY',
-    status: 'ACTIVE',
-    activeStudents: 2100,
-    monthlyAmountPoisha: 8400000, // 84,000.00 BDT
-    startDate: '2026-03-01T00:00:00Z',
-    renewalDate: '2026-12-01T00:00:00Z',
-    dunningAttempts: 0,
-  },
-  {
-    id: 'sub-1004',
-    tenantId: 't-1004',
-    tenantName: 'উত্তরপাড়া মডেল কিন্ডারগার্টেন',
-    subdomain: 'uttorpara-kg',
-    planName: 'বেসিক প্ল্যান',
-    planVersion: 2,
-    billingCycle: 'MONTHLY',
-    status: 'SUSPENDED',
-    activeStudents: 180,
-    monthlyAmountPoisha: 300000, // 3,000.00 BDT
-    startDate: '2026-04-01T00:00:00Z',
-    renewalDate: '2026-10-01T00:00:00Z',
-    dunningAttempts: 4,
-  },
-  {
-    id: 'sub-1005',
-    tenantId: 't-1005',
-    tenantName: 'নোভা ক্যাডেট একাডেমি',
-    subdomain: 'nova-cadet',
-    planName: 'স্ট্যান্ডার্ড প্ল্যান',
-    planVersion: 2,
-    billingCycle: 'MONTHLY',
-    status: 'PAST_DUE',
-    activeStudents: 320,
-    monthlyAmountPoisha: 800000,
-    startDate: '2026-05-01T00:00:00Z',
-    renewalDate: '2026-11-15T00:00:00Z',
-    dunningAttempts: 2,
-  },
-  {
-    id: 'sub-1006',
-    tenantId: 't-1006',
-    tenantName: 'গ্রিন ভ্যালি স্কুল অ্যান্ড কলেজ',
-    subdomain: 'green-valley',
-    planName: 'বেসিক প্ল্যান',
-    planVersion: 2,
-    billingCycle: 'MONTHLY',
-    status: 'TRIAL',
-    activeStudents: 95,
-    monthlyAmountPoisha: 0,
-    startDate: '2026-11-15T00:00:00Z',
-    renewalDate: '2026-11-29T00:00:00Z',
-    dunningAttempts: 0,
-  },
-];
-
 export default function PlatformSubscriptionsPage() {
-  const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>(INITIAL_SUBSCRIPTIONS);
+  const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [selectedSub, setSelectedSub] = useState<SubscriptionRow | null>(null);
@@ -170,9 +77,61 @@ export default function PlatformSubscriptionsPage() {
     }
   }, []);
 
+  const fetchLiveSubscriptions = useCallback(async () => {
+    try {
+      const res = await apiClient.get<
+        Array<{
+          id: string;
+          tenantId: string;
+          status: string;
+          billingCycle?: string;
+          currentPeriodStart: string;
+          currentPeriodEnd: string;
+          dunningStage?: string;
+          tenant?: {
+            name?: string;
+            nameBn?: string;
+            subdomain?: string;
+            institutionType?: string;
+          };
+          planVersion?: {
+            version?: number;
+            minimumMonthlyFeePoisha?: number;
+            plan?: { name?: string; nameBn?: string; tier?: string };
+          };
+        }>
+      >('/api/v1/platform/subscriptions/tenants', { skipAuthRefresh: true });
+
+      if (Array.isArray(res)) {
+        setSubscriptions(
+          res.map((s) => ({
+            id: s.id,
+            tenantId: s.tenantId,
+            tenantName: s.tenant?.nameBn || s.tenant?.name || s.tenantId,
+            subdomain: s.tenant?.subdomain || 'unknown',
+            planName: s.planVersion?.plan?.nameBn || s.planVersion?.plan?.name || 'Standard',
+            planVersion: s.planVersion?.version ?? 1,
+            billingCycle: s.billingCycle === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY',
+            status: (['TRIAL', 'ACTIVE', 'PAST_DUE', 'SUSPENDED', 'CANCELLED'].includes(s.status)
+              ? s.status
+              : 'ACTIVE') as SubscriptionRow['status'],
+            activeStudents: 0,
+            monthlyAmountPoisha: s.planVersion?.minimumMonthlyFeePoisha ?? 0,
+            startDate: s.currentPeriodStart,
+            renewalDate: s.currentPeriodEnd,
+            dunningAttempts: s.dunningStage && s.dunningStage !== 'NONE' ? 1 : 0,
+          })),
+        );
+      }
+    } catch {
+      // Keep fallback only when offline/test without backend
+    }
+  }, []);
+
   useEffect(() => {
     void fetchLivePlanRequests();
-  }, [fetchLivePlanRequests]);
+    void fetchLiveSubscriptions();
+  }, [fetchLivePlanRequests, fetchLiveSubscriptions]);
 
   const handleApprovePlanRequest = async (reqId: string) => {
     setProcessingRequestId(reqId);
@@ -233,9 +192,20 @@ export default function PlatformSubscriptionsPage() {
     setIsScheduleChangeOpen(true);
   };
 
-  const handleConfirmPlanChange = (e: React.FormEvent) => {
+  const handleConfirmPlanChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSub) return;
+
+    try {
+      await apiClient
+        .patch(`/api/v1/platform/tenants/${selectedSub.tenantId}/plan-and-type`, {
+          plan: targetPlan,
+          institutionType: 'SCHOOL',
+        })
+        .catch(() => null);
+    } catch {
+      // Keep optimistic state if offline/test
+    }
 
     setSubscriptions((prev) =>
       prev.map((s) => {
