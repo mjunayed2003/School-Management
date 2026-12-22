@@ -2,9 +2,9 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
-import PlatformSubscriptionsPage from '../app/(platform)/platform/subscriptions/page';
+import { PlatformSubscriptionsClient } from '../app/(platform)/platform/subscriptions/_components/subscriptions-client';
 import PlatformInvoicesPage from '../app/(platform)/platform/invoices/page';
-import PlatformOnboardingPage from '../app/(platform)/platform/onboarding/page';
+import { PlatformOnboardingClient } from '../app/(platform)/platform/onboarding/_components/onboarding-client';
 import PlatformSupportQueuePage from '../app/(platform)/platform/support/page';
 import PlatformPlansPage from '../app/(platform)/platform/plans/page';
 
@@ -155,7 +155,7 @@ describe('Platform & Tenant Billing, Onboarding, Support, API Keys & Webhooks Sc
         return [];
       });
 
-      renderWithUser(<PlatformSubscriptionsPage />, tenantAdmin);
+      renderWithUser(<PlatformSubscriptionsClient />, tenantAdmin);
       expect(screen.getByText('গ্রাহক সাবস্ক্রিপশন তালিকা')).toBeDefined();
 
       await waitFor(() => {
@@ -261,7 +261,7 @@ describe('Platform & Tenant Billing, Onboarding, Support, API Keys & Webhooks Sc
         return { items: [], pagination: { total: 0 } };
       });
 
-      renderWithUser(<PlatformOnboardingPage />, tenantAdmin);
+      renderWithUser(<PlatformOnboardingClient />, tenantAdmin);
       expect(screen.getByText('অনবোর্ডিং অগ্রগতি ও ডেমো ম্যানেজার')).toBeDefined();
 
       await waitFor(() => {

@@ -4,7 +4,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { PlatformProvider, PLATFORM_INACTIVITY_TIMEOUT_MS } from '../lib/platform/platform-context';
 import { ImpersonationBanner } from '../components/platform/impersonation-banner';
 import { PlatformLayoutInner } from '../components/platform/platform-layout-inner';
-import PlatformTenantsPage from '../app/(platform)/platform/tenants/page';
+import { PlatformTenantsClient } from '../app/(platform)/platform/tenants/_components/tenants-client';
 import PlatformLoginPage from '../app/(platform)/platform/login/page';
 import { apiClient } from '../lib/api-client';
 import { middleware } from '../middleware';
@@ -291,7 +291,7 @@ describe('Platform Route Group Security & Flows', () => {
       render(
         <PlatformProvider>
           <ImpersonationBanner />
-          <PlatformTenantsPage />
+          <PlatformTenantsClient />
         </PlatformProvider>,
       );
 
