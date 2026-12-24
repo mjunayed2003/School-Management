@@ -519,6 +519,17 @@ export class OnboardingWizardService {
           throw err;
         }
 
+        // Bind transaction-local tenant context to the newly created tenant so
+        // FORCE RLS policies on branches, users, roles, user_roles, checklists,
+        // subscriptions, and audit_logs permit writes without weakening RLS.
+        if (typeof tx.$executeRaw === 'function') {
+          await tx.$executeRaw`
+            SELECT
+              set_config('app.tenant_id', ${tenant.id}, true),
+              set_config('app.is_org_wide', 'true', true);
+          `;
+        }
+
         // 3. Create Default Branch
         const branch = await tx.branch.create({
           data: {
@@ -552,10 +563,21 @@ export class OnboardingWizardService {
           },
         });
 
-        // Assign PRINCIPAL role
-        const principalRole = await tx.role.findFirst({
+        // Assign PRINCIPAL role (create system PRINCIPAL role on fresh tenant if absent)
+        let principalRole = await tx.role.findFirst({
           where: { tenantId: tenant.id, name: 'PRINCIPAL' },
         });
+        if (!principalRole && typeof tx.role.create === 'function') {
+          principalRole = await tx.role.create({
+            data: {
+              tenantId: tenant.id,
+              name: 'PRINCIPAL',
+              description: 'Institution Principal / Head',
+              isSystem: true,
+              createdBy: adminUserId,
+            },
+          });
+        }
         if (principalRole) {
           await tx.userRole.create({
             data: {

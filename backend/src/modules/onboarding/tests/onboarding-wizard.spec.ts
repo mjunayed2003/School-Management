@@ -631,5 +631,86 @@ describe('Onboarding Wizard & Legacy Migration Tests', () => {
         BadRequestException,
       );
     });
+
+    it('binds transaction-local app.tenant_id before inserting into FORCE RLS tables during provisionTenant', async () => {
+      const callOrder: string[] = [];
+      const createdTenantId = '99999999-9999-4999-8999-999999999999';
+
+      const mockTx = {
+        $executeRaw: vi.fn().mockImplementation(async () => {
+          callOrder.push('set_config');
+          return 1;
+        }),
+        tenant: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockImplementation(async () => {
+            callOrder.push('tenant.create');
+            return {
+              id: createdTenantId,
+              subdomain: 'moynamoti-school',
+              name: 'Moynamoti School',
+            };
+          }),
+        },
+        branch: {
+          create: vi.fn().mockImplementation(async () => {
+            callOrder.push('branch.create');
+            return { id: 'br-1' };
+          }),
+        },
+        user: {
+          create: vi.fn().mockImplementation(async () => {
+            callOrder.push('user.create');
+            return { id: 'usr-1', email: 'principal@example.com' };
+          }),
+        },
+        role: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          create: vi.fn().mockImplementation(async () => {
+            callOrder.push('role.create');
+            return { id: 'role-principal-1', name: 'PRINCIPAL' };
+          }),
+        },
+        userRole: {
+          create: vi.fn().mockImplementation(async () => {
+            callOrder.push('userRole.create');
+            return { id: 'ur-1' };
+          }),
+        },
+        tenantOnboardingChecklist: {
+          create: vi.fn().mockImplementation(async () => {
+            callOrder.push('checklist.create');
+            return { id: 'chk-1' };
+          }),
+        },
+        subscriptionPlanVersion: {
+          findFirst: vi.fn().mockResolvedValue(null),
+        },
+      };
+
+      mockTenantDb.runPlatform.mockImplementation(async (_ctx: any, fn: any) => fn(mockTx));
+
+      const result = await wizardService.provisionTenant(ADMIN_USER_ID, {
+        name: 'Moynamoti School',
+        nameBn: 'ময়নামতি স্কুল',
+        subdomain: 'moynamoti-school',
+        type: 'SCHOOL' as any,
+        plan: 'STANDARD' as any,
+        contactEmail: 'principal@example.com',
+        contactPhone: '+8801700000000',
+        principalName: 'Samiul Hosain',
+        principalEmail: 'principal@example.com',
+        principalPhone: '+8801700000000',
+        isDemo: false,
+      });
+
+      expect(result.tenantId).toBe(createdTenantId);
+      expect(mockTx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(callOrder.indexOf('tenant.create')).toBeLessThan(callOrder.indexOf('set_config'));
+      expect(callOrder.indexOf('set_config')).toBeLessThan(callOrder.indexOf('branch.create'));
+      expect(callOrder.indexOf('set_config')).toBeLessThan(callOrder.indexOf('user.create'));
+      expect(callOrder.indexOf('set_config')).toBeLessThan(callOrder.indexOf('role.create'));
+      expect(callOrder.indexOf('set_config')).toBeLessThan(callOrder.indexOf('userRole.create'));
+    });
   });
 });

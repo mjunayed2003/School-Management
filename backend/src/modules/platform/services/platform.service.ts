@@ -204,6 +204,16 @@ export class PlatformService {
           throw err;
         }
 
+        // Bind transaction-local tenant context to the newly created tenant so
+        // FORCE RLS policies on roles and audit_logs permit writes without weakening RLS.
+        if (typeof tx.$executeRaw === 'function') {
+          await tx.$executeRaw`
+            SELECT
+              set_config('app.tenant_id', ${tenant.id}, true),
+              set_config('app.is_org_wide', 'true', true);
+          `;
+        }
+
         // Initialize default administrator role
         await tx.role.create({
           data: {
