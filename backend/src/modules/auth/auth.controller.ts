@@ -144,6 +144,33 @@ export class AuthController {
     });
   }
 
+  /**
+   * Issues strictly scoped session cookies without duplicating tenant + platform JWTs
+   * in the same response (prevents >4KB Set-Cookie headers that trigger Nginx 502s).
+   */
+  private applySessionCookies(
+    res: Response,
+    accessToken: string,
+    refreshToken: string,
+    role?: string,
+  ): void {
+    if (role === 'SUPER_ADMIN') {
+      this.setPlatformCookies(res, accessToken, refreshToken);
+      return;
+    }
+
+    this.setAuthCookies(res, accessToken, refreshToken);
+    if (role && role !== 'USER') {
+      res.cookie('auth_role', role, {
+        httpOnly: false,
+        secure: this.isProduction,
+        sameSite: 'strict',
+        path: '/',
+        maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
+      });
+    }
+  }
+
   private clearPlatformCookies(res: Response): void {
     res.clearCookie(PLATFORM_COOKIES.ACCESS_TOKEN, {
       httpOnly: true,
@@ -236,19 +263,12 @@ export class AuthController {
 
     // Case 3: Regular login with full tokens -> set secure httpOnly cookies.
     if (result.tokens) {
-      this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
-      if (result.user?.role) {
-        res.cookie('auth_role', result.user.role, {
-          httpOnly: false,
-          secure: this.isProduction,
-          sameSite: 'strict',
-          path: '/',
-          maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
-        });
-      }
-      if (result.user?.role === 'SUPER_ADMIN') {
-        this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
-      }
+      this.applySessionCookies(
+        res,
+        result.tokens.accessToken,
+        result.tokens.refreshToken,
+        result.user?.role,
+      );
     }
 
     return {
@@ -313,19 +333,12 @@ export class AuthController {
     );
 
     if (result.tokens) {
-      this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
-      if (result.user?.role) {
-        res.cookie('auth_role', result.user.role, {
-          httpOnly: false,
-          secure: this.isProduction,
-          sameSite: 'strict',
-          path: '/',
-          maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
-        });
-      }
-      if (result.user?.role === 'SUPER_ADMIN') {
-        this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
-      }
+      this.applySessionCookies(
+        res,
+        result.tokens.accessToken,
+        result.tokens.refreshToken,
+        result.user?.role,
+      );
     }
 
     return {
@@ -385,19 +398,12 @@ export class AuthController {
     );
 
     if (result.tokens) {
-      this.setAuthCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
-      if (result.user?.role) {
-        res.cookie('auth_role', result.user.role, {
-          httpOnly: false,
-          secure: this.isProduction,
-          sameSite: 'strict',
-          path: '/',
-          maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
-        });
-      }
-      if (result.user?.role === 'SUPER_ADMIN') {
-        this.setPlatformCookies(res, result.tokens.accessToken, result.tokens.refreshToken);
-      }
+      this.applySessionCookies(
+        res,
+        result.tokens.accessToken,
+        result.tokens.refreshToken,
+        result.user?.role,
+      );
     }
 
     return {
@@ -590,19 +596,13 @@ export class AuthController {
   ) {
     const cookies = req.cookies as Record<string, string> | undefined;
     const token =
-      cookies?.[AUTH_COOKIES.REFRESH_TOKEN] ?? cookies?.['refreshToken'] ?? body?.refreshToken;
+      cookies?.[PLATFORM_COOKIES.REFRESH_TOKEN] ??
+      cookies?.[AUTH_COOKIES.REFRESH_TOKEN] ??
+      cookies?.['refreshToken'] ??
+      body?.refreshToken;
     const rotated = await this.authService.rotateRefreshToken(token, ipAddress, userAgent);
 
-    this.setAuthCookies(res, rotated.accessToken, rotated.refreshToken);
-    if (rotated.role && rotated.role !== 'USER') {
-      res.cookie('auth_role', rotated.role, {
-        httpOnly: false,
-        secure: this.isProduction,
-        sameSite: 'strict',
-        path: '/',
-        maxAge: TOKEN_LIFETIMES.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000,
-      });
-    }
+    this.applySessionCookies(res, rotated.accessToken, rotated.refreshToken, rotated.role);
 
     return {
       success: true,

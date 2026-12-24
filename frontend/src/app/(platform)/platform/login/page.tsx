@@ -73,12 +73,17 @@ export default function PlatformLoginPage() {
 
       // Set platform_token indicator cookie for middleware route protection (persistent session)
       if (typeof window !== 'undefined') {
-        document.cookie =
-          'platform_token=verified_super_admin; path=/; SameSite=Strict; max-age=604800';
+        const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `platform_token=verified_super_admin; path=/; SameSite=Strict${secureAttr}; max-age=604800`;
       }
 
       const safeDestination = returnUrl ? sanitizeReturnUrl(returnUrl, '/platform') : '/platform';
-      router.push(safeDestination);
+      // Full navigation forces Server Components (PlatformLayout + overview page) to re-hydrate with fresh httpOnly cookies
+      if (typeof window !== 'undefined' && typeof window.location?.assign === 'function') {
+        window.location.assign(safeDestination);
+      } else {
+        router.push(safeDestination);
+      }
     } catch (err: unknown) {
       // Strict Security: Always display generic error message
       // Never reveal whether email exists or which verification factor failed
@@ -86,6 +91,10 @@ export default function PlatformLoginPage() {
       if (status === 429) {
         setErrorMessage(
           'Too many login attempts. For security reasons, please wait a few minutes before trying again.',
+        );
+      } else if (status === 0 || status === 408 || (typeof status === 'number' && status >= 500)) {
+        setErrorMessage(
+          'Unable to reach the authentication server right now. Please try again shortly.',
         );
       } else {
         setErrorMessage('Invalid login credentials. Please verify your details and try again.');

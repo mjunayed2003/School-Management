@@ -355,6 +355,30 @@ describe('Platform Route Group Security & Flows', () => {
       expect(errorMsg.textContent).not.toContain('password');
       expect(errorMsg.textContent).not.toContain('email not found');
     });
+
+    it('displays a server/gateway error instead of invalid credentials on 502 responses', async () => {
+      vi.spyOn(apiClient, 'post').mockRejectedValue({
+        status: 502,
+        message: 'Bad Gateway',
+      });
+
+      render(<PlatformLoginPage />);
+
+      fireEvent.change(screen.getByLabelText(/সুপার অ্যাডমিন ইমেইল/), {
+        target: { value: 'root@smartcampus.gov.bd' },
+      });
+      fireEvent.change(screen.getByLabelText(/মাস্টার পাসওয়ার্ড/), {
+        target: { value: 'DummyPassword123!@#' },
+      });
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('platform-login-submit'));
+      });
+
+      const errorMsg = screen.getByTestId('platform-login-error');
+      expect(errorMsg.textContent).toContain('Unable to reach the authentication server');
+      expect(errorMsg.textContent).not.toContain('Invalid login credentials');
+    });
   });
 
   describe('6. Super Admin Audit Regression Tests (Middleware Session Expiry & Dynamic Header)', () => {
