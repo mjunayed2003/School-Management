@@ -526,6 +526,33 @@ describe('Super Admin Platform Layer (backend/src/modules/platform)', () => {
       expect(() => corsGuard.canActivate(context)).toThrow(ForbiddenException);
       expect(() => corsGuard.canActivate(context)).toThrow(/not permitted for platform access/);
     });
+
+    it('allows HTTPS origin matching platformDomain when platformFrontendOrigin is unset, while rejecting tenant subdomains', async () => {
+      const mockConfig = {
+        get: (key: string) => {
+          if (key === 'platformFrontendOrigin') return '';
+          if (key === 'platformDomain') return 'education.softdhara.com';
+          if (key === 'corsOrigins') return ['http://localhost:3000'];
+          return undefined;
+        },
+      } as unknown as ConfigService;
+
+      const corsGuard = new (await import('../guards/platform-cors.guard.js')).PlatformCorsGuard(
+        mockConfig,
+      );
+
+      const allowedReq: any = { headers: { origin: 'https://education.softdhara.com' } };
+      expect(
+        corsGuard.canActivate({ switchToHttp: () => ({ getRequest: () => allowedReq }) } as any),
+      ).toBe(true);
+
+      const tenantSubdomainReq: any = { headers: { origin: 'https://school1.softdhara.com' } };
+      expect(() =>
+        corsGuard.canActivate({
+          switchToHttp: () => ({ getRequest: () => tenantSubdomainReq }),
+        } as any),
+      ).toThrow(ForbiddenException);
+    });
   });
 
   describe('7. Platform Management Operations (CRUD, Flags, Stats)', () => {
