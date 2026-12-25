@@ -754,6 +754,102 @@ describe('AuthModule Security & Compliance Test Suite', () => {
       });
       expect(res.success).toBe(true);
     });
+
+    it('verifies 6-digit OTP first via verifyPasswordResetOtp, issues single-use resetToken, blocks OTP reuse and cross-tenant verify', async () => {
+      await authService.requestPasswordReset('dhaka-school.localhost', 'teacher@dhaka.edu.bd');
+
+      const mailCalls = vi.mocked(authMailService.sendMail).mock.calls;
+      const lastMail = mailCalls[mailCalls.length - 1]![0];
+      const otp = lastMail.data.otp!;
+      expect(otp).toMatch(/^\d{6}$/);
+
+      // Negative 1: Wrong OTP is rejected
+      await expect(
+        authService.verifyPasswordResetOtp(
+          'dhaka-school.localhost',
+          { identifier: 'teacher@dhaka.edu.bd', otp: '000000' },
+          '127.0.0.1',
+        ),
+      ).rejects.toThrowError();
+
+      // Negative 2: Cross-tenant host is rejected
+      await expect(
+        authService.verifyPasswordResetOtp(
+          'ctg-madrasa.localhost',
+          { identifier: 'teacher@dhaka.edu.bd', otp },
+          '127.0.0.1',
+        ),
+      ).rejects.toThrowError();
+
+      // Positive: Valid OTP verifies and returns a single-use opaque resetToken
+      const verified = await authService.verifyPasswordResetOtp(
+        'dhaka-school.localhost',
+        { identifier: 'teacher@dhaka.edu.bd', otp },
+        '127.0.0.1',
+      );
+      expect(verified.success).toBe(true);
+      expect(verified.resetToken.length).toBeGreaterThanOrEqual(32);
+
+      // Negative 3: Replaying the same 6-digit OTP after verification MUST fail
+      await expect(
+        authService.verifyPasswordResetOtp(
+          'dhaka-school.localhost',
+          { identifier: 'teacher@dhaka.edu.bd', otp },
+          '127.0.0.1',
+        ),
+      ).rejects.toThrowError();
+
+      // Step 3: Set new password using the verified single-use resetToken
+      const resetRes = await authService.resetPassword({
+        token: verified.resetToken,
+        newPassword: 'VerifiedOtpPassword2026#!',
+      });
+      expect(resetRes.success).toBe(true);
+
+      // Verify login works with the new password
+      const loginAfterReset = await authService.login(
+        'dhaka-school.localhost',
+        { email: 'teacher@dhaka.edu.bd', password: 'VerifiedOtpPassword2026#!' },
+        '127.0.0.1',
+      );
+      expect(loginAfterReset.user.id).toBe('user-a-1');
+    });
+
+    it('accepts local and international BD mobile numbers in password reset Zod schemas', async () => {
+      const { requestPasswordResetSchema, verifyPasswordResetOtpSchema, resetPasswordSchema } =
+        await import('../dto/auth.dto.js');
+
+      const reqLocal = requestPasswordResetSchema.parse({ identifier: '01711223344' });
+      expect(reqLocal.channel).toBe('phone');
+      expect(reqLocal.phone).toBe('+8801711223344');
+
+      const reqIntl = requestPasswordResetSchema.parse({ identifier: '+8801711223344' });
+      expect(reqIntl.channel).toBe('phone');
+      expect(reqIntl.phone).toBe('+8801711223344');
+
+      const verifyParsed = verifyPasswordResetOtpSchema.parse({
+        identifier: '01711223344',
+        otp: '654321',
+      });
+      expect(verifyParsed.phone).toBe('+8801711223344');
+      expect(verifyParsed.otp).toBe('654321');
+
+      const confirmOtpParsed = resetPasswordSchema.parse({
+        identifier: '01711223344',
+        otp: '654321',
+        newPassword: 'StrongPassword2026#!',
+      });
+      expect(confirmOtpParsed.mode).toBe('otp');
+
+      // Negative: unknown fields must still be rejected
+      expect(() =>
+        verifyPasswordResetOtpSchema.parse({
+          identifier: '01711223344',
+          otp: '654321',
+          role: 'SUPER_ADMIN',
+        }),
+      ).toThrow();
+    });
   });
 
   describe('6. Change Password Revokes Other Sessions (Keeps Current)', () => {

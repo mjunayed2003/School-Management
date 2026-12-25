@@ -153,11 +153,64 @@ describe('Auth Security & Public Flows', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
-    it('submits 6-digit OTP and new password on step 2 of password reset', async () => {
+    it('verifies 6-digit OTP first on step 2 and only shows password fields on step 3', async () => {
       const postSpy = vi
         .spyOn(apiClient, 'post')
         .mockResolvedValueOnce({ message: 'ok' })
+        .mockResolvedValueOnce({
+          success: true,
+          resetToken: 'verified-single-use-reset-token-1234567890abcdef',
+        })
         .mockResolvedValueOnce({ success: true });
+
+      const { container } = renderWithProviders(<RequestPasswordResetPage />);
+
+      // Step 1: Submit phone number
+      fireEvent.change(screen.getByLabelText(/ইমেইল বা ফোন নম্বর/i), {
+        target: { value: '01711223344' },
+      });
+      fireEvent.submit(container.querySelector('form')!);
+
+      // Step 2: ONLY OTP input should appear (no password inputs yet)
+      await waitFor(() => {
+        expect(screen.getByLabelText(/৬-ডিজিটের OTP কোড/i)).toBeDefined();
+      });
+      expect(screen.queryByLabelText(/^নতুন পাসওয়ার্ড\s*\*?$/i)).toBeNull();
+
+      fireEvent.change(screen.getByLabelText(/৬-ডিজিটের OTP কোড/i), {
+        target: { value: '654321' },
+      });
+      fireEvent.submit(container.querySelector('form')!);
+
+      await waitFor(() => {
+        expect(postSpy).toHaveBeenCalledWith('/api/auth/password-reset/verify-otp', {
+          identifier: '01711223344',
+          otp: '654321',
+        });
+        expect(screen.getByLabelText(/^নতুন পাসওয়ার্ড\s*\*?$/i)).toBeDefined();
+      });
+
+      // Step 3: Set new password using verified single-use resetToken
+      fireEvent.change(screen.getByLabelText(/^নতুন পাসওয়ার্ড\s*\*?$/i), {
+        target: { value: 'StrongNewPass2026!@#' },
+      });
+      fireEvent.change(screen.getByLabelText(/নতুন পাসওয়ার্ড নিশ্চিত করুন/i), {
+        target: { value: 'StrongNewPass2026!@#' },
+      });
+      fireEvent.submit(container.querySelector('form')!);
+
+      await waitFor(() => {
+        expect(postSpy).toHaveBeenCalledWith('/api/auth/password-reset/confirm', {
+          token: 'verified-single-use-reset-token-1234567890abcdef',
+          newPassword: 'StrongNewPass2026!@#',
+        });
+      });
+    });
+
+    it('keeps user on OTP step and shows error when OTP verification fails', async () => {
+      vi.spyOn(apiClient, 'post')
+        .mockResolvedValueOnce({ message: 'ok' })
+        .mockRejectedValueOnce(new Error('Invalid OTP'));
 
       const { container } = renderWithProviders(<RequestPasswordResetPage />);
 
@@ -171,24 +224,14 @@ describe('Auth Security & Public Flows', () => {
       });
 
       fireEvent.change(screen.getByLabelText(/৬-ডিজিটের OTP কোড/i), {
-        target: { value: '654321' },
+        target: { value: '111111' },
       });
-      fireEvent.change(screen.getByLabelText(/^নতুন পাসওয়ার্ড\s*\*?$/i), {
-        target: { value: 'StrongNewPass2026!@#' },
-      });
-      fireEvent.change(screen.getByLabelText(/নতুন পাসওয়ার্ড নিশ্চিত করুন/i), {
-        target: { value: 'StrongNewPass2026!@#' },
-      });
-
       fireEvent.submit(container.querySelector('form')!);
 
       await waitFor(() => {
-        expect(postSpy).toHaveBeenCalledWith('/api/auth/password-reset/confirm', {
-          identifier: '01711223344',
-          otp: '654321',
-          newPassword: 'StrongNewPass2026!@#',
-        });
+        expect(screen.getByRole('alert')).toBeDefined();
       });
+      expect(screen.queryByLabelText(/^নতুন পাসওয়ার্ড\s*\*?$/i)).toBeNull();
     });
   });
 

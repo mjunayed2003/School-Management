@@ -622,12 +622,10 @@ export class AuthService implements AuthPublicService {
           ? basePermissions
           : Array.from(new Set([...basePermissions, 'staff.attendance.self.read']));
 
-      // Fail-closed in production: mandatory 2FA for ADMIN/PRINCIPAL/ACCOUNTANT/SUPER_ADMIN
-      // unless explicitly disabled for controlled testing.
-      const enforceMandatoryMfa =
-        process.env.NODE_ENV === 'production'
-          ? process.env.ENFORCE_MANDATORY_MFA !== 'false'
-          : process.env.ENFORCE_MANDATORY_MFA === 'true';
+      // 2FA is disabled on first login by default so users can log in directly
+      // and opt into 2FA from Settings (/dashboard/settings/security).
+      // Deployments can still opt into mandatory first-login 2FA via ENFORCE_MANDATORY_MFA=true.
+      const enforceMandatoryMfa = process.env.ENFORCE_MANDATORY_MFA === 'true';
       const isMandatoryRole =
         enforceMandatoryMfa && roleNames.some((r) => MANDATORY_MFA_ROLES.has(r));
 
@@ -2325,6 +2323,116 @@ export class AuthService implements AuthPublicService {
     return {
       ...genericResponse,
       channel: parsed.channel,
+    };
+  }
+
+  /**
+   * Step 2 of Forgot Password: Verifies a 6-digit OTP first, atomically consumes it,
+   * and returns a short-lived single-use resetToken for Step 3 (Set New Password).
+   */
+  async verifyPasswordResetOtp(
+    hostHeader: string | undefined,
+    dto: {
+      otp: string;
+      identifier?: string;
+      email?: string;
+      phone?: string;
+    },
+    ipAddress?: string,
+  ): Promise<{ success: boolean; resetToken: string; message: string }> {
+    const rawId = (dto.identifier || dto.email || dto.phone || '').trim();
+    const isEmail = rawId.includes('@');
+    const normalizedLocalPhone = isEmail ? '' : normalizePhoneNumber(rawId);
+    const isBdPhone = !isEmail && /^01[3-9]\d{8}$/.test(normalizedLocalPhone);
+    const normalizedIdentifier = isBdPhone ? `+88${normalizedLocalPhone}` : rawId.toLowerCase();
+
+    let slug: string | null = null;
+    try {
+      slug = this.tenantResolver.resolveSlugFromHost(hostHeader);
+    } catch {
+      throw new BadRequestException('OTP কোডটি সঠিক নয় অথবা এর মেয়াদ শেষ হয়ে গেছে।');
+    }
+    if (!slug) {
+      throw new BadRequestException('OTP কোডটি সঠিক নয় অথবা এর মেয়াদ শেষ হয়ে গেছে।');
+    }
+
+    const tenant = await this.tenantDb.runPlatform(
+      { reason: 'Resolve tenant for OTP verification', actorId: 'auth_reset' },
+      async (tx) => tx.tenant.findUnique({ where: { slug }, select: { id: true, status: true } }),
+    );
+
+    if (!tenant || (tenant.status !== 'ACTIVE' && tenant.status !== 'ONBOARDING')) {
+      throw new BadRequestException('OTP কোডটি সঠিক নয় অথবা এর মেয়াদ শেষ হয়ে গেছে।');
+    }
+
+    const otpHash = this.computeOtpHash(tenant.id, normalizedIdentifier, dto.otp.trim());
+
+    const verifiedToken = await this.tenantDb.run(tenant.id, async (tx) => {
+      // Lockout check prevents 6-digit OTP brute force
+      const lockout = await this.lockoutService.checkLockout(
+        tx,
+        tenant.id,
+        `otp:${normalizedIdentifier}`,
+        ipAddress ?? '0.0.0.0',
+      );
+      if (lockout.isLocked) {
+        throw new HttpException(
+          'Too many invalid OTP attempts. Please wait and request a new OTP.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+
+      const record = await tx.passwordResetToken.findFirst({
+        where: { tenantId: tenant.id, tokenHash: otpHash },
+      });
+
+      if (!record || record.usedAt !== null || record.expiresAt <= new Date()) {
+        await this.lockoutService.recordFailure(
+          tx,
+          tenant.id,
+          `otp:${normalizedIdentifier}`,
+          ipAddress ?? '0.0.0.0',
+        );
+        return null;
+      }
+
+      // Atomic compare-and-swap: mark 6-digit OTP used immediately so it cannot be replayed
+      const claimOtp = await tx.passwordResetToken.updateMany({
+        where: {
+          id: record.id,
+          usedAt: null,
+        },
+        data: { usedAt: new Date() },
+      });
+
+      if (claimOtp.count === 0) {
+        return null;
+      }
+
+      // Issue a single-use opaque resetToken (15 minutes) for Step 3: Set New Password
+      const opaqueToken = this.tokenService.generateOpaqueToken(32);
+      const expiresAt = new Date(Date.now() + TOKEN_LIFETIMES.PASSWORD_RESET_MINUTES * 60 * 1000);
+
+      await tx.passwordResetToken.create({
+        data: {
+          tenantId: tenant.id,
+          userId: record.userId,
+          tokenHash: opaqueToken.hash,
+          expiresAt,
+        },
+      });
+
+      return opaqueToken.token;
+    });
+
+    if (!verifiedToken) {
+      throw new BadRequestException('OTP কোডটি সঠিক নয় অথবা এর মেয়াদ শেষ হয়ে গেছে।');
+    }
+
+    return {
+      success: true,
+      resetToken: verifiedToken,
+      message: 'OTP verified successfully. You may now set your new password.',
     };
   }
 

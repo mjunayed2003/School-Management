@@ -365,6 +365,7 @@ describe('Auth Module Adversarial Security & Regression Suite', () => {
         'disableTwoFactor',
         'acceptInvitation',
         'requestPasswordReset',
+        'verifyPasswordResetOtp',
         'confirmPasswordReset',
         'changePassword',
       ];
@@ -393,7 +394,7 @@ describe('Auth Module Adversarial Security & Regression Suite', () => {
 
       // 2. Password reset request with malicious host header
       const res = await authService.requestPasswordReset('evil-attacker.com', 'user@dhaka.edu.bd');
-      expect(res.message).toContain('If an account exists');
+      expect(res.message).toContain('If an active account exists');
     });
   });
 

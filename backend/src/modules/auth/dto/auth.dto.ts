@@ -93,15 +93,10 @@ export const requestPasswordResetSchema = z
   .strict()
   .transform((data) => {
     const raw = (data.identifier || data.email || data.phone || '').trim();
-    const cleanedPhone = raw.replace(/[\s-]/g, '');
-    const isPhone = BD_MOBILE_REGEX.test(cleanedPhone);
-
-    let normalizedPhone: string | undefined;
-    if (isPhone) {
-      if (cleanedPhone.startsWith('+880')) normalizedPhone = cleanedPhone;
-      else if (cleanedPhone.startsWith('880')) normalizedPhone = `+${cleanedPhone}`;
-      else normalizedPhone = `+88${cleanedPhone}`;
-    }
+    const isEmail = z.string().email().safeParse(raw.toLowerCase()).success;
+    const normalizedLocalPhone = isEmail ? '' : normalizePhoneNumber(raw);
+    const isPhone = !isEmail && BD_MOBILE_REGEX.test(normalizedLocalPhone);
+    const normalizedPhone = isPhone ? `+88${normalizedLocalPhone}` : undefined;
 
     const result: {
       identifier: string;
@@ -122,7 +117,56 @@ export const requestPasswordResetSchema = z
   .refine(
     (data) => {
       if (data.channel === 'phone') {
-        return Boolean(data.phone && BD_MOBILE_REGEX.test(data.phone));
+        return Boolean(data.phone && isValidBangladeshiPhone(data.phone));
+      }
+      return Boolean(data.email && z.string().email().safeParse(data.email).success);
+    },
+    {
+      message: 'Valid email address or Bangladeshi mobile number (01XXXXXXXXX) is required',
+      path: ['identifier'],
+    },
+  );
+
+export const verifyPasswordResetOtpSchema = z
+  .object({
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'OTP must be a 6-digit numeric code'),
+    identifier: z.string().trim().optional(),
+    email: z.string().trim().optional(),
+    phone: z.string().trim().optional(),
+  })
+  .strict()
+  .transform((data) => {
+    const raw = (data.identifier || data.email || data.phone || '').trim();
+    const isEmail = z.string().email().safeParse(raw.toLowerCase()).success;
+    const normalizedLocalPhone = isEmail ? '' : normalizePhoneNumber(raw);
+    const isPhone = !isEmail && BD_MOBILE_REGEX.test(normalizedLocalPhone);
+    const normalizedPhone = isPhone ? `+88${normalizedLocalPhone}` : undefined;
+
+    const result: {
+      otp: string;
+      identifier: string;
+      channel: 'phone' | 'email';
+      email?: string;
+      phone?: string;
+    } = {
+      otp: data.otp,
+      identifier: isPhone ? normalizedPhone! : raw.toLowerCase(),
+      channel: isPhone ? 'phone' : 'email',
+    };
+    if (isPhone && normalizedPhone) {
+      result.phone = normalizedPhone;
+    } else {
+      result.email = raw.toLowerCase();
+    }
+    return result;
+  })
+  .refine(
+    (data) => {
+      if (data.channel === 'phone') {
+        return Boolean(data.phone && isValidBangladeshiPhone(data.phone));
       }
       return Boolean(data.email && z.string().email().safeParse(data.email).success);
     },
@@ -149,15 +193,10 @@ export const resetPasswordSchema = z
   .transform((data) => {
     if (data.otp) {
       const raw = (data.identifier || data.email || data.phone || '').trim();
-      const cleanedPhone = raw.replace(/[\s-]/g, '');
-      const isPhone = BD_MOBILE_REGEX.test(cleanedPhone);
-
-      let normalizedPhone: string | undefined;
-      if (isPhone) {
-        if (cleanedPhone.startsWith('+880')) normalizedPhone = cleanedPhone;
-        else if (cleanedPhone.startsWith('880')) normalizedPhone = `+${cleanedPhone}`;
-        else normalizedPhone = `+88${cleanedPhone}`;
-      }
+      const isEmail = z.string().email().safeParse(raw.toLowerCase()).success;
+      const normalizedLocalPhone = isEmail ? '' : normalizePhoneNumber(raw);
+      const isPhone = !isEmail && BD_MOBILE_REGEX.test(normalizedLocalPhone);
+      const normalizedPhone = isPhone ? `+88${normalizedLocalPhone}` : undefined;
 
       const otpResult: {
         mode: 'otp';
@@ -192,7 +231,7 @@ export const resetPasswordSchema = z
     (data) => {
       if (data.mode === 'otp') {
         if (data.channel === 'phone') {
-          return Boolean(data.phone && BD_MOBILE_REGEX.test(data.phone));
+          return Boolean(data.phone && isValidBangladeshiPhone(data.phone));
         }
         return Boolean(data.email && z.string().email().safeParse(data.email).success);
       }
@@ -263,6 +302,7 @@ export type DemoLoginDto = z.infer<typeof demoLoginSchema>;
 export type CreateInvitationDto = z.infer<typeof createInvitationSchema>;
 export type AcceptInvitationDto = z.infer<typeof acceptInvitationSchema>;
 export type RequestPasswordResetDto = z.infer<typeof requestPasswordResetSchema>;
+export type VerifyPasswordResetOtpDto = z.infer<typeof verifyPasswordResetOtpSchema>;
 export type ResetPasswordDto = z.infer<typeof resetPasswordSchema>;
 export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
 export type RefreshTokenDto = z.infer<typeof refreshTokenSchema>;

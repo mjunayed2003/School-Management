@@ -48,6 +48,8 @@ import {
   requestPasswordResetSchema,
   type ResetPasswordDto,
   resetPasswordSchema,
+  type VerifyPasswordResetOtpDto,
+  verifyPasswordResetOtpSchema,
   type VerifyTwoFactorDto,
   verifyTwoFactorSchema,
 } from './dto/auth.dto.js';
@@ -787,6 +789,20 @@ export class AuthController {
     const validated = requestPasswordResetSchema.parse(body);
     const effectiveHost = xForwardedHost || host;
     return this.authService.requestPasswordReset(effectiveHost, validated, ipAddress);
+  }
+
+  @Post('password-reset/verify-otp')
+  @RateLimit({ isSensitive: true })
+  @HttpCode(HttpStatus.OK)
+  async verifyPasswordResetOtp(
+    @Headers('host') host: string | undefined,
+    @Headers('x-forwarded-host') xForwardedHost: string | undefined,
+    @Body() body: VerifyPasswordResetOtpDto,
+    @Ip() ipAddress: string,
+  ) {
+    const validated = verifyPasswordResetOtpSchema.parse(body);
+    const effectiveHost = xForwardedHost || host;
+    return this.authService.verifyPasswordResetOtp(effectiveHost, validated, ipAddress);
   }
 
   @Post('password-reset/confirm')

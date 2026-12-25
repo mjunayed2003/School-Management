@@ -419,19 +419,25 @@ describe('TOTP Two-Factor Authentication (2FA) Security Test Suite', () => {
       });
       userRolesStore.set('staff-default', ['ADMIN']);
 
-      // Login with ENFORCE_MANDATORY_MFA deleted / false
+      // Login with ENFORCE_MANDATORY_MFA deleted / false (even when NODE_ENV=production)
+      const prevNodeEnv = process.env.NODE_ENV;
       delete process.env.ENFORCE_MANDATORY_MFA;
-      const loginResult = await authService.login(
-        'dhaka-school.localhost',
-        { email: 'staff@dhaka.edu.bd', password: plainPassword },
-        '127.0.0.1',
-      );
+      process.env.NODE_ENV = 'production';
+      try {
+        const loginResult = await authService.login(
+          'dhaka-school.localhost',
+          { email: 'staff@dhaka.edu.bd', password: plainPassword },
+          '127.0.0.1',
+        );
 
-      // Successfully issues session tokens directly without 2FA challenge
-      expect(loginResult.requireTwoFactor).toBeUndefined();
-      expect(loginResult.requireTwoFactorEnrollment).toBeUndefined();
-      expect(loginResult.tokens).toBeDefined();
-      expect(loginResult.tokens?.accessToken).toBeDefined();
+        // Successfully issues session tokens directly without 2FA challenge
+        expect(loginResult.requireTwoFactor).toBeUndefined();
+        expect(loginResult.requireTwoFactorEnrollment).toBeUndefined();
+        expect(loginResult.tokens).toBeDefined();
+        expect(loginResult.tokens?.accessToken).toBeDefined();
+      } finally {
+        process.env.NODE_ENV = prevNodeEnv;
+      }
     });
   });
 

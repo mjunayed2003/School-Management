@@ -11,6 +11,8 @@ import {
 } from '@/components/auth/password-strength-meter';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 
+type ResetStep = 'request' | 'verify' | 'setPassword' | 'done';
+
 function RequestPasswordResetContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -25,10 +27,11 @@ function RequestPasswordResetContent() {
 
   const [identifier, setIdentifier] = useState('');
   const [otp, setOtp] = useState('');
+  const [verifiedResetToken, setVerifiedResetToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  const [step, setStep] = useState<'request' | 'verify' | 'done'>('request');
+  const [step, setStep] = useState<ResetStep>('request');
   const [isLoading, setIsLoading] = useState(false);
   const [resendCooldownSec, setResendCooldownSec] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -77,13 +80,51 @@ function RequestPasswordResetContent() {
     await requestOtp();
   };
 
-  const handleConfirmSubmit = async (e: React.FormEvent) => {
+  const handleVerifyOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
     const cleanOtp = otp.trim();
     if (!/^\d{6}$/.test(cleanOtp)) {
       setErrorMessage('অনুগ্রহ করে ৬-ডিজিটের সঠিক OTP কোড লিখুন।');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const res = await apiClient.post<{ success?: boolean; resetToken?: string }>(
+        '/api/auth/password-reset/verify-otp',
+        {
+          identifier: identifier.trim(),
+          otp: cleanOtp,
+        },
+      );
+
+      if (!res?.resetToken) {
+        setErrorMessage('OTP যাচাই ব্যর্থ হয়েছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
+        return;
+      }
+
+      setVerifiedResetToken(res.resetToken);
+      setStep('setPassword');
+    } catch (err: unknown) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(err.userMessage);
+      } else {
+        setErrorMessage('OTP কোডটি সঠিক নয় অথবা এর মেয়াদ শেষ হয়ে গেছে।');
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleConfirmPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+
+    if (!verifiedResetToken) {
+      setErrorMessage('OTP যাচাইয়ের সেশন পাওয়া যায়নি। অনুগ্রহ করে পুনরায় OTP যাচাই করুন।');
+      setStep('request');
       return;
     }
 
@@ -101,8 +142,7 @@ function RequestPasswordResetContent() {
     setIsLoading(true);
     try {
       await apiClient.post('/api/auth/password-reset/confirm', {
-        identifier: identifier.trim(),
-        otp: cleanOtp,
+        token: verifiedResetToken,
         newPassword,
       });
       setStep('done');
@@ -113,12 +153,21 @@ function RequestPasswordResetContent() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('OTP যাচাই ব্যর্থ হয়েছে। সঠিক কোড দিন অথবা নতুন OTP পাঠান।');
+        setErrorMessage('পাসওয়ার্ড পরিবর্তন করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
     } finally {
       setIsLoading(false);
     }
   };
+
+  const stepDescription =
+    step === 'request'
+      ? 'আপনার ইমেইল অথবা মোবাইল নম্বর দিয়ে ৬-ডিজিটের OTP নিন'
+      : step === 'verify'
+        ? 'ধাপ ২/৩: প্রাপ্ত ৬-ডিজিটের OTP কোড যাচাই করুন'
+        : step === 'setPassword'
+          ? 'ধাপ ৩/৩: এখন আপনার নতুন পাসওয়ার্ড সেট করুন'
+          : 'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে';
 
   return (
     <div className="min-h-[85vh] flex items-center justify-center bg-[#f4f7fc] px-4 py-8 sm:px-6">
@@ -129,13 +178,7 @@ function RequestPasswordResetContent() {
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">
             পাসওয়ার্ড রিসেট (OTP)
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
-            {step === 'request'
-              ? 'আপনার ইমেইল অথবা মোবাইল নম্বর দিয়ে ৬-ডিজিটের OTP নিন'
-              : step === 'verify'
-                ? 'প্রাপ্ত ৬-ডিজিটের OTP কোড ও নতুন পাসওয়ার্ড দিন'
-                : 'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে'}
-          </p>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">{stepDescription}</p>
         </div>
 
         {step === 'done' ? (
@@ -158,16 +201,12 @@ function RequestPasswordResetContent() {
               </Link>
             </div>
           </div>
-        ) : step === 'verify' ? (
+        ) : step === 'setPassword' ? (
           <div className="mt-6 space-y-5">
-            <div className="p-4 bg-emerald-50/80 border border-emerald-200/80 rounded-xl text-center space-y-1">
-              <h2 className="text-sm font-bold text-emerald-950">
-                অনুরোধ গৃহীত হয়েছে
-                <span className="sr-only"> Request Received</span>
-              </h2>
-              <p className="text-xs text-emerald-800 leading-relaxed">
-                যদি এই ঠিকানায় কোনো সক্রিয় অ্যাকাউন্ট থেকে থাকে, তবে ৬-ডিজিটের একটি OTP পাঠানো হয়েছে।
-                অনুগ্রহ করে ইনবক্স বা SMS চেক করুন।
+            <div className="p-3.5 bg-emerald-50/90 border border-emerald-200 rounded-xl text-center space-y-0.5">
+              <p className="text-xs font-bold text-emerald-900">✓ OTP যাচাই সফল হয়েছে</p>
+              <p className="text-[11px] text-emerald-800">
+                এখন আপনার অ্যাকাউন্টের জন্য একটি শক্তিশালী নতুন পাসওয়ার্ড সেট করুন।
               </p>
             </div>
 
@@ -180,24 +219,7 @@ function RequestPasswordResetContent() {
               </div>
             )}
 
-            <form onSubmit={handleConfirmSubmit} className="space-y-4" noValidate>
-              <div>
-                <Input
-                  id="otp"
-                  label="৬-ডিজিটের OTP কোড"
-                  aria-label="৬-ডিজিটের OTP কোড (6-digit OTP)"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  autoComplete="one-time-code"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="123456"
-                  required
-                  className="bg-slate-50 border-slate-200 text-slate-900 font-mono tracking-[0.35em] text-center text-lg rounded-xl py-2.5"
-                />
-              </div>
-
+            <form onSubmit={handleConfirmPasswordSubmit} className="space-y-4" noValidate>
               <div>
                 <Input
                   id="newPassword"
@@ -237,7 +259,58 @@ function RequestPasswordResetContent() {
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl"
                 isLoading={isLoading}
               >
-                OTP যাচাই ও পাসওয়ার্ড পরিবর্তন করুন
+                নতুন পাসওয়ার্ড সেট করুন
+              </Button>
+            </form>
+          </div>
+        ) : step === 'verify' ? (
+          <div className="mt-6 space-y-5">
+            <div className="p-4 bg-emerald-50/80 border border-emerald-200/80 rounded-xl text-center space-y-1">
+              <h2 className="text-sm font-bold text-emerald-950">
+                অনুরোধ গৃহীত হয়েছে
+                <span className="sr-only"> Request Received</span>
+              </h2>
+              <p className="text-xs text-emerald-800 leading-relaxed">
+                যদি এই ঠিকানায় কোনো সক্রিয় অ্যাকাউন্ট থেকে থাকে, তবে ৬-ডিজিটের একটি OTP পাঠানো হয়েছে।
+                আগে OTP যাচাই করুন, তারপর নতুন পাসওয়ার্ড সেট করার অপশন আসবে।
+              </p>
+            </div>
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+              >
+                {errorMessage}
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyOtpSubmit} className="space-y-4" noValidate>
+              <div>
+                <Input
+                  id="otp"
+                  label="৬-ডিজিটের OTP কোড"
+                  aria-label="৬-ডিজিটের OTP কোড (6-digit OTP)"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="123456"
+                  required
+                  className="bg-slate-50 border-slate-200 text-slate-900 font-mono tracking-[0.35em] text-center text-lg rounded-xl py-2.5"
+                />
+              </div>
+
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl"
+                isLoading={isLoading}
+              >
+                OTP যাচাই করুন &rarr;
               </Button>
             </form>
 
@@ -258,6 +331,7 @@ function RequestPasswordResetContent() {
                 onClick={() => {
                   setStep('request');
                   setOtp('');
+                  setVerifiedResetToken('');
                   setErrorMessage(null);
                 }}
                 className="font-medium text-slate-500 hover:text-slate-800"
