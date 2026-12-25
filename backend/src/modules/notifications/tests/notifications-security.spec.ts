@@ -121,6 +121,40 @@ describe('Notifications Module Security, Wallet & Segment Test Suite', () => {
       expect(nonMaskingEstimate.costPerSegmentPoisha).toBe(25);
       expect(nonMaskingEstimate.totalCostPoisha).toBe(50);
     });
+
+    it('uses SMS_MASKING_RATE_POISHA and SMS_NON_MASKING_RATE_POISHA from ConfigService in NotificationsService', async () => {
+      const { NotificationsService } = await import('../services/notifications.service.js');
+      const mockConfig = {
+        get: (key: string) => {
+          if (key === 'smsMaskingRatePoisha') return 65;
+          if (key === 'smsNonMaskingRatePoisha') return 35;
+          return undefined;
+        },
+      };
+
+      const svc = new NotificationsService(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        mockConfig as never,
+      );
+
+      expect(svc.estimateSmsCost('Hello OTP 123456', true)).toMatchObject({
+        segmentCount: 1,
+        costPerSegmentPoisha: 65,
+        totalCostPoisha: 65,
+      });
+      expect(svc.estimateSmsCost('Hello OTP 123456', false)).toMatchObject({
+        segmentCount: 1,
+        costPerSegmentPoisha: 35,
+        totalCostPoisha: 35,
+      });
+    });
   });
 
   // ============================================================================

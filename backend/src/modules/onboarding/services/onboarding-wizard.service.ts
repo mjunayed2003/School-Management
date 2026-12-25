@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   OnboardingStep,
@@ -9,6 +15,8 @@ import {
 } from '@prisma/client';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
+import { FieldEncryptionService } from '../../../core/security/field-encryption/field-encryption.service.js';
+import { AuthPublicService } from '../../auth/auth.public-api.js';
 import { AcademicTemplateService } from '../../academic-structure/services/template.service.js';
 import { validateSubdomain } from '../../tenants/subdomain.validator.js';
 import { ONBOARDING_AUDIT_ACTIONS, type OnboardingStepType } from '../onboarding.constants.js';
@@ -83,6 +91,12 @@ export class OnboardingWizardService {
     private readonly academicTemplateService: AcademicTemplateService,
     @Inject(OnboardingEventBusService)
     private readonly eventBus: OnboardingEventBusService,
+    @Optional()
+    @Inject(AuthPublicService)
+    private readonly authPublicService?: AuthPublicService,
+    @Optional()
+    @Inject(FieldEncryptionService)
+    private readonly fieldEncryption?: FieldEncryptionService,
   ) {}
 
   /**
@@ -467,7 +481,7 @@ export class OnboardingWizardService {
     const subdomain = validation.normalizedSubdomain;
     const isDemo = dto.isDemo ?? false;
 
-    return this.tenantDb.runPlatform(
+    const provisioned = await this.tenantDb.runPlatform(
       { actorId: adminUserId, reason: 'Super Admin provisioning new tenant' },
       async (tx) => {
         // 1. Verify subdomain & slug uniqueness (case-insensitive)
@@ -547,12 +561,29 @@ export class OnboardingWizardService {
         // In local development, initialize with standard dev password ("DemoPassword123!") so the principal can immediately test login
         const DEV_INITIAL_PASSWORD_HASH =
           '$argon2id$v=19$m=65536,t=3,p=4$y3rS9HYgDKDBpDqLeqkhOA$c5yWGkt9rBh2Js36tgljeI+G63Ewj/cfu3VkfuIFAbg';
+        const normalizedPrincipalEmail = dto.principalEmail.trim().toLowerCase();
+        const rawPhone = dto.principalPhone?.trim() || '';
+        const cleanedPhone = rawPhone.replace(/[\s-]/g, '');
+        const strippedPhone = cleanedPhone.startsWith('+88')
+          ? cleanedPhone.slice(3)
+          : cleanedPhone.startsWith('88')
+            ? cleanedPhone.slice(2)
+            : cleanedPhone;
+        const normalizedPhone = /^01[3-9]\d{8}$/.test(strippedPhone)
+          ? `+88${strippedPhone}`
+          : rawPhone;
+        const phoneBidx =
+          normalizedPhone && this.fieldEncryption
+            ? this.fieldEncryption.blindIndex(normalizedPhone, 'phone')
+            : null;
+
         const principalUser = await tx.user.create({
           data: {
             tenantId: tenant.id,
             fullName: dto.principalName,
-            email: dto.principalEmail,
-            phone: dto.principalPhone,
+            email: normalizedPrincipalEmail,
+            phone: normalizedPhone || null,
+            ...(phoneBidx ? { phoneBidx } : {}),
             passwordHash:
               process.env.NODE_ENV === 'production'
                 ? '$argon2id$v=19$m=65536,t=3,p=4$dummyTemporaryInitialSetupHashOnly'
@@ -657,11 +688,29 @@ export class OnboardingWizardService {
           principalUserId: principalUser.id,
           principalEmail: principalUser.email,
           checklistId: checklist.id,
-          invitationSent: true,
+          invitationSent: false,
           twoFactorEnrollmentForced: true,
         };
       },
     );
+
+    let invitationSent = false;
+    if (!isDemo && provisioned.principalEmail && this.authPublicService) {
+      const setupResult = await this.authPublicService.sendPasswordSetupLink({
+        tenantId: provisioned.tenantId,
+        userId: provisioned.principalUserId,
+        email: provisioned.principalEmail,
+        fullName: dto.principalName,
+        subdomain: provisioned.subdomain,
+        institutionName: dto.nameBn || dto.name,
+      });
+      invitationSent = setupResult.sent;
+    }
+
+    return {
+      ...provisioned,
+      invitationSent,
+    };
   }
 
   /**

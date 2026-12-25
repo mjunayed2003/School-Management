@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import nodemailer, { type Transporter } from 'nodemailer';
-import { FakeMailService } from '../fake-mail.service.js';
+import { AuthMailService } from '../auth-mail.service.js';
 import type { ConfigService } from '../../../core/config/config.service.js';
 
 vi.mock('nodemailer', () => ({
@@ -9,7 +9,7 @@ vi.mock('nodemailer', () => ({
   },
 }));
 
-describe('Auth Mail Dispatch (FakeMailService)', () => {
+describe('Auth Mail Dispatch (AuthMailService)', () => {
   const sendMailMock = vi.fn().mockResolvedValue({ messageId: '<msg-123@zoho.com>' });
 
   beforeEach(() => {
@@ -32,7 +32,7 @@ describe('Auth Mail Dispatch (FakeMailService)', () => {
       get: (key: string) => configMap[key],
     } as unknown as ConfigService;
 
-    const service = new FakeMailService(mockConfig);
+    const service = new AuthMailService(mockConfig);
     await service.sendMail({
       to: 'student@example.com',
       subject: 'Reset your Smart Campus password',
@@ -76,7 +76,7 @@ describe('Auth Mail Dispatch (FakeMailService)', () => {
       get: (key: string) => configMap[key],
     } as unknown as ConfigService;
 
-    const service = new FakeMailService(mockConfig);
+    const service = new AuthMailService(mockConfig);
     await expect(
       service.sendMail({
         to: 'student@example.com',
@@ -95,7 +95,7 @@ describe('Auth Mail Dispatch (FakeMailService)', () => {
       get: (key: string) => configMap[key],
     } as unknown as ConfigService;
 
-    const service = new FakeMailService(mockConfig);
+    const service = new AuthMailService(mockConfig);
     await service.sendMail({
       to: 'student@example.com',
       subject: 'Reset your Smart Campus password',
@@ -105,5 +105,65 @@ describe('Auth Mail Dispatch (FakeMailService)', () => {
 
     expect(nodemailer.createTransport).not.toHaveBeenCalled();
     expect(sendMailMock).not.toHaveBeenCalled();
+  });
+
+  it('renders 6-digit OTP email for password-reset-otp and subdomain links for set-password & invitation', async () => {
+    const configMap: Record<string, unknown> = {
+      emailProvider: 'smtp',
+      smtpHost: 'smtp.zoho.com',
+      smtpPort: 465,
+      smtpUser: 'info@softdhara.com',
+      smtpPass: { unwrap: () => 'dummy-16-char-app-pass' },
+      smtpFrom: 'Smart Campus <info@softdhara.com>',
+    };
+    const mockConfig = {
+      get: (key: string) => configMap[key],
+    } as unknown as ConfigService;
+
+    const service = new AuthMailService(mockConfig);
+
+    await service.sendMail({
+      to: 'teacher@example.com',
+      subject: 'Moynamoti School — Password Reset OTP',
+      template: 'password-reset-otp',
+      data: { otp: '482913', institutionName: 'Moynamoti School' },
+    });
+    expect(sendMailMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining('482913'),
+        html: expect.stringContaining('482913'),
+      }),
+    );
+
+    await service.sendMail({
+      to: 'principal@example.com',
+      subject: 'Moynamoti School — Set Your Account Password',
+      template: 'set-password',
+      data: {
+        resetToken: 'setup-tok-999',
+        baseUrl: 'https://moynamoti.softdhara.com',
+        institutionName: 'Moynamoti School',
+      },
+    });
+    expect(sendMailMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        html: expect.stringContaining('https://moynamoti.softdhara.com/reset/setup-tok-999'),
+      }),
+    );
+
+    await service.sendMail({
+      to: 'staff@example.com',
+      subject: 'Moynamoti School — Set Your Password & Activate Account',
+      template: 'invitation',
+      data: {
+        invitationToken: 'inv-tok-777',
+        baseUrl: 'https://moynamoti.softdhara.com',
+      },
+    });
+    expect(sendMailMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        html: expect.stringContaining('https://moynamoti.softdhara.com/invite/inv-tok-777'),
+      }),
+    );
   });
 });

@@ -11,7 +11,7 @@ import { TEST_TENANT_A, TEST_TENANT_B } from '../../../core/tenancy/test-utils/t
 import { AUTH_AUDIT_ACTIONS } from '../auth.constants.js';
 import { demoLoginSchema } from '../dto/auth.dto.js';
 import { AuthService } from '../auth.service.js';
-import type { FakeMailService } from '../fake-mail.service.js';
+import type { AuthMailService } from '../auth-mail.service.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import { LockoutService } from '../lockout.service.js';
 import { PasswordService } from '../password.service.js';
@@ -32,7 +32,7 @@ describe('AuthModule Security & Compliance Test Suite', () => {
   let tokenService: TokenService;
   let lockoutService: LockoutService;
   let tenantResolver: TenantResolverService;
-  let fakeMailService: FakeMailService;
+  let authMailService: AuthMailService;
   let recordedAudits: Array<{ action: string; metadata?: unknown; entityId?: string }>;
   let mockAuditService: AuditService;
 
@@ -48,6 +48,7 @@ describe('AuthModule Security & Compliance Test Suite', () => {
       passwordHash: string;
       status: string;
       twoFactorEnabled: boolean;
+      phoneBidx?: string | null;
     }
   >;
   let refreshTokensStore: Map<
@@ -111,9 +112,9 @@ describe('AuthModule Security & Compliance Test Suite', () => {
     passwordService = new PasswordService();
     tokenService = new TokenService(mockConfigService);
     lockoutService = new LockoutService();
-    fakeMailService = {
+    authMailService = {
       sendMail: vi.fn().mockResolvedValue(undefined),
-    } as unknown as FakeMailService;
+    } as unknown as AuthMailService;
     recordedAudits = [];
 
     mockAuditService = {
@@ -191,6 +192,7 @@ describe('AuthModule Security & Compliance Test Suite', () => {
             for (const u of usersStore.values()) {
               if (where.tenantId && u.tenantId !== where.tenantId) continue;
               if (where.status && u.status !== where.status) continue;
+              if (where.phoneBidx && u.phoneBidx !== where.phoneBidx) continue;
               if (where.email?.in && !where.email.in.includes(u.email)) continue;
               if (typeof where.email === 'string' && u.email !== where.email) continue;
               return u;
@@ -395,13 +397,14 @@ describe('AuthModule Security & Compliance Test Suite', () => {
         },
         passwordResetToken: {
           create: vi.fn().mockImplementation(async ({ data }) => {
-            const id = `reset-${Date.now()}`;
+            const id = `reset-${Date.now()}-${Math.random()}`;
             const rec = { id, usedAt: null, ...data };
             passwordResetTokensStore.set(id, rec);
             return rec;
           }),
           findFirst: vi.fn().mockImplementation(async ({ where }) => {
             for (const rec of passwordResetTokensStore.values()) {
+              if (where.tenantId && rec.tenantId !== where.tenantId) continue;
               if (where.tokenHash && rec.tokenHash === where.tokenHash) {
                 const user = usersStore.get(rec.userId);
                 return { ...rec, user };
@@ -417,6 +420,8 @@ describe('AuthModule Security & Compliance Test Suite', () => {
           updateMany: vi.fn().mockImplementation(async ({ where, data }) => {
             let count = 0;
             for (const rec of passwordResetTokensStore.values()) {
+              if (where.tenantId && rec.tenantId !== where.tenantId) continue;
+              if (where.userId && rec.userId !== where.userId) continue;
               if (where.id && rec.id !== where.id) continue;
               if (where.usedAt === null && rec.usedAt !== null) continue;
               Object.assign(rec, data);
@@ -451,7 +456,7 @@ describe('AuthModule Security & Compliance Test Suite', () => {
       mockTwoFactorService,
       lockoutService,
       mockAuditService,
-      fakeMailService,
+      authMailService,
     );
   });
 
@@ -598,8 +603,8 @@ describe('AuthModule Security & Compliance Test Suite', () => {
     });
   });
 
-  describe('5. Password Reset Revokes All Active Sessions', () => {
-    it('invalidates all existing refresh tokens when password is reset', async () => {
+  describe('5. Password Reset OTP, SMS Billing, Rate Limits & Set-Password Links', () => {
+    it('invalidates all existing refresh tokens when password is reset via 6-digit email OTP', async () => {
       // Create active session
       const loginRes = await authService.login(
         'dhaka-school.localhost',
@@ -607,19 +612,43 @@ describe('AuthModule Security & Compliance Test Suite', () => {
         '127.0.0.1',
       );
 
-      // Request reset
+      // Request OTP reset
       await authService.requestPasswordReset('dhaka-school.localhost', 'teacher@dhaka.edu.bd');
 
-      // Extract generated reset token from mock fakeMailService call
-      const mailCalls = vi.mocked(fakeMailService.sendMail).mock.calls;
+      // Extract generated 6-digit OTP from mock authMailService call
+      const mailCalls = vi.mocked(authMailService.sendMail).mock.calls;
       const lastMail = mailCalls[mailCalls.length - 1]![0];
-      const resetToken = lastMail.data.resetToken!;
+      expect(lastMail.template).toBe('password-reset-otp');
+      const otp = lastMail.data.otp!;
+      expect(otp).toMatch(/^\d{6}$/);
 
-      // Execute password reset
-      const resetResult = await authService.resetPassword({
-        token: resetToken,
-        newPassword: 'BrandNewPassword2026#Secure',
-      });
+      // Negative: OTP from Tenant A MUST be rejected on Tenant B's host
+      await expect(
+        authService.resetPassword(
+          {
+            mode: 'otp',
+            otp,
+            email: 'teacher@dhaka.edu.bd',
+            newPassword: 'BrandNewPassword2026#Secure',
+          },
+          '127.0.0.1',
+          undefined,
+          'ctg-madrasa.localhost',
+        ),
+      ).rejects.toThrowError();
+
+      // Execute password reset on Tenant A's host
+      const resetResult = await authService.resetPassword(
+        {
+          mode: 'otp',
+          otp,
+          email: 'teacher@dhaka.edu.bd',
+          newPassword: 'BrandNewPassword2026#Secure',
+        },
+        '127.0.0.1',
+        undefined,
+        'dhaka-school.localhost',
+      );
       expect(resetResult.success).toBe(true);
 
       // Old session refresh token must now be revoked
@@ -634,6 +663,96 @@ describe('AuthModule Security & Compliance Test Suite', () => {
         '127.0.0.1',
       );
       expect(newLogin.user.id).toBe('user-a-1');
+    });
+
+    it('bills phone OTP SMS strictly to the user institution tenant, ignores unregistered numbers, and blocks >3 OTPs per minute', async () => {
+      const sendSmsSpy = vi.fn().mockResolvedValue({ id: 'sms-1', status: 'SENT' });
+      const mockNotifications = {
+        sendSms: sendSmsSpy,
+        sendTemplatedSms: vi.fn(),
+        sendEmail: vi.fn(),
+        getWalletSummary: vi.fn(),
+        estimateSmsCost: vi.fn(),
+        sendPlatformAlert: vi.fn(),
+      };
+
+      // Attach phone blind index to user-a-1
+      const phoneService = new AuthService(
+        mockTenantDb,
+        tenantResolver,
+        passwordService,
+        tokenService,
+        {
+          verifyTwoFactor: vi.fn(),
+          startEnrollment: vi.fn(),
+          confirmEnrollment: vi.fn(),
+          disableTwoFactor: vi.fn(),
+        } as unknown as TwoFactorService,
+        lockoutService,
+        mockAuditService,
+        authMailService,
+        undefined,
+        undefined,
+        undefined,
+        mockNotifications,
+      );
+
+      // Seed phoneBidx matching AuthService.computePhoneBlindIndex for +8801711223344
+      const userA = usersStore.get('user-a-1')!;
+      const { computeBlindIndex, normalizePhoneNumber } =
+        await import('../../../core/security/field-encryption/blind-index.js');
+      const bidxKey =
+        process.env.BLIND_INDEX_KEY ||
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      userA.phoneBidx = computeBlindIndex(normalizePhoneNumber('+8801711223344'), bidxKey, 'phone');
+
+      // 1. Unregistered phone must NOT send any SMS (prevents SMS bombing)
+      await phoneService.requestPasswordReset('dhaka-school.localhost', '01799999999');
+      expect(sendSmsSpy).not.toHaveBeenCalled();
+
+      // 2. Registered phone sends SMS billed to TEST_TENANT_A.tenantId with isOtp: true (up to 3/minute)
+      await phoneService.requestPasswordReset('dhaka-school.localhost', '01711223344');
+      await phoneService.requestPasswordReset('dhaka-school.localhost', '01711223344');
+      await phoneService.requestPasswordReset('dhaka-school.localhost', '01711223344');
+
+      expect(sendSmsSpy).toHaveBeenCalledTimes(3);
+      expect(sendSmsSpy).toHaveBeenCalledWith(
+        TEST_TENANT_A.tenantId,
+        expect.objectContaining({
+          recipient: '+8801711223344',
+          isOtp: true,
+        }),
+      );
+
+      // 3. 4th OTP request within 1 minute MUST be rejected with 429 Too Many Requests
+      await expect(
+        phoneService.requestPasswordReset('dhaka-school.localhost', '01711223344'),
+      ).rejects.toMatchObject({ status: 429 });
+      expect(sendSmsSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('sends a single-use Set Password link via sendPasswordSetupLink that works on /reset/[token]', async () => {
+      const setup = await authService.sendPasswordSetupLink({
+        tenantId: TEST_TENANT_A.tenantId,
+        userId: 'user-a-1',
+        email: 'teacher@dhaka.edu.bd',
+        fullName: 'Teacher A',
+        subdomain: 'dhaka-school',
+        institutionName: 'Dhaka Model School',
+      });
+
+      expect(setup.sent).toBe(true);
+      const mailCalls = vi.mocked(authMailService.sendMail).mock.calls;
+      const lastMail = mailCalls[mailCalls.length - 1]![0];
+      expect(lastMail.template).toBe('set-password');
+      expect(lastMail.data.baseUrl).toContain('dhaka-school');
+      expect(lastMail.data.resetToken).toBeDefined();
+
+      const res = await authService.resetPassword({
+        token: lastMail.data.resetToken!,
+        newPassword: 'InitialSetupPassword2026#!',
+      });
+      expect(res.success).toBe(true);
     });
   });
 

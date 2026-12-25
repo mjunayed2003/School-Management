@@ -11,7 +11,7 @@ import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-contex
 import type { TenantResolverService } from '../../../core/tenancy/tenant-resolver.service.js';
 import { AuthService } from '../../auth/auth.service.js';
 import { loginSchema } from '../../auth/dto/auth.dto.js';
-import { FakeMailService } from '../../auth/fake-mail.service.js';
+import { AuthMailService } from '../../auth/auth-mail.service.js';
 import { LockoutService } from '../../auth/lockout.service.js';
 import { PasswordService } from '../../auth/password.service.js';
 import { TokenService } from '../../auth/token.service.js';
@@ -388,7 +388,7 @@ describe('Guardian Auto-Provisioning & Email/Phone Login Security Suite', () => 
     const tokenService = new TokenService(mockConfig);
     const lockoutService = new LockoutService();
     const twoFactorService = {} as unknown as TwoFactorService;
-    const fakeMailService = new FakeMailService();
+    const authMailService = new AuthMailService();
     const tenantResolver = {
       resolveSlugFromHost: (host?: string) => {
         if (!host) return null;
@@ -406,7 +406,7 @@ describe('Guardian Auto-Provisioning & Email/Phone Login Security Suite', () => 
       twoFactorService,
       lockoutService,
       auditService,
-      fakeMailService,
+      authMailService,
       fieldEncryption,
     );
 

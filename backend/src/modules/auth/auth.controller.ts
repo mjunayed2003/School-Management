@@ -786,19 +786,22 @@ export class AuthController {
   ) {
     const validated = requestPasswordResetSchema.parse(body);
     const effectiveHost = xForwardedHost || host;
-    return this.authService.requestPasswordReset(effectiveHost, validated.email, ipAddress);
+    return this.authService.requestPasswordReset(effectiveHost, validated, ipAddress);
   }
 
   @Post('password-reset/confirm')
   @RateLimit({ isSensitive: true })
   @HttpCode(HttpStatus.OK)
   async confirmPasswordReset(
+    @Headers('host') host: string | undefined,
+    @Headers('x-forwarded-host') xForwardedHost: string | undefined,
     @Body() body: ResetPasswordDto,
     @Ip() ipAddress: string,
     @Headers('user-agent') userAgent: string | undefined,
   ) {
     const validated = resetPasswordSchema.parse(body);
-    return this.authService.resetPassword(validated, ipAddress, userAgent);
+    const effectiveHost = xForwardedHost || host;
+    return this.authService.resetPassword(validated, ipAddress, userAgent, effectiveHost);
   }
 
   @Post('change-password')

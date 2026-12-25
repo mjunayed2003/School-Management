@@ -84,14 +84,125 @@ export const acceptInvitationSchema = z.object({
   phone: z.string().optional(),
 });
 
-export const requestPasswordResetSchema = z.object({
-  email: z.string().email('Invalid email address format').toLowerCase().trim(),
-});
+export const requestPasswordResetSchema = z
+  .object({
+    identifier: z.string().trim().optional(),
+    email: z.string().trim().optional(),
+    phone: z.string().trim().optional(),
+  })
+  .strict()
+  .transform((data) => {
+    const raw = (data.identifier || data.email || data.phone || '').trim();
+    const cleanedPhone = raw.replace(/[\s-]/g, '');
+    const isPhone = BD_MOBILE_REGEX.test(cleanedPhone);
 
-export const resetPasswordSchema = z.object({
-  token: z.string().min(32, 'Invalid or malformed reset token').trim(),
-  newPassword: z.string().min(10, 'New password must be at least 10 characters long'),
-});
+    let normalizedPhone: string | undefined;
+    if (isPhone) {
+      if (cleanedPhone.startsWith('+880')) normalizedPhone = cleanedPhone;
+      else if (cleanedPhone.startsWith('880')) normalizedPhone = `+${cleanedPhone}`;
+      else normalizedPhone = `+88${cleanedPhone}`;
+    }
+
+    const result: {
+      identifier: string;
+      channel: 'phone' | 'email';
+      email?: string;
+      phone?: string;
+    } = {
+      identifier: isPhone ? normalizedPhone! : raw.toLowerCase(),
+      channel: isPhone ? 'phone' : 'email',
+    };
+    if (isPhone && normalizedPhone) {
+      result.phone = normalizedPhone;
+    } else {
+      result.email = raw.toLowerCase();
+    }
+    return result;
+  })
+  .refine(
+    (data) => {
+      if (data.channel === 'phone') {
+        return Boolean(data.phone && BD_MOBILE_REGEX.test(data.phone));
+      }
+      return Boolean(data.email && z.string().email().safeParse(data.email).success);
+    },
+    {
+      message: 'Valid email address or Bangladeshi mobile number (01XXXXXXXXX) is required',
+      path: ['identifier'],
+    },
+  );
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(32, 'Invalid or malformed reset token').trim().optional(),
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'OTP must be a 6-digit numeric code')
+      .optional(),
+    identifier: z.string().trim().optional(),
+    email: z.string().trim().optional(),
+    phone: z.string().trim().optional(),
+    newPassword: z.string().min(10, 'New password must be at least 10 characters long'),
+  })
+  .strict()
+  .transform((data) => {
+    if (data.otp) {
+      const raw = (data.identifier || data.email || data.phone || '').trim();
+      const cleanedPhone = raw.replace(/[\s-]/g, '');
+      const isPhone = BD_MOBILE_REGEX.test(cleanedPhone);
+
+      let normalizedPhone: string | undefined;
+      if (isPhone) {
+        if (cleanedPhone.startsWith('+880')) normalizedPhone = cleanedPhone;
+        else if (cleanedPhone.startsWith('880')) normalizedPhone = `+${cleanedPhone}`;
+        else normalizedPhone = `+88${cleanedPhone}`;
+      }
+
+      const otpResult: {
+        mode: 'otp';
+        otp: string;
+        identifier: string;
+        channel: 'phone' | 'email';
+        email?: string;
+        phone?: string;
+        newPassword: string;
+      } = {
+        mode: 'otp',
+        otp: data.otp,
+        identifier: isPhone ? normalizedPhone! : raw.toLowerCase(),
+        channel: isPhone ? 'phone' : 'email',
+        newPassword: data.newPassword,
+      };
+      if (isPhone && normalizedPhone) {
+        otpResult.phone = normalizedPhone;
+      } else {
+        otpResult.email = raw.toLowerCase();
+      }
+      return otpResult;
+    }
+
+    return {
+      mode: 'token' as const,
+      token: data.token ?? '',
+      newPassword: data.newPassword,
+    };
+  })
+  .refine(
+    (data) => {
+      if (data.mode === 'otp') {
+        if (data.channel === 'phone') {
+          return Boolean(data.phone && BD_MOBILE_REGEX.test(data.phone));
+        }
+        return Boolean(data.email && z.string().email().safeParse(data.email).success);
+      }
+      return Boolean(data.token && data.token.length >= 32);
+    },
+    {
+      message: 'Either a valid 6-digit OTP with email/phone or a valid reset token is required',
+      path: ['otp'],
+    },
+  );
 
 export const changePasswordSchema = z
   .object({

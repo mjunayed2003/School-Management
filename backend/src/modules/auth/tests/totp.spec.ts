@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { type ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,10 +8,9 @@ import type { TenantDbService, TenantTx } from '../../../core/database/tenant-db
 import { CipherService } from '../../../core/security/cipher.service.js';
 import { TenantResolverService } from '../../../core/tenancy/tenant-resolver.service.js';
 import { TEST_TENANT_A } from '../../../core/tenancy/test-utils/tenant-fixture.js';
-import { AUTH_AUDIT_ACTIONS, MANDATORY_MFA_ROLES } from '../auth.constants.js';
+import { AUTH_AUDIT_ACTIONS } from '../auth.constants.js';
 import { AuthService } from '../auth.service.js';
-import { REQUIRE_MFA_KEY, RequireMfa } from '../decorators/require-mfa.decorator.js';
-import type { FakeMailService } from '../fake-mail.service.js';
+import type { AuthMailService } from '../auth-mail.service.js';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard.js';
 import { MfaGuard } from '../guards/mfa.guard.js';
 import { TwoFactorSetupGuard } from '../guards/two-factor-setup.guard.js';
@@ -40,12 +38,11 @@ describe('TOTP Two-Factor Authentication (2FA) Security Test Suite', () => {
   let tokenService: TokenService;
   let passwordService: PasswordService;
   let lockoutService: LockoutService;
-  let fakeMailService: FakeMailService;
+  let authMailService: AuthMailService;
   let twoFactorService: TwoFactorService;
   let authService: AuthService;
   let jwtAuthGuard: JwtAuthGuard;
   let twoFactorSetupGuard: TwoFactorSetupGuard;
-  let mfaGuard: MfaGuard;
 
   // In-memory test state
   let usersStore: Map<string, any>;
@@ -56,7 +53,7 @@ describe('TOTP Two-Factor Authentication (2FA) Security Test Suite', () => {
   let recordedAudits: any[];
   let sentMails: any[];
 
-  function createTxMock(tenantId = TEST_TENANT_A.tenantId): TenantTx {
+  function createTxMock(_tenantId = TEST_TENANT_A.tenantId): TenantTx {
     return {
       tenant: {
         findUnique: vi.fn().mockImplementation(async ({ where }) => {
@@ -261,12 +258,12 @@ describe('TOTP Two-Factor Authentication (2FA) Security Test Suite', () => {
     passwordService = new PasswordService();
     lockoutService = new LockoutService();
 
-    fakeMailService = {
+    authMailService = {
       sendMail: vi.fn().mockImplementation(async (mail) => {
         sentMails.push(mail);
         return { success: true, messageId: 'msg-mock' };
       }),
-    } as unknown as FakeMailService;
+    } as unknown as AuthMailService;
 
     const mockAuditService = {
       record: vi.fn().mockImplementation(async (_tx, entry) => {
@@ -287,7 +284,7 @@ describe('TOTP Two-Factor Authentication (2FA) Security Test Suite', () => {
       passwordService,
       lockoutService,
       mockAuditService,
-      fakeMailService,
+      authMailService,
     );
 
     const tenantResolver = new TenantResolverService(mockTenantDb);
@@ -301,12 +298,11 @@ describe('TOTP Two-Factor Authentication (2FA) Security Test Suite', () => {
       twoFactorService,
       lockoutService,
       mockAuditService,
-      fakeMailService,
+      authMailService,
     );
 
     jwtAuthGuard = new JwtAuthGuard(tokenService);
     twoFactorSetupGuard = new TwoFactorSetupGuard(tokenService);
-    mfaGuard = new MfaGuard(new Reflector());
   });
 
   describe('1. Application-Level Encryption of TOTP Secret', () => {

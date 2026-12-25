@@ -80,8 +80,16 @@ export class NotificationAbuseService {
     const isOtp = options.isOtp ?? false;
     const recipientBidx = this.fieldEncryption.blindIndex(normalizedRecipient, 'phone');
 
-    // 1. Strict OTP Anti-Pumping Check: max 3 OTP attempts per 10 minutes per recipient
+    // 1. Strict OTP Anti-Pumping Check: max 3 OTP attempts per 1 minute AND max 3 per 10 minutes per recipient
     if (isOtp) {
+      const otpMinuteKey = `rl:otp:min:${tenantId}:${recipientBidx}`;
+      await this.checkBucketLimit(
+        otpMinuteKey,
+        3,
+        60 * 1000,
+        now,
+        'OTP rate limit exceeded: maximum 3 OTP requests per minute allowed',
+      );
       const otpKey = `rl:otp:${tenantId}:${recipientBidx}`;
       await this.checkBucketLimit(otpKey, 3, 10 * 60 * 1000, now, 'OTP rate limit exceeded');
     }

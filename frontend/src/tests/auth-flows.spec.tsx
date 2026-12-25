@@ -152,6 +152,44 @@ describe('Auth Security & Public Flows', () => {
 
       expect(screen.queryByRole('alert')).toBeNull();
     });
+
+    it('submits 6-digit OTP and new password on step 2 of password reset', async () => {
+      const postSpy = vi
+        .spyOn(apiClient, 'post')
+        .mockResolvedValueOnce({ message: 'ok' })
+        .mockResolvedValueOnce({ success: true });
+
+      const { container } = renderWithProviders(<RequestPasswordResetPage />);
+
+      fireEvent.change(screen.getByLabelText(/ইমেইল বা ফোন নম্বর/i), {
+        target: { value: '01711223344' },
+      });
+      fireEvent.submit(container.querySelector('form')!);
+
+      await waitFor(() => {
+        expect(screen.getByLabelText(/৬-ডিজিটের OTP কোড/i)).toBeDefined();
+      });
+
+      fireEvent.change(screen.getByLabelText(/৬-ডিজিটের OTP কোড/i), {
+        target: { value: '654321' },
+      });
+      fireEvent.change(screen.getByLabelText(/^নতুন পাসওয়ার্ড\s*\*?$/i), {
+        target: { value: 'StrongNewPass2026!@#' },
+      });
+      fireEvent.change(screen.getByLabelText(/নতুন পাসওয়ার্ড নিশ্চিত করুন/i), {
+        target: { value: 'StrongNewPass2026!@#' },
+      });
+
+      fireEvent.submit(container.querySelector('form')!);
+
+      await waitFor(() => {
+        expect(postSpy).toHaveBeenCalledWith('/api/auth/password-reset/confirm', {
+          identifier: '01711223344',
+          otp: '654321',
+          newPassword: 'StrongNewPass2026!@#',
+        });
+      });
+    });
   });
 
   describe('Passwordless Demo Portal One-Click Launch', () => {

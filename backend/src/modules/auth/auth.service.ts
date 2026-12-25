@@ -3,6 +3,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
@@ -36,6 +38,7 @@ import {
   type ProvisionGuardianUserInput,
   type ProvisionGuardianUserResult,
   type PublicAuthPrincipal,
+  type SendPasswordSetupLinkInput,
   type SessionInfo,
 } from './auth.public-api.js';
 import type {
@@ -44,9 +47,12 @@ import type {
   CreateInvitationDto,
   DemoLoginDto,
   LoginDto,
+  RequestPasswordResetDto,
   ResetPasswordDto,
 } from './dto/auth.dto.js';
-import { FakeMailService } from './fake-mail.service.js';
+import { RedisService } from '../../core/security/redis.service.js';
+import type { NotificationsPublicService } from '../notifications/notifications.public-api.js';
+import { AuthMailService } from './auth-mail.service.js';
 import { LockoutService } from './lockout.service.js';
 import { PasswordService } from './password.service.js';
 import { TokenService } from './token.service.js';
@@ -83,6 +89,8 @@ function decryptTwoFactorSecret(bundle: string): string {
 @Injectable()
 export class AuthService implements AuthPublicService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly otpMinuteBuckets = new Map<string, { count: number; resetAt: number }>();
+
   constructor(
     @Inject(TenantDbService) private readonly tenantDb: TenantDbService,
     @Inject(TenantResolverService) private readonly tenantResolver: TenantResolverService,
@@ -91,7 +99,7 @@ export class AuthService implements AuthPublicService {
     @Inject(TwoFactorService) private readonly twoFactorService: TwoFactorService,
     @Inject(LockoutService) private readonly lockoutService: LockoutService,
     @Inject(AuditService) private readonly auditService: AuditService,
-    @Inject(FakeMailService) private readonly fakeMailService: FakeMailService,
+    @Inject(AuthMailService) private readonly authMailService: AuthMailService,
     @Optional()
     @Inject(FieldEncryptionService)
     private readonly fieldEncryption?: FieldEncryptionService,
@@ -101,7 +109,120 @@ export class AuthService implements AuthPublicService {
     @Optional()
     @Inject(TotpService)
     private readonly totpService?: TotpService,
+    @Optional()
+    @Inject('NotificationsPublicService')
+    private readonly notificationsPublicService?: NotificationsPublicService,
+    @Optional()
+    @Inject(RedisService)
+    private readonly redisService?: RedisService,
   ) {}
+
+  private buildTenantPortalOrigin(subdomain: string): string {
+    const cleanSub = subdomain.trim().toLowerCase();
+    if (process.env.NODE_ENV === 'development') {
+      return `http://${cleanSub}.localhost:3000`;
+    }
+    const baseDomain = getDefaultTenantBaseDomain();
+    return `https://${cleanSub}.${baseDomain}`;
+  }
+
+  private computeOtpHash(tenantId: string, normalizedIdentifier: string, otp: string): string {
+    return this.tokenService.hashToken(`otp:v1:${tenantId}:${normalizedIdentifier}:${otp}`);
+  }
+
+  private async assertOtpMinuteRateLimit(
+    tenantId: string,
+    identifierKey: string,
+    maxPerMinute = 3,
+  ): Promise<void> {
+    const windowMs = 60 * 1000;
+    const key = `rl:auth:otp:min:${tenantId}:${identifierKey}`;
+
+    const client = this.redisService?.getClient();
+    if (client && client.status === 'ready') {
+      const count = await client.incr(key);
+      if (count === 1) {
+        await client.pexpire(key, windowMs);
+      }
+      if (count > maxPerMinute) {
+        throw new HttpException(
+          'প্রতি মিনিটে সর্বোচ্চ ৩ বার OTP পাঠানো যাবে। অনুগ্রহ করে ১ মিনিট পর আবার চেষ্টা করুন।',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      return;
+    }
+
+    const now = Date.now();
+    let bucket = this.otpMinuteBuckets.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + windowMs };
+    }
+    bucket.count += 1;
+    this.otpMinuteBuckets.set(key, bucket);
+
+    if (bucket.count > maxPerMinute) {
+      throw new HttpException(
+        'প্রতি মিনিটে সর্বোচ্চ ৩ বার OTP পাঠানো যাবে। অনুগ্রহ করে ১ মিনিট পর আবার চেষ্টা করুন।',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  /**
+   * Public API Implementation: Creates a single-use 24-hour Set Password link
+   * and sends it via SMTP email to a newly provisioned principal/user.
+   */
+  async sendPasswordSetupLink(
+    input: SendPasswordSetupLinkInput,
+  ): Promise<{ sent: boolean; expiresAt: Date }> {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const opaqueToken = this.tokenService.generateOpaqueToken(32);
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    await this.tenantDb.run(input.tenantId, async (tx) => {
+      await tx.passwordResetToken.create({
+        data: {
+          tenantId: input.tenantId,
+          userId: input.userId,
+          tokenHash: opaqueToken.hash,
+          expiresAt,
+        },
+      });
+
+      await this.auditService.record(tx, {
+        tenantId: input.tenantId,
+        userId: input.userId,
+        action: AUTH_AUDIT_ACTIONS.PASSWORD_RESET_REQUESTED,
+        entityType: 'User',
+        entityId: input.userId,
+        metadata: { type: 'INITIAL_SET_PASSWORD_LINK' },
+      });
+    });
+
+    const baseUrl = this.buildTenantPortalOrigin(input.subdomain);
+    try {
+      await this.authMailService.sendMail({
+        to: normalizedEmail,
+        subject: `${input.institutionName || 'Smart Campus'} — Set Your Account Password`,
+        template: 'set-password',
+        data: {
+          resetToken: opaqueToken.token,
+          expiresAt: expiresAt.toISOString(),
+          baseUrl,
+          institutionName: input.institutionName || 'Smart Campus',
+        },
+      });
+      return { sent: true, expiresAt };
+    } catch (err) {
+      this.logger.warn(
+        `[AuthService] Failed to send initial set-password email for tenant ${input.tenantId}: ${
+          (err as Error)?.message ?? 'unknown error'
+        }`,
+      );
+      return { sent: false, expiresAt };
+    }
+  }
 
   /**
    * Public API Implementation: Validates if a session is currently active and unrevoked.
@@ -1773,14 +1894,27 @@ export class AuthService implements AuthPublicService {
         metadata: { email: dto.email, roleId: resolvedRoleId, roleName },
       });
 
-      // Dispatch invitation email via development fake mail provider
-      await this.fakeMailService.sendMail({
+      const tenantMeta =
+        typeof (tx as unknown as { tenant?: { findUnique?: unknown } }).tenant?.findUnique ===
+        'function'
+          ? await tx.tenant.findUnique({
+              where: { id: tenantId },
+              select: { slug: true, subdomain: true, name: true },
+            })
+          : null;
+      const tenantSlug = tenantMeta?.subdomain || tenantMeta?.slug;
+      const baseUrl = tenantSlug ? this.buildTenantPortalOrigin(tenantSlug) : undefined;
+
+      // Dispatch Set Password / Activation Invitation Link email
+      await this.authMailService.sendMail({
         to: dto.email,
-        subject: 'You have been invited to Smart Campus',
+        subject: `${tenantMeta?.name || 'Smart Campus'} — Set Your Password & Activate Account`,
         template: 'invitation',
         data: {
+          inviteToken: opaqueToken.token,
           invitationToken: opaqueToken.token,
           expiresAt: expiresAt.toISOString(),
+          ...(baseUrl ? { baseUrl } : {}),
         },
       });
 
@@ -1990,13 +2124,46 @@ export class AuthService implements AuthPublicService {
    */
   async requestPasswordReset(
     hostHeader: string | undefined,
-    email: string,
+    emailOrDto: string | RequestPasswordResetDto,
     ipAddress?: string,
-  ): Promise<{ message: string }> {
+  ): Promise<{ message: string; channel?: 'email' | 'phone' }> {
     const genericResponse = {
       message:
-        'If an account exists with this email address, password reset instructions have been sent.',
+        'If an active account exists with this email or mobile number, a 6-digit OTP has been sent.',
     };
+
+    const parsed: {
+      identifier: string;
+      channel: 'email' | 'phone';
+      email?: string;
+      phone?: string;
+    } =
+      typeof emailOrDto === 'string'
+        ? (() => {
+            const raw = emailOrDto.trim();
+            const cleaned = raw.replace(/[\s-]/g, '');
+            const stripped = cleaned.startsWith('+88')
+              ? cleaned.slice(3)
+              : cleaned.startsWith('88')
+                ? cleaned.slice(2)
+                : cleaned;
+            const isBdPhone = /^01[3-9]\d{8}$/.test(stripped);
+            if (isBdPhone) {
+              const normalizedPhone = `+88${stripped}`;
+              return {
+                identifier: normalizedPhone,
+                channel: 'phone' as const,
+                phone: normalizedPhone,
+              };
+            }
+            const normalizedEmail = raw.toLowerCase();
+            return {
+              identifier: normalizedEmail,
+              channel: 'email' as const,
+              email: normalizedEmail,
+            };
+          })()
+        : emailOrDto;
 
     let slug: string | null = null;
     try {
@@ -2014,7 +2181,7 @@ export class AuthService implements AuthPublicService {
       async (tx) => {
         return tx.tenant.findUnique({
           where: { slug },
-          select: { id: true, status: true },
+          select: { id: true, status: true, name: true, slug: true },
         });
       },
     );
@@ -2024,29 +2191,59 @@ export class AuthService implements AuthPublicService {
     }
 
     const tenantId = tenant.id;
+    const identifierKey =
+      parsed.channel === 'phone'
+        ? this.computePhoneBlindIndex(parsed.identifier)
+        : this.tokenService.hashToken(parsed.identifier);
+
+    // Strict anti-OTP-pumping: max 3 OTP sends per 1 minute per phone/email per tenant
+    await this.assertOtpMinuteRateLimit(tenantId, identifierKey, 3);
+
+    let dispatchPayload:
+      | { channel: 'phone'; recipient: string; otp: string; expiresAt: Date; userId: string }
+      | { channel: 'email'; recipient: string; otp: string; expiresAt: Date; userId: string }
+      | null = null;
 
     await this.tenantDb.run(tenantId, async (tx) => {
-      const user = await tx.user.findUnique({
-        where: {
-          tenantId_email: {
-            tenantId,
-            email: email.toLowerCase().trim(),
-          },
-        },
-      });
+      const user =
+        parsed.channel === 'phone'
+          ? await tx.user.findFirst({
+              where: {
+                tenantId,
+                phoneBidx: this.computePhoneBlindIndex(parsed.identifier),
+                deletedAt: null,
+              },
+            })
+          : await tx.user.findUnique({
+              where: {
+                tenantId_email: {
+                  tenantId,
+                  email: parsed.identifier,
+                },
+              },
+            });
 
       if (!user || user.status !== 'ACTIVE') {
-        return; // Don't disclose non-existence
+        return; // Don't disclose non-existence and NEVER send SMS to unregistered numbers
       }
 
-      const opaqueToken = this.tokenService.generateOpaqueToken(32);
+      const otp = crypto.randomInt(100000, 1000000).toString();
+      const otpHash = this.computeOtpHash(tenantId, parsed.identifier, otp);
       const expiresAt = new Date(Date.now() + TOKEN_LIFETIMES.PASSWORD_RESET_MINUTES * 60 * 1000);
+
+      // Invalidate previous unused OTPs/tokens for this user so only the newest OTP is valid
+      if (typeof tx.passwordResetToken.updateMany === 'function') {
+        await tx.passwordResetToken.updateMany({
+          where: { tenantId, userId: user.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+      }
 
       await tx.passwordResetToken.create({
         data: {
           tenantId,
           userId: user.id,
-          tokenHash: opaqueToken.hash,
+          tokenHash: otpHash,
           expiresAt,
         },
       });
@@ -2058,46 +2255,205 @@ export class AuthService implements AuthPublicService {
         entityType: 'User',
         entityId: user.id,
         ipAddress: ipAddress ?? null,
+        metadata: { channel: parsed.channel, mode: 'OTP' },
       });
 
-      await this.fakeMailService.sendMail({
-        to: user.email!,
-        subject: 'Reset your Smart Campus password',
-        template: 'password-reset',
-        data: {
-          resetToken: opaqueToken.token,
-          expiresAt: expiresAt.toISOString(),
-        },
-      });
+      dispatchPayload =
+        parsed.channel === 'phone'
+          ? {
+              channel: 'phone',
+              recipient: parsed.identifier,
+              otp,
+              expiresAt,
+              userId: user.id,
+            }
+          : {
+              channel: 'email',
+              recipient: user.email!,
+              otp,
+              expiresAt,
+              userId: user.id,
+            };
     });
 
-    return genericResponse;
+    if (dispatchPayload) {
+      const payload = dispatchPayload as
+        | { channel: 'phone'; recipient: string; otp: string; expiresAt: Date; userId: string }
+        | { channel: 'email'; recipient: string; otp: string; expiresAt: Date; userId: string };
+
+      if (payload.channel === 'phone') {
+        if (this.notificationsPublicService) {
+          const institutionLabel = tenant.name || 'Smart Campus';
+          const smsMessage = `${institutionLabel} password reset OTP: ${payload.otp}. Valid for ${TOKEN_LIFETIMES.PASSWORD_RESET_MINUTES} mins. Do not share.`;
+          try {
+            await this.notificationsPublicService.sendSms(tenantId, {
+              recipient: payload.recipient,
+              message: smsMessage,
+              isOtp: true,
+              idempotencyKey: `pwd_otp_${tenantId}_${payload.userId}_${Date.now()}`,
+              metadata: { purpose: 'PASSWORD_RESET_OTP', tenantId },
+            });
+          } catch (err) {
+            if (err instanceof HttpException && err.getStatus() === HttpStatus.TOO_MANY_REQUESTS) {
+              throw err;
+            }
+            this.logger.warn(
+              `[AuthService] Password reset SMS OTP dispatch failed for tenant ${tenantId}: ${
+                (err as Error)?.message ?? 'unknown error'
+              }`,
+            );
+          }
+        } else {
+          this.logger.warn(
+            `[AuthService] NotificationsPublicService unavailable; SMS OTP not sent for tenant ${tenantId}`,
+          );
+        }
+      } else {
+        await this.authMailService.sendMail({
+          to: payload.recipient,
+          subject: `${tenant.name || 'Smart Campus'} — Password Reset OTP`,
+          template: 'password-reset-otp',
+          data: {
+            otp: payload.otp,
+            expiresAt: payload.expiresAt.toISOString(),
+            institutionName: tenant.name || 'Smart Campus',
+          },
+        });
+      }
+    }
+
+    return {
+      ...genericResponse,
+      channel: parsed.channel,
+    };
   }
 
   /**
-   * Resets password using a single-use token. Revokes ALL active sessions for the user.
+   * Resets password using either a 6-digit OTP (Forgot Password) or a single-use opaque link token (Set Password).
+   * Revokes ALL active sessions for the user.
    */
   async resetPassword(
-    dto: ResetPasswordDto,
+    dto:
+      | ResetPasswordDto
+      | { token: string; newPassword: string }
+      | {
+          mode?: 'otp';
+          otp: string;
+          identifier?: string;
+          email?: string;
+          phone?: string;
+          newPassword: string;
+        },
     ipAddress?: string,
     userAgent?: string,
+    hostHeader?: string,
   ): Promise<{ success: boolean; message: string }> {
-    const tokenHash = this.tokenService.hashToken(dto.token);
+    const isOtpMode = ('mode' in dto && dto.mode === 'otp') || ('otp' in dto && Boolean(dto.otp));
 
-    const tokenRecord = await this.tenantDb.runPlatform(
-      { reason: 'Password reset token lookup', actorId: 'auth_reset' },
-      async (tx) => {
-        return tx.passwordResetToken.findFirst({
-          where: { tokenHash },
+    let tokenRecord: {
+      id: string;
+      tenantId: string;
+      userId: string;
+      usedAt: Date | null;
+      expiresAt: Date;
+      user: { email?: string | null; fullName: string };
+    } | null = null;
+
+    if (isOtpMode) {
+      const otpInput = dto as {
+        otp: string;
+        identifier?: string;
+        email?: string;
+        phone?: string;
+        newPassword: string;
+      };
+
+      const rawId = (otpInput.identifier || otpInput.email || otpInput.phone || '').trim();
+      const cleaned = rawId.replace(/[\s-]/g, '');
+      const stripped = cleaned.startsWith('+88')
+        ? cleaned.slice(3)
+        : cleaned.startsWith('88')
+          ? cleaned.slice(2)
+          : cleaned;
+      const isBdPhone = /^01[3-9]\d{8}$/.test(stripped);
+      const normalizedIdentifier = isBdPhone ? `+88${stripped}` : rawId.toLowerCase();
+
+      let slug: string | null = null;
+      try {
+        slug = this.tenantResolver.resolveSlugFromHost(hostHeader);
+      } catch {
+        throw new BadRequestException('Invalid or expired OTP code');
+      }
+      if (!slug) {
+        throw new BadRequestException('Invalid or expired OTP code');
+      }
+
+      const tenant = await this.tenantDb.runPlatform(
+        { reason: 'Resolve tenant for OTP password reset', actorId: 'auth_reset' },
+        async (tx) => tx.tenant.findUnique({ where: { slug }, select: { id: true, status: true } }),
+      );
+
+      if (!tenant || (tenant.status !== 'ACTIVE' && tenant.status !== 'ONBOARDING')) {
+        throw new BadRequestException('Invalid or expired OTP code');
+      }
+
+      const otpHash = this.computeOtpHash(tenant.id, normalizedIdentifier, otpInput.otp.trim());
+
+      tokenRecord = await this.tenantDb.run(tenant.id, async (tx) => {
+        // Lockout check prevents 6-digit OTP brute force
+        const lockout = await this.lockoutService.checkLockout(
+          tx,
+          tenant.id,
+          `otp:${normalizedIdentifier}`,
+          ipAddress ?? '0.0.0.0',
+        );
+        if (lockout.isLocked) {
+          throw new HttpException(
+            'Too many invalid OTP attempts. Please wait and request a new OTP.',
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+
+        const record = await tx.passwordResetToken.findFirst({
+          where: { tenantId: tenant.id, tokenHash: otpHash },
           include: { user: true },
         });
-      },
-    );
 
-    if (!tokenRecord || tokenRecord.usedAt !== null || tokenRecord.expiresAt <= new Date()) {
-      throw new BadRequestException(
-        'Password reset token is invalid, expired, or has already been used',
+        if (!record || record.usedAt !== null || record.expiresAt <= new Date()) {
+          await this.lockoutService.recordFailure(
+            tx,
+            tenant.id,
+            `otp:${normalizedIdentifier}`,
+            ipAddress ?? '0.0.0.0',
+          );
+          return null;
+        }
+
+        return record;
+      });
+
+      if (!tokenRecord) {
+        throw new BadRequestException('OTP কোডটি সঠিক নয় অথবা এর মেয়াদ শেষ হয়ে গেছে।');
+      }
+    } else {
+      const tokenStr = 'token' in dto ? dto.token : '';
+      const tokenHash = this.tokenService.hashToken(tokenStr);
+
+      tokenRecord = await this.tenantDb.runPlatform(
+        { reason: 'Password reset token lookup', actorId: 'auth_reset' },
+        async (tx) => {
+          return tx.passwordResetToken.findFirst({
+            where: { tokenHash },
+            include: { user: true },
+          });
+        },
       );
+
+      if (!tokenRecord || tokenRecord.usedAt !== null || tokenRecord.expiresAt <= new Date()) {
+        throw new BadRequestException(
+          'Password reset token is invalid, expired, or has already been used',
+        );
+      }
     }
 
     const tenantId = tokenRecord.tenantId;
@@ -2157,6 +2513,7 @@ export class AuthService implements AuthPublicService {
         entityId: tokenRecord.userId,
         ipAddress: ipAddress ?? null,
         userAgent: userAgent ?? null,
+        metadata: { mode: isOtpMode ? 'OTP' : 'TOKEN_LINK' },
       });
 
       return {

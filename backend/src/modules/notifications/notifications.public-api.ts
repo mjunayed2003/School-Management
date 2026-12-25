@@ -10,7 +10,7 @@ import type {
 import type { EmailProvider } from './providers/email-provider.interface.js';
 import { NotificationsService } from './services/notifications.service.js';
 import { SmsWalletService } from './services/sms-wallet.service.js';
-import { estimateSmsCost, type SmsCostEstimate } from './utils/sms-segment.util.js';
+import type { SmsCostEstimate } from './utils/sms-segment.util.js';
 
 export interface PlatformAlertRequest {
   recipient?: string;
@@ -86,7 +86,7 @@ export class NotificationsPublicServiceImpl implements NotificationsPublicServic
   }
 
   estimateSmsCost(text: string, isMasking = true): SmsCostEstimate {
-    return estimateSmsCost(text, isMasking);
+    return this.notificationsService.estimateSmsCost(text, isMasking);
   }
 
   async sendPlatformAlert(request: PlatformAlertRequest): Promise<void> {

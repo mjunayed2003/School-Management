@@ -9,7 +9,7 @@ import { AuditService } from '../../core/audit/audit.service.js';
 import { TenantDbService } from '../../core/database/tenant-db.service.js';
 import { CipherService } from '../../core/security/cipher.service.js';
 import { AUTH_AUDIT_ACTIONS, TWO_FACTOR_CONFIG } from './auth.constants.js';
-import { FakeMailService } from './fake-mail.service.js';
+import { AuthMailService } from './auth-mail.service.js';
 import { LockoutService } from './lockout.service.js';
 import { PasswordService } from './password.service.js';
 import { TotpService } from './totp.service.js';
@@ -35,7 +35,7 @@ export class TwoFactorService {
     @Inject(PasswordService) private readonly passwordService: PasswordService,
     @Inject(LockoutService) private readonly lockoutService: LockoutService,
     @Inject(AuditService) private readonly auditService: AuditService,
-    @Inject(FakeMailService) private readonly fakeMailService: FakeMailService,
+    @Inject(AuthMailService) private readonly authMailService: AuthMailService,
   ) {}
 
   /**
@@ -348,7 +348,7 @@ export class TwoFactorService {
 
       // Send critical security alert to user about recovery code consumption
       if (user.email) {
-        await this.fakeMailService.sendMail({
+        await this.authMailService.sendMail({
           to: user.email,
           subject: 'Security Alert: Two-Factor Recovery Code Used',
           template: 'password-reset',

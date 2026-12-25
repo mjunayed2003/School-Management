@@ -12,7 +12,7 @@ import {
   createCustomRoleSchema,
   disableTwoFactorSchema,
 } from '../dto/auth.dto.js';
-import type { FakeMailService } from '../fake-mail.service.js';
+import type { AuthMailService } from '../auth-mail.service.js';
 import type { LockoutService } from '../lockout.service.js';
 import type { PasswordService } from '../password.service.js';
 import type { TokenService } from '../token.service.js';
@@ -127,7 +127,7 @@ describe('AuthService.getTenantUserFullProfile', () => {
       {} as TwoFactorService,
       {} as LockoutService,
       { record: auditRecord } as unknown as AuditService,
-      {} as FakeMailService,
+      {} as AuthMailService,
       { decryptField } as unknown as FieldEncryptionService,
     );
 
@@ -175,7 +175,7 @@ describe('AuthService.getTenantUserFullProfile', () => {
       {} as TwoFactorService,
       {} as LockoutService,
       { record: vi.fn() } as unknown as AuditService,
-      {} as FakeMailService,
+      {} as AuthMailService,
     );
 
     await expect(

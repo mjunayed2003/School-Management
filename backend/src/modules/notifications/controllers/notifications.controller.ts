@@ -47,7 +47,6 @@ import { NotificationTemplateService } from '../services/notification-template.s
 import { NotificationsService } from '../services/notifications.service.js';
 import { SmsTopupRequestService } from '../services/sms-topup-request.service.js';
 import { SmsWalletService } from '../services/sms-wallet.service.js';
-import { estimateSmsCost } from '../utils/sms-segment.util.js';
 
 interface RequestWithPrincipal extends Request {
   user?: AuthenticatedPrincipal;
@@ -110,7 +109,7 @@ export class NotificationsController {
   @RateLimit({ ttlMs: 60000, max: 100 })
   estimateCost(@Body() body: unknown) {
     const dto = estimateCostSchema.parse(body) as EstimateCostDto;
-    return estimateSmsCost(dto.text, dto.isMasking);
+    return this.notificationsService.estimateSmsCost(dto.text, dto.isMasking);
   }
 
   // ============================================================================

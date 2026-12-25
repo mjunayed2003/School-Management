@@ -14,7 +14,7 @@ import { TEST_TENANT_A } from '../../../core/tenancy/test-utils/tenant-fixture.j
 import { AUTH_AUDIT_ACTIONS } from '../auth.constants.js';
 import { AuthController } from '../auth.controller.js';
 import { AuthService } from '../auth.service.js';
-import type { FakeMailService } from '../fake-mail.service.js';
+import type { AuthMailService } from '../auth-mail.service.js';
 import { LockoutService } from '../lockout.service.js';
 import { PasswordService } from '../password.service.js';
 import { TokenService } from '../token.service.js';
@@ -33,7 +33,7 @@ describe('Auth Module Adversarial Security & Regression Suite', () => {
   let passwordService: PasswordService;
   let tokenService: TokenService;
   let lockoutService: LockoutService;
-  let fakeMailService: FakeMailService;
+  let authMailService: AuthMailService;
   let authService: AuthService;
   let tenantResolver: TenantResolverService;
 
@@ -224,9 +224,9 @@ describe('Auth Module Adversarial Security & Regression Suite', () => {
     tokenService = new TokenService(mockConfigService);
     lockoutService = new LockoutService();
 
-    fakeMailService = {
+    authMailService = {
       sendMail: vi.fn().mockResolvedValue({ success: true, messageId: 'mock' }),
-    } as unknown as FakeMailService;
+    } as unknown as AuthMailService;
 
     const mockAuditService = {
       record: vi.fn().mockImplementation(async (_tx, entry) => {
@@ -258,7 +258,7 @@ describe('Auth Module Adversarial Security & Regression Suite', () => {
       mockTwoFactorService,
       lockoutService,
       mockAuditService,
-      fakeMailService,
+      authMailService,
     );
   });
 

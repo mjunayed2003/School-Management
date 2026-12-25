@@ -1,7 +1,14 @@
 import crypto from 'node:crypto';
-import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Optional,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { AuditService } from '../../../core/audit/audit.service.js';
+import { ConfigService } from '../../../core/config/config.service.js';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { appLogger } from '../../../core/logging/pino.logger.js';
 import { FieldEncryptionService } from '../../../core/security/field-encryption/field-encryption.service.js';
@@ -14,7 +21,7 @@ import type {
   SendTemplatedSmsRequest,
 } from '../notifications.types.js';
 import type { SmsProvider } from '../providers/sms-provider.interface.js';
-import { estimateSmsCost } from '../utils/sms-segment.util.js';
+import { estimateSmsCost, type SmsCostEstimate } from '../utils/sms-segment.util.js';
 import { NotificationAbuseService } from './notification-abuse.service.js';
 import { NotificationQueueService } from './notification-queue.service.js';
 import { NotificationTemplateService } from './notification-template.service.js';
@@ -39,7 +46,27 @@ export class NotificationsService {
     private readonly queueService: NotificationQueueService,
     @Inject('SmsProvider')
     private readonly smsProvider: SmsProvider,
+    @Optional()
+    @Inject(ConfigService)
+    private readonly config?: ConfigService,
   ) {}
+
+  /**
+   * Returns configured SMS per-segment rates from environment (SMS_MASKING_RATE_POISHA / SMS_NON_MASKING_RATE_POISHA).
+   */
+  getSmsRates(): { maskingPoisha: number; nonMaskingPoisha: number } {
+    return {
+      maskingPoisha: this.config?.get('smsMaskingRatePoisha') ?? 50,
+      nonMaskingPoisha: this.config?.get('smsNonMaskingRatePoisha') ?? 25,
+    };
+  }
+
+  /**
+   * Estimates SMS segment count and total cost in poisha using configured .env rates.
+   */
+  estimateSmsCost(text: string, isMasking = true): SmsCostEstimate {
+    return estimateSmsCost(text, isMasking, this.getSmsRates());
+  }
 
   /**
    * Dispatches an outbound SMS.
@@ -65,8 +92,8 @@ export class NotificationsService {
       channel: 'SMS',
     });
 
-    // 3. Segment and cost calculation
-    const estimate = estimateSmsCost(request.message, isMasking);
+    // 3. Segment and cost calculation (using configured .env SMS rates)
+    const estimate = this.estimateSmsCost(request.message, isMasking);
     const costPoisha = estimate.totalCostPoisha;
 
     // 4. Generate idempotency key if not provided

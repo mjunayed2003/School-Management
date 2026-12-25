@@ -69,6 +69,15 @@ export interface ProvisionGuardianUserResult {
   temporaryPassword?: string;
 }
 
+export interface SendPasswordSetupLinkInput {
+  tenantId: string;
+  userId: string;
+  email: string;
+  fullName: string;
+  subdomain: string;
+  institutionName?: string;
+}
+
 export abstract class AuthPublicService {
   abstract validateActiveSession(
     tenantId: string,
@@ -82,4 +91,8 @@ export abstract class AuthPublicService {
     tx: TenantTx,
     input: ProvisionGuardianUserInput,
   ): Promise<ProvisionGuardianUserResult>;
+
+  abstract sendPasswordSetupLink(
+    input: SendPasswordSetupLinkInput,
+  ): Promise<{ sent: boolean; expiresAt: Date }>;
 }
