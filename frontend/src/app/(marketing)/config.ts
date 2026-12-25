@@ -17,7 +17,10 @@ export const MARKETING_CONFIG = {
     EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'info@softdhara.com',
     ADDRESS_EN: 'Behind New Millennium School, Bangalipur Nijpara, Saidpur, Nilphamari, Bangladesh',
     ADDRESS_BN: 'নিউ মিলেনিয়াম স্কুলের পিছনে, বাঙ্গালীপুর নিজপাড়া, সৈয়দপুর, নীলফামারী, বাংলাদেশ',
-    MAPS_URL: 'https://www.google.com/maps/place/SoftDhara/@25.7788024,88.9079358,18z',
+    MAPS_URL:
+      'https://www.google.com/maps/place/SoftDhara/@25.7788213,88.9081076,18z/data=!4m6!3m5!1s0x39e3510044242759:0xcbb67bd419bce487!8m2!3d25.7788213!4d88.9081076',
+    MAPS_EMBED_URL:
+      'https://maps.google.com/maps?q=25.7788213,88.9081076+(SoftDhara)&z=17&output=embed',
     MAPS_PLUS_CODE: 'QWH5+G6H, Saidpur',
   },
 

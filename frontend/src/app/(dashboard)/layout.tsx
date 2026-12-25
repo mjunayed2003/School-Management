@@ -673,14 +673,14 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <header className="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center space-x-3 rtl:space-x-reverse">
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
+        <header className="h-14 sm:h-16 bg-white border-b border-slate-200/80 px-2.5 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
             {/* Mobile Hamburger Button */}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="md:hidden p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
+              className="md:hidden p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 min-h-[40px] min-w-[40px] flex items-center justify-center shrink-0"
               aria-label={bi('Open menu', 'মেনু খুলুন')}
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -692,16 +692,18 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 />
               </svg>
             </button>
-            <div className="flex items-center gap-2 min-w-0">
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <h1 className="text-sm sm:text-lg font-bold text-slate-900 truncate">
                 {activeNavItem && activeNavItem.href !== '/dashboard'
                   ? bi(activeNavItem.titleEn || activeNavItem.titleKey, activeNavItem.titleKey)
-                  : bi('Smart Education Portal', 'স্মার্ট এডুকেশন পোর্টাল')}
+                  : locale === 'bn'
+                    ? branding.nameBn || 'স্মার্ট এডুকেশন'
+                    : branding.nameEn || 'Smart Education'}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2.5 sm:space-x-3.5 rtl:space-x-reverse text-xs text-slate-500">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 text-xs text-slate-500 shrink-0">
             <BranchSwitcher />
             <span className="hidden lg:inline text-slate-400" suppressHydrationWarning>
               {locale === 'bn'
@@ -716,10 +718,10 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 locale === 'en' ? 'Switch language to Bangla' : 'Switch language to English'
               }
               title={locale === 'en' ? 'বাংলায় দেখুন' : 'Switch to English'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-none border border-slate-200 bg-white hover:bg-[#EDF7EE] hover:border-emerald-200 text-slate-700 font-semibold text-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-[#EDF7EE] hover:border-emerald-200 text-slate-700 font-semibold text-[11px] sm:text-xs transition-colors cursor-pointer shrink-0"
             >
               <svg
-                className="w-3.5 h-3.5 text-[#2E7D32]"
+                className="w-3.5 h-3.5 text-[#2E7D32] shrink-0"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -731,11 +733,12 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                   d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"
                 />
               </svg>
-              <span>{locale === 'en' ? 'বাংলা' : 'English'}</span>
+              <span>{locale === 'en' ? 'বাংলা' : 'EN'}</span>
+              <span className="sr-only">{locale === 'en' ? 'বাংলা' : 'English'}</span>
             </button>
             <NotificationBellDropdown />
-            <div className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full border border-slate-200 bg-white">
-              <div className="w-7 h-7 rounded-full bg-[#2E7D32] text-white font-bold flex items-center justify-center text-xs">
+            <div className="flex items-center gap-2 p-0.5 sm:pl-1 sm:pr-2.5 sm:py-1 rounded-full border border-slate-200 bg-white shrink-0">
+              <div className="w-7 h-7 rounded-full bg-[#2E7D32] text-white font-bold flex items-center justify-center text-xs shrink-0">
                 {user?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}
               </div>
               <span className="hidden sm:inline text-xs font-semibold text-slate-800 max-w-[110px] truncate">
@@ -749,11 +752,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         {(user?.tenantStatus === 'SUSPENDED' || user?.subscriptionStatus === 'suspended') && (
           <div
             data-testid="suspended-tenant-banner"
-            className="bg-rose-500/10 border-b border-rose-500/30 text-rose-900 px-4 py-3 flex items-center justify-between text-xs sm:text-sm font-medium sticky top-16 z-20 shadow-xs backdrop-blur-xs"
+            className="bg-rose-500/10 border-b border-rose-500/30 text-rose-900 px-3 sm:px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs sm:text-sm font-medium sticky top-14 sm:top-16 z-20 shadow-xs backdrop-blur-xs"
           >
-            <div className="flex items-center space-x-2.5 rtl:space-x-reverse">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <AlertTriangleIcon className="w-5 h-5 text-rose-600 shrink-0" />
-              <div>
+              <div className="min-w-0">
                 <span className="font-bold">
                   {bi(
                     'Warning: Your institution subscription is currently suspended.',
@@ -770,14 +773,14 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
             <Link
               href="/dashboard/billing"
-              className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shrink-0 transition-colors shadow-xs"
+              className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold shrink-0 transition-colors shadow-xs self-start sm:self-auto"
             >
               {bi('Pay Invoice', 'বিল পরিশোধ করুন')}
             </Link>
           </div>
         )}
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-6">{children}</main>
       </div>
     </div>
   );

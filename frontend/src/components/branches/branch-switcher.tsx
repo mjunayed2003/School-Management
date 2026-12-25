@@ -95,43 +95,41 @@ export function BranchSwitcher() {
 
   if (loading && branches.length === 0) {
     return (
-      <div className="flex items-center space-x-2 text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded">
-        <span className="w-2 h-2 rounded-full bg-slate-300 animate-pulse" />
-        <span>{bi('Loading branches...', 'শাখা লোড হচ্ছে...')}</span>
+      <div className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 bg-slate-100 px-2 py-1 rounded-md shrink-0">
+        <span className="w-1.5 h-1.5 rounded-full bg-slate-300 animate-pulse" />
+        <span className="hidden sm:inline">{bi('Loading...', 'লোড হচ্ছে...')}</span>
       </div>
     );
   }
 
-  // Single-branch tenant or user with only 1 allowed branch
+  // Single-branch tenant or user with only 1 allowed branch: compact code pill only
   if (branches.length <= 1) {
     const current = branches[0];
+    const fullName = current
+      ? locale === 'bn'
+        ? current.nameBn || current.nameEn
+        : current.nameEn || current.nameBn
+      : bi('Main Campus', 'প্রধান ক্যাম্পাস');
+    const shortCode = (current?.code || 'MAIN').toUpperCase();
+
     return (
       <div
         data-testid="single-branch-badge"
-        className="flex items-center space-x-1.5 rtl:space-x-reverse bg-slate-100 text-slate-700 border border-slate-200 px-2.5 py-1 rounded-md text-xs font-medium"
+        title={fullName}
+        className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 px-2 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0"
       >
-        <span className="w-2 h-2 rounded-full bg-emerald-500" />
-        <span className="font-semibold">
-          {current
-            ? locale === 'bn'
-              ? current.nameBn || current.nameEn
-              : current.nameEn || current.nameBn
-            : bi('Main Campus', 'প্রধান ক্যাম্পাস')}
-        </span>
-        {current?.code && (
-          <span className="text-[10px] text-slate-500 bg-slate-200 px-1 rounded">
-            {current.code}
-          </span>
-        )}
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+        <span className="sr-only">{fullName}</span>
+        <span className="tracking-wide">{shortCode}</span>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col relative" data-testid="branch-switcher-container">
-      <div className="flex items-center space-x-1.5 rtl:space-x-reverse bg-slate-50 hover:bg-slate-100 border border-slate-300 focus-within:border-brand-primary focus-within:ring-1 focus-within:ring-brand-primary rounded-lg px-2.5 py-1 text-xs transition-colors">
+    <div className="flex flex-col relative shrink-0" data-testid="branch-switcher-container">
+      <div className="flex items-center gap-1 bg-slate-50 hover:bg-slate-100 border border-slate-300 focus-within:border-brand-primary focus-within:ring-1 focus-within:ring-brand-primary rounded-md px-2 py-1 text-[11px] sm:text-xs transition-colors">
         <svg
-          className="w-3.5 h-3.5 text-slate-500 flex-shrink-0"
+          className="w-3.5 h-3.5 text-slate-500 flex-shrink-0 hidden sm:block"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -153,7 +151,7 @@ export function BranchSwitcher() {
           value={activeBranchId || ''}
           onChange={handleBranchChange}
           disabled={switching || isPending}
-          className="bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer pr-4"
+          className="bg-transparent text-slate-800 font-semibold focus:outline-none cursor-pointer max-w-[92px] sm:max-w-[160px] truncate"
         >
           {branches.map((b) => (
             <option key={b.id} value={b.id}>

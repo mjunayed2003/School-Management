@@ -89,8 +89,8 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
     );
 
     // Header and sidebar render English by default even when I18nProvider starts at bn
-    expect(screen.getByText('Smart Education')).toBeDefined();
-    expect(screen.getByText('Smart Education Portal')).toBeDefined();
+    expect(screen.getAllByText('Smart Education').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('Smart Education Portal')).toBeNull();
     expect(screen.getByText('Education Management')).toBeDefined();
     expect(screen.getByText('Dashboard')).toBeDefined();
     expect(screen.getAllByText('Setup & Curriculum').length).toBeGreaterThan(0);
@@ -120,8 +120,8 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
     // Switch to Bangla
     fireEvent.click(toggleBtn);
 
-    expect(screen.getByText('স্মার্ট এডুকেশন')).toBeDefined();
-    expect(screen.getByText('স্মার্ট এডুকেশন পোর্টাল')).toBeDefined();
+    expect(screen.getAllByText('স্মার্ট এডুকেশন').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('স্মার্ট এডুকেশন পোর্টাল')).toBeNull();
     expect(screen.getByText('শিক্ষা ব্যবস্থাপনা')).toBeDefined();
     expect(screen.getByText('ড্যাশবোর্ড')).toBeDefined();
     expect(screen.getByText('লগআউট')).toBeDefined();
@@ -132,7 +132,7 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
     // Switch back to English
     fireEvent.click(toggleBtn);
 
-    expect(screen.getByText('Smart Education Portal')).toBeDefined();
+    expect(screen.getAllByText('Smart Education').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Dashboard')).toBeDefined();
     expect(screen.getByText('Welcome, Dr. Mahmudul Hasan!')).toBeDefined();
     expect(toggleBtn.textContent).toContain('বাংলা');

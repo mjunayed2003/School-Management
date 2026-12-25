@@ -33,7 +33,7 @@ export function TenantPublicShell({ children, site }: TenantPublicShellProps) {
   const isBn = locale === 'bn';
   const institutionName = isBn
     ? site?.nameBn || site?.name || branding.nameBn || branding.name || 'স্মার্ট এডুকেশন পোর্টাল'
-    : site?.nameEn || site?.name || branding.nameEn || branding.name || 'Smart Education Portal';
+    : site?.nameEn || site?.name || branding.nameEn || branding.name || 'Smart Education';
   const emblemChar = institutionName.trim().charAt(0).toUpperCase() || 'S';
 
   const portalHref =

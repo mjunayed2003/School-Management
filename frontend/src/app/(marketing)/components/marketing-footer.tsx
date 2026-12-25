@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { MARKETING_CONFIG } from '../config';
 import { useMarketingLanguage } from '../context/language-context';
+import { WhatsAppFloatingButton } from './whatsapp-floating-button';
 
 export function MarketingFooter() {
   const { locale, t } = useMarketingLanguage();
@@ -11,6 +12,45 @@ export function MarketingFooter() {
 
   return (
     <footer className="bg-white text-slate-600 border-t border-slate-200 font-bengali">
+      {/* Embedded SoftDhara Office Map Strip above Footer */}
+      <div className="bg-[#F9FAFB] border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                {isBn ? 'আমাদের অফিসের অবস্থান (SoftDhara)' : 'Our Office Location (SoftDhara)'}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {isBn ? MARKETING_CONFIG.CONTACT.ADDRESS_BN : MARKETING_CONFIG.CONTACT.ADDRESS_EN}
+              </p>
+            </div>
+            <a
+              href={MARKETING_CONFIG.CONTACT.MAPS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1B5E20] hover:underline shrink-0"
+            >
+              <span>
+                {isBn
+                  ? `Google Maps-এ বড় করে দেখুন (${MARKETING_CONFIG.CONTACT.MAPS_PLUS_CODE})`
+                  : `Open in Google Maps (${MARKETING_CONFIG.CONTACT.MAPS_PLUS_CODE})`}
+              </span>
+              <span aria-hidden="true">&rarr;</span>
+            </a>
+          </div>
+          <div className="rounded-lg overflow-hidden border border-slate-200 bg-white">
+            <iframe
+              title="SoftDhara Office Location Map"
+              src={MARKETING_CONFIG.CONTACT.MAPS_EMBED_URL}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+              className="w-full h-56 sm:h-64 border-0 block"
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-10">
           {/* Brand Summary */}
@@ -26,14 +66,7 @@ export function MarketingFooter() {
             </p>
             <div className="text-xs text-slate-500 space-y-1 pt-1">
               <p>
-                <a
-                  href={MARKETING_CONFIG.CONTACT.MAPS_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-slate-900 hover:underline transition-colors"
-                >
-                  {isBn ? MARKETING_CONFIG.CONTACT.ADDRESS_BN : MARKETING_CONFIG.CONTACT.ADDRESS_EN}
-                </a>
+                {isBn ? MARKETING_CONFIG.CONTACT.ADDRESS_BN : MARKETING_CONFIG.CONTACT.ADDRESS_EN}
               </p>
               <p className="text-[#1B5E20] font-medium">{t.trustRls}</p>
             </div>
@@ -168,6 +201,7 @@ export function MarketingFooter() {
           </div>
         </div>
       </div>
+      <WhatsAppFloatingButton />
     </footer>
   );
 }

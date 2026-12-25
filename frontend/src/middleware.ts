@@ -27,6 +27,7 @@ export function buildCspHeader({ nonce, isDev = false }: CspOptions): string {
       `object-src 'none'`,
       `base-uri 'self'`,
       `form-action 'self'`,
+      `frame-src 'self' https://www.google.com https://maps.google.com`,
       `frame-ancestors 'none'`,
       `connect-src ${devConnectSrc}`,
     ].join('; ');
@@ -47,6 +48,7 @@ export function buildCspHeader({ nonce, isDev = false }: CspOptions): string {
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,
+    `frame-src 'self' https://www.google.com https://maps.google.com`,
     `frame-ancestors 'none'`,
     `connect-src ${connectSrc}`,
     `upgrade-insecure-requests`,

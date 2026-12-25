@@ -7,6 +7,7 @@ import { PricingView } from '../app/(marketing)/pricing/pricing-view';
 import FindInstitutionPage from '../app/(marketing)/find-institution/page';
 import DemoPage from '../app/(marketing)/demo/page';
 import { MarketingContact } from '../app/(marketing)/components/marketing-contact';
+import { MarketingFooter } from '../app/(marketing)/components/marketing-footer';
 import { LanguageProvider } from '../app/(marketing)/context/language-context';
 import type { PublicSubscriptionPlan } from '../app/(marketing)/types';
 
@@ -153,5 +154,24 @@ describe('Redesigned Marketing Pages Suite', () => {
     expect(links.some((href) => href.includes('/login?demoRole=TEACHER'))).toBe(true);
     expect(links.some((href) => href.includes('/login?demoRole=ACCOUNTANT'))).toBe(true);
     expect(links.some((href) => href.includes('/login?demoRole=GUARDIAN'))).toBe(true);
+  });
+
+  it('renders floating WhatsApp button in corner with SoftDhara number and safe external attributes', () => {
+    render(
+      <LanguageProvider>
+        <MarketingFooter />
+      </LanguageProvider>,
+    );
+
+    const waButton = screen.getByRole('link', {
+      name: /হোয়াটসঅ্যাপে যোগাযোগ করুন \(\+880 1886-177667\)/i,
+    });
+    expect(waButton.getAttribute('href')).toBe('https://wa.me/8801886177667');
+    expect(waButton.getAttribute('target')).toBe('_blank');
+    expect(waButton.getAttribute('rel')).toBe('noopener noreferrer');
+
+    const mapFrame = screen.getByTitle('SoftDhara Office Location Map');
+    expect(mapFrame.getAttribute('src')).toContain('25.7788213,88.9081076');
+    expect(mapFrame.getAttribute('loading')).toBe('lazy');
   });
 });
