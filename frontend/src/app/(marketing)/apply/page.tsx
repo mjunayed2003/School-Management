@@ -507,15 +507,17 @@ function ApplyFormContent() {
               </div>
             </div>
 
-            {/* Honeypot */}
+            {/* Honeypot (non-autofillable DOM attributes to avoid mobile autofill false positives) */}
             <div style={{ position: 'absolute', left: '-9999px', opacity: 0 }} aria-hidden="true">
-              <label htmlFor="form-website-field">Website URL (leave blank)</label>
+              <label htmlFor="form-hp-aux">Leave this field empty</label>
               <input
-                id="form-website-field"
+                id="form-hp-aux"
                 type="text"
-                name="websiteUrl"
+                name="hp_aux_field"
                 tabIndex={-1}
                 autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
                 value={honeypot}
                 onChange={(e) => setHoneypot(e.target.value)}
               />

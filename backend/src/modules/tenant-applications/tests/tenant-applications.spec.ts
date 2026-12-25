@@ -296,15 +296,18 @@ describe('Tenant Applications Module (backend/src/modules/tenant-applications)',
       expect(alertCall.message).not.toContain('principal@dhanmondischool.edu.bd');
     });
 
-    it('suppresses duplicate submission within 24 hours and returns generic success response', async () => {
-      // Mock existing recent application in DB
+    it('suppresses active duplicate submission within 24 hours and returns generic success response', async () => {
+      const findFirstSpy = vi.fn().mockResolvedValue({ id: 'existing-app-1', status: 'PENDING' });
+      const queryRawSpy = vi.fn();
+
+      // Mock existing active recent application in DB
       tenantDb.runPlatform.mockImplementationOnce(async (_meta: any, callback: any) => {
         const txMock = {
           tenantApplicationBlocklist: { findFirst: vi.fn().mockResolvedValue(null) },
           tenantApplication: {
-            findFirst: vi.fn().mockResolvedValue({ id: 'existing-app-1' }),
+            findFirst: findFirstSpy,
           },
-          $queryRaw: vi.fn(),
+          $queryRaw: queryRawSpy,
         };
         return callback(txMock);
       });
@@ -313,8 +316,59 @@ describe('Tenant Applications Module (backend/src/modules/tenant-applications)',
 
       expect(result.success).toBe(true);
       expect(result.message).toBe(TENANT_APPLICATION_CONSTANTS.GENERIC_SUCCESS_MESSAGE);
-      // Ensure no new audit submission was logged
+      expect(queryRawSpy).not.toHaveBeenCalled();
       expect(auditService.record).not.toHaveBeenCalled();
+
+      // Ensure duplicate query only targets active (PENDING/CONTACTED) same-institution applications
+      expect(findFirstSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: { in: ['PENDING', 'CONTACTED'] },
+            OR: [
+              { nameEn: { equals: validApplicationInput.nameEn, mode: 'insensitive' } },
+              { nameBn: { equals: validApplicationInput.nameBn, mode: 'insensitive' } },
+            ],
+          }),
+        }),
+      );
+    });
+
+    it('allows new submission when previous application was already approved or is a different institution', async () => {
+      const findFirstSpy = vi.fn().mockResolvedValue(null);
+      const queryRawSpy = vi
+        .fn()
+        .mockResolvedValue([{ submit_tenant_application: 'app-uuid-5678' }]);
+
+      tenantDb.runPlatform.mockImplementationOnce(async (_meta: any, callback: any) => {
+        const txMock = {
+          tenantApplicationBlocklist: { findFirst: vi.fn().mockResolvedValue(null) },
+          tenantApplication: {
+            findFirst: findFirstSpy,
+          },
+          $queryRaw: queryRawSpy,
+        };
+        return callback(txMock);
+      });
+
+      const result = await service.submitApplication(validApplicationInput, '203.0.113.15');
+
+      expect(result.success).toBe(true);
+      expect(queryRawSpy).toHaveBeenCalledTimes(1);
+      expect(auditService.record).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          action: APPLICATION_AUDIT_ACTIONS.SUBMITTED,
+          entityId: 'app-uuid-5678',
+        }),
+      );
+      // Verify contactEmailBidx/contactPhoneBidx are not part of duplicate suppression OR filter
+      const whereClause = findFirstSpy.mock.calls[0]?.[0]?.where;
+      expect(whereClause?.OR).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ contactEmailBidx: expect.anything() })]),
+      );
+      expect(whereClause?.OR).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ contactPhoneBidx: expect.anything() })]),
+      );
     });
 
     it('silently drops submission matching blocklisted email, phone, or IP hash', async () => {

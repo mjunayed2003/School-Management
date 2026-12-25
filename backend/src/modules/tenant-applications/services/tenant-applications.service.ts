@@ -116,26 +116,29 @@ export class TenantApplicationsService {
           return { success: true, message: TENANT_APPLICATION_CONSTANTS.GENERIC_SUCCESS_MESSAGE };
         }
 
-        // 7. Duplicate detection within 24-hour window
+        // 7. Duplicate detection within 24-hour window (active applications for the same institution only)
         const cutoffDate = new Date(
           Date.now() - TENANT_APPLICATION_CONSTANTS.DUPLICATE_WINDOW_HOURS * 60 * 60 * 1000,
         );
 
         const existingRecent = await tx.tenantApplication.findFirst({
           where: {
+            status: {
+              in: [TenantApplicationStatus.PENDING, TenantApplicationStatus.CONTACTED],
+            },
             createdAt: { gte: cutoffDate },
             OR: [
-              { contactEmailBidx: emailBidx },
-              { contactPhoneBidx: phoneBidx },
               { nameEn: { equals: dto.nameEn, mode: 'insensitive' } },
+              { nameBn: { equals: dto.nameBn, mode: 'insensitive' } },
             ],
           },
+          select: { id: true, status: true },
         });
 
         if (existingRecent) {
-          appLogger.info(
-            { applicationId: existingRecent.id },
-            '[TenantApplications] Duplicate application detected within window - suppressing duplicate creation',
+          appLogger.warn(
+            { applicationId: existingRecent.id, matchedStatus: existingRecent.status },
+            '[TenantApplications] Active duplicate application detected within window - suppressing duplicate creation',
           );
           return { success: true, message: TENANT_APPLICATION_CONSTANTS.GENERIC_SUCCESS_MESSAGE };
         }
