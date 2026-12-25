@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '../../core/config/config.service.js';
 import { PlatformModule } from '../platform/platform.module.js';
 import { NotificationCallbackController } from './controllers/notification-callback.controller.js';
@@ -20,6 +20,7 @@ import { NotificationsService } from './services/notifications.service.js';
 import { SmsTopupRequestService } from './services/sms-topup-request.service.js';
 import { SmsWalletService } from './services/sms-wallet.service.js';
 
+@Global()
 @Module({
   imports: [PlatformModule],
   controllers: [

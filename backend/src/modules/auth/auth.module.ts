@@ -1,8 +1,7 @@
-import { forwardRef, Global, Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { AuditModule } from '../../core/audit/audit.module.js';
 import { DatabaseModule } from '../../core/database/database.module.js';
 import { TenancyModule } from '../../core/tenancy/tenancy.module.js';
-import { NotificationsModule } from '../notifications/notifications.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthPublicService } from './auth.public-api.js';
 import { AuthService } from './auth.service.js';
@@ -18,7 +17,7 @@ import { TwoFactorService } from './two-factor.service.js';
 
 @Global()
 @Module({
-  imports: [DatabaseModule, TenancyModule, AuditModule, forwardRef(() => NotificationsModule)],
+  imports: [DatabaseModule, TenancyModule, AuditModule],
   controllers: [AuthController],
   providers: [
     PasswordService,
