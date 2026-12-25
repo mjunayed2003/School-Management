@@ -117,6 +117,9 @@ describe('Redesigned Marketing Pages Suite', () => {
     expect(screen.getByTestId('marketing-contact-hero').textContent).toContain(
       'স্মার্ট এডুকেশন টিমের সাথে সরাসরি যোগাযোগ করুন',
     );
+    expect(document.body.textContent).toContain('info@softdhara.com');
+    expect(document.body.textContent).toContain('+880 1886-177667');
+    expect(document.body.textContent).toContain('Saidpur, Nilphamari, Bangladesh');
     expect(document.body.textContent).not.toContain('মানচিত্র সংযুক্ত করা হয়নি');
 
     // Empty submit triggers validation alert

@@ -17,10 +17,18 @@ const ORG_STRUCTURED_DATA = {
   logo: `${PLATFORM_URL}/icon.png`,
   contactPoint: {
     '@type': 'ContactPoint',
-    telephone: '+880-1700-000000',
+    telephone: '+880-1886-177667',
+    email: 'info@softdhara.com',
     contactType: 'customer service',
     areaServed: 'BD',
     availableLanguage: ['Bengali', 'English'],
+  },
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: 'Behind New Millennium School, Bangalipur Nijpara',
+    addressLocality: 'Saidpur',
+    addressRegion: 'Nilphamari',
+    addressCountry: 'BD',
   },
   sameAs: ['https://facebook.com/smartcampusbd', 'https://linkedin.com/company/smartcampusbd'],
 };

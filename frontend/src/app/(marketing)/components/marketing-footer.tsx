@@ -26,7 +26,14 @@ export function MarketingFooter() {
             </p>
             <div className="text-xs text-slate-500 space-y-1 pt-1">
               <p>
-                {isBn ? MARKETING_CONFIG.CONTACT.ADDRESS_BN : MARKETING_CONFIG.CONTACT.ADDRESS_EN}
+                <a
+                  href={MARKETING_CONFIG.CONTACT.MAPS_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-slate-900 hover:underline transition-colors"
+                >
+                  {isBn ? MARKETING_CONFIG.CONTACT.ADDRESS_BN : MARKETING_CONFIG.CONTACT.ADDRESS_EN}
+                </a>
               </p>
               <p className="text-[#1B5E20] font-medium">{t.trustRls}</p>
             </div>
@@ -108,7 +115,7 @@ export function MarketingFooter() {
             <ul className="space-y-2 text-xs sm:text-[13px]">
               <li>
                 <a
-                  href={`tel:${MARKETING_CONFIG.CONTACT.PHONE}`}
+                  href={MARKETING_CONFIG.CONTACT.PHONE_HREF}
                   className="hover:text-slate-950 transition-colors font-mono"
                 >
                   {MARKETING_CONFIG.CONTACT.PHONE}

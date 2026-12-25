@@ -10,12 +10,15 @@ export const MARKETING_CONFIG = {
 
   // Platform support contact details (never hardcoded in components)
   CONTACT: {
-    PHONE: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+880 1700-000000',
-    WHATSAPP: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '+880 1700-000000',
-    WHATSAPP_LINK: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP_LINK || 'https://wa.me/8801700000000',
-    EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'support@softdhara.com',
-    ADDRESS_EN: 'Road 8A, Dhanmondi, Dhaka-1209, Bangladesh',
-    ADDRESS_BN: 'রোড ৮/এ, ধানমন্ডি, ঢাকা-১২০৯, বাংলাদেশ',
+    PHONE: process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+880 1886-177667',
+    PHONE_HREF: `tel:${(process.env.NEXT_PUBLIC_SUPPORT_PHONE || '+8801886177667').replace(/[\s-]/g, '')}`,
+    WHATSAPP: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || '+880 1886-177667',
+    WHATSAPP_LINK: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP_LINK || 'https://wa.me/8801886177667',
+    EMAIL: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || 'info@softdhara.com',
+    ADDRESS_EN: 'Behind New Millennium School, Bangalipur Nijpara, Saidpur, Nilphamari, Bangladesh',
+    ADDRESS_BN: 'নিউ মিলেনিয়াম স্কুলের পিছনে, বাঙ্গালীপুর নিজপাড়া, সৈয়দপুর, নীলফামারী, বাংলাদেশ',
+    MAPS_URL: 'https://www.google.com/maps/place/SoftDhara/@25.7788024,88.9079358,18z',
+    MAPS_PLUS_CODE: 'QWH5+G6H, Saidpur',
   },
 
   // Social & branding links

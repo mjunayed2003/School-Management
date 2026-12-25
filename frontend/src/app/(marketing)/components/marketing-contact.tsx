@@ -49,8 +49,8 @@ export function MarketingContact() {
           </h1>
           <p className="text-slate-600 text-sm sm:text-base max-w-2xl leading-relaxed">
             {isBn
-              ? 'নতুন প্রতিষ্ঠান নিবন্ধন, সাবস্ক্রিপশন প্ল্যান, বায়োমেট্রিক ডিভাইস সমন্বয় বা কারিগরি সহায়তার জন্য আমাদের ঢাকা অফিস ও সাপোর্ট টিম সর্বদা প্রস্তুত।'
-              : 'Reach our Dhaka onboarding and support team for new institution provisioning, pricing inquiries, biometric hardware setup, or technical assistance.'}
+              ? 'নতুন প্রতিষ্ঠান নিবন্ধন, সাবস্ক্রিপশন প্ল্যান, বায়োমেট্রিক ডিভাইস সমন্বয় বা কারিগরি সহায়তার জন্য আমাদের SoftDhara সাপোর্ট টিম সর্বদা প্রস্তুত।'
+              : 'Reach our SoftDhara onboarding and support team for new institution provisioning, pricing inquiries, biometric hardware setup, or technical assistance.'}
           </p>
         </div>
       </section>
@@ -67,7 +67,7 @@ export function MarketingContact() {
                 </p>
                 <p className="text-base font-mono font-bold text-slate-950">
                   <a
-                    href={`tel:${MARKETING_CONFIG.CONTACT.PHONE}`}
+                    href={MARKETING_CONFIG.CONTACT.PHONE_HREF}
                     className="hover:text-[#1B5E20] transition-colors"
                   >
                     {MARKETING_CONFIG.CONTACT.PHONE}
@@ -115,20 +115,35 @@ export function MarketingContact() {
                 </p>
                 <p className="text-xs text-slate-500">
                   {isBn
-                    ? 'সাধারণত ৪ কর্মঘণ্টার মধ্যে ইমেইলের উত্তর দেওয়া হয়।'
-                    : 'Typical response time is within 4 business hours.'}
+                    ? 'সাধারণত ২–৪ কর্মঘণ্টার মধ্যে উত্তর দেওয়া হয়।'
+                    : 'Typical response time is within 2–4 business hours.'}
                 </p>
               </div>
 
               <div className="p-6 space-y-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E20]">
-                  {isBn ? 'প্রধান কার্যালয়' : 'Head Office'}
+                  {isBn ? 'অফিসের ঠিকানা' : 'Office Location'}
                 </p>
                 <p className="text-sm font-medium text-slate-900 leading-relaxed">
                   {isBn ? MARKETING_CONFIG.CONTACT.ADDRESS_BN : MARKETING_CONFIG.CONTACT.ADDRESS_EN}
                 </p>
                 <p className="text-xs text-slate-500">
                   {isBn ? MARKETING_CONFIG.CONTACT.ADDRESS_EN : MARKETING_CONFIG.CONTACT.ADDRESS_BN}
+                </p>
+                <p className="pt-1">
+                  <a
+                    href={MARKETING_CONFIG.CONTACT.MAPS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1B5E20] hover:underline"
+                  >
+                    <span>
+                      {isBn
+                        ? `Google Maps-এ দেখুন (${MARKETING_CONFIG.CONTACT.MAPS_PLUS_CODE})`
+                        : `View on Google Maps (${MARKETING_CONFIG.CONTACT.MAPS_PLUS_CODE})`}
+                    </span>
+                    <span aria-hidden="true">&rarr;</span>
+                  </a>
                 </p>
               </div>
             </div>

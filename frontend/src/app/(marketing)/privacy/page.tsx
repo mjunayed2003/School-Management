@@ -131,14 +131,14 @@ export default function PrivacyPolicyPage() {
             <p className="font-mono text-xs text-slate-900 mt-2 space-y-1">
               <span className="block">
                 Email:{' '}
-                <a href="mailto:privacy@softdhara.com" className="text-[#1B5E20] underline">
-                  privacy@softdhara.com
+                <a href="mailto:info@softdhara.com" className="text-[#1B5E20] underline">
+                  info@softdhara.com
                 </a>
               </span>
               <span className="block">
-                Hotline:{' '}
-                <a href="tel:+8801700000000" className="text-[#1B5E20] underline">
-                  +880 1700-000000
+                Hotline &amp; WhatsApp:{' '}
+                <a href="tel:+8801886177667" className="text-[#1B5E20] underline">
+                  +880 1886-177667
                 </a>
               </span>
             </p>
