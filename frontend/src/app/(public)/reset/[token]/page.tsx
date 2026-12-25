@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
-import { Input, Button } from '@/components/ui/index';
+import { Input } from '@/components/ui/index';
 import {
   PasswordStrengthMeter,
   evaluatePasswordStrength,
@@ -56,7 +56,7 @@ export default function ConfirmPasswordResetPage() {
       if (err instanceof ApiClientError) {
         setErrorMessage(err.userMessage);
       } else {
-        setErrorMessage('পাসওয়ার্ড রিসেট ব্যর্থ হয়েছে। লিঙ্কটির মেয়াদ শেষ হয়ে থাকতে পারে।');
+        setErrorMessage('পাসওয়ার্ড সেট করা সম্ভব হয়নি। লিঙ্কটির মেয়াদ শেষ হয়ে থাকতে পারে।');
       }
     } finally {
       setIsLoading(false);
@@ -64,104 +64,85 @@ export default function ConfirmPasswordResetPage() {
   };
 
   return (
-    <div className="bg-white p-8 rounded-2xl shadow-xl border border-slate-100 max-w-md mx-auto">
-      <div className="text-center mb-6">
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight">নতুন পাসওয়ার্ড নির্ধারণ</h1>
-        <p className="text-sm text-slate-500 mt-1">একটি শক্তিশালী ও নিরাপদ পাসওয়ার্ড তৈরি করুন</p>
-      </div>
-
-      {isSuccess ? (
-        <div className="p-6 bg-emerald-50 border border-emerald-200 rounded-xl text-center space-y-3">
-          <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-            <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M5 13l4 4L19 7"
-              />
-            </svg>
-          </div>
-          <h2 className="text-base font-bold text-emerald-950">পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে!</h2>
-          <p className="text-xs text-emerald-800">আপনাকে লগইন পেজে নিয়ে যাওয়া হচ্ছে...</p>
-          <div className="pt-2">
-            <Link
-              href="/login"
-              className="text-xs font-semibold text-brand-primary hover:underline"
-            >
-              এখনই লগইন করুন
-            </Link>
-          </div>
+    <div className="min-h-[82vh] flex items-center justify-center bg-[#F9FAFB] px-4 py-10 sm:px-6">
+      <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 sm:p-8 shadow-xs">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">নতুন পাসওয়ার্ড নির্ধারণ</h1>
+          <p className="text-sm text-slate-500 mt-1">
+            আপনার অ্যাকাউন্টের জন্য একটি নিরাপদ পাসওয়ার্ড তৈরি করুন।
+          </p>
         </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          {errorMessage && (
-            <div
-              role="alert"
-              className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center space-x-2 rtl:space-x-reverse"
-            >
-              <svg
-                className="w-4 h-4 text-rose-600 flex-shrink-0"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-              <span>{errorMessage}</span>
-            </div>
-          )}
 
-          <div>
+        {isSuccess ? (
+          <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-lg space-y-2.5">
+            <h2 className="text-sm font-semibold text-emerald-950">
+              পাসওয়ার্ড সফলভাবে সংরক্ষিত হয়েছে
+            </h2>
+            <p className="text-xs text-emerald-800">আপনাকে লগইন পেজে নিয়ে যাওয়া হচ্ছে...</p>
+            <div className="pt-1">
+              <Link href="/login" className="text-xs font-semibold text-[#1B5E20] hover:underline">
+                এখনই লগইন করুন &rarr;
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {errorMessage && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800"
+              >
+                {errorMessage}
+              </div>
+            )}
+
+            <div>
+              <Input
+                label="নতুন পাসওয়ার্ড"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="নতুন পাসওয়ার্ড লিখুন"
+                required
+                autoComplete="new-password"
+              />
+              <PasswordStrengthMeter password={newPassword} />
+            </div>
+
             <Input
-              label="নতুন পাসওয়ার্ড"
+              label="নতুন পাসওয়ার্ড নিশ্চিত করুন"
               type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="••••••••••••"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="পুনরায় নতুন পাসওয়ার্ড লিখুন"
               required
               autoComplete="new-password"
+              error={
+                confirmPassword && newPassword !== confirmPassword
+                  ? 'পাসওয়ার্ড দুটি মিলছে না'
+                  : undefined
+              }
             />
-            <PasswordStrengthMeter password={newPassword} />
-          </div>
 
-          <Input
-            label="নতুন পাসওয়ার্ড নিশ্চিত করুন"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="••••••••••••"
-            required
-            autoComplete="new-password"
-            error={
-              confirmPassword && newPassword !== confirmPassword
-                ? 'পাসওয়ার্ড দুটি মিলছে না'
-                : undefined
-            }
-          />
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full bg-[#1B5E20] hover:bg-[#154A19] text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isLoading ? 'সংরক্ষণ হচ্ছে...' : 'পাসওয়ার্ড সংরক্ষণ করুন'}
+            </button>
 
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            className="w-full mt-2"
-            isLoading={isLoading}
-          >
-            পাসওয়ার্ড সংরক্ষণ করুন
-          </Button>
-
-          <div className="text-center pt-2">
-            <Link href="/login" className="text-xs text-slate-600 hover:text-slate-900 font-medium">
-              লগইন পেজে ফিরে যান
-            </Link>
-          </div>
-        </form>
-      )}
+            <div className="text-center pt-2">
+              <Link
+                href="/login"
+                className="text-xs text-slate-600 hover:text-slate-900 font-medium"
+              >
+                &larr; লগইন পেজে ফিরে যান
+              </Link>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 }

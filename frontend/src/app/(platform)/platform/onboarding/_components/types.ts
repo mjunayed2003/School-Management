@@ -44,6 +44,7 @@ export interface PlatformApplication {
   nameBn: string;
   nameEn: string;
   institutionType: string;
+  institutionTypes?: string[];
   district: string;
   studentCountEstimate: number;
   contactName: string;

@@ -9979,6 +9979,7 @@ model TenantApplication {
   nameBn                String                  @map("name_bn") @db.VarChar(255)
   nameEn                String                  @map("name_en") @db.VarChar(255)
   institutionType       InstitutionType         @map("institution_type")
+  institutionTypes      InstitutionType[]       @default([]) @map("institution_types")
   district              String                  @db.VarChar(100)
   address               String?                 @db.Text
   studentCountEstimate  Int                     @map("student_count_estimate")

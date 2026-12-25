@@ -233,6 +233,24 @@ describe('Auth Security & Public Flows', () => {
       });
       expect(screen.queryByLabelText(/^নতুন পাসওয়ার্ড\s*\*?$/i)).toBeNull();
     });
+
+    it('toggles password visibility via the eye button without submitting the login form', () => {
+      const postSpy = vi.spyOn(apiClient, 'post');
+      renderWithProviders(<LoginPage />);
+
+      const passwordInput = screen.getByLabelText(/পাসওয়ার্ড/i) as HTMLInputElement;
+      expect(passwordInput.type).toBe('password');
+
+      const showBtn = screen.getByRole('button', { name: /Show password/i });
+      fireEvent.click(showBtn);
+      expect(passwordInput.type).toBe('text');
+      expect(showBtn.getAttribute('aria-pressed')).toBe('true');
+
+      const hideBtn = screen.getByRole('button', { name: /Hide password/i });
+      fireEvent.click(hideBtn);
+      expect(passwordInput.type).toBe('password');
+      expect(postSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('Passwordless Demo Portal One-Click Launch', () => {

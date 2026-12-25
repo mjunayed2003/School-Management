@@ -171,6 +171,24 @@ describe('Marketing Host Routing & Security Suite', () => {
     it('passes with valid institutional submission', () => {
       const result = tenantApplicationInputSchema.safeParse(validData);
       expect(result.success).toBe(true);
+      expect(result.data?.institutionTypes).toEqual(['school']);
+    });
+
+    it('accepts multiple institution types such as kg and school, and rejects empty array', () => {
+      const multiResult = tenantApplicationInputSchema.safeParse({
+        ...validData,
+        institutionType: 'kg',
+        institutionTypes: ['kg', 'school'],
+      });
+      expect(multiResult.success).toBe(true);
+      expect(multiResult.data?.institutionTypes).toEqual(['kg', 'school']);
+
+      const emptyResult = tenantApplicationInputSchema.safeParse({
+        ...validData,
+        institutionType: undefined,
+        institutionTypes: [],
+      });
+      expect(emptyResult.success).toBe(false);
     });
 
     it('rejects submission when honeypot field is filled by bot', () => {

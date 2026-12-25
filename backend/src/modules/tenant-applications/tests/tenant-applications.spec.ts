@@ -197,6 +197,52 @@ describe('Tenant Applications Module (backend/src/modules/tenant-applications)',
       expect(parsed.nameEn).toBe('Dhanmondi Model School');
       expect(parsed.consent).toBe(true);
       expect(parsed.preferredPlan).toBe('STANDARD');
+      expect(parsed.institutionTypes).toEqual(['school']);
+    });
+
+    it('accepts multiple institution types (e.g. KG + School), deduplicates, and rejects empty/invalid lists', async () => {
+      const parsedMulti = submitApplicationSchema.parse({
+        ...validApplicationInput,
+        institutionType: 'kg',
+        institutionTypes: ['kg', 'school', 'kg'],
+      });
+      expect(parsedMulti.institutionType).toBe('kg');
+      expect(parsedMulti.institutionTypes).toEqual(['kg', 'school']);
+
+      // Negative: empty institutionTypes array must be rejected
+      expect(() =>
+        submitApplicationSchema.parse({
+          ...validApplicationInput,
+          institutionType: undefined,
+          institutionTypes: [],
+        }),
+      ).toThrow();
+
+      // Negative: invalid type inside institutionTypes must be rejected
+      expect(() =>
+        submitApplicationSchema.parse({
+          ...validApplicationInput,
+          institutionTypes: ['kg', 'university'],
+        }),
+      ).toThrow();
+
+      // Service persists & audits all selected institutionTypes
+      const result = await service.submitApplication(parsedMulti, '203.0.113.15');
+      expect(result.success).toBe(true);
+      expect(auditService.record).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          newValues: expect.objectContaining({
+            institutionType: 'KG',
+            institutionTypes: ['KG', 'SCHOOL'],
+          }),
+        }),
+      );
+      expect(notificationsPublicService.sendPlatformAlert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('(KG, SCHOOL)'),
+        }),
+      );
     });
 
     it('rejects payload with unknown fields (deny unknown fields allowlist check)', () => {

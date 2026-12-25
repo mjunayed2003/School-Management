@@ -3,8 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Input, Button } from '@/components/ui/index';
-import { GraduationCapIllustration } from '@/components/ui/graduation-cap-illustration';
+import { Input } from '@/components/ui/index';
 import { apiClient, ApiClientError } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { sanitizeReturnUrl } from '@/lib/auth/redirect-validator';
@@ -78,33 +77,29 @@ function TwoFactorVerifyContent() {
   };
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center bg-gradient-to-b from-[#fbf8f2] via-white to-[#f6f2ea] px-4 py-8 sm:px-6">
-      <div className="max-w-md w-full bg-white border border-slate-100/80 p-8 sm:p-10 rounded-3xl shadow-xl shadow-amber-950/5 relative overflow-hidden">
-        {/* Academic Graduation Cap & Diploma Illustration */}
-        <div className="flex flex-col items-center text-center">
-          <GraduationCapIllustration size={120} className="mb-2" />
-
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+    <div className="min-h-[82vh] flex items-center justify-center bg-[#F9FAFB] px-4 py-10 sm:px-6">
+      <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 sm:p-8 shadow-xs">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             Two-Factor Authentication
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">
+          <p className="text-sm text-slate-500 mt-1">
             {isUsingRecoveryCode
-              ? 'Enter your 10-character backup recovery code'
-              : 'Enter the 6-digit code shown in your Google Authenticator'}
+              ? 'Enter your 10-character backup recovery code.'
+              : 'Enter the 6-digit code from your authenticator app.'}
           </p>
         </div>
 
         {errorMessage && (
           <div
             role="alert"
-            className="mt-6 p-3.5 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-start space-x-2.5 rtl:space-x-reverse shadow-xs"
+            className="mb-5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
           >
-            <span className="text-rose-500 font-bold text-sm leading-none mt-0.5">⚠️</span>
-            <div className="flex-1 font-medium leading-relaxed">{errorMessage}</div>
+            {errorMessage}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {isUsingRecoveryCode ? (
             <Input
               label="Backup Recovery Code"
@@ -116,7 +111,7 @@ function TwoFactorVerifyContent() {
               autoComplete="off"
               autoFocus
               required
-              className="bg-slate-50/80 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-amber-400 focus:ring-amber-200/50 rounded-2xl py-3 px-4 text-center font-mono"
+              className="text-center font-mono"
             />
           ) : (
             <Input
@@ -132,23 +127,19 @@ function TwoFactorVerifyContent() {
               autoComplete="one-time-code"
               autoFocus
               required
-              className="bg-slate-50/80 border-slate-200 text-slate-900 font-mono tracking-widest text-center text-xl focus:bg-white focus:border-amber-400 focus:ring-amber-200/50 rounded-2xl py-3 px-4"
+              className="font-mono tracking-[0.3em] text-center text-lg"
             />
           )}
 
-          <div className="pt-2">
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              className="w-full bg-[#fce5b8] hover:bg-[#f6d99f] text-slate-900 font-bold py-3.5 px-6 rounded-2xl border border-[#f3ce8e] shadow-sm hover:shadow transition-all text-base focus:ring-amber-400"
-              isLoading={isLoading}
-            >
-              Verify &amp; Continue
-            </Button>
-          </div>
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="w-full bg-[#1B5E20] hover:bg-[#154A19] text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {isLoading ? 'Verifying...' : 'Verify & Continue'}
+          </button>
 
-          <div className="flex items-center justify-between text-xs pt-2">
+          <div className="flex items-center justify-between text-xs pt-3 border-t border-slate-200">
             <button
               type="button"
               onClick={() => {
@@ -156,14 +147,14 @@ function TwoFactorVerifyContent() {
                 setCode('');
                 setErrorMessage(null);
               }}
-              className="text-amber-800/80 hover:text-amber-950 font-semibold hover:underline"
+              className="text-[#1B5E20] hover:underline font-medium cursor-pointer"
             >
               {isUsingRecoveryCode
                 ? '← Use Authenticator App Code'
                 : 'Use Recovery Code (রিকভারি কোড ব্যবহার করুন)'}
             </button>
 
-            <Link href="/login" className="text-slate-500 hover:text-slate-800 font-medium">
+            <Link href="/login" className="text-slate-600 hover:text-slate-900 font-medium">
               Back to Login
             </Link>
           </div>
@@ -177,7 +168,7 @@ export default function TwoFactorVerifyPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="min-h-[85vh] flex items-center justify-center text-sm text-slate-500">
+        <div className="min-h-[82vh] flex items-center justify-center bg-[#F9FAFB] text-sm text-slate-500">
           Loading...
         </div>
       }

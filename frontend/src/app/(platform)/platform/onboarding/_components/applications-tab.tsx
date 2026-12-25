@@ -133,9 +133,17 @@ export function ApplicationsTab({
                       <h4 className="text-base font-bold text-slate-900">
                         {app.nameBn || app.nameEn}
                       </h4>
-                      <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-bold">
-                        {app.institutionType}
-                      </span>
+                      {(app.institutionTypes && app.institutionTypes.length > 0
+                        ? app.institutionTypes
+                        : [app.institutionType]
+                      ).map((typeCode) => (
+                        <span
+                          key={typeCode}
+                          className="text-[10px] px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-bold"
+                        >
+                          {typeCode}
+                        </span>
+                      ))}
                       <span
                         className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold border ${statusBadge.color}`}
                       >

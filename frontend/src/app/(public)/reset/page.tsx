@@ -3,8 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Button, Input } from '@/components/ui/index';
-import { GraduationCapIllustration } from '@/components/ui/graduation-cap-illustration';
+import { Input } from '@/components/ui/index';
 import {
   PasswordStrengthMeter,
   evaluatePasswordStrength,
@@ -160,60 +159,60 @@ function RequestPasswordResetContent() {
     }
   };
 
+  const stepLabel =
+    step === 'request'
+      ? 'ধাপ ১/৩'
+      : step === 'verify'
+        ? 'ধাপ ২/৩'
+        : step === 'setPassword'
+          ? 'ধাপ ৩/৩'
+          : null;
+
   const stepDescription =
     step === 'request'
-      ? 'আপনার ইমেইল অথবা মোবাইল নম্বর দিয়ে ৬-ডিজিটের OTP নিন'
+      ? 'আপনার ইমেইল অথবা মোবাইল নম্বর দিয়ে ৬-ডিজিটের OTP নিন।'
       : step === 'verify'
-        ? 'ধাপ ২/৩: প্রাপ্ত ৬-ডিজিটের OTP কোড যাচাই করুন'
+        ? 'প্রাপ্ত ৬-ডিজিটের OTP কোড যাচাই করুন।'
         : step === 'setPassword'
-          ? 'ধাপ ৩/৩: এখন আপনার নতুন পাসওয়ার্ড সেট করুন'
-          : 'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে';
+          ? 'আপনার অ্যাকাউন্টের জন্য নতুন পাসওয়ার্ড সেট করুন।'
+          : 'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে।';
 
   return (
-    <div className="min-h-[85vh] flex items-center justify-center bg-[#f4f7fc] px-4 py-8 sm:px-6">
-      <div className="max-w-md w-full bg-white border border-slate-200/70 p-8 sm:p-10 rounded-2xl shadow-sm relative overflow-hidden">
-        <div className="flex flex-col items-center text-center">
-          <GraduationCapIllustration size={110} className="mb-2" />
-
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-            পাসওয়ার্ড রিসেট (OTP)
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1 font-medium">{stepDescription}</p>
+    <div className="min-h-[82vh] flex items-center justify-center bg-[#F9FAFB] px-4 py-10 sm:px-6">
+      <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 sm:p-8 shadow-xs">
+        <div className="mb-6">
+          {stepLabel && <p className="text-xs font-medium text-slate-500 mb-1">{stepLabel}</p>}
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">পাসওয়ার্ড রিসেট</h1>
+          <p className="text-sm text-slate-500 mt-1">{stepDescription}</p>
         </div>
 
         {step === 'done' ? (
-          <div className="mt-6 p-6 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-3">
-            <div className="w-12 h-12 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto text-xl font-bold">
-              ✓
-            </div>
-            <h2 className="text-base font-bold text-emerald-950">
-              পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে!
+          <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-lg space-y-2.5">
+            <h2 className="text-sm font-semibold text-emerald-950">
+              পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে
             </h2>
             <p className="text-xs text-emerald-800 leading-relaxed">
               আপনার আগের সব সেশন লগআউট করা হয়েছে। এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।
             </p>
-            <div className="pt-2">
+            <div className="pt-1">
               <Link
                 href="/login"
-                className="inline-block text-xs font-bold text-blue-700 hover:text-blue-900 hover:underline"
+                className="inline-block text-xs font-semibold text-[#1B5E20] hover:underline"
               >
-                এখনই লগইন করুন &rarr;
+                লগইন পেজে যান &rarr;
               </Link>
             </div>
           </div>
         ) : step === 'setPassword' ? (
-          <div className="mt-6 space-y-5">
-            <div className="p-3.5 bg-emerald-50/90 border border-emerald-200 rounded-xl text-center space-y-0.5">
-              <p className="text-xs font-bold text-emerald-900">✓ OTP যাচাই সফল হয়েছে</p>
-              <p className="text-[11px] text-emerald-800">
-                এখন আপনার অ্যাকাউন্টের জন্য একটি শক্তিশালী নতুন পাসওয়ার্ড সেট করুন।
-              </p>
+          <div className="space-y-4">
+            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-900 font-medium">
+              OTP যাচাই সম্পন্ন হয়েছে। এখন নতুন পাসওয়ার্ড সেট করুন।
             </div>
 
             {errorMessage && (
               <div
                 role="alert"
-                className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+                className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
               >
                 {errorMessage}
               </div>
@@ -227,10 +226,9 @@ function RequestPasswordResetContent() {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder="নতুন পাসওয়ার্ড লিখুন"
                   required
                   autoComplete="new-password"
-                  className="bg-slate-50 border-slate-200 rounded-xl"
                 />
                 <PasswordStrengthMeter password={newPassword} />
               </div>
@@ -241,10 +239,9 @@ function RequestPasswordResetContent() {
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="••••••••••••"
+                placeholder="পুনরায় নতুন পাসওয়ার্ড লিখুন"
                 required
                 autoComplete="new-password"
-                className="bg-slate-50 border-slate-200 rounded-xl"
                 error={
                   confirmPassword && newPassword !== confirmPassword
                     ? 'পাসওয়ার্ড দুটি মিলছে না'
@@ -252,25 +249,23 @@ function RequestPasswordResetContent() {
                 }
               />
 
-              <Button
+              <button
                 type="submit"
-                variant="primary"
-                size="lg"
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl"
-                isLoading={isLoading}
+                disabled={isLoading}
+                className="w-full bg-[#1B5E20] hover:bg-[#154A19] text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                নতুন পাসওয়ার্ড সেট করুন
-              </Button>
+                {isLoading ? 'সংরক্ষণ হচ্ছে...' : 'নতুন পাসওয়ার্ড সেট করুন'}
+              </button>
             </form>
           </div>
         ) : step === 'verify' ? (
-          <div className="mt-6 space-y-5">
-            <div className="p-4 bg-emerald-50/80 border border-emerald-200/80 rounded-xl text-center space-y-1">
-              <h2 className="text-sm font-bold text-emerald-950">
+          <div className="space-y-4">
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
+              <h2 className="text-xs font-semibold text-slate-900">
                 অনুরোধ গৃহীত হয়েছে
                 <span className="sr-only"> Request Received</span>
               </h2>
-              <p className="text-xs text-emerald-800 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-relaxed">
                 যদি এই ঠিকানায় কোনো সক্রিয় অ্যাকাউন্ট থেকে থাকে, তবে ৬-ডিজিটের একটি OTP পাঠানো হয়েছে।
                 আগে OTP যাচাই করুন, তারপর নতুন পাসওয়ার্ড সেট করার অপশন আসবে।
               </p>
@@ -279,49 +274,45 @@ function RequestPasswordResetContent() {
             {errorMessage && (
               <div
                 role="alert"
-                className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+                className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
               >
                 {errorMessage}
               </div>
             )}
 
             <form onSubmit={handleVerifyOtpSubmit} className="space-y-4" noValidate>
-              <div>
-                <Input
-                  id="otp"
-                  label="৬-ডিজিটের OTP কোড"
-                  aria-label="৬-ডিজিটের OTP কোড (6-digit OTP)"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  autoComplete="one-time-code"
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="123456"
-                  required
-                  className="bg-slate-50 border-slate-200 text-slate-900 font-mono tracking-[0.35em] text-center text-lg rounded-xl py-2.5"
-                />
-              </div>
+              <Input
+                id="otp"
+                label="৬-ডিজিটের OTP কোড"
+                aria-label="৬-ডিজিটের OTP কোড (6-digit OTP)"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                autoComplete="one-time-code"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="123456"
+                required
+                className="font-mono tracking-[0.3em] text-center text-base"
+              />
 
-              <Button
+              <button
                 type="submit"
-                variant="primary"
-                size="lg"
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl"
-                isLoading={isLoading}
+                disabled={isLoading}
+                className="w-full bg-[#1B5E20] hover:bg-[#154A19] text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                OTP যাচাই করুন &rarr;
-              </Button>
+                {isLoading ? 'যাচাই হচ্ছে...' : 'OTP যাচাই করুন'}
+              </button>
             </form>
 
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+            <div className="flex items-center justify-between pt-3 border-t border-slate-200 text-xs">
               <button
                 type="button"
                 disabled={isLoading || resendCooldownSec > 0}
                 onClick={() => {
                   void requestOtp();
                 }}
-                className="font-semibold text-blue-600 hover:text-blue-800 disabled:text-slate-400"
+                className="font-medium text-[#1B5E20] hover:underline disabled:text-slate-400 cursor-pointer disabled:cursor-not-allowed"
               >
                 {resendCooldownSec > 0 ? `পুনরায় OTP (${resendCooldownSec} সে.)` : 'পুনরায় OTP পাঠান'}
               </button>
@@ -334,57 +325,48 @@ function RequestPasswordResetContent() {
                   setVerifiedResetToken('');
                   setErrorMessage(null);
                 }}
-                className="font-medium text-slate-500 hover:text-slate-800"
+                className="font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
               >
                 ইমেইল/নম্বর পরিবর্তন
               </button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleRequestSubmit} className="mt-6 space-y-4" noValidate>
+          <form onSubmit={handleRequestSubmit} className="space-y-4" noValidate>
             {errorMessage && (
               <div
                 role="alert"
-                className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
+                className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
               >
                 {errorMessage}
               </div>
             )}
 
-            <div>
-              <Input
-                id="identifier"
-                label="ইমেইল বা মোবাইল নম্বর"
-                aria-label="Email or Phone Number (ইমেইল বা ফোন নম্বর)"
-                type="text"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="admin@school.edu.bd বা 017XXXXXXXX"
-                required
-                autoComplete="username"
-                className="bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-500 rounded-xl py-2.5 px-3.5"
-              />
-              <p className="mt-1 text-[11px] text-slate-400">
-                নিরাপত্তার স্বার্থে প্রতি মিনিটে সর্বোচ্চ ৩ বার OTP পাঠানো যাবে।
-              </p>
-            </div>
+            <Input
+              id="identifier"
+              label="ইমেইল বা মোবাইল নম্বর"
+              aria-label="Email or Phone Number (ইমেইল বা ফোন নম্বর)"
+              type="text"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="admin@school.edu.bd বা 017XXXXXXXX"
+              helperText="প্রতি মিনিটে সর্বোচ্চ ৩ বার OTP পাঠানো যাবে।"
+              required
+              autoComplete="username"
+            />
 
-            <div className="pt-1">
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow-xs transition-colors text-sm"
-                isLoading={isLoading}
-              >
-                ৬-ডিজিটের OTP পাঠান
-              </Button>
-            </div>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full bg-[#1B5E20] hover:bg-[#154A19] text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {isLoading ? 'পাঠানো হচ্ছে...' : '৬-ডিজিটের OTP পাঠান'}
+            </button>
 
             <div className="text-center pt-2">
               <Link
                 href="/login"
-                className="text-xs text-slate-500 hover:text-slate-800 font-medium transition-colors"
+                className="text-xs text-slate-600 hover:text-slate-900 font-medium"
               >
                 &larr; লগইন পেজে ফিরে যান
               </Link>
@@ -400,7 +382,7 @@ export default function RequestPasswordResetPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="min-h-[85vh] flex items-center justify-center text-sm text-slate-500">
+        <div className="min-h-[82vh] flex items-center justify-center bg-[#F9FAFB] text-sm text-slate-500">
           লোড হচ্ছে...
         </div>
       }

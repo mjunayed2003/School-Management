@@ -64,9 +64,20 @@ export const tenantApplicationInputSchema = z
   .object({
     nameBn: z.string().trim().min(2, 'Bangla institution name is required').max(255),
     nameEn: z.string().trim().min(2, 'English institution name is required').max(255),
-    institutionType: z.enum(APPLICATION_INSTITUTION_TYPES, {
-      message: 'Institution type must be one of: kg, school, madrasa, college, polytechnic',
-    }),
+    institutionType: z
+      .enum(APPLICATION_INSTITUTION_TYPES, {
+        message: 'Institution type must be one of: kg, school, madrasa, college, polytechnic',
+      })
+      .optional(),
+    institutionTypes: z
+      .array(
+        z.enum(APPLICATION_INSTITUTION_TYPES, {
+          message: 'Institution type must be one of: kg, school, madrasa, college, polytechnic',
+        }),
+      )
+      .min(1, 'Select at least one institution type')
+      .max(5, 'At most 5 institution types can be selected')
+      .optional(),
     district: z.string().trim().min(2, 'District is required').max(100),
     address: z.string().trim().max(500).optional(),
     studentCountEstimate: z
@@ -86,7 +97,33 @@ export const tenantApplicationInputSchema = z
     captchaToken: z.string().trim().min(1, 'Anti-bot verification token is required'),
     websiteUrl: z.string().optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) =>
+      Boolean(data.institutionType || (data.institutionTypes && data.institutionTypes.length > 0)),
+    {
+      message: 'Select at least one institution type',
+      path: ['institutionTypes'],
+    },
+  )
+  .transform((data) => {
+    const rawList =
+      data.institutionTypes && data.institutionTypes.length > 0
+        ? data.institutionTypes
+        : data.institutionType
+          ? [data.institutionType]
+          : [];
+    const deduped = Array.from(new Set(rawList));
+    const primary =
+      data.institutionType && deduped.includes(data.institutionType)
+        ? data.institutionType
+        : deduped[0]!;
+    return {
+      ...data,
+      institutionType: primary,
+      institutionTypes: deduped,
+    };
+  });
 
 export type TenantApplicationInput = z.infer<typeof tenantApplicationInputSchema>;
 

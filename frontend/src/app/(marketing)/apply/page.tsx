@@ -8,6 +8,16 @@ import { getPublicApiBaseUrl } from '@/lib/api-url';
 import { useMarketingLanguage } from '../context/language-context';
 import { CaptchaPlaceholder } from '../components/captcha-placeholder';
 
+const INSTITUTION_TYPE_OPTIONS = [
+  { value: 'kg', labelBn: 'কিন্ডারগার্টেন (KG)', labelEn: 'Kindergarten (KG)' },
+  { value: 'school', labelBn: 'সাধারণ স্কুল / বিদ্যালয়', labelEn: 'School' },
+  { value: 'madrasa', labelBn: 'মাদরাসা (কওমি / আলিয়া)', labelEn: 'Madrasa' },
+  { value: 'college', labelBn: 'কলেজ (একাদশ / দ্বাদশ / ডিগ্রি)', labelEn: 'College' },
+  { value: 'polytechnic', labelBn: 'পলিটেকনিক / কারিগরি', labelEn: 'Polytechnic' },
+] as const;
+
+type ApplyInstitutionType = (typeof INSTITUTION_TYPE_OPTIONS)[number]['value'];
+
 function ApplyFormContent() {
   const { locale } = useMarketingLanguage();
   const isBn = locale === 'bn';
@@ -15,14 +25,17 @@ function ApplyFormContent() {
 
   const initialPlan = searchParams.get('plan')?.toUpperCase() || 'STANDARD';
   const initialType = searchParams.get('type')?.toLowerCase() || 'school';
+  const validInitialType: ApplyInstitutionType = (
+    ['kg', 'school', 'madrasa', 'college', 'polytechnic'] as const
+  ).includes(initialType as ApplyInstitutionType)
+    ? (initialType as ApplyInstitutionType)
+    : 'school';
 
   const [nameBn, setNameBn] = useState('');
   const [nameEn, setNameEn] = useState('');
-  const [institutionType, setInstitutionType] = useState(
-    ['kg', 'school', 'madrasa', 'college', 'polytechnic'].includes(initialType)
-      ? initialType
-      : 'school',
-  );
+  const [institutionTypes, setInstitutionTypes] = useState<ApplyInstitutionType[]>([
+    validInitialType,
+  ]);
   const [district, setDistrict] = useState('');
   const [address, setAddress] = useState('');
   const [studentCountEstimate, setStudentCountEstimate] = useState<number | ''>(500);
@@ -51,10 +64,29 @@ function ApplyFormContent() {
       setPreferredPlan(qPlan);
     }
     const qType = searchParams.get('type')?.toLowerCase();
-    if (qType && ['kg', 'school', 'madrasa', 'college', 'polytechnic'].includes(qType)) {
-      setInstitutionType(qType);
+    if (
+      qType &&
+      (['kg', 'school', 'madrasa', 'college', 'polytechnic'] as const).includes(
+        qType as ApplyInstitutionType,
+      )
+    ) {
+      setInstitutionTypes([qType as ApplyInstitutionType]);
     }
   }, [searchParams]);
+
+  const toggleInstitutionType = (type: ApplyInstitutionType) => {
+    setInstitutionTypes((prev) => {
+      const next = prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type];
+      return next;
+    });
+    setErrors((prev) => {
+      if (!prev.institutionTypes && !prev.institutionType) return prev;
+      const next = { ...prev };
+      delete next.institutionTypes;
+      delete next.institutionType;
+      return next;
+    });
+  };
 
   const handleCaptchaVerify = (token: string) => {
     setCaptchaToken(token);
@@ -69,6 +101,7 @@ function ApplyFormContent() {
   const resetForm = () => {
     setNameBn('');
     setNameEn('');
+    setInstitutionTypes([validInitialType]);
     setDistrict('');
     setAddress('');
     setStudentCountEstimate(500);
@@ -91,7 +124,8 @@ function ApplyFormContent() {
     const payload = {
       nameBn: nameBn.trim(),
       nameEn: nameEn.trim(),
-      institutionType: institutionType as 'kg' | 'school' | 'madrasa' | 'college' | 'polytechnic',
+      institutionType: institutionTypes[0],
+      institutionTypes,
       district: district.trim(),
       address: address.trim() || undefined,
       studentCountEstimate: Number(studentCountEstimate) || 0,
@@ -320,21 +354,51 @@ function ApplyFormContent() {
                   ) : null}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    {isBn ? 'প্রতিষ্ঠানের ধরন *' : 'Institution Type *'}
-                  </label>
-                  <select
-                    value={institutionType}
-                    onChange={(e) => setInstitutionType(e.target.value)}
-                    className={`${inputBaseClass} ${inputNormalClass}`}
+                <div className="sm:col-span-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {isBn ? 'প্রতিষ্ঠানের ধরন *' : 'Institution Type(s) *'}
+                    </label>
+                    <span className="text-[11px] text-slate-500">
+                      {isBn
+                        ? 'একাধিক ধরন নির্বাচন করতে পারবেন (যেমন: KG + স্কুল)'
+                        : 'You may select multiple types (e.g. KG + School)'}
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={isBn ? 'প্রতিষ্ঠানের ধরনসমূহ' : 'Institution types'}
+                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"
                   >
-                    <option value="school">সাধারণ স্কুল / বিদ্যালয় (School)</option>
-                    <option value="kg">কিন্ডারগার্টেন (KG & Pre-School)</option>
-                    <option value="madrasa">মাদরাসা (কওমি / আলিয়া)</option>
-                    <option value="college">কলেজ (একাদশ / দ্বাদশ / ডিগ্রি)</option>
-                    <option value="polytechnic">পলিটেকনিক / কারিগরি শিক্ষা (BTEB)</option>
-                  </select>
+                    {INSTITUTION_TYPE_OPTIONS.map((opt) => {
+                      const isChecked = institutionTypes.includes(opt.value);
+                      return (
+                        <label
+                          key={opt.value}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded border text-xs font-medium cursor-pointer transition-colors ${
+                            isChecked
+                              ? 'border-[#1B5E20] bg-[#1B5E20]/5 text-slate-900'
+                              : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleInstitutionType(opt.value)}
+                            className="rounded-sm border-slate-300 accent-[#1B5E20] w-4 h-4 shrink-0"
+                          />
+                          <span>{isBn ? opt.labelBn : opt.labelEn}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {errors.institutionTypes || errors.institutionType ? (
+                    <p className="text-[11px] text-red-600 mt-1.5">
+                      {isBn
+                        ? 'কমপক্ষে একটি প্রতিষ্ঠানের ধরন নির্বাচন করুন।'
+                        : errors.institutionTypes || errors.institutionType}
+                    </p>
+                  ) : null}
                 </div>
 
                 <div>

@@ -55,7 +55,9 @@ export class TenantApplicationsService {
    * Returns generic success message that never reveals existing records.
    */
   async submitApplication(
-    dto: SubmitApplicationDto,
+    dto: Omit<SubmitApplicationDto, 'institutionTypes'> & {
+      institutionTypes?: SubmitApplicationDto['institutionTypes'];
+    },
     clientIp: string,
   ): Promise<{ success: boolean; message: string }> {
     // 1. Anti-bot Honeypot check: if websiteUrl is populated, silently drop
@@ -147,8 +149,16 @@ export class TenantApplicationsService {
         const contactEmailEncrypted = this.fieldEncryption.encryptField(normalizedEmail);
         const contactPhoneEncrypted = this.fieldEncryption.encryptField(normalizedPhone);
 
-        // Map institution type
-        const mappedInstitutionType = dto.institutionType.toUpperCase() as InstitutionType;
+        // Map institution types (deduplicated; primary institutionType is the first selected)
+        const rawTypes =
+          dto.institutionTypes && dto.institutionTypes.length > 0
+            ? dto.institutionTypes
+            : [dto.institutionType];
+        const mappedInstitutionTypes = Array.from(
+          new Set(rawTypes.map((t) => t.toUpperCase() as InstitutionType)),
+        );
+        const mappedInstitutionType =
+          (dto.institutionType?.toUpperCase() as InstitutionType) || mappedInstitutionTypes[0]!;
 
         // 9. Restricted INSERT via Security Definer Function (INSERT-only protection)
         const result = await tx.$queryRaw<Array<{ submit_tenant_application: string }>>`
@@ -168,7 +178,8 @@ export class TenantApplicationsService {
             ${dto.preferredPlan.toUpperCase()},
             ${dto.message ?? null},
             ${TENANT_APPLICATION_CONSTANTS.CURRENT_CONSENT_VERSION},
-            ${ipHash}
+            ${ipHash},
+            ${mappedInstitutionTypes}::"InstitutionType"[]
           )
         `;
 
@@ -182,7 +193,8 @@ export class TenantApplicationsService {
           entityId: newApplicationId ?? 'UNKNOWN',
           newValues: {
             nameEn: dto.nameEn,
-            institutionType: dto.institutionType,
+            institutionType: mappedInstitutionType,
+            institutionTypes: mappedInstitutionTypes,
             district: dto.district,
             studentCountEstimate: dto.studentCountEstimate,
             preferredPlan: dto.preferredPlan,
@@ -193,7 +205,7 @@ export class TenantApplicationsService {
         // 11. Platform team notification (No PII)
         await this.notificationsPublicService.sendPlatformAlert({
           subject: `New Tenant Application: ${dto.nameEn}`,
-          message: `A new application has been submitted by "${dto.nameEn}" (${dto.institutionType.toUpperCase()}) in ${dto.district}. Estimated student count: ${dto.studentCountEstimate}. Preferred plan: ${dto.preferredPlan}. Please review in the Platform Admin Console.`,
+          message: `A new application has been submitted by "${dto.nameEn}" (${mappedInstitutionTypes.join(', ')}) in ${dto.district}. Estimated student count: ${dto.studentCountEstimate}. Preferred plan: ${dto.preferredPlan}. Please review in the Platform Admin Console.`,
         });
 
         return {
@@ -229,7 +241,16 @@ export class TenantApplicationsService {
         }
 
         if (query.institutionType) {
-          where.institutionType = query.institutionType.toUpperCase() as InstitutionType;
+          const requestedType = query.institutionType.toUpperCase() as InstitutionType;
+          where.AND = [
+            ...(Array.isArray(where.AND) ? where.AND : []),
+            {
+              OR: [
+                { institutionType: requestedType },
+                { institutionTypes: { has: requestedType } },
+              ],
+            },
+          ];
         }
 
         if (query.from || query.to) {
@@ -259,6 +280,7 @@ export class TenantApplicationsService {
               nameBn: true,
               nameEn: true,
               institutionType: true,
+              institutionTypes: true,
               district: true,
               studentCountEstimate: true,
               contactName: true,
