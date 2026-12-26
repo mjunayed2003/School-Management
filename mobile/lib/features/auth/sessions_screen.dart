@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/brand_theme.dart';
 import '../../core/utils/dhaka_time.dart';
 import 'auth_state.dart';
 
@@ -66,19 +67,41 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.t('active_sessions')),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                ref.read(authProvider.notifier).logout(allDevices: true),
-            child: Text(s.t('logout_all')),
+    return Container(
+      color: BrandColors.dashboardCanvas,
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: const BoxDecoration(
+              color: BrandColors.surfaceWhite,
+              border: Border(bottom: BorderSide(color: BrandColors.borderLight)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  s.t('active_sessions'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: BrandColors.darkInk,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      ref.read(authProvider.notifier).logout(allDevices: true),
+                  child: Text(s.t('logout_all')),
+                ),
+              ],
+            ),
           ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          Expanded(
+            child: _loading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: BrandColors.dashboardGreen,
+                    ),
+                  )
           : _error != null
           ? Center(
               child: Column(
@@ -142,6 +165,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                       },
                     ),
             ),
+          ),
+        ],
+      ),
     );
   }
 }

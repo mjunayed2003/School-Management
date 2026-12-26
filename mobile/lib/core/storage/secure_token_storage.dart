@@ -37,35 +37,65 @@ class HardwareSecureTokenStorage implements SecureTokenStorage {
 
   final FlutterSecureStorage _storage;
 
+  /// Process-local RAM cache avoiding repeated Android Keystore / iOS Keychain
+  /// platform-channel reads on every HTTP request (which otherwise serialize on
+  /// Android's single-threaded FlutterSecureStorage handler thread).
+  /// Strictly kept in memory — never written to plain SharedPreferences or disk,
+  /// and immediately wiped on write/clear/logout.
+  final Map<String, String?> _memCache = {};
+  final Map<String, Future<String?>> _inFlightReads = {};
+
   static const _kAccessToken = 'sc_access_token';
   static const _kRefreshToken = 'sc_refresh_token';
   static const _kTenantSlug = 'sc_tenant_slug';
   static const _kLocaleCode = 'sc_locale_code';
 
-  Future<String?> _safeRead(String key) async {
-    try {
-      return await _storage.read(key: key);
-    } catch (_) {
-      // Recover cleanly from corrupted Android Keystore/EncryptedSharedPreferences
-      try {
-        await _storage.delete(key: key);
-      } catch (_) {}
-      return null;
+  Future<String?> _safeRead(String key) {
+    if (_memCache.containsKey(key)) {
+      return Future<String?>.value(_memCache[key]);
     }
+    final pending = _inFlightReads[key];
+    if (pending != null) {
+      return pending;
+    }
+
+    final future = () async {
+      try {
+        final value = await _storage.read(key: key);
+        _memCache[key] = value;
+        return value;
+      } catch (_) {
+        // Recover cleanly from corrupted Android Keystore/EncryptedSharedPreferences
+        _memCache.remove(key);
+        try {
+          await _storage.delete(key: key);
+        } catch (_) {}
+        return null;
+      } finally {
+        _inFlightReads.remove(key);
+      }
+    }();
+
+    _inFlightReads[key] = future;
+    return future;
   }
 
   Future<void> _safeWrite(String key, String value) async {
+    _memCache[key] = value;
     try {
       await _storage.write(key: key, value: value);
     } catch (_) {
       try {
         await _storage.deleteAll();
         await _storage.write(key: key, value: value);
-      } catch (_) {}
+      } catch (_) {
+        _memCache.remove(key);
+      }
     }
   }
 
   Future<void> _safeDelete(String key) async {
+    _memCache[key] = null;
     try {
       await _storage.delete(key: key);
     } catch (_) {}
@@ -114,6 +144,8 @@ class HardwareSecureTokenStorage implements SecureTokenStorage {
 
   @override
   Future<void> clearAll() async {
+    _memCache.clear();
+    _inFlightReads.clear();
     try {
       await _storage.deleteAll();
     } catch (_) {}

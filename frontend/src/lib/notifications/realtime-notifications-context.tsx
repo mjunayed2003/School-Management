@@ -76,6 +76,8 @@ export function RealtimeNotificationsProvider({ children }: { children: React.Re
 
   const socketRef = useRef<Socket | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -85,37 +87,35 @@ export function RealtimeNotificationsProvider({ children }: { children: React.Re
     setPushPermission(Notification.permission);
   }, []);
 
-  const showNativeBrowserAlert = useCallback(
-    (item: LiveNotificationItem) => {
-      if (typeof window === 'undefined' || !('Notification' in window)) return;
-      if (Notification.permission !== 'granted') return;
+  const showNativeBrowserAlert = useCallback((item: LiveNotificationItem) => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
 
-      const title = locale === 'bn' ? item.titleBn || item.title : item.title;
-      const body = locale === 'bn' ? item.messageBn || item.message : item.message;
+    const currentLocale = localeRef.current;
+    const title = currentLocale === 'bn' ? item.titleBn || item.title : item.title;
+    const body = currentLocale === 'bn' ? item.messageBn || item.message : item.message;
 
-      try {
-        if ('serviceWorker' in navigator) {
-          void navigator.serviceWorker.ready
-            .then((reg) =>
-              reg.showNotification(title, {
-                body,
-                icon: '/icons/icon-192x192.png',
-                tag: item.id,
-                data: { href: item.href || '/dashboard' },
-              }),
-            )
-            .catch(() => {
-              new Notification(title, { body });
-            });
-        } else {
-          new Notification(title, { body });
-        }
-      } catch {
-        // Ignore blocked browser notifications
+    try {
+      if ('serviceWorker' in navigator) {
+        void navigator.serviceWorker.ready
+          .then((reg) =>
+            reg.showNotification(title, {
+              body,
+              icon: '/icons/icon-192x192.png',
+              tag: item.id,
+              data: { href: item.href || '/dashboard' },
+            }),
+          )
+          .catch(() => {
+            new Notification(title, { body });
+          });
+      } else {
+        new Notification(title, { body });
       }
-    },
-    [locale],
-  );
+    } catch {
+      // Ignore blocked browser notifications
+    }
+  }, []);
 
   const refreshFeed = useCallback(async () => {
     if (!user?.id) return;

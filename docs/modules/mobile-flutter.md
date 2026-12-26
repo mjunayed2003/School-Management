@@ -61,16 +61,32 @@ mobile/
 │   │   └── utils/            # MoneyFormatter (int poisha), DhakaTime (UTC+6), LogSanitizer
 │   └── features/
 │       ├── school_picker/    # Institution slug lookup & Demo Sandbox entry
-│       ├── auth/             # Login, TOTP 2FA verification, Active Sessions management
-│       ├── shell/            # Role-aware Bottom Navigation (Guardian/Student vs Teacher/Staff)
-│       ├── home/             # Role-aware dashboard, KG/Madrasa banners, live feed preview
+│       ├── auth/             # Login, TOTP 2FA verification, Active Sessions, Branch Switching
+│       ├── shell/            # Web-matched AppShell (Branch pill, BN/EN toggle, Bell, Profile avatar, Suspended banner, Scrollable Bottom Nav + Grouped Drawer)
+│       ├── home/             # Full web-matched Dashboard (`dashboard_state.dart` + `widgets/dashboard_widgets.dart`): Banner, Role KPIs, Attendance Overview (Today/Month + 5-status breakdown), Dual Donut & 8-bar Analytics, Core/Teacher Modules, Notices, Security Footer
+│       ├── dashboard/        # Unified `/dashboard/*` live workspace screens (`dashboard_catalog.dart`, `dashboard_module_screen.dart`)
 │       ├── attendance/       # Teacher 1-tap bulk roll-call + Student/Guardian calendar + QR Scanner
 │       ├── fees/             # Due invoices (integer poisha)
 │       ├── notices/          # Live notifications feed + Institution noticeboard
 │       ├── results/          # Exam results list
-│       └── profile/          # Language switcher (bn/en/ar), sessions, secure logout
-└── test/                     # Unit, negative security, interceptor, router, and widget tests
+│       └── profile/          # Language switcher (bn/en), sessions, secure logout
+└── test/                     # Unit, negative security, cache isolation, interceptor, router, and widget tests
 ```
+
+---
+
+## 3.1 Event-Driven In-Memory API Caching (`core/network/api_client.dart`)
+
+To prevent redundant API calls when navigating across bottom-bar modules, switching sub-tabs, or revisiting `/home`:
+
+- **Load-Once, Persist-Until-Invalidated (RAM Heap Only):** Safe `GET` responses are cached in Dart heap memory (scoped by `tenantId|userId|activeBranchId|role`, bounded LRU max 300 entries, **never persisted to disk**). Revisiting any screen renders cached data immediately via `peekCachedJson` + `dashboardProvider` with **zero duplicate HTTP calls**.
+- **In-Flight GET Deduplication:** Concurrent identical `GET` requests share one `Future` so only a single HTTP call reaches the backend.
+- **Automatic Invalidation on New Data:**
+  - Any `POST` / `PUT` / `PATCH` / `DELETE` automatically invalidates the mutated module and dependent modules (e.g., `students` -> `fee-structure, certificates, admissions, attendance`; `attendance` -> `attendance, hr`; `notices` -> `notifications`).
+  - Incoming Socket.IO `notification:new` events automatically invalidate the affected category's cache (`/notifications/realtime/feed`, `/notices`, `/attendance`, `/finance`, `/exams`, `/hr`).
+  - Explicit pull-to-refresh or tapping **Refresh** passes `forceRefresh: true`.
+  - Switching tenant, switching branch (`POST /branches/switch`), logging out, or 401 session expiry wipes the entire cache immediately to prevent cross-tenant or cross-branch data leakage.
+- **Sensitive Routes Excluded:** `/auth/*`, `/sessions`, `/audit`, `/public/*`, `/pdf`, `/download`, `/export`, `/reveal`, `pii`, `qr-token`, `reasonCode=`, `/discipline/*`, `/health-records`, `/health/students/*`, `/counseling`, and `/form-fillup/board-registrations/*` are **never** cached.
 
 ---
 
@@ -121,3 +137,9 @@ flutter build appbundle --release --obfuscate --split-debug-info=build/symbols \
   --dart-define=API_BASE_URL=https://api.softdhara.com/api/v1 \
   --dart-define=TENANT_BASE_DOMAIN=softdhara.com
 ```
+
+## Performance Optimizations (Refresh Latency)
+
+- **RAM-Cached Secure Token Storage (`HardwareSecureTokenStorage`):** Keeps `accessToken`, `refreshToken`, `tenantSlug`, and `localeCode` in process-local RAM with in-flight read deduplication so concurrent HTTP requests do not serialize behind Android Keystore / `EncryptedSharedPreferences` platform channel reads. Cache entries are immediately updated/wiped on token rotation, logout (`clearTokens`), or `clearAll`.
+- **Single-Request Dashboard Refresh (`DashboardNotifier`):** Loads and refreshes the dashboard via `GET /api/v1/reporting/dashboard-overview` (1 request instead of 11), hydrating KPIs, sections, branches, recent notices, attendance overview, and realtime notification feed together, with automatic fallback to legacy endpoints if an older backend is encountered.
+- **Staff Daily List Quick-Mark (`AttendanceCalendarScreen`):** Principal-only **Calendar View | Daily List (Quick Mark)** toggle on Teachers, Accountants, and Librarians tabs for instant 1-tap `Present` / `Absent` / `Late` / `Leave` / `Half Day` updates (`POST /attendance/staff`) and **Mark All Present** (`POST /attendance/staff/bulk`) when biometric devices are offline.

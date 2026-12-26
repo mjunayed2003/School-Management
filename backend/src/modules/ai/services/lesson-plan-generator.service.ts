@@ -34,8 +34,8 @@ export class LessonPlanGeneratorService {
     dto: GenerateLessonPlanRequestDto,
     principal: AuthenticatedPrincipal,
   ) {
-    return this.tenantDb.run(tenantId, async (tx) => {
-      // 1. Verify subject & level exist
+    // 1. Verify subject & level exist (short read transaction)
+    const { subjectName, levelName } = await this.tenantDb.run(tenantId, async (tx) => {
       const subject = await tx.subject.findFirst({
         where: { tenantId, id: dto.subjectId },
       });
@@ -50,44 +50,48 @@ export class LessonPlanGeneratorService {
         throw new NotFoundException('Academic level not found');
       }
 
-      // 2. Build prompt
-      const { systemPrompt, userPrompt } = this.promptBuilder.buildLessonPlanPrompt(
-        dto,
-        subject.name,
-        level.name,
-      );
+      return { subjectName: subject.name, levelName: level.name };
+    });
 
-      // 3. Request generation from AI Gateway
-      const generated = await this.aiGateway.executeJsonGeneration(
-        tenantId,
-        'GENERATE_LESSON_PLAN',
-        {
-          systemPrompt,
-          userPrompt,
-          metadata: {
-            topic: dto.topic,
-            draftType: 'LESSON_PLAN',
-            language: dto.language,
-          },
+    // 2. Build prompt
+    const { systemPrompt, userPrompt } = this.promptBuilder.buildLessonPlanPrompt(
+      dto,
+      subjectName,
+      levelName,
+    );
+
+    // 3. Request generation from AI Gateway outside DB transaction (prevents 20s tx timeouts)
+    const generated = await this.aiGateway.executeJsonGeneration(
+      tenantId,
+      'GENERATE_LESSON_PLAN',
+      {
+        systemPrompt,
+        userPrompt,
+        metadata: {
+          topic: dto.topic,
+          draftType: 'LESSON_PLAN',
+          language: dto.language,
         },
-        aiGeneratedLessonPlanSchema,
-        principal,
-      );
+      },
+      aiGeneratedLessonPlanSchema,
+      principal,
+    );
 
-      // 4. Sanitize text fields
-      const cleanPlan: AiGeneratedLessonPlanDto = {
-        ...generated.data,
-        title: sanitizeOnlineExamHtml(generated.data.title),
-        starterActivity: sanitizeOnlineExamHtml(generated.data.starterActivity),
-        plenary: sanitizeOnlineExamHtml(generated.data.plenary),
-        assessmentMethod: sanitizeOnlineExamHtml(generated.data.assessmentMethod),
-        mainActivities: generated.data.mainActivities.map((act) => ({
-          ...act,
-          description: sanitizeOnlineExamHtml(act.description),
-        })),
-      };
+    // 4. Sanitize text fields
+    const cleanPlan: AiGeneratedLessonPlanDto = {
+      ...generated.data,
+      title: sanitizeOnlineExamHtml(generated.data.title),
+      starterActivity: sanitizeOnlineExamHtml(generated.data.starterActivity),
+      plenary: sanitizeOnlineExamHtml(generated.data.plenary),
+      assessmentMethod: sanitizeOnlineExamHtml(generated.data.assessmentMethod),
+      mainActivities: generated.data.mainActivities.map((act) => ({
+        ...act,
+        description: sanitizeOnlineExamHtml(act.description),
+      })),
+    };
 
-      // 5. Store as DRAFT in ai_drafts
+    // 5. Persist draft & audit log atomically in a single tenant transaction
+    return this.tenantDb.run(tenantId, async (tx) => {
       const draft = await tx.aiDraft.create({
         data: {
           tenantId,

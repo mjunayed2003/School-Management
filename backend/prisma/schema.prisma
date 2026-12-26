@@ -239,6 +239,7 @@ model Tenant {
   cmsAdmissionInfo              CmsAdmissionInfo[]
   cmsContactInfo                CmsContactInfo[]
   cmsCustomDomains              CmsCustomDomain[]
+  cmsSiteConfig                 CmsSiteConfig?
   hrStaffProfiles               HrStaffProfile[]
   hrServiceRecords              HrServiceRecord[]
   hrDocuments                   HrDocument[]
@@ -6870,6 +6871,53 @@ model CmsContactInfo {
 
   @@unique([tenantId, id])
   @@map("cms_contact_info")
+}
+
+// 220b. Tenant-Owned Table: Public Website Template & Principal Customization Config
+model CmsSiteConfig {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId           String   @unique @map("tenant_id") @db.Uuid
+  templateKey        String   @default("modern-campus") @map("template_key") @db.VarChar(40)
+  primaryColor       String?  @map("primary_color") @db.VarChar(20)
+  accentColor        String?  @map("accent_color") @db.VarChar(20)
+  taglineEn          String?  @map("tagline_en") @db.VarChar(200)
+  taglineBn          String?  @map("tagline_bn") @db.VarChar(200)
+  heroTitleEn        String?  @map("hero_title_en") @db.VarChar(255)
+  heroTitleBn        String?  @map("hero_title_bn") @db.VarChar(255)
+  heroSubtitleEn     String?  @map("hero_subtitle_en") @db.Text
+  heroSubtitleBn     String?  @map("hero_subtitle_bn") @db.Text
+  heroBannerUrl      String?  @map("hero_banner_url") @db.VarChar(500)
+  heroSlides         Json     @default("[]") @map("hero_slides")
+  establishedYear    String?  @map("established_year") @db.VarChar(20)
+  eiinNumber         String?  @map("eiin_number") @db.VarChar(50)
+  schoolCode         String?  @map("school_code") @db.VarChar(50)
+  collegeCode        String?  @map("college_code") @db.VarChar(50)
+  chairmanNameEn     String?  @map("chairman_name_en") @db.VarChar(150)
+  chairmanNameBn     String?  @map("chairman_name_bn") @db.VarChar(150)
+  chairmanTitleEn    String?  @map("chairman_title_en") @db.VarChar(120)
+  chairmanTitleBn    String?  @map("chairman_title_bn") @db.VarChar(120)
+  chairmanPhotoUrl   String?  @map("chairman_photo_url") @db.VarChar(500)
+  chairmanMessageEn  String?  @map("chairman_message_en") @db.Text
+  chairmanMessageBn  String?  @map("chairman_message_bn") @db.Text
+  principalNameEn    String?  @map("principal_name_en") @db.VarChar(150)
+  principalNameBn    String?  @map("principal_name_bn") @db.VarChar(150)
+  principalTitleEn   String?  @map("principal_title_en") @db.VarChar(120)
+  principalTitleBn   String?  @map("principal_title_bn") @db.VarChar(120)
+  principalPhotoUrl  String?  @map("principal_photo_url") @db.VarChar(500)
+  principalMessageEn String?  @map("principal_message_en") @db.Text
+  principalMessageBn String?  @map("principal_message_bn") @db.Text
+  aboutBodyEn        String?  @map("about_body_en") @db.Text
+  aboutBodyBn        String?  @map("about_body_bn") @db.Text
+  aboutImageUrl      String?  @map("about_image_url") @db.VarChar(500)
+  stats              Json     @default("[]")
+  sectionVisibility  Json     @default("{}") @map("section_visibility")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@map("cms_site_config")
 }
 
 // 221. Tenant-Owned Table: Verified Custom Domains

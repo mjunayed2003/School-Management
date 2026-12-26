@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_campus_mobile/core/network/api_client.dart';
 import 'package:smart_campus_mobile/core/router/app_router.dart';
@@ -34,7 +35,116 @@ ResponseBody _jsonResponse(Map<String, dynamic> body, int statusCode) {
   );
 }
 
+class _CountingFlutterSecureStorage extends FlutterSecureStorage {
+  _CountingFlutterSecureStorage() : super();
+
+  final Map<String, String> _backing = {};
+  int readCalls = 0;
+
+  @override
+  Future<String?> read({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    readCalls++;
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    return _backing[key];
+  }
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      _backing.remove(key);
+    } else {
+      _backing[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _backing.remove(key);
+  }
+
+  @override
+  Future<void> deleteAll({
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    _backing.clear();
+  }
+}
+
 void main() {
+  group('HardwareSecureTokenStorage — RAM Cache & Logout Invalidation', () {
+    test('deduplicates concurrent reads and serves subsequent reads from RAM with zero extra platform reads', () async {
+      final backing = _CountingFlutterSecureStorage();
+      await backing.write(key: 'sc_access_token', value: 'tok-1');
+      await backing.write(key: 'sc_tenant_slug', value: 'demo');
+      final storage = HardwareSecureTokenStorage(backing);
+
+      // Simulate 11 parallel requests reading token & slug concurrently
+      final tokens = await Future.wait(
+        List.generate(11, (_) => storage.readAccessToken()),
+      );
+      final slugs = await Future.wait(
+        List.generate(11, (_) => storage.readTenantSlug()),
+      );
+
+      expect(tokens.every((t) => t == 'tok-1'), isTrue);
+      expect(slugs.every((s) => s == 'demo'), isTrue);
+      // Only 2 total platform reads (1 for access token, 1 for tenant slug) instead of 22!
+      expect(backing.readCalls, 2);
+
+      // Subsequent reads hit RAM cache with zero additional platform reads
+      expect(await storage.readAccessToken(), 'tok-1');
+      expect(await storage.readTenantSlug(), 'demo');
+      expect(backing.readCalls, 2);
+    });
+
+    test('NEGATIVE SECURITY: clearTokens and clearAll immediately wipe RAM cache so stale tokens are never served', () async {
+      final backing = _CountingFlutterSecureStorage();
+      final storage = HardwareSecureTokenStorage(backing);
+
+      await storage.writeTokens(accessToken: 'tok-live', refreshToken: 'ref-live');
+      await storage.writeTenantSlug('demo');
+      expect(await storage.readAccessToken(), 'tok-live');
+
+      await storage.clearTokens();
+      expect(await storage.readAccessToken(), isNull);
+      expect(await storage.readRefreshToken(), isNull);
+      expect(await storage.readTenantSlug(), 'demo');
+
+      await storage.clearAll();
+      expect(await storage.readTenantSlug(), isNull);
+    });
+  });
+
   group('MobileAuthInterceptor — Single-Flight 401 Refresh & Negative Cases', () {
     test('rotates expired access token once and retries request with Bearer header', () async {
       final storage = MemorySecureTokenStorage();

@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import {
   DEFAULT_ALLOWED_BASE_DOMAINS,
@@ -16,6 +22,7 @@ import {
 } from '../cms.types.js';
 import { CmsCacheService } from './cms-cache.service.js';
 import { CmsDomainService } from './cms-domain.service.js';
+import { CmsSiteConfigService } from './cms-site-config.service.js';
 
 @Injectable()
 export class CmsPublicService {
@@ -24,6 +31,9 @@ export class CmsPublicService {
     @Inject(TenantResolverService) private readonly tenantResolver: TenantResolverService,
     @Inject(CmsDomainService) private readonly domainService: CmsDomainService,
     @Inject(CmsCacheService) private readonly cacheService: CmsCacheService,
+    @Optional()
+    @Inject(CmsSiteConfigService)
+    private readonly siteConfigService?: CmsSiteConfigService,
   ) {}
 
   /**
@@ -145,11 +155,25 @@ export class CmsPublicService {
         select: { isAdmissionOpen: true },
       });
 
+      const rawSiteConfig = tx.cmsSiteConfig?.findFirst
+        ? await tx.cmsSiteConfig.findFirst({
+            where: { tenantId },
+          })
+        : null;
+
+      const configBuilder =
+        this.siteConfigService ?? new CmsSiteConfigService(this.tenantDb, this.cacheService);
+      const siteConfig = configBuilder.buildSiteConfigPayload(
+        rawSiteConfig,
+        tenant.institutionType,
+      );
+
       return {
         tenantId: tenant.id,
         name: tenant.name || tenant.nameEn || tenant.nameBn,
         nameBn: tenant.nameBn,
         nameEn: tenant.nameEn,
+        nameAr: branding?.institutionNameAr ?? null,
         subdomain: tenant.subdomain,
         institutionType: tenant.institutionType,
         logoUrl: branding?.logoPath
@@ -158,8 +182,9 @@ export class CmsPublicService {
         faviconUrl: branding?.faviconPath
           ? `/branding/assets/${encodeURIComponent(branding.faviconPath)}`
           : null,
-        primaryColor: branding?.primaryColor ?? '#1E40AF',
+        primaryColor: siteConfig.primaryColor || branding?.primaryColor || '#2E7D32',
         secondaryColor: branding?.secondaryColor ?? '#F3F4F6',
+        siteConfig,
         contact: contact
           ? {
               phone: contact.phone,

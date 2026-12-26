@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/brand_theme.dart';
 import '../../core/utils/dhaka_time.dart';
 import '../../core/utils/money_formatter.dart';
 
@@ -24,15 +25,35 @@ class _FeesScreenState extends ConsumerState<FeesScreen> {
     _loadFees();
   }
 
-  Future<void> _loadFees() async {
+  Future<void> _loadFees({bool forceRefresh = false}) async {
+    final api = ref.read(apiClientProvider);
+    final cached = forceRefresh
+        ? null
+        : api.peekCachedJson('/finance/reports/due-list');
+    if (cached != null) {
+      final raw = cached['data'] ?? cached['items'] ?? cached['invoices'];
+      setState(() {
+        _invoices = raw is List
+            ? raw
+                  .whereType<Map>()
+                  .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+                  .toList()
+            : [];
+        _error = null;
+        _loading = false;
+      });
+      return;
+    }
+
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final res = await ref
-          .read(apiClientProvider)
-          .getJson('/finance/reports/due-list');
+      final res = await api.getJson(
+        '/finance/reports/due-list',
+        forceRefresh: forceRefresh,
+      );
       final raw = res['data'] ?? res['items'] ?? res['invoices'];
       setState(() {
         _invoices = raw is List
@@ -63,18 +84,14 @@ class _FeesScreenState extends ConsumerState<FeesScreen> {
       return sum + due;
     });
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.t('nav_fees')),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _loadFees,
-          ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
+    return Container(
+      color: BrandColors.dashboardCanvas,
+      child: _loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: BrandColors.dashboardGreen,
+              ),
+            )
           : _error != null
           ? Center(
               child: Column(
@@ -82,40 +99,64 @@ class _FeesScreenState extends ConsumerState<FeesScreen> {
                 children: [
                   Text(_error!, textAlign: TextAlign.center),
                   const SizedBox(height: 10),
-                  FilledButton(onPressed: _loadFees, child: Text(s.t('retry'))),
+                  FilledButton(
+                    onPressed: () => _loadFees(forceRefresh: true),
+                    child: Text(s.t('retry')),
+                  ),
                 ],
               ),
             )
           : RefreshIndicator(
-              onRefresh: _loadFees,
+              color: BrandColors.dashboardGreen,
+              onRefresh: () => _loadFees(forceRefresh: true),
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
                   // Total Due Summary Card (Integer Poisha ONLY!)
-                  Card(
-                    color: theme.colorScheme.primaryContainer,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.t('due_fees'),
-                            style: theme.textTheme.labelLarge,
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: BrandColors.surfaceWhite,
+                      border: Border.all(color: BrandColors.borderLight),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                s.t('due_fees'),
+                                style: const TextStyle(
+                                  color: BrandColors.textMuted,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                MoneyFormatter.formatBdt(
+                                  totalDuePoisha,
+                                  banglaDigits: s.isBn,
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                  color: BrandColors.dashboardGreen,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            MoneyFormatter.formatBdt(
-                              totalDuePoisha,
-                              banglaDigits: s.isBn,
-                            ),
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.onPrimaryContainer,
-                            ),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            color: BrandColors.dashboardGreen,
                           ),
-                        ],
-                      ),
+                          onPressed: () => _loadFees(forceRefresh: true),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 16),

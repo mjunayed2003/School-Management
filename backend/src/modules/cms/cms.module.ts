@@ -12,6 +12,7 @@ import { CmsMediaService } from './services/cms-media.service.js';
 import { CmsNewsService } from './services/cms-news.service.js';
 import { CmsPageService } from './services/cms-page.service.js';
 import { CmsPublicService } from './services/cms-public.service.js';
+import { CmsSiteConfigService } from './services/cms-site-config.service.js';
 
 @Module({
   imports: [CoreModule],
@@ -25,12 +26,20 @@ import { CmsPublicService } from './services/cms-public.service.js';
     CmsDirectoryService,
     CmsAdmissionService,
     CmsContactService,
+    CmsSiteConfigService,
     CmsPublicService,
     {
       provide: CmsPublicApi,
       useClass: CmsPublicApiImpl,
     },
   ],
-  exports: [CmsPublicApi, CmsPublicService, CmsDomainService, CmsCacheService, CmsPageService],
+  exports: [
+    CmsPublicApi,
+    CmsPublicService,
+    CmsDomainService,
+    CmsCacheService,
+    CmsPageService,
+    CmsSiteConfigService,
+  ],
 })
 export class CmsModule {}

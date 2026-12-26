@@ -5,8 +5,9 @@
 The **Reporting** (`backend/src/modules/reporting`) and **Government Reports** (`backend/src/modules/gov-reports`) modules provide high-security, tamper-resistant business intelligence, operational dashboards, automated scheduled delivery, and official regulatory reporting for Bangladeshi educational institutions (KG, schools, colleges, madrasas, and polytechnics).
 
 ### Core Architectural Rules (AGENTS.md):
+
 1. **Safe Report Builder (Zero Raw SQL)**:
-   - Reports execute *strictly* over predefined datasets registered in `DatasetRegistryService`.
+   - Reports execute _strictly_ over predefined datasets registered in `DatasetRegistryService`.
    - Users cannot execute arbitrary or raw SQL. Queries are constructed exclusively from allowlisted fields by the server.
    - All database operations execute through `TenantDbService` transactions, ensuring PostgreSQL Row-Level Security (RLS) and branch scoping apply at the database engine level.
 2. **Field Allowlist & Sensitivity Enforcement**:
@@ -32,16 +33,16 @@ The **Reporting** (`backend/src/modules/reporting`) and **Government Reports** (
 
 ## 2. Predefined Datasets Catalogue
 
-| Dataset ID | Category | Default Fields | Sensitive Fields (Requires `report.sensitive`) |
-|---|---|---|---|
-| `students_enrollment` | Academic | `studentCode`, `nameBn`, `nameEn`, `gender`, `rollNo`, `status` | `phone`, `healthAllergies`, `nidEncrypted` |
-| `attendance_summary` | Attendance | `date`, `studentId`, `status`, `branchId` | None |
-| `fee_collection_aging` | Finance | `invoiceNumber`, `studentId`, `totalAmountPoisha`, `paidAmountPoisha`, `dueAmountPoisha`, `agingBucket`, `status` | None (Amounts in integer minor units poisha) |
-| `exam_results_analysis` | Exams | `examId`, `studentId`, `obtainedMarks`, `gpa`, `letterGrade`, `isPass` | None |
-| `teacher_workload` | HR | `nameBn`, `nameEn`, `designation`, `status` | `salaryAmountPoisha`, `phone` |
-| `library_usage` | Library | `accessionNumber`, `borrowerId`, `isOverdue` | None |
-| `transport_usage` | Logistics | `routeName`, `vehicleNumber`, `capacity` | None |
-| `emis_enrollment` | Government | `classLevel`, `boysCount`, `girlsCount`, `totalCount` | None |
+| Dataset ID              | Category   | Default Fields                                                                                                    | Sensitive Fields (Requires `report.sensitive`) |
+| ----------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `students_enrollment`   | Academic   | `studentCode`, `nameBn`, `nameEn`, `gender`, `rollNo`, `status`                                                   | `phone`, `healthAllergies`, `nidEncrypted`     |
+| `attendance_summary`    | Attendance | `date`, `studentId`, `status`, `branchId`                                                                         | None                                           |
+| `fee_collection_aging`  | Finance    | `invoiceNumber`, `studentId`, `totalAmountPoisha`, `paidAmountPoisha`, `dueAmountPoisha`, `agingBucket`, `status` | None (Amounts in integer minor units poisha)   |
+| `exam_results_analysis` | Exams      | `examId`, `studentId`, `obtainedMarks`, `gpa`, `letterGrade`, `isPass`                                            | None                                           |
+| `teacher_workload`      | HR         | `nameBn`, `nameEn`, `designation`, `status`                                                                       | `salaryAmountPoisha`, `phone`                  |
+| `library_usage`         | Library    | `accessionNumber`, `borrowerId`, `isOverdue`                                                                      | None                                           |
+| `transport_usage`       | Logistics  | `routeName`, `vehicleNumber`, `capacity`                                                                          | None                                           |
+| `emis_enrollment`       | Government | `classLevel`, `boysCount`, `girlsCount`, `totalCount`                                                             | None                                           |
 
 ---
 
@@ -50,6 +51,7 @@ The **Reporting** (`backend/src/modules/reporting`) and **Government Reports** (
 Spreadsheet programs interpret cells starting with `=`, `+`, `-`, or `@` as formulas or macros. In multi-tenant environments, a student name like `=cmd|' /C calc'!A0` or `@SUM(1+1)` entered into admissions could compromise an administrator's machine upon export.
 
 ### Neutralization Implementation:
+
 ```typescript
 export function sanitizeSpreadsheetCell(value: unknown): string {
   if (value === null || value === undefined) return '';
@@ -67,6 +69,7 @@ export function sanitizeSpreadsheetCell(value: unknown): string {
 ## 4. Scheduled Report Real-Time Permission Re-Check Protocol
 
 When a scheduled report is triggered:
+
 ```mermaid
 sequenceDiagram
     participant Worker as Scheduled Report Worker
@@ -92,6 +95,7 @@ sequenceDiagram
 ## 5. Dashboard Aggregates & Redis Cache Isolation
 
 Dashboards provide pre-aggregated metrics tailored for 5 administrative roles:
+
 - `PRINCIPAL`: Total students, teacher count, daily attendance %, published exam pass rate.
 - `ACCOUNTANT`: Total invoiced poisha, total collected poisha, total dues poisha, aging buckets (0-30, 31-60, 60+ days), collection rate %.
 - `TEACHER`: Assigned sections count, student attendance for assigned classes, upcoming exams, pending grading submissions.
@@ -99,6 +103,7 @@ Dashboards provide pre-aggregated metrics tailored for 5 administrative roles:
 - `OWNER`: Consolidated organization totals across all branches.
 
 ### Cache Key Structure:
+
 `rpt:dash:{tenantId}:{branchId || 'org'}:{role}`
 
 - A query for Tenant A never reads or writes Tenant B keys.
@@ -110,6 +115,7 @@ Dashboards provide pre-aggregated metrics tailored for 5 administrative roles:
 ## 6. Government / Board Reports (`gov-reports`)
 
 ### Configurable Mapping Engine:
+
 Government reports map internal database fields to board-mandated column headers (e.g. `Class / Grade`, `Boys Enrolled`, `Girls Enrolled`, `Total Students`).
 
 ```json
@@ -127,6 +133,7 @@ Government reports map internal database fields to board-mandated column headers
 ```
 
 ### Preview & Export Endpoints:
+
 - `POST /api/v1/gov-reports/preview`: Returns mapped preview rows without generating a file, allowing administrators to audit mapping accuracy.
 - `POST /api/v1/gov-reports/templates/:id/export`: Generates an official CSV export with government institution header block and formula neutralization.
 
@@ -134,11 +141,20 @@ Government reports map internal database fields to board-mandated column headers
 
 ## 7. Permissions Matrix
 
-| Permission Code | Module | Description |
-|---|---|---|
-| `report.view` | `reporting` | View allowlisted datasets, run preview queries, and view dashboards. |
-| `report.build` | `reporting` | Create, update, and delete saved custom report definitions. |
-| `report.export` | `reporting` | Request CSV, XLSX, and PDF exports. |
-| `report.schedule` | `reporting` | Create and configure automated recurring report delivery. |
-| `report.sensitive` | `reporting` | Access sensitive and restricted fields (health, salary, NID). |
-| `gov.report.generate` | `gov-reports` | Configure and generate official government and board reports. |
+| Permission Code       | Module        | Description                                                          |
+| --------------------- | ------------- | -------------------------------------------------------------------- |
+| `report.view`         | `reporting`   | View allowlisted datasets, run preview queries, and view dashboards. |
+| `report.build`        | `reporting`   | Create, update, and delete saved custom report definitions.          |
+| `report.export`       | `reporting`   | Request CSV, XLSX, and PDF exports.                                  |
+| `report.schedule`     | `reporting`   | Create and configure automated recurring report delivery.            |
+| `report.sensitive`    | `reporting`   | Access sensitive and restricted fields (health, salary, NID).        |
+| `gov.report.generate` | `gov-reports` | Configure and generate official government and board reports.        |
+
+## Unified Dashboard Overview (`GET /api/v1/reporting/dashboard-overview`)
+
+- Replaces multi-endpoint dashboard fan-out (~11 sequential/parallel API calls) with a **single HTTP request**, **single RLS-enforced `TenantDbService.run()` transaction**, and **single parameterized CTE SQL query** (plus concurrent Redis notification feed fetch).
+- Protected by `JwtAuthGuard`, `TenantAuthGuard`, `@RateLimit({ ttlMs: 60000, max: 120 })`, and strict allowlist query validation (`DashboardOverviewQuerySchema`: optional `scope` `'today' | 'month'`, `date` `YYYY-MM-DD`, `month` `YYYY-MM`).
+- **Role Scoping (Defense-in-Depth):**
+  - **Admin / Leadership (`PRINCIPAL`, `HEADMASTER`, `ADMIN`, `OWNER`, `VICE_PRINCIPAL`):** Full tenant KPIs, branches, sections (capped at 100), top 5 notices, grouped attendance overview (`GROUP BY status`), and realtime notification feed.
+  - **Teacher (`TEACHER`, `CLASS_TEACHER`):** Strictly scoped to assigned sections (`class_teacher_id` + `section_subject_teachers`), student/exam counts, published audience-filtered notices, attendance overview, and notification feed; admin-only HR/admission/branch data is never queried or returned.
+  - **Other Staff / Student / Guardian:** Minimal audience-filtered published notices and notification feed only; zero institution KPIs or attendance aggregates.

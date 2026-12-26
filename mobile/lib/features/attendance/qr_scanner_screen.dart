@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/brand_theme.dart';
 import '../auth/auth_state.dart';
 
 /// Teacher/Staff QR & Student ID Card Attendance Scanner.
@@ -75,9 +76,9 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
     final theme = Theme.of(context);
 
     if (!isStaff) {
-      return Scaffold(
-        appBar: AppBar(title: Text(s.t('nav_qr_scan'))),
-        body: Center(
+      return Container(
+        color: BrandColors.dashboardCanvas,
+        child: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
@@ -89,24 +90,28 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen> {
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.t('nav_qr_scan')),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.flash_on_rounded),
-            onPressed: _controller.toggleTorch,
-          ),
-        ],
-      ),
-      body: Column(
+    return Container(
+      color: BrandColors.dashboardCanvas,
+      child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(14),
-            child: Text(
-              s.t('scan_id_or_qr'),
-              style: theme.textTheme.bodyMedium,
-              textAlign: TextAlign.center,
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    s.t('scan_id_or_qr'),
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.flash_on_rounded,
+                    color: BrandColors.dashboardGreen,
+                  ),
+                  onPressed: _controller.toggleTorch,
+                ),
+              ],
             ),
           ),
           Expanded(

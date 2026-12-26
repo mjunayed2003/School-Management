@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/tenancy/tenant_state.dart';
+import '../../core/theme/brand_theme.dart';
 import '../auth/auth_state.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -16,9 +17,9 @@ class ProfileScreen extends ConsumerWidget {
     final tenant = ref.watch(tenantProvider).tenant;
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(s.t('nav_profile'))),
-      body: ListView(
+    return Container(
+      color: BrandColors.dashboardCanvas,
+      child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Card(

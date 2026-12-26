@@ -430,16 +430,14 @@ export class AcademicStructureService {
     });
     if (!teacher) return [];
 
-    const [subjectAssignments, guidedSections] = await Promise.all([
-      tx.sectionSubjectTeacher.findMany({
-        where: { tenantId, teacherId: teacher.id, deletedAt: null },
-        select: { sectionId: true },
-      }),
-      tx.section.findMany({
-        where: { tenantId, classTeacherId: teacher.id, deletedAt: null },
-        select: { id: true },
-      }),
-    ]);
+    const subjectAssignments = await tx.sectionSubjectTeacher.findMany({
+      where: { tenantId, teacherId: teacher.id, deletedAt: null },
+      select: { sectionId: true },
+    });
+    const guidedSections = await tx.section.findMany({
+      where: { tenantId, classTeacherId: teacher.id, deletedAt: null },
+      select: { id: true },
+    });
 
     const sectionSet = new Set<string>();
     subjectAssignments.forEach((a: { sectionId: string }) => sectionSet.add(a.sectionId));

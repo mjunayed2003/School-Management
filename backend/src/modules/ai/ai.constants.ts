@@ -8,14 +8,38 @@ export const AI_PERMISSIONS = {
 export type AiPermission = (typeof AI_PERMISSIONS)[keyof typeof AI_PERMISSIONS];
 
 export const AI_MODELS = {
+  GEMINI_3_5_FLASH_LITE: 'gemini-3.5-flash-lite',
+  GEMINI_3_5_FLASH: 'gemini-3.5-flash',
+  GEMINI_2_5_FLASH: 'gemini-2.5-flash',
+  GEMINI_2_5_FLASH_LITE: 'gemini-2.5-flash-lite',
+  GEMINI_FLASH_LATEST: 'gemini-flash-latest',
   ANTHROPIC_CLAUDE_3_5_SONNET: 'claude-3-5-sonnet-20241022',
   ANTHROPIC_CLAUDE_3_5_HAIKU: 'claude-3-5-haiku-20241022',
   FAKE_MODEL: 'fake-deterministic-model-v1',
 } as const;
 
 // Token pricing in USD cents per 1,000 tokens
-// Claude 3.5 Sonnet: $3.00 / MTok prompt (0.3c / 1k), $15.00 / MTok completion (1.5c / 1k)
 export const TOKEN_COST_USD_CENTS = {
+  [AI_MODELS.GEMINI_3_5_FLASH_LITE]: {
+    promptPer1k: 0.01,
+    completionPer1k: 0.04,
+  },
+  [AI_MODELS.GEMINI_3_5_FLASH]: {
+    promptPer1k: 0.03,
+    completionPer1k: 0.25,
+  },
+  [AI_MODELS.GEMINI_2_5_FLASH]: {
+    promptPer1k: 0.03,
+    completionPer1k: 0.25,
+  },
+  [AI_MODELS.GEMINI_2_5_FLASH_LITE]: {
+    promptPer1k: 0.01,
+    completionPer1k: 0.04,
+  },
+  [AI_MODELS.GEMINI_FLASH_LATEST]: {
+    promptPer1k: 0.03,
+    completionPer1k: 0.25,
+  },
   [AI_MODELS.ANTHROPIC_CLAUDE_3_5_SONNET]: {
     promptPer1k: 0.3,
     completionPer1k: 1.5,

@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import { headers } from 'next/headers';
 import { getServerApiBaseUrl } from './api-url';
+import { getDefaultCmsSiteConfig, resolveCmsSiteConfig, type CmsSiteConfig } from './cms-templates';
 import { getPlatformOrigin } from './host-config';
 
 export interface TenantPublicSite {
@@ -8,9 +9,12 @@ export interface TenantPublicSite {
   name: string;
   nameBn: string;
   nameEn: string;
+  nameAr?: string | null;
   subdomain: string;
   institutionType: string;
   logoUrl: string | null;
+  primaryColor?: string;
+  siteConfig?: CmsSiteConfig;
   isAdmissionOpen: boolean;
   contact: {
     phone: string | null;
@@ -18,6 +22,12 @@ export interface TenantPublicSite {
     address: string | null;
     addressBn: string | null;
     officeHours: string | null;
+    socialLinks?: {
+      facebook?: string | null;
+      whatsapp?: string | null;
+      youtube?: string | null;
+      website?: string | null;
+    } | null;
   } | null;
   navigationPages: Array<{
     slug: string;
@@ -45,11 +55,20 @@ export interface TenantPublicNews {
   publishedAt: string | null;
 }
 
+export interface TenantPublicGalleryPhoto {
+  id: string;
+  caption: string | null;
+  captionBn: string | null;
+  mediaUrl: string;
+  thumbnailUrl: string | null;
+}
+
 export interface TenantPublicHomeData {
   hydratedFromServer: boolean;
   site: TenantPublicSite;
   notices: TenantPublicNotice[];
   news: TenantPublicNews[];
+  galleryPhotos?: TenantPublicGalleryPhoto[];
   staffCount: number;
 }
 
@@ -79,9 +98,12 @@ function buildFallbackSite(subdomain: string): TenantPublicSite {
     name: formatted,
     nameBn: subdomain ? `${formatted}` : 'স্মার্ট এডুকেশন পোর্টাল',
     nameEn: formatted,
+    nameAr: null,
     subdomain,
     institutionType: 'SCHOOL',
     logoUrl: null,
+    primaryColor: '#2E7D32',
+    siteConfig: getDefaultCmsSiteConfig('modern-campus'),
     isAdmissionOpen: true,
     contact: null,
     navigationPages: [],
@@ -182,14 +204,18 @@ export const fetchTenantPublicSiteLookup = cache(async (): Promise<TenantPublicS
   );
 
   if (res.ok && res.data && res.data.tenantId) {
+    const resolvedConfig = resolveCmsSiteConfig(res.data.siteConfig);
     const site: TenantPublicSite = {
       tenantId: res.data.tenantId,
       name: res.data.name || res.data.nameEn || res.data.nameBn || fallback.name,
       nameBn: res.data.nameBn || res.data.name || fallback.nameBn,
       nameEn: res.data.nameEn || res.data.name || fallback.nameEn,
+      nameAr: res.data.nameAr ?? null,
       subdomain: res.data.subdomain || fallback.subdomain,
       institutionType: res.data.institutionType || fallback.institutionType,
       logoUrl: res.data.logoUrl ?? null,
+      primaryColor: resolvedConfig.primaryColor,
+      siteConfig: resolvedConfig,
       isAdmissionOpen: Boolean(res.data.isAdmissionOpen),
       contact: res.data.contact ?? null,
       navigationPages: Array.isArray(res.data.navigationPages) ? res.data.navigationPages : [],
@@ -245,17 +271,42 @@ export async function fetchTenantPublicHomeData(): Promise<TenantPublicHomeData>
     };
   }
 
-  const [noticesRes, newsRes, staffRes] = await Promise.all([
+  const [noticesRes, newsRes, staffRes, galleryRes] = await Promise.all([
     fetchPublicJson<TenantPublicNotice[]>('/cms/public/notices', hostHeader),
     fetchPublicJson<TenantPublicNews[]>('/cms/public/news', hostHeader),
     fetchPublicJson<unknown[]>('/cms/public/staff', hostHeader),
+    fetchPublicJson<
+      Array<{
+        items?: Array<{
+          id: string;
+          caption?: string | null;
+          captionBn?: string | null;
+          mediaUrl: string;
+          thumbnailUrl?: string | null;
+        }>;
+      }>
+    >('/cms/public/gallery', hostHeader),
   ]);
+
+  const galleryPhotos: TenantPublicGalleryPhoto[] = Array.isArray(galleryRes)
+    ? galleryRes
+        .flatMap((album) => (Array.isArray(album.items) ? album.items : []))
+        .slice(0, 8)
+        .map((item) => ({
+          id: item.id,
+          caption: item.caption ?? null,
+          captionBn: item.captionBn ?? null,
+          mediaUrl: item.mediaUrl,
+          thumbnailUrl: item.thumbnailUrl ?? null,
+        }))
+    : [];
 
   return {
     hydratedFromServer: Boolean(lookup.status === 'found' || noticesRes || newsRes || staffRes),
     site: fallbackSite,
-    notices: Array.isArray(noticesRes) ? noticesRes.slice(0, 4) : [],
-    news: Array.isArray(newsRes) ? newsRes.slice(0, 3) : [],
+    notices: Array.isArray(noticesRes) ? noticesRes.slice(0, 6) : [],
+    news: Array.isArray(newsRes) ? newsRes.slice(0, 4) : [],
+    galleryPhotos,
     staffCount: Array.isArray(staffRes) ? staffRes.length : 0,
   };
 }

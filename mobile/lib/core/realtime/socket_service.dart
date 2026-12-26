@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../config/app_config.dart';
+import '../network/api_client.dart';
 
 class LiveNotification {
   const LiveNotification({
@@ -85,8 +86,9 @@ class RealtimeState {
 
 /// Manages the authenticated Socket.IO connection to `/api/v1/socket.io`.
 class RealtimeNotifier extends StateNotifier<RealtimeState> {
-  RealtimeNotifier() : super(const RealtimeState());
+  RealtimeNotifier({this.onDataInvalidated}) : super(const RealtimeState());
 
+  final void Function(String category)? onDataInvalidated;
   io.Socket? _socket;
 
   void connect(String accessToken) {
@@ -122,6 +124,7 @@ class RealtimeNotifier extends StateNotifier<RealtimeState> {
           ...state.items.where((existing) => existing.id != item.id),
         ].take(30).toList();
         state = state.copyWith(items: updated);
+        onDataInvalidated?.call(item.category);
       }
     });
 
@@ -167,5 +170,8 @@ class RealtimeNotifier extends StateNotifier<RealtimeState> {
 
 final realtimeProvider =
     StateNotifierProvider<RealtimeNotifier, RealtimeState>((ref) {
-      return RealtimeNotifier();
+      final api = ref.watch(apiClientProvider);
+      return RealtimeNotifier(
+        onDataInvalidated: api.invalidateForRealtimeCategory,
+      );
     });

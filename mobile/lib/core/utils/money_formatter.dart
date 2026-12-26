@@ -77,4 +77,8 @@ class MoneyFormatter {
     }
     return buffer.toString();
   }
+
+  static String localizeDigits(String input, {required bool bangla}) {
+    return bangla ? toBanglaDigits(input) : input;
+  }
 }

@@ -592,19 +592,103 @@ export class AttendanceReportService {
       };
     };
 
+    const computeGroupStatsFromCounts = (counts: Array<{ status: string; count: number }>) => {
+      let presentCount = 0;
+      let absentCount = 0;
+      let lateCount = 0;
+      let leaveCount = 0;
+      let halfDayCount = 0;
+      let holidayCount = 0;
+      let totalMarked = 0;
+
+      for (const item of counts) {
+        const c = Number(item.count ?? 0);
+        totalMarked += c;
+        switch (item.status) {
+          case 'PRESENT':
+            presentCount += c;
+            break;
+          case 'ABSENT':
+            absentCount += c;
+            break;
+          case 'LATE':
+            lateCount += c;
+            break;
+          case 'LEAVE':
+          case 'ON_LEAVE':
+            leaveCount += c;
+            break;
+          case 'HALF_DAY':
+            halfDayCount += c;
+            break;
+          case 'HOLIDAY':
+            holidayCount += c;
+            break;
+        }
+      }
+
+      const eligible = totalMarked - holidayCount;
+      const pct = (n: number) => (eligible > 0 ? Math.round((n / eligible) * 1000) / 10 : 0);
+      const attendancePercentage = pct(presentCount + lateCount + halfDayCount * 0.5);
+
+      return {
+        totalMarked,
+        eligibleCount: eligible,
+        presentCount,
+        absentCount,
+        lateCount,
+        leaveCount,
+        halfDayCount,
+        holidayCount,
+        attendancePercentage,
+        presentPercentage: pct(presentCount),
+        absentPercentage: pct(absentCount),
+        latePercentage: pct(lateCount),
+        leavePercentage: pct(leaveCount),
+        halfDayPercentage: pct(halfDayCount),
+      };
+    };
+
     return this.tenantDb.run(tenantId, async (tx) => {
       const dateFilter = scope === 'today' ? startDate : { gte: startDate, lte: endDate };
 
-      const [staffRecords, studentRecords] = await Promise.all([
-        tx.staffAttendanceRecord.findMany({
+      if (
+        typeof tx.staffAttendanceRecord.groupBy === 'function' &&
+        typeof tx.studentAttendanceRecord.groupBy === 'function'
+      ) {
+        const staffGrouped = await tx.staffAttendanceRecord.groupBy({
+          by: ['status'],
           where: { tenantId, date: dateFilter },
-          select: { status: true },
-        }),
-        tx.studentAttendanceRecord.findMany({
+          _count: { _all: true },
+        });
+        const studentGrouped = await tx.studentAttendanceRecord.groupBy({
+          by: ['status'],
           where: { tenantId, period: 'DAILY', date: dateFilter },
-          select: { status: true },
-        }),
-      ]);
+          _count: { _all: true },
+        });
+
+        return {
+          scope,
+          label,
+          date: todayStr,
+          month: monthStr,
+          teachers: computeGroupStatsFromCounts(
+            staffGrouped.map((g) => ({ status: String(g.status), count: g._count._all })),
+          ),
+          students: computeGroupStatsFromCounts(
+            studentGrouped.map((g) => ({ status: String(g.status), count: g._count._all })),
+          ),
+        };
+      }
+
+      const staffRecords = await tx.staffAttendanceRecord.findMany({
+        where: { tenantId, date: dateFilter },
+        select: { status: true },
+      });
+      const studentRecords = await tx.studentAttendanceRecord.findMany({
+        where: { tenantId, period: 'DAILY', date: dateFilter },
+        select: { status: true },
+      });
 
       return {
         scope,

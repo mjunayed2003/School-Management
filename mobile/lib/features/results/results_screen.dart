@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/brand_theme.dart';
 import '../../core/utils/dhaka_time.dart';
 
 class ResultsScreen extends ConsumerStatefulWidget {
@@ -23,13 +24,30 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
+    final api = ref.read(apiClientProvider);
+    final cached = forceRefresh ? null : api.peekCachedJson('/exams');
+    if (cached != null) {
+      final raw = cached['data'] ?? cached['items'] ?? cached['exams'];
+      setState(() {
+        _exams = raw is List
+            ? raw
+                  .whereType<Map>()
+                  .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+                  .toList()
+            : [];
+        _error = null;
+        _loading = false;
+      });
+      return;
+    }
+
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final res = await ref.read(apiClientProvider).getJson('/exams');
+      final res = await api.getJson('/exams', forceRefresh: forceRefresh);
       final raw = res['data'] ?? res['items'] ?? res['exams'];
       setState(() {
         _exams = raw is List
@@ -52,10 +70,14 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(s.t('results'))),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
+    return Container(
+      color: BrandColors.dashboardCanvas,
+      child: _loading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: BrandColors.dashboardGreen,
+              ),
+            )
           : _error != null
           ? Center(
               child: Column(
@@ -63,14 +85,17 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 children: [
                   Text(_error!),
                   const SizedBox(height: 8),
-                  FilledButton(onPressed: _load, child: Text(s.t('retry'))),
+                  FilledButton(
+                    onPressed: () => _load(forceRefresh: true),
+                    child: Text(s.t('retry')),
+                  ),
                 ],
               ),
             )
           : _exams.isEmpty
           ? Center(child: Text(s.t('no_data')))
           : RefreshIndicator(
-              onRefresh: _load,
+              onRefresh: () => _load(forceRefresh: true),
               child: ListView.separated(
                 padding: const EdgeInsets.all(16),
                 itemCount: _exams.length,

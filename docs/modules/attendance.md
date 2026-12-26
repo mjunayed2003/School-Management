@@ -194,3 +194,11 @@ When students are marked `ABSENT`:
 | `attendance.override` | Principal, Headmaster, Admin                  | Modify locked historical attendance records with audit reason    |
 | `leave.request`       | Teacher, Staff                                | Submit staff leave requests and view leave balances              |
 | `leave.approve`       | Admin, Principal, HR Manager                  | Approve or reject staff leave requests                           |
+
+---
+
+## 11. Staff Daily List Quick-Mark View (Device-Offline Manual Fallback)
+
+- Both Web (`DashboardAttendanceHub`) and Mobile (`AttendanceCalendarScreen`) provide a **Calendar View | Daily List (Quick Mark)** switcher inside the Principal-only **Teachers**, **Accountants**, and **Librarians** tabs.
+- Backed by existing Principal-guarded endpoints: `GET /api/v1/attendance/staff/roster`, `POST /api/v1/attendance/staff` (1-click instant update with optimistic UI + rollback on error), and `POST /api/v1/attendance/staff/bulk` (**Mark All Present**).
+- All manual updates are recorded with `markMethod = 'MANUAL'` in PostgreSQL under RLS and audit-logged.

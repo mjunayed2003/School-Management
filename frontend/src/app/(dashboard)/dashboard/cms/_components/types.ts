@@ -1,4 +1,4 @@
-export type CmsTab = 'pages' | 'news' | 'gallery' | 'directory' | 'settings';
+export type CmsTab = 'templates' | 'pages' | 'news' | 'gallery' | 'directory' | 'settings';
 
 export type CmsContentStatusValue = 'DRAFT' | 'PENDING_APPROVAL' | 'PUBLISHED' | 'ARCHIVED';
 
@@ -88,6 +88,12 @@ export interface CmsContactInfo {
   addressBn?: string | null;
   officeHours?: string | null;
   mapEmbedUrl?: string | null;
+  socialLinks?: {
+    facebook?: string | null;
+    whatsapp?: string | null;
+    youtube?: string | null;
+    website?: string | null;
+  } | null;
 }
 
 export interface CmsDomainItem {

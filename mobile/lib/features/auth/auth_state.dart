@@ -5,6 +5,42 @@ import '../../core/network/api_exception.dart';
 import '../../core/realtime/socket_service.dart';
 import '../../core/storage/secure_token_storage.dart';
 
+class BranchSummary {
+  const BranchSummary({
+    required this.id,
+    required this.nameEn,
+    this.nameBn,
+    this.code = 'MAIN',
+    this.isDefault = false,
+    this.status = 'ACTIVE',
+  });
+
+  final String id;
+  final String nameEn;
+  final String? nameBn;
+  final String code;
+  final bool isDefault;
+  final String status;
+
+  String displayName({required bool bangla}) {
+    if (bangla && nameBn != null && nameBn!.trim().isNotEmpty) {
+      return nameBn!;
+    }
+    return nameEn.trim().isNotEmpty ? nameEn : (nameBn ?? code);
+  }
+
+  factory BranchSummary.fromJson(Map<String, dynamic> json) {
+    return BranchSummary(
+      id: (json['id'] ?? '').toString(),
+      nameEn: (json['nameEn'] ?? json['name'] ?? 'Main Campus').toString(),
+      nameBn: json['nameBn']?.toString(),
+      code: (json['code'] ?? 'MAIN').toString(),
+      isDefault: json['isDefault'] == true,
+      status: (json['status'] ?? 'ACTIVE').toString(),
+    );
+  }
+}
+
 class AuthUser {
   const AuthUser({
     required this.id,
@@ -14,7 +50,13 @@ class AuthUser {
     required this.tenantId,
     this.phone,
     this.permissions = const [],
+    this.enabledFeatures = const [],
+    this.institutionType,
     this.twoFactorEnabled = false,
+    this.activeBranchId,
+    this.branches = const [],
+    this.tenantStatus,
+    this.subscriptionStatus,
   });
 
   final String id;
@@ -24,30 +66,104 @@ class AuthUser {
   final String tenantId;
   final String? phone;
   final List<String> permissions;
+  final List<String> enabledFeatures;
+  final String? institutionType;
   final bool twoFactorEnabled;
+  final String? activeBranchId;
+  final List<BranchSummary> branches;
+  final String? tenantStatus;
+  final String? subscriptionStatus;
 
   String get normalizedRole => role.trim().toUpperCase();
 
   bool get isPortalUser =>
       normalizedRole == 'GUARDIAN' || normalizedRole == 'STUDENT';
 
-  bool get isTeacherOrStaff =>
-      normalizedRole == 'TEACHER' ||
-      normalizedRole == 'CLASS_TEACHER' ||
-      normalizedRole == 'ADMIN' ||
+  bool get isTeacherOnly =>
+      normalizedRole == 'TEACHER' || normalizedRole == 'CLASS_TEACHER';
+
+  bool get isPrincipalOrAdmin =>
       normalizedRole == 'PRINCIPAL' ||
       normalizedRole == 'HEADMASTER' ||
+      normalizedRole == 'ADMIN' ||
+      normalizedRole == 'SUPER_ADMIN' ||
+      normalizedRole == 'OWNER' ||
+      permissions.contains('*');
+
+  bool get isTeacherOrStaff =>
+      isTeacherOnly ||
+      isPrincipalOrAdmin ||
       normalizedRole == 'ACCOUNTANT' ||
+      normalizedRole == 'LIBRARIAN' ||
       normalizedRole == 'STAFF';
+
+  bool get isSuspended =>
+      (tenantStatus ?? '').toUpperCase() == 'SUSPENDED' ||
+      (subscriptionStatus ?? '').toLowerCase() == 'suspended';
+
+  BranchSummary? get activeBranch {
+    if (branches.isEmpty) return null;
+    if (activeBranchId != null) {
+      for (final b in branches) {
+        if (b.id == activeBranchId) return b;
+      }
+    }
+    for (final b in branches) {
+      if (b.isDefault) return b;
+    }
+    return branches.first;
+  }
+
+  String get cacheScopeKey =>
+      '$tenantId|$id|${activeBranchId ?? "default"}|$normalizedRole';
 
   bool hasPermission(String perm) =>
       permissions.contains('*') || permissions.contains(perm);
+
+  AuthUser copyWith({
+    String? activeBranchId,
+    List<BranchSummary>? branches,
+  }) {
+    return AuthUser(
+      id: id,
+      email: email,
+      fullName: fullName,
+      role: role,
+      tenantId: tenantId,
+      phone: phone,
+      permissions: permissions,
+      enabledFeatures: enabledFeatures,
+      institutionType: institutionType,
+      twoFactorEnabled: twoFactorEnabled,
+      activeBranchId: activeBranchId ?? this.activeBranchId,
+      branches: branches ?? this.branches,
+      tenantStatus: tenantStatus,
+      subscriptionStatus: subscriptionStatus,
+    );
+  }
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {
     final rawPerms = json['permissions'];
     final perms = rawPerms is List
         ? rawPerms.map((e) => e.toString()).toList()
         : const <String>[];
+    final rawFeatures = json['enabledFeatures'];
+    final features = rawFeatures is List
+        ? rawFeatures.map((e) => e.toString().toUpperCase()).toList()
+        : const <String>[];
+    final rawBranches = json['branches'];
+    final parsedBranches = rawBranches is List
+        ? rawBranches
+              .whereType<Map>()
+              .map(
+                (b) => BranchSummary.fromJson(
+                  b.map((k, v) => MapEntry(k.toString(), v)),
+                ),
+              )
+              .where((b) => b.id.isNotEmpty)
+              .toList()
+        : const <BranchSummary>[];
+
     return AuthUser(
       id: (json['id'] ?? json['userId'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
@@ -56,7 +172,13 @@ class AuthUser {
       tenantId: (json['tenantId'] ?? '').toString(),
       phone: json['phone']?.toString(),
       permissions: perms,
+      enabledFeatures: features,
+      institutionType: json['institutionType']?.toString(),
       twoFactorEnabled: json['twoFactorEnabled'] == true,
+      activeBranchId: json['activeBranchId']?.toString(),
+      branches: parsedBranches,
+      tenantStatus: json['tenantStatus']?.toString(),
+      subscriptionStatus: json['subscriptionStatus']?.toString(),
     );
   }
 }
@@ -140,6 +262,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final accessToken = await _storage.readAccessToken();
       if (accessToken == null || accessToken.isEmpty) {
+        _api.setCacheScope('anon');
         if (mounted) {
           state = const AuthState(status: AuthStatus.unauthenticated);
         }
@@ -153,12 +276,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final user = AuthUser.fromJson(rawUser);
       if (user.id.isEmpty) {
         await _storage.clearTokens();
+        _api.setCacheScope('anon');
         if (mounted) {
           state = const AuthState(status: AuthStatus.unauthenticated);
         }
         return;
       }
 
+      _api.setCacheScope(user.cacheScopeKey);
       final latestToken = await _storage.readAccessToken() ?? accessToken;
       _realtime.connect(latestToken);
       if (mounted) {
@@ -166,6 +291,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
     } catch (_) {
       await _storage.clearTokens();
+      _api.clearCache();
+      _api.setCacheScope('anon');
       _realtime.disconnect();
       if (mounted) {
         state = const AuthState(status: AuthStatus.unauthenticated);
@@ -230,10 +357,45 @@ class AuthNotifier extends StateNotifier<AuthState> {
         '/auth/password-reset/request',
         data: {'identifier': identifier.trim()},
       );
-      return (res['message'] ?? 'Password reset instructions sent if account exists.')
+      return (res['message'] ??
+              'Password reset instructions sent if account exists.')
           .toString();
     } on ApiException catch (e) {
       return e.message;
+    }
+  }
+
+  /// Switches active campus/branch via authoritative server endpoint and wipes
+  /// cached tenant data so subsequent views load the new branch cleanly.
+  Future<String?> switchBranch(String targetBranchId) async {
+    final current = state.user;
+    if (current == null || targetBranchId.isEmpty) return null;
+    if (current.activeBranchId == targetBranchId) return null;
+
+    try {
+      final res = await _api.postJson(
+        '/branches/switch',
+        data: {'targetBranchId': targetBranchId},
+      );
+      final nextBranchId =
+          res['activeBranchId']?.toString() ?? targetBranchId;
+      final updatedUser = current.copyWith(activeBranchId: nextBranchId);
+      _api.setCacheScope(updatedUser.cacheScopeKey);
+      if (mounted) {
+        state = state.copyWith(user: updatedUser);
+      }
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Hydrates the user's branch list without overwriting an already-loaded list.
+  void updateBranches(List<BranchSummary> branches) {
+    final current = state.user;
+    if (current == null || branches.isEmpty) return;
+    if (mounted) {
+      state = state.copyWith(user: current.copyWith(branches: branches));
     }
   }
 
@@ -283,6 +445,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
     if (user == null || user.id.isEmpty) {
       await _storage.clearTokens();
+      _api.clearCache();
+      _api.setCacheScope('anon');
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         isBusy: false,
@@ -291,6 +455,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return false;
     }
 
+    _api.setCacheScope(user.cacheScopeKey);
     state = AuthState(status: AuthStatus.authenticated, user: user);
     return true;
   }
@@ -302,6 +467,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       // Always complete local cleanup even when offline
     } finally {
       await _storage.clearTokens();
+      _api.clearCache();
+      _api.setCacheScope('anon');
       _realtime.disconnect();
       if (mounted) {
         state = AuthState(
@@ -313,6 +480,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   void _handleForcedLogout() {
+    _api.clearCache();
+    _api.setCacheScope('anon');
     _realtime.disconnect();
     if (mounted) {
       state = const AuthState(

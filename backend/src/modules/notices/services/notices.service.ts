@@ -487,15 +487,13 @@ export class NoticesService {
           ];
         }
 
-        const [notices, total] = await Promise.all([
-          tx.notice.findMany({
-            where,
-            orderBy: [{ isPinned: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
-            skip,
-            take: limit,
-          }),
-          tx.notice.count({ where }),
-        ]);
+        const notices = await tx.notice.findMany({
+          where,
+          orderBy: [{ isPinned: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
+          skip,
+          take: limit,
+        });
+        const total = await tx.notice.count({ where });
 
         return {
           data: notices.map((n: Notice) => this.mapNoticeSummary(n)),
@@ -582,15 +580,13 @@ export class NoticesService {
         ];
       }
 
-      const [notices, total] = await Promise.all([
-        tx.notice.findMany({
-          where,
-          orderBy: [{ isPinned: 'desc' }, { publishedAt: 'desc' }],
-          skip,
-          take: limit,
-        }),
-        tx.notice.count({ where }),
-      ]);
+      const notices = await tx.notice.findMany({
+        where,
+        orderBy: [{ isPinned: 'desc' }, { publishedAt: 'desc' }],
+        skip,
+        take: limit,
+      });
+      const total = await tx.notice.count({ where });
 
       return {
         data: notices.map((n: Notice) => this.mapNoticeSummary(n)),

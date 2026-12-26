@@ -10,11 +10,62 @@ import 'features_tab.dart';
 import 'marketing_home_tab.dart';
 import 'pricing_tab.dart';
 
-/// Shared mobile marketing shell matching the exact 6 web navigation pages:
-/// `Home | Features | Categories | Pricing | Demo | Contact`
-///
-/// Uses lazy-built tabs inside an [IndexedStack] so switching pages is instant
-/// (0ms, zero stutter) and scroll positions stay preserved without memory spikes.
+class _BottomTabItem {
+  const _BottomTabItem({
+    required this.labelBn,
+    required this.labelEn,
+    required this.icon,
+    required this.activeIcon,
+  });
+
+  final String labelBn;
+  final String labelEn;
+  final IconData icon;
+  final IconData activeIcon;
+}
+
+const List<_BottomTabItem> _bottomTabs = [
+  _BottomTabItem(
+    labelBn: 'হোম',
+    labelEn: 'Home',
+    icon: Icons.home_outlined,
+    activeIcon: Icons.home_rounded,
+  ),
+  _BottomTabItem(
+    labelBn: 'ফিচার',
+    labelEn: 'Features',
+    icon: Icons.grid_view_outlined,
+    activeIcon: Icons.grid_view_rounded,
+  ),
+  _BottomTabItem(
+    labelBn: 'প্রতিষ্ঠান',
+    labelEn: 'Categories',
+    icon: Icons.school_outlined,
+    activeIcon: Icons.school_rounded,
+  ),
+  _BottomTabItem(
+    labelBn: 'মূল্য',
+    labelEn: 'Pricing',
+    icon: Icons.payments_outlined,
+    activeIcon: Icons.payments_rounded,
+  ),
+  _BottomTabItem(
+    labelBn: 'ডেমো',
+    labelEn: 'Demo',
+    icon: Icons.play_circle_outline_rounded,
+    activeIcon: Icons.play_circle_rounded,
+  ),
+  _BottomTabItem(
+    labelBn: 'যোগাযোগ',
+    labelEn: 'Contact',
+    icon: Icons.support_agent_outlined,
+    activeIcon: Icons.support_agent_rounded,
+  ),
+];
+
+/// Shared mobile marketing shell with clean top brand header and compact
+/// bottom icon+label navigation bar for all 6 pages:
+/// `Home | Features | Categories | Pricing | Demo | Contact`.
 class MarketingShell extends ConsumerStatefulWidget {
   const MarketingShell({super.key});
 
@@ -49,165 +100,93 @@ class _MarketingShellState extends ConsumerState<MarketingShell> {
     final lang = ref.watch(localeProvider);
     final isBn = lang == AppLanguage.bn;
 
-    final tabLabels = isBn
-        ? const ['হোম', 'ফিচার', 'প্রতিষ্ঠান', 'মূল্য ও প্যাকেজ', 'ডেমো', 'যোগাযোগ']
-        : const ['Home', 'Features', 'Categories', 'Pricing', 'Demo', 'Contact'];
-
     return Scaffold(
       backgroundColor: BrandColors.surfaceWhite,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(106),
-        child: Material(
-          color: BrandColors.surfaceWhite,
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Top Brand Row (58px)
-                SizedBox(
-                  height: 58,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        InkWell(
-                          onTap: () => _selectTab(0),
-                          child: Row(
-                            children: [
-                              const SmartEducationLogoBadge(size: 32),
-                              const SizedBox(width: 10),
-                              Text(
-                                isBn ? 'স্মার্ট এডুকেশন' : 'Smart Education',
-                                style: const TextStyle(
-                                  color: BrandColors.darkInk,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        // BN <-> EN Toggle (exact web style)
-                        InkWell(
-                          onTap: () {
-                            ref
-                                .read(localeProvider.notifier)
-                                .setLanguage(
-                                  isBn ? AppLanguage.en : AppLanguage.bn,
-                                );
-                          },
-                          borderRadius: BorderRadius.circular(4),
-                          child: Container(
-                            height: 34,
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: BrandColors.surfaceWhite,
-                              border: Border.all(color: BrandColors.borderLight),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              isBn ? 'EN' : 'বাংলা',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: BrandColors.textBody,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        // Quick Campus Login button
-                        SizedBox(
-                          height: 34,
-                          child: FilledButton(
-                            onPressed: () =>
-                                _selectTab(0, focusCampusLogin: true),
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              textStyle: const TextStyle(
-                                fontFamily: 'NotoSansBengali',
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            child: Text(isBn ? 'লগইন' : 'Login'),
-                          ),
-                        ),
-                      ],
-                    ),
+      appBar: AppBar(
+        toolbarHeight: 58,
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
+        title: InkWell(
+          onTap: () => _selectTab(0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SmartEducationLogoBadge(size: 32),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  isBn ? 'স্মার্ট এডুকেশন' : 'Smart Education',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: BrandColors.darkInk,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15.5,
                   ),
                 ),
-
-                // Exact 6-Page Horizontal Tab Bar matching uploaded screenshot
-                Container(
-                  height: 46,
-                  decoration: const BoxDecoration(
-                    color: BrandColors.surfaceWhite,
-                    border: Border(
-                      top: BorderSide(color: BrandColors.borderLight),
-                      bottom: BorderSide(color: BrandColors.borderLight),
-                    ),
-                  ),
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: tabLabels.length,
-                    itemBuilder: (context, idx) {
-                      final active = idx == _activeIndex;
-                      return InkWell(
-                        onTap: () => _selectTab(idx),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: active
-                                    ? BrandColors.primaryGreen
-                                    : Colors.transparent,
-                                width: 2.5,
-                              ),
-                            ),
-                          ),
-                          child: Text(
-                            tabLabels[idx],
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: active
-                                  ? BrandColors.darkInk
-                                  : BrandColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
+        actions: [
+          // BN <-> EN Toggle (exact web style)
+          InkWell(
+            onTap: () {
+              ref
+                  .read(localeProvider.notifier)
+                  .setLanguage(isBn ? AppLanguage.en : AppLanguage.bn);
+            },
+            borderRadius: BorderRadius.circular(4),
+            child: Container(
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: BrandColors.surfaceWhite,
+                border: Border.all(color: BrandColors.borderLight),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                isBn ? 'EN' : 'বাংলা',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: BrandColors.textBody,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Quick Campus Login button
+          SizedBox(
+            height: 34,
+            child: FilledButton(
+              onPressed: () => _selectTab(0, focusCampusLogin: true),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                textStyle: const TextStyle(
+                  fontFamily: 'NotoSansBengali',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: Text(isBn ? 'লগইন' : 'Login'),
+            ),
+          ),
+          const SizedBox(width: 16),
+        ],
       ),
 
       floatingActionButton: SizedBox(
-        width: 50,
-        height: 50,
+        width: 48,
+        height: 48,
         child: FloatingActionButton(
           onPressed: _openWhatsApp,
           backgroundColor: BrandColors.whatsappGreen,
           foregroundColor: Colors.white,
           shape: const CircleBorder(),
-          elevation: 5,
+          elevation: 4,
           tooltip: 'WhatsApp +880 1886-177667',
-          child: const Icon(Icons.chat_rounded, size: 24),
+          child: const Icon(Icons.chat_rounded, size: 22),
         ),
       ),
 
@@ -234,6 +213,75 @@ class _MarketingShellState extends ConsumerState<MarketingShell> {
               ? ContactTab(onNavigateTab: (idx) => _selectTab(idx))
               : const SizedBox.shrink(),
         ],
+      ),
+
+      // Compact Flat Bottom Navigation Bar (Icon + Name Underneath)
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: BrandColors.surfaceWhite,
+          border: Border(top: BorderSide(color: BrandColors.borderLight)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 58,
+            child: Row(
+              children: List.generate(_bottomTabs.length, (idx) {
+                final tab = _bottomTabs[idx];
+                final active = idx == _activeIndex;
+                return Expanded(
+                  child: InkWell(
+                    onTap: () => _selectTab(idx),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: active
+                                ? BrandColors.primaryGreen
+                                : Colors.transparent,
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 5,
+                        horizontal: 2,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            active ? tab.activeIcon : tab.icon,
+                            size: 20,
+                            color: active
+                                ? BrandColors.primaryGreen
+                                : BrandColors.textMuted,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            isBn ? tab.labelBn : tab.labelEn,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: active
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: active
+                                  ? BrandColors.primaryGreen
+                                  : BrandColors.textMuted,
+                              height: 1.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
       ),
     );
   }

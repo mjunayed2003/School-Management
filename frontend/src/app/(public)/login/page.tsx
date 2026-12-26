@@ -214,7 +214,10 @@ function LoginContent() {
           aria-live="polite"
           className="max-w-md w-full bg-white border border-slate-200 p-8 rounded-xl text-center space-y-3"
         >
-          <div className="w-6 h-6 border-2 border-[#1B5E20] border-t-transparent rounded-full animate-spin mx-auto" />
+          <div
+            className="w-6 h-6 border-2 border-t-transparent rounded-full animate-spin mx-auto"
+            style={{ borderColor: 'var(--cms-primary, #1B5E20)', borderTopColor: 'transparent' }}
+          />
           <h1 className="text-lg font-bold text-slate-900">ডেমো পোর্টালে প্রবেশ করা হচ্ছে...</h1>
           <p className="text-xs text-slate-500">Launching sandbox demo portal automatically...</p>
         </div>
@@ -278,7 +281,8 @@ function LoginContent() {
               </label>
               <Link
                 href="/reset"
-                className="text-xs font-medium text-[#1B5E20] hover:text-[#154A19] hover:underline"
+                className="text-xs font-medium hover:underline"
+                style={{ color: 'var(--cms-primary, #1B5E20)' }}
               >
                 Forgot password?
               </Link>
@@ -299,7 +303,8 @@ function LoginContent() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full mt-2 bg-[#1B5E20] hover:bg-[#154A19] text-white font-semibold py-2.5 px-4 rounded-lg text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[#1B5E20] focus:ring-offset-2 cursor-pointer flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
+            style={{ backgroundColor: 'var(--cms-primary, #1B5E20)' }}
+            className="w-full mt-2 hover:opacity-90 text-white font-semibold py-2.5 px-4 rounded-none text-sm transition-opacity focus:outline-none focus:ring-2 focus:ring-offset-2 cursor-pointer flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {isLoading ? 'Signing in...' : 'Sign in'}
           </button>

@@ -6,6 +6,9 @@ class BrandColors {
 
   static const Color primaryGreen = Color(0xFF1B5E20);
   static const Color primaryGreenHover = Color(0xFF154A19);
+  static const Color dashboardGreen = Color(0xFF2E7D32);
+  static const Color dashboardGreenTint = Color(0xFFEDF7EE);
+  static const Color dashboardCanvas = Color(0xFFF8F9FB);
   static const Color darkSlate = Color(0xFF0F172A);
   static const Color darkInk = Color(0xFF020617);
   static const Color darkOverline = Color(0xFF34D399);

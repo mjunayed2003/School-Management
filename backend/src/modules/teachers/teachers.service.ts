@@ -35,6 +35,42 @@ export class TeachersService implements TeachersPublicService, OnModuleInit {
     this.accessService.registerPolicy(this.teacherPolicy);
   }
 
+  private isValidCiphertextBundle(value: string): boolean {
+    try {
+      this.fieldEncryption.parseBundle(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private ensureEncryptedPhone(
+    rawPhone: string | null | undefined,
+    existingBidx?: string | null,
+  ): { phone: string; phoneBidx: string } {
+    const trimmed = rawPhone?.trim();
+    if (!trimmed) {
+      const fallback = '01700000000';
+      return {
+        phone: this.fieldEncryption.encryptField(fallback),
+        phoneBidx: this.fieldEncryption.blindIndex(fallback, 'phone'),
+      };
+    }
+
+    if (this.isValidCiphertextBundle(trimmed)) {
+      const bidx =
+        existingBidx?.trim() ||
+        this.fieldEncryption.blindIndex(this.fieldEncryption.decryptField(trimmed), 'phone');
+      return { phone: trimmed, phoneBidx: bidx };
+    }
+
+    // Encrypt plaintext phone values (e.g. from seeded/legacy User rows) before writing to Teacher
+    return {
+      phone: this.fieldEncryption.encryptField(trimmed),
+      phoneBidx: this.fieldEncryption.blindIndex(trimmed, 'phone'),
+    };
+  }
+
   private mapToProfile(teacher: {
     id: string;
     tenantId: string;
@@ -222,9 +258,10 @@ export class TeachersService implements TeachersPublicService, OnModuleInit {
 
         for (const u of teacherUsers) {
           if (!linkedIds.has(u.id)) {
-            const fallbackPhone = '01700000000';
-            const encPhone = u.phone ?? this.fieldEncryption.encryptField(fallbackPhone);
-            const bidx = u.phoneBidx ?? this.fieldEncryption.blindIndex(fallbackPhone, 'phone');
+            const { phone: encPhone, phoneBidx: bidx } = this.ensureEncryptedPhone(
+              u.phone,
+              u.phoneBidx,
+            );
             await tx.teacher.create({
               data: {
                 tenantId,
@@ -245,15 +282,28 @@ export class TeachersService implements TeachersPublicService, OnModuleInit {
         }
       }
 
-      const [records, total] = await Promise.all([
-        tx.teacher.findMany({
-          where,
-          skip,
-          take: limit,
-          orderBy: { createdAt: 'desc' },
-        }),
-        tx.teacher.count({ where }),
-      ]);
+      const records = await tx.teacher.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      });
+      const total = await tx.teacher.count({ where });
+
+      // Self-heal previously auto-synced Teacher rows that stored a plaintext phone number
+      // (strictly matches plain phone format only; tampered ciphertext bundles still fail-closed).
+      const plainPhonePattern = /^\+?[0-9\-\s]{7,20}$/;
+      for (const r of records) {
+        if (!this.isValidCiphertextBundle(r.phone) && plainPhonePattern.test(r.phone.trim())) {
+          const healed = this.ensureEncryptedPhone(r.phone, null);
+          await tx.teacher.update({
+            where: { tenantId_id: { tenantId, id: r.id } },
+            data: { phone: healed.phone, phoneBidx: healed.phoneBidx },
+          });
+          r.phone = healed.phone;
+          r.phoneBidx = healed.phoneBidx;
+        }
+      }
 
       const data = records.map((r) => this.mapToProfile(r));
       return {

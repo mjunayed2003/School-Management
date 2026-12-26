@@ -735,21 +735,19 @@ export class StudentsService implements StudentsPublicService, OnModuleInit {
     const skip = (page - 1) * limit;
 
     return this.tenantDb.run(tenantId, async (tx) => {
-      const [records, total] = await Promise.all([
-        tx.student.findMany({
-          where,
-          skip,
-          take: limit,
-          orderBy: { createdAt: 'desc' },
-          include: {
-            guardians: {
-              where: { deletedAt: null },
-              include: { guardian: true },
-            },
+      const records = await tx.student.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          guardians: {
+            where: { deletedAt: null },
+            include: { guardian: true },
           },
-        }),
-        tx.student.count({ where }),
-      ]);
+        },
+      });
+      const total = await tx.student.count({ where });
 
       const isTeacher = this.isTeacherRole(principal);
       const guidedSectionIds = isTeacher

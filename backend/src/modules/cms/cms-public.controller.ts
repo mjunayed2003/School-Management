@@ -1,6 +1,20 @@
-import { Controller, Get, Headers, Param, Query, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Headers,
+  NotFoundException,
+  Param,
+  Query,
+  Res,
+} from '@nestjs/common';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Response } from 'express';
 import { CmsPublicService } from './services/cms-public.service.js';
+
+const SAFE_CATEGORY_RE = /^[a-z0-9_-]{1,32}$/;
+const SAFE_WEBP_FILENAME_RE = /^[a-f0-9]{32}-(thumb|medium|large)\.webp$/;
 
 @Controller('cms/public')
 export class CmsPublicController {
@@ -112,6 +126,61 @@ export class CmsPublicController {
     );
     const site = await this.publicService.getPublicSiteMetadata(tenantId);
     return site.contact;
+  }
+
+  private serveTenantMediaFile(
+    tenantId: string,
+    category: string,
+    fileName: string,
+    res: Response,
+  ) {
+    if (!SAFE_CATEGORY_RE.test(category) || !SAFE_WEBP_FILENAME_RE.test(fileName)) {
+      throw new BadRequestException('Invalid media path');
+    }
+    const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
+    const tenantRoot = path.resolve(baseRoot, 'uploads', tenantId, 'cms');
+    const resolvedFile = path.resolve(tenantRoot, category, fileName);
+
+    if (!resolvedFile.startsWith(`${tenantRoot}${path.sep}`) || !fs.existsSync(resolvedFile)) {
+      throw new NotFoundException('Media file not found');
+    }
+
+    res.setHeader('Content-Type', 'image/webp');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(resolvedFile);
+  }
+
+  @Get('media/:category/:fileName')
+  async getPublicMedia(
+    @Headers('host') hostHeader: string | undefined,
+    @Headers('x-forwarded-host') xForwardedHost: string | undefined,
+    @Param('category') category: string,
+    @Param('fileName') fileName: string,
+    @Res() res: Response,
+  ) {
+    const tenantId = await this.publicService.resolveTenantIdFromHost(
+      this.resolveEffectiveHost(xForwardedHost, hostHeader),
+    );
+    this.serveTenantMediaFile(tenantId, category, fileName, res);
+  }
+
+  @Get('uploads/:tenantId/cms/:category/:fileName')
+  async getLegacyPublicUpload(
+    @Headers('host') hostHeader: string | undefined,
+    @Headers('x-forwarded-host') xForwardedHost: string | undefined,
+    @Param('tenantId') requestedTenantId: string,
+    @Param('category') category: string,
+    @Param('fileName') fileName: string,
+    @Res() res: Response,
+  ) {
+    const tenantId = await this.publicService.resolveTenantIdFromHost(
+      this.resolveEffectiveHost(xForwardedHost, hostHeader),
+    );
+    if (requestedTenantId !== tenantId) {
+      throw new NotFoundException('Media file not found');
+    }
+    this.serveTenantMediaFile(tenantId, category, fileName, res);
   }
 
   @Get('sitemap.xml')

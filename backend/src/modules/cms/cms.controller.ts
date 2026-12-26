@@ -29,6 +29,7 @@ import { CreateStaffProfileDto, UpdateStaffProfileDto } from './dto/staff.dto.js
 import { UpdateAdmissionInfoDto } from './dto/admission.dto.js';
 import { UpdateContactInfoDto } from './dto/contact.dto.js';
 import { CreateCustomDomainDto } from './dto/custom-domain.dto.js';
+import { UpdateSiteConfigDto } from './dto/site-config.dto.js';
 import { CmsPermissionGuard, RequireCmsPermission } from './guards/cms-permission.guard.js';
 import { CmsAdmissionService } from './services/cms-admission.service.js';
 import { CmsContactService } from './services/cms-contact.service.js';
@@ -37,6 +38,7 @@ import { CmsDomainService } from './services/cms-domain.service.js';
 import { CmsMediaService } from './services/cms-media.service.js';
 import { CmsNewsService } from './services/cms-news.service.js';
 import { CmsPageService } from './services/cms-page.service.js';
+import { CmsSiteConfigService } from './services/cms-site-config.service.js';
 
 @Controller('cms')
 @UseGuards(JwtAuthGuard, TenantAuthGuard, CmsPermissionGuard)
@@ -49,7 +51,30 @@ export class CmsController {
     private readonly admissionService: CmsAdmissionService,
     private readonly contactService: CmsContactService,
     private readonly domainService: CmsDomainService,
+    private readonly siteConfigService: CmsSiteConfigService,
   ) {}
+
+  // =====================
+  // WEBSITE TEMPLATES & SITE CONFIG
+  // =====================
+
+  @Get('templates')
+  @RequireCmsPermission('cms.read')
+  listTemplates() {
+    return this.siteConfigService.getTemplateCatalog();
+  }
+
+  @Get('site-config')
+  @RequireCmsPermission('cms.read')
+  async getSiteConfig(@Req() req: AuthenticatedRequest) {
+    return this.siteConfigService.getSiteConfig(req.user.tenantId);
+  }
+
+  @Put('site-config')
+  @RequireCmsPermission('cms.edit')
+  async updateSiteConfig(@Req() req: AuthenticatedRequest, @Body() dto: UpdateSiteConfigDto) {
+    return this.siteConfigService.updateSiteConfig(req.user.tenantId, req.user.userId, dto);
+  }
 
   // =====================
   // CMS PAGES

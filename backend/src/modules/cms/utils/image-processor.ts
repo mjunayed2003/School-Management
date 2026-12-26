@@ -81,9 +81,14 @@ export async function processAndSaveImageVariants(
 ): Promise<ImageVariantUrls> {
   validateImageMagicBytes(buffer);
 
+  const safeCategory =
+    category
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 32) || 'general';
   const hash = crypto.randomBytes(16).toString('hex');
   const baseRoot = process.env.VERCEL ? path.resolve('/tmp', 'smart-campus') : process.cwd();
-  const targetDir = path.resolve(baseRoot, 'uploads', tenantId, 'cms', category);
+  const targetDir = path.resolve(baseRoot, 'uploads', tenantId, 'cms', safeCategory);
 
   if (!fs.existsSync(targetDir)) {
     fs.mkdirSync(targetDir, { recursive: true });
@@ -114,7 +119,7 @@ export async function processAndSaveImageVariants(
     .toBuffer();
   fs.writeFileSync(path.join(targetDir, largeFile), largeBuffer);
 
-  const baseUrl = `/uploads/${tenantId}/cms/${category}`;
+  const baseUrl = `/api/v1/cms/public/media/${safeCategory}`;
 
   return {
     thumbnail: `${baseUrl}/${thumbFile}`,

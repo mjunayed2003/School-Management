@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { z } from 'zod';
@@ -17,6 +18,16 @@ import type { LlmProvider } from '../providers/llm-provider.interface.js';
 import { PiiGuardService } from './pii-guard.service.js';
 import { FakeLlmProvider } from '../providers/fake-llm.provider.js';
 import { AnthropicProvider } from '../providers/anthropic.provider.js';
+import { UniversalLlmProvider } from '../providers/universal-llm.provider.js';
+
+const UNIVERSAL_PROVIDERS = new Set([
+  'gemini',
+  'openai',
+  'openrouter',
+  'groq',
+  'deepseek',
+  'custom',
+]);
 
 @Injectable()
 export class AiGatewayService {
@@ -37,14 +48,43 @@ export class AiGatewayService {
     private readonly fakeProvider: FakeLlmProvider,
     @Inject(AnthropicProvider)
     private readonly anthropicProvider: AnthropicProvider,
+    @Optional()
+    @Inject(UniversalLlmProvider)
+    private readonly universalProvider?: UniversalLlmProvider,
   ) {
-    // Select provider based on environment / config
-    const configuredProvider = process.env.AI_PROVIDER || 'fake';
-    if (configuredProvider === 'anthropic' && process.env.NODE_ENV === 'production') {
+    // Select provider based on environment / config (never use real providers in test env)
+    const configuredProvider = (process.env.AI_PROVIDER || 'fake').trim().toLowerCase();
+    const nodeEnv = process.env.NODE_ENV || 'development';
+    const allowRealInDev = process.env.ALLOW_REAL_AI_KEYS_IN_DEV === 'true';
+    const canUseRealProvider =
+      nodeEnv === 'production' || (nodeEnv === 'development' && allowRealInDev);
+    const hasUniversalKey = Boolean(
+      (process.env.AI_API_KEY || process.env.GEMINI_API_KEY || '').trim(),
+    );
+
+    if (canUseRealProvider && configuredProvider === 'anthropic') {
       this.activeProvider = this.anthropicProvider;
+      this.logger.log('AI Gateway active provider: anthropic');
+    } else if (
+      canUseRealProvider &&
+      UNIVERSAL_PROVIDERS.has(configuredProvider) &&
+      this.universalProvider &&
+      hasUniversalKey
+    ) {
+      this.activeProvider = this.universalProvider;
+      this.logger.log(
+        `AI Gateway active provider: ${this.universalProvider.providerName} (model: ${this.universalProvider.resolveModel()})`,
+      );
     } else {
       this.activeProvider = this.fakeProvider;
+      if (nodeEnv !== 'test') {
+        this.logger.log('AI Gateway active provider: fake (deterministic local provider)');
+      }
     }
+  }
+
+  getActiveProviderName(): string {
+    return this.activeProvider.providerName;
   }
 
   /**
@@ -71,8 +111,9 @@ export class AiGatewayService {
     schema: z.ZodType<T>,
     principal: AuthenticatedPrincipal,
   ): Promise<{ data: T; usage: LlmResponse['usage'] }> {
-    return this.tenantDb.run(tenantId, async (tx) => {
-      // 1. Verify Tenant Opt-In & AI Configuration
+    // Phase 1: Fast tenant-scoped DB check (opt-in, rate limits, monthly cost cap)
+    // Keeping DB transaction short prevents holding a PostgreSQL connection open during LLM HTTP I/O.
+    await this.tenantDb.run(tenantId, async (tx) => {
       const settings = await tx.aiTenantSetting.findFirst({
         where: { tenantId },
       });
@@ -86,36 +127,36 @@ export class AiGatewayService {
       const monthlyCostCapUsdCents =
         settings?.monthlyCostCapUsdCents || AI_LIMITS.DEFAULT_MONTHLY_COST_CAP_USD_CENTS;
 
-      // 2. Enforce Sliding-Window Rate Limits
       this.enforceRateLimits(tenantId, principal.userId, rateLimitPerMinute);
-
-      // 3. Enforce Monthly Cost Cap
       await this.enforceMonthlyCostCap(tx, tenantId, monthlyCostCapUsdCents);
+    });
 
-      // 4. Strict PII Guard Scan (Non-Negotiable Privacy)
-      this.piiGuard.assertNoPii(options.systemPrompt);
-      this.piiGuard.assertNoPii(options.userPrompt);
+    // Phase 2: Strict PII Guard Scan (Non-Negotiable Privacy)
+    this.piiGuard.assertNoPii(options.systemPrompt);
+    this.piiGuard.assertNoPii(options.userPrompt);
 
-      // 5. Invoke Provider with Graceful Error Handling
-      const startTime = Date.now();
-      let response: LlmResponse;
-      let parsedData: T;
+    // Phase 3: External LLM Provider Invocation (outside DB transaction)
+    const startTime = Date.now();
+    let response: LlmResponse;
+    let parsedData: T;
 
-      try {
-        const result = await this.activeProvider.generateJson(options, schema);
-        parsedData = result.data;
-        response = result.response;
-      } catch (err: unknown) {
-        const durationMs = Date.now() - startTime;
-        const errMessage = err instanceof Error ? err.message : String(err);
-        // Log failure metadata to ai_usage (never log personal data or raw prompt)
+    try {
+      const result = await this.activeProvider.generateJson(options, schema);
+      parsedData = result.data;
+      response = result.response;
+    } catch (err: unknown) {
+      const durationMs = Date.now() - startTime;
+      const errMessage = err instanceof Error ? err.message : String(err);
+
+      // Phase 4a: Record error usage metadata (never log personal data or raw prompt)
+      await this.tenantDb.run(tenantId, async (tx) => {
         await tx.aiUsage.create({
           data: {
             tenantId,
             actorId: principal.userId,
             action,
             provider: this.activeProvider.providerName,
-            model: options.model || AI_MODELS.FAKE_MODEL,
+            model: options.model || process.env.AI_MODEL || AI_MODELS.FAKE_MODEL,
             promptTokens: 0,
             completionTokens: 0,
             totalTokens: 0,
@@ -128,12 +169,14 @@ export class AiGatewayService {
             },
           },
         });
+      });
 
-        this.logger.error(`AI Gateway Provider error during ${action}: ${errMessage}`);
-        throw new BadRequestException('AI generation request failed. Please try again later.');
-      }
+      this.logger.error(`AI Gateway Provider error during ${action}: ${errMessage}`);
+      throw new BadRequestException('AI generation request failed. Please try again later.');
+    }
 
-      // 6. Log Usage Metadata to ai_usage (Strictly NO PII)
+    // Phase 4b: Record success usage metadata (Strictly NO PII)
+    await this.tenantDb.run(tenantId, async (tx) => {
       await tx.aiUsage.create({
         data: {
           tenantId,
@@ -151,19 +194,18 @@ export class AiGatewayService {
             action,
             model: response.model,
             tokens: response.usage.totalTokens,
-            // Only non-PII curriculum metadata recorded
             topic: typeof options.metadata?.topic === 'string' ? options.metadata.topic : null,
             language:
               typeof options.metadata?.language === 'string' ? options.metadata.language : null,
           } as Prisma.InputJsonValue,
         },
       });
-
-      return {
-        data: parsedData,
-        usage: response.usage,
-      };
     });
+
+    return {
+      data: parsedData,
+      usage: response.usage,
+    };
   }
 
   /**
@@ -242,16 +284,14 @@ export class AiGatewayService {
       const now = new Date();
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-      const [monthUsage, settings] = await Promise.all([
-        tx.aiUsage.findMany({
-          where: {
-            tenantId,
-            createdAt: { gte: startOfMonth },
-          },
-          orderBy: { createdAt: 'desc' },
-        }),
-        tx.aiTenantSetting.findFirst({ where: { tenantId } }),
-      ]);
+      const monthUsage = await tx.aiUsage.findMany({
+        where: {
+          tenantId,
+          createdAt: { gte: startOfMonth },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      const settings = await tx.aiTenantSetting.findFirst({ where: { tenantId } });
 
       const totalTokens = monthUsage.reduce((sum, u) => sum + u.totalTokens, 0);
       const totalCostCents = monthUsage.reduce((sum, u) => sum + Number(u.costUsdCents || 0), 0);

@@ -18,7 +18,10 @@ import {
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import fs from 'node:fs';
+import { RateLimit } from '../../core/security/rate-limiter.guard.js';
+import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
+import { DashboardOverviewQuerySchema } from './dto/dashboard-overview.dto.js';
 import { RequestReportExportSchema } from './dto/export-report.dto.js';
 import { ReportQuerySchema } from './dto/report-query.dto.js';
 import { CreateSavedReportSchema, UpdateSavedReportSchema } from './dto/saved-report.dto.js';
@@ -222,6 +225,15 @@ export class ReportingController {
     const user = req.user!;
     const tenantId = user.tenantId;
     return this.scheduledReportService.executeScheduledDelivery(tenantId, id, user);
+  }
+
+  @Get('dashboard-overview')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard)
+  @RateLimit({ ttlMs: 60000, max: 120 })
+  async getDashboardOverview(@Query() query: unknown, @Req() req: RequestWithPrincipal) {
+    const user = req.user!;
+    const validated = DashboardOverviewQuerySchema.parse(query ?? {});
+    return this.dashboardService.getDashboardOverview(user.tenantId, user, validated);
   }
 
   @Get('dashboards/:role')

@@ -1,11 +1,115 @@
-import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common';
 import { TenantDbService } from '../../../core/database/tenant-db.service.js';
 import { appLogger } from '../../../core/logging/pino.logger.js';
+import {
+  RealtimeNotificationsService,
+  type RealtimeNotificationItem,
+} from '../../../core/realtime/realtime-notifications.service.js';
 import { RedisService } from '../../../core/security/redis.service.js';
 import type { AuthenticatedPrincipal } from '../../../core/tenancy/tenant-context.interface.js';
+import type { DashboardOverviewQueryDto } from '../dto/dashboard-overview.dto.js';
 import type { DashboardMetricSummary, DashboardRoleType } from '../reporting.types.js';
 
 const CACHE_TTL_SECONDS = 300; // 5 minutes cache
+
+const ADMIN_OVERVIEW_ROLES = new Set([
+  'SUPER_ADMIN',
+  'OWNER',
+  'PRINCIPAL',
+  'VICE_PRINCIPAL',
+  'HEADMASTER',
+  'ADMIN',
+]);
+
+const TEACHER_OVERVIEW_ROLES = new Set(['TEACHER', 'CLASS_TEACHER']);
+
+const OTHER_STAFF_OVERVIEW_ROLES = new Set(['ACCOUNTANT', 'LIBRARIAN', 'STAFF']);
+
+export interface AttendanceGroupOverviewStats {
+  totalMarked: number;
+  eligibleCount: number;
+  presentCount: number;
+  absentCount: number;
+  lateCount: number;
+  leaveCount: number;
+  halfDayCount: number;
+  holidayCount: number;
+  attendancePercentage: number;
+  presentPercentage: number;
+  absentPercentage: number;
+  latePercentage: number;
+  leavePercentage: number;
+  halfDayPercentage: number;
+}
+
+export interface DashboardOverviewResponse {
+  role: string;
+  kpis: {
+    totalStudents: number;
+    teachersCount: number;
+    hrStaffCount: number;
+    totalStaff: number;
+    activeAdmissions: number;
+    totalExams: number;
+    branchesCount: number;
+    activeYearName: string | null;
+  };
+  branches: Array<{
+    id: string;
+    nameEn: string;
+    nameBn: string | null;
+    code: string;
+    isDefault: boolean;
+    status: string;
+  }>;
+  sections: Array<{
+    id: string;
+    name: string;
+    levelId: string;
+    level: { id: string; name: string; nameBn: string | null };
+    classTeacher: { nameEn: string; nameBn: string | null } | null;
+  }>;
+  recentNotices: Array<{
+    id: string;
+    title: string;
+    publishedAt: string | null;
+    createdAt: string | null;
+  }>;
+  attendanceOverview: {
+    scope: 'today' | 'month';
+    label: string;
+    date: string;
+    month: string;
+    teachers: AttendanceGroupOverviewStats;
+    students: AttendanceGroupOverviewStats;
+  } | null;
+  notificationsFeed: {
+    items: RealtimeNotificationItem[];
+    unreadCount: number;
+  };
+}
+
+interface StatusCountRow {
+  status: string;
+  count: number;
+}
+
+interface RawOverviewRow {
+  payload: {
+    totalStudents?: number;
+    teachersCount?: number;
+    hrStaffCount?: number;
+    openAdmissionsCount?: number;
+    totalAdmissionsCount?: number;
+    totalExams?: number;
+    activeYearName?: string | null;
+    branches?: DashboardOverviewResponse['branches'];
+    sections?: DashboardOverviewResponse['sections'];
+    recentNotices?: DashboardOverviewResponse['recentNotices'];
+    staffAttendance?: StatusCountRow[];
+    studentAttendance?: StatusCountRow[];
+  };
+}
 
 @Injectable()
 export class DashboardAggregateService {
@@ -14,6 +118,9 @@ export class DashboardAggregateService {
     private readonly tenantDb: TenantDbService,
     @Inject(RedisService)
     private readonly redisService: RedisService,
+    @Optional()
+    @Inject(RealtimeNotificationsService)
+    private readonly realtimeNotifications?: RealtimeNotificationsService,
   ) {}
 
   /**
@@ -128,15 +235,458 @@ export class DashboardAggregateService {
     }
   }
 
-  private getDhakaTodayDate(): Date {
-    const now = new Date();
-    const dhakaStr = new Intl.DateTimeFormat('en-CA', {
+  private getDhakaTodayIso(): string {
+    return new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Dhaka',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
-    }).format(now);
-    return new Date(`${dhakaStr}T00:00:00.000Z`);
+    }).format(new Date());
+  }
+
+  private getDhakaTodayDate(): Date {
+    return new Date(`${this.getDhakaTodayIso()}T00:00:00.000Z`);
+  }
+
+  private buildAttendanceGroupStats(rows: StatusCountRow[] = []): AttendanceGroupOverviewStats {
+    let presentCount = 0;
+    let absentCount = 0;
+    let lateCount = 0;
+    let leaveCount = 0;
+    let halfDayCount = 0;
+    let holidayCount = 0;
+    let totalMarked = 0;
+
+    for (const row of rows) {
+      const count = Number(row.count ?? 0);
+      totalMarked += count;
+      switch (String(row.status ?? '').toUpperCase()) {
+        case 'PRESENT':
+          presentCount += count;
+          break;
+        case 'ABSENT':
+          absentCount += count;
+          break;
+        case 'LATE':
+          lateCount += count;
+          break;
+        case 'LEAVE':
+        case 'ON_LEAVE':
+          leaveCount += count;
+          break;
+        case 'HALF_DAY':
+          halfDayCount += count;
+          break;
+        case 'HOLIDAY':
+          holidayCount += count;
+          break;
+      }
+    }
+
+    const eligible = totalMarked - holidayCount;
+    const pct = (n: number) => (eligible > 0 ? Math.round((n / eligible) * 1000) / 10 : 0);
+    const attendancePercentage = pct(presentCount + lateCount + halfDayCount * 0.5);
+
+    return {
+      totalMarked,
+      eligibleCount: eligible,
+      presentCount,
+      absentCount,
+      lateCount,
+      leaveCount,
+      halfDayCount,
+      holidayCount,
+      attendancePercentage,
+      presentPercentage: pct(presentCount),
+      absentPercentage: pct(absentCount),
+      latePercentage: pct(lateCount),
+      leavePercentage: pct(leaveCount),
+      halfDayPercentage: pct(halfDayCount),
+    };
+  }
+
+  /**
+   * Returns a single-roundtrip, strictly role-scoped and RLS-enforced dashboard
+   * overview payload replacing ~11 separate client requests on dashboard load/refresh.
+   */
+  async getDashboardOverview(
+    tenantId: string,
+    principal: AuthenticatedPrincipal,
+    query: DashboardOverviewQueryDto = {},
+  ): Promise<DashboardOverviewResponse> {
+    const role = (principal.role ?? '').trim().toUpperCase();
+    const isAdmin = ADMIN_OVERVIEW_ROLES.has(role);
+    const isTeacher = !isAdmin && TEACHER_OVERVIEW_ROLES.has(role);
+    const isOtherStaff = !isAdmin && !isTeacher && OTHER_STAFF_OVERVIEW_ROLES.has(role);
+
+    const scope: 'today' | 'month' = query.scope ?? 'month';
+    const todayStr = query.date ?? this.getDhakaTodayIso();
+    const monthStr = query.month ?? todayStr.slice(0, 7);
+
+    let startDateStr: string;
+    let endDateStr: string;
+    let label: string;
+
+    if (scope === 'today') {
+      startDateStr = todayStr;
+      endDateStr = todayStr;
+      label = todayStr;
+    } else {
+      const [yearStr, monStr] = monthStr.split('-');
+      const year = Number(yearStr);
+      const month = Number(monStr);
+      const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      startDateStr = `${monthStr}-01`;
+      endDateStr = `${monthStr}-${String(daysInMonth).padStart(2, '0')}`;
+      label = monthStr;
+    }
+
+    const feedPromise =
+      this.realtimeNotifications && principal.userId
+        ? this.realtimeNotifications
+            .getUserFeed(tenantId, principal.userId)
+            .catch(() => ({ items: [] as RealtimeNotificationItem[], unreadCount: 0 }))
+        : Promise.resolve({ items: [] as RealtimeNotificationItem[], unreadCount: 0 });
+
+    const dbPromise = this.tenantDb.run(
+      {
+        tenantId,
+        userId: principal.userId,
+        branchIds: principal.allowedBranchIds,
+        activeBranchId: principal.activeBranchId,
+        isOrgWide: principal.isOrgWide,
+      },
+      async (tx) => {
+        if (isAdmin) {
+          const rows = await tx.$queryRaw<RawOverviewRow[]>`
+            SELECT json_build_object(
+              'totalStudents', (
+                SELECT COUNT(*)::int FROM students
+                WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+              ),
+              'teachersCount', (
+                SELECT COUNT(*)::int FROM teachers
+                WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+              ),
+              'hrStaffCount', (
+                SELECT COUNT(*)::int FROM hr_staff_profiles
+                WHERE tenant_id = ${tenantId}::uuid
+              ),
+              'openAdmissionsCount', (
+                SELECT COUNT(*)::int FROM admission_cycles
+                WHERE tenant_id = ${tenantId}::uuid
+                  AND deleted_at IS NULL
+                  AND status::text IN ('OPEN', 'ACTIVE')
+              ),
+              'totalAdmissionsCount', (
+                SELECT COUNT(*)::int FROM admission_cycles
+                WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+              ),
+              'totalExams', (
+                SELECT COUNT(*)::int FROM exams
+                WHERE tenant_id = ${tenantId}::uuid
+              ),
+              'activeYearName', (
+                SELECT name FROM academic_years
+                WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+                ORDER BY (CASE WHEN status::text = 'ACTIVE' THEN 0 ELSE 1 END), start_date DESC
+                LIMIT 1
+              ),
+              'branches', COALESCE((
+                SELECT json_agg(b ORDER BY b."isDefault" DESC, b."nameEn" ASC)
+                FROM (
+                  SELECT
+                    id,
+                    name_en AS "nameEn",
+                    name_bn AS "nameBn",
+                    code,
+                    is_default AS "isDefault",
+                    status::text AS status
+                  FROM branches
+                  WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+                  ORDER BY is_default DESC, name_en ASC
+                  LIMIT 50
+                ) b
+              ), '[]'::json),
+              'sections', COALESCE((
+                SELECT json_agg(sec)
+                FROM (
+                  SELECT
+                    s.id,
+                    s.name,
+                    s.level_id AS "levelId",
+                    json_build_object(
+                      'id', l.id,
+                      'name', l.name,
+                      'nameBn', l.name_bn
+                    ) AS level,
+                    CASE
+                      WHEN t.id IS NOT NULL THEN json_build_object(
+                        'nameEn', t.name_en,
+                        'nameBn', t.name_bn
+                      )
+                      ELSE NULL
+                    END AS "classTeacher"
+                  FROM sections s
+                  INNER JOIN levels l ON l.tenant_id = s.tenant_id AND l.id = s.level_id
+                  LEFT JOIN teachers t
+                    ON t.tenant_id = s.tenant_id
+                    AND t.id = s.class_teacher_id
+                    AND t.deleted_at IS NULL
+                  WHERE s.tenant_id = ${tenantId}::uuid AND s.deleted_at IS NULL
+                  ORDER BY l.order_index ASC, s.name ASC
+                  LIMIT 100
+                ) sec
+              ), '[]'::json),
+              'recentNotices', COALESCE((
+                SELECT json_agg(n)
+                FROM (
+                  SELECT
+                    id,
+                    title,
+                    published_at AS "publishedAt",
+                    created_at AS "createdAt"
+                  FROM notices
+                  WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+                  ORDER BY is_pinned DESC, published_at DESC NULLS LAST, created_at DESC
+                  LIMIT 5
+                ) n
+              ), '[]'::json),
+              'staffAttendance', COALESCE((
+                SELECT json_agg(json_build_object('status', status::text, 'count', cnt))
+                FROM (
+                  SELECT status, COUNT(*)::int AS cnt
+                  FROM staff_attendance_records
+                  WHERE tenant_id = ${tenantId}::uuid
+                    AND date >= ${startDateStr}::date
+                    AND date <= ${endDateStr}::date
+                  GROUP BY status
+                ) sa
+              ), '[]'::json),
+              'studentAttendance', COALESCE((
+                SELECT json_agg(json_build_object('status', status::text, 'count', cnt))
+                FROM (
+                  SELECT status, COUNT(*)::int AS cnt
+                  FROM student_attendance_records
+                  WHERE tenant_id = ${tenantId}::uuid
+                    AND period = 'DAILY'
+                    AND date >= ${startDateStr}::date
+                    AND date <= ${endDateStr}::date
+                  GROUP BY status
+                ) sta
+              ), '[]'::json)
+            ) AS payload
+          `;
+          return rows[0]?.payload ?? {};
+        }
+
+        if (isTeacher) {
+          const userId = principal.userId;
+          const rows = await tx.$queryRaw<RawOverviewRow[]>`
+            WITH current_teacher AS (
+              SELECT id FROM teachers
+              WHERE tenant_id = ${tenantId}::uuid
+                AND user_id = ${userId}::uuid
+                AND deleted_at IS NULL
+              LIMIT 1
+            ),
+            assigned_section_ids AS (
+              SELECT s.id
+              FROM sections s
+              INNER JOIN current_teacher ct ON s.class_teacher_id = ct.id
+              WHERE s.tenant_id = ${tenantId}::uuid AND s.deleted_at IS NULL
+              UNION
+              SELECT sst.section_id AS id
+              FROM section_subject_teachers sst
+              INNER JOIN current_teacher ct ON sst.teacher_id = ct.id
+              WHERE sst.tenant_id = ${tenantId}::uuid AND sst.deleted_at IS NULL
+            )
+            SELECT json_build_object(
+              'totalStudents', (
+                SELECT COUNT(*)::int FROM students
+                WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+              ),
+              'totalExams', (
+                SELECT COUNT(*)::int FROM exams
+                WHERE tenant_id = ${tenantId}::uuid
+              ),
+              'activeYearName', (
+                SELECT name FROM academic_years
+                WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+                ORDER BY (CASE WHEN status::text = 'ACTIVE' THEN 0 ELSE 1 END), start_date DESC
+                LIMIT 1
+              ),
+              'sections', COALESCE((
+                SELECT json_agg(sec)
+                FROM (
+                  SELECT
+                    s.id,
+                    s.name,
+                    s.level_id AS "levelId",
+                    json_build_object(
+                      'id', l.id,
+                      'name', l.name,
+                      'nameBn', l.name_bn
+                    ) AS level,
+                    CASE
+                      WHEN t.id IS NOT NULL THEN json_build_object(
+                        'nameEn', t.name_en,
+                        'nameBn', t.name_bn
+                      )
+                      ELSE NULL
+                    END AS "classTeacher"
+                  FROM sections s
+                  INNER JOIN assigned_section_ids asi ON asi.id = s.id
+                  INNER JOIN levels l ON l.tenant_id = s.tenant_id AND l.id = s.level_id
+                  LEFT JOIN teachers t
+                    ON t.tenant_id = s.tenant_id
+                    AND t.id = s.class_teacher_id
+                    AND t.deleted_at IS NULL
+                  WHERE s.tenant_id = ${tenantId}::uuid AND s.deleted_at IS NULL
+                  ORDER BY l.order_index ASC, s.name ASC
+                  LIMIT 100
+                ) sec
+              ), '[]'::json),
+              'recentNotices', COALESCE((
+                SELECT json_agg(n)
+                FROM (
+                  SELECT
+                    id,
+                    title,
+                    published_at AS "publishedAt",
+                    created_at AS "createdAt"
+                  FROM notices
+                  WHERE tenant_id = ${tenantId}::uuid
+                    AND deleted_at IS NULL
+                    AND status = 'PUBLISHED'
+                    AND (published_at IS NULL OR published_at <= NOW())
+                    AND (expires_at IS NULL OR expires_at >= NOW())
+                    AND (
+                      target_type = 'ALL'
+                      OR (target_type = 'ROLE' AND (${role} = ANY(target_roles) OR 'TEACHER' = ANY(target_roles)))
+                      OR (target_type = 'INDIVIDUAL' AND ${userId} = ANY(target_user_ids))
+                    )
+                  ORDER BY is_pinned DESC, published_at DESC NULLS LAST, created_at DESC
+                  LIMIT 5
+                ) n
+              ), '[]'::json),
+              'staffAttendance', COALESCE((
+                SELECT json_agg(json_build_object('status', status::text, 'count', cnt))
+                FROM (
+                  SELECT status, COUNT(*)::int AS cnt
+                  FROM staff_attendance_records
+                  WHERE tenant_id = ${tenantId}::uuid
+                    AND date >= ${startDateStr}::date
+                    AND date <= ${endDateStr}::date
+                  GROUP BY status
+                ) sa
+              ), '[]'::json),
+              'studentAttendance', COALESCE((
+                SELECT json_agg(json_build_object('status', status::text, 'count', cnt))
+                FROM (
+                  SELECT status, COUNT(*)::int AS cnt
+                  FROM student_attendance_records
+                  WHERE tenant_id = ${tenantId}::uuid
+                    AND period = 'DAILY'
+                    AND date >= ${startDateStr}::date
+                    AND date <= ${endDateStr}::date
+                  GROUP BY status
+                ) sta
+              ), '[]'::json)
+            ) AS payload
+          `;
+          return rows[0]?.payload ?? {};
+        }
+
+        // Other Staff (Accountant/Librarian/Staff) & Portal users (Student/Guardian):
+        // Strictly minimal audience-scoped published notices (+ active year for staff).
+        const userId = principal.userId;
+        const rows = await tx.$queryRaw<RawOverviewRow[]>`
+          SELECT json_build_object(
+            'activeYearName', (
+              CASE WHEN ${isOtherStaff} THEN (
+                SELECT name FROM academic_years
+                WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+                ORDER BY (CASE WHEN status::text = 'ACTIVE' THEN 0 ELSE 1 END), start_date DESC
+                LIMIT 1
+              ) ELSE NULL END
+            ),
+            'recentNotices', COALESCE((
+              SELECT json_agg(n)
+              FROM (
+                SELECT
+                  id,
+                  title,
+                  published_at AS "publishedAt",
+                  created_at AS "createdAt"
+                FROM notices
+                WHERE tenant_id = ${tenantId}::uuid
+                  AND deleted_at IS NULL
+                  AND status = 'PUBLISHED'
+                  AND (published_at IS NULL OR published_at <= NOW())
+                  AND (expires_at IS NULL OR expires_at >= NOW())
+                  AND (
+                    target_type = 'ALL'
+                    OR (target_type = 'ROLE' AND ${role} = ANY(target_roles))
+                    OR (target_type = 'INDIVIDUAL' AND ${userId} = ANY(target_user_ids))
+                  )
+                ORDER BY is_pinned DESC, published_at DESC NULLS LAST, created_at DESC
+                LIMIT 5
+              ) n
+            ), '[]'::json)
+          ) AS payload
+        `;
+        return rows[0]?.payload ?? {};
+      },
+    );
+
+    const [feed, raw] = await Promise.all([feedPromise, dbPromise]);
+
+    const teachersCount = isAdmin ? Number(raw.teachersCount ?? 0) : 0;
+    const hrStaffCount = isAdmin ? Number(raw.hrStaffCount ?? 0) : 0;
+    const openAdmissionsCount = isAdmin ? Number(raw.openAdmissionsCount ?? 0) : 0;
+    const totalAdmissionsCount = isAdmin ? Number(raw.totalAdmissionsCount ?? 0) : 0;
+    const branches = isAdmin && Array.isArray(raw.branches) ? raw.branches : [];
+    const sections = (isAdmin || isTeacher) && Array.isArray(raw.sections) ? raw.sections : [];
+    const recentNotices = Array.isArray(raw.recentNotices) ? raw.recentNotices : [];
+
+    const attendanceOverview =
+      isAdmin || isTeacher
+        ? {
+            scope,
+            label,
+            date: todayStr,
+            month: monthStr,
+            teachers: this.buildAttendanceGroupStats(raw.staffAttendance ?? []),
+            students: this.buildAttendanceGroupStats(raw.studentAttendance ?? []),
+          }
+        : null;
+
+    return {
+      role,
+      kpis: {
+        totalStudents: isAdmin || isTeacher ? Number(raw.totalStudents ?? 0) : 0,
+        teachersCount,
+        hrStaffCount,
+        totalStaff: isAdmin ? Math.max(teachersCount, hrStaffCount) : 0,
+        activeAdmissions: isAdmin
+          ? openAdmissionsCount > 0
+            ? openAdmissionsCount
+            : totalAdmissionsCount
+          : 0,
+        totalExams: isAdmin || isTeacher ? Number(raw.totalExams ?? 0) : 0,
+        branchesCount: isAdmin ? Math.max(branches.length, 1) : 1,
+        activeYearName: isAdmin || isTeacher || isOtherStaff ? (raw.activeYearName ?? null) : null,
+      },
+      branches,
+      sections,
+      recentNotices,
+      attendanceOverview,
+      notificationsFeed: {
+        items: Array.isArray(feed.items) ? feed.items : [],
+        unreadCount: Number(feed.unreadCount ?? 0),
+      },
+    };
   }
 
   private toPercent(numerator: number, denominator: number): number {
@@ -180,27 +730,24 @@ export class DashboardAggregateService {
           : { tenantId, deletedAt: null };
 
         if (role === 'PRINCIPAL') {
-          const [totalStudents, totalTeachers, studentAttToday, staffAttToday, examResults] =
-            await Promise.all([
-              tx.student.count({ where: studentWhere }),
-              tx.teacher.count({ where: teacherWhere }),
-              tx.studentAttendanceRecord.findMany({
-                where: branchId
-                  ? { tenantId, date: todayDate, student: { branchId } }
-                  : { tenantId, date: todayDate },
+          const totalStudents = await tx.student.count({ where: studentWhere });
+          const totalTeachers = await tx.teacher.count({ where: teacherWhere });
+          const studentAttToday = await tx.studentAttendanceRecord.findMany({
+            where: branchId
+              ? { tenantId, date: todayDate, student: { branchId } }
+              : { tenantId, date: todayDate },
+            select: { status: true },
+          });
+          const staffAttToday = tx.staffAttendanceRecord
+            ? await tx.staffAttendanceRecord.findMany({
+                where: { tenantId, date: todayDate },
                 select: { status: true },
-              }),
-              tx.staffAttendanceRecord
-                ? tx.staffAttendanceRecord.findMany({
-                    where: { tenantId, date: todayDate },
-                    select: { status: true },
-                  })
-                : Promise.resolve([]),
-              tx.examResult.findMany({
-                where: { tenantId, isPublished: true },
-                select: { isPass: true },
-              }),
-            ]);
+              })
+            : [];
+          const examResults = await tx.examResult.findMany({
+            where: { tenantId, isPublished: true },
+            select: { isPass: true },
+          });
 
           const studentPresentToday = studentAttToday.filter(
             (r) => r.status === 'PRESENT' || r.status === 'LATE' || r.status === 'HALF_DAY',
@@ -364,21 +911,18 @@ export class DashboardAggregateService {
         }
 
         if (role === 'BRANCH_HEAD') {
-          const [branchStudents, branchTeachers, branchInvoices, branchAttToday] =
-            await Promise.all([
-              tx.student.count({ where: studentWhere }),
-              tx.teacher.count({ where: teacherWhere }),
-              tx.invoice.findMany({
-                where: branchId ? { tenantId, student: { branchId } } : { tenantId },
-                select: { paidAmount: true, updatedAt: true, issueDate: true },
-              }),
-              tx.studentAttendanceRecord.findMany({
-                where: branchId
-                  ? { tenantId, date: todayDate, student: { branchId } }
-                  : { tenantId, date: todayDate },
-                select: { status: true },
-              }),
-            ]);
+          const branchStudents = await tx.student.count({ where: studentWhere });
+          const branchTeachers = await tx.teacher.count({ where: teacherWhere });
+          const branchInvoices = await tx.invoice.findMany({
+            where: branchId ? { tenantId, student: { branchId } } : { tenantId },
+            select: { paidAmount: true, updatedAt: true, issueDate: true },
+          });
+          const branchAttToday = await tx.studentAttendanceRecord.findMany({
+            where: branchId
+              ? { tenantId, date: todayDate, student: { branchId } }
+              : { tenantId, date: todayDate },
+            select: { status: true },
+          });
 
           let branchMonthlyCollectionPoisha = 0;
           for (const inv of branchInvoices) {
@@ -400,20 +944,19 @@ export class DashboardAggregateService {
         }
 
         // OWNER (Consolidated Organization-Wide)
-        const [totalBranches, allStudents, activeStudents, allInvoices, orgAttToday] =
-          await Promise.all([
-            tx.branch.count({ where: { tenantId } }),
-            tx.student.count({ where: { tenantId, deletedAt: null } }),
-            tx.student.count({ where: { tenantId, status: 'ACTIVE', deletedAt: null } }),
-            tx.invoice.findMany({
-              where: { tenantId },
-              select: { paidAmount: true, issueDate: true, updatedAt: true },
-            }),
-            tx.studentAttendanceRecord.findMany({
-              where: { tenantId, date: todayDate },
-              select: { status: true },
-            }),
-          ]);
+        const totalBranches = await tx.branch.count({ where: { tenantId } });
+        const allStudents = await tx.student.count({ where: { tenantId, deletedAt: null } });
+        const activeStudents = await tx.student.count({
+          where: { tenantId, status: 'ACTIVE', deletedAt: null },
+        });
+        const allInvoices = await tx.invoice.findMany({
+          where: { tenantId },
+          select: { paidAmount: true, issueDate: true, updatedAt: true },
+        });
+        const orgAttToday = await tx.studentAttendanceRecord.findMany({
+          where: { tenantId, date: todayDate },
+          select: { status: true },
+        });
 
         let totalAnnualRevenuePoisha = 0;
         for (const inv of allInvoices) {

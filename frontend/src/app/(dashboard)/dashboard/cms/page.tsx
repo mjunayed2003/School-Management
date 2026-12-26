@@ -6,12 +6,14 @@ import { AlertTriangleIcon, CheckCircleIcon, XIcon } from '@/components/ui/icons
 import { apiClient, ApiClientError, clearApiCache } from '@/lib/api-client';
 import { useAuth } from '@/lib/auth/auth-context';
 import { useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
+import type { CmsSiteConfig } from '@/lib/cms-templates';
 import { CmsDirectoryAdmissionsTab } from './_components/CmsDirectoryAdmissionsTab';
 import { CmsGalleryTab } from './_components/CmsGalleryTab';
 import { CmsNewsTab } from './_components/CmsNewsTab';
 import { CmsPagesTab } from './_components/CmsPagesTab';
 import { CmsSettingsTab } from './_components/CmsSettingsTab';
 import { CmsSummaryCards } from './_components/CmsSummaryCards';
+import { CmsTemplatesTab } from './_components/CmsTemplatesTab';
 import {
   extractArray,
   OUTLINE_BTN_CLASS,
@@ -32,8 +34,9 @@ export default function CmsDashboardPage() {
   const { hasAnyPermission } = useAuth();
   const canViewCms = hasAnyPermission(['cms.read', 'cms.manage', 'cms.publish', 'branding.manage']);
 
-  const [activeTab, setActiveTab] = useState<CmsTab>('pages');
+  const [activeTab, setActiveTab] = useState<CmsTab>('templates');
 
+  const [siteConfig, setSiteConfig] = useState<CmsSiteConfig | null>(null);
   const [pages, setPages] = useState<CmsPageItem[]>([]);
   const [news, setNews] = useState<CmsNewsItem[]>([]);
   const [albums, setAlbums] = useState<CmsAlbumItem[]>([]);
@@ -71,7 +74,7 @@ export default function CmsDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [pRes, nRes, gRes, sRes, aRes, cRes, dRes] = await Promise.allSettled([
+      const [pRes, nRes, gRes, sRes, aRes, cRes, dRes, cfgRes] = await Promise.allSettled([
         apiClient.get<unknown>('/api/v1/cms/pages'),
         apiClient.get<unknown>('/api/v1/cms/news'),
         apiClient.get<unknown>('/api/v1/cms/gallery/albums'),
@@ -79,6 +82,7 @@ export default function CmsDashboardPage() {
         apiClient.get<CmsAdmissionInfo | null>('/api/v1/cms/admission-info'),
         apiClient.get<CmsContactInfo | null>('/api/v1/cms/contact-info'),
         apiClient.get<unknown>('/api/v1/cms/domains'),
+        apiClient.get<CmsSiteConfig | null>('/api/v1/cms/site-config'),
       ]);
 
       if (pRes.status === 'fulfilled') setPages(extractArray<CmsPageItem>(pRes.value));
@@ -90,6 +94,7 @@ export default function CmsDashboardPage() {
       if (aRes.status === 'fulfilled') setAdmissionInfo(aRes.value ?? null);
       if (cRes.status === 'fulfilled') setContactInfo(cRes.value ?? null);
       if (dRes.status === 'fulfilled') setDomains(extractArray<CmsDomainItem>(dRes.value));
+      if (cfgRes.status === 'fulfilled') setSiteConfig(cfgRes.value ?? null);
 
       if (pRes.status === 'rejected') {
         setError(
@@ -330,13 +335,13 @@ export default function CmsDashboardPage() {
     }
   };
 
-  const handleUploadImageFile = async (file: File) => {
+  const handleUploadImageFile = async (file: File, category = 'gallery') => {
     setSubmitting(true);
     try {
       const formData = new FormData();
       formData.append('file', file);
       const res = await apiClient.post<{ large?: string; medium?: string; thumbnail?: string }>(
-        '/api/v1/cms/media/upload?category=gallery',
+        `/api/v1/cms/media/upload?category=${encodeURIComponent(category)}`,
         formData,
       );
       showMessage('success', bi('Image uploaded and optimized.', 'ছবি আপলোড সম্পন্ন হয়েছে।'));
@@ -344,6 +349,31 @@ export default function CmsDashboardPage() {
     } catch (err) {
       showMessage('error', errMsg(err, bi('Image upload failed.', 'ছবি আপলোড ব্যর্থ হয়েছে।')));
       return null;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveSiteConfig = async (payload: CmsSiteConfig) => {
+    setSubmitting(true);
+    try {
+      const updated = await apiClient.put<CmsSiteConfig>('/api/v1/cms/site-config', payload);
+      setSiteConfig(updated);
+      clearApiCache('/api/v1/cms');
+      showMessage(
+        'success',
+        bi(
+          'Website template & homepage data saved live!',
+          'ওয়েবসাইটের টেমপ্লেট ও তথ্য সফলভাবে সংরক্ষিত হয়েছে!',
+        ),
+      );
+      return true;
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(err, bi('Failed to save website design.', 'ওয়েবসাইট ডিজাইন সংরক্ষণ ব্যর্থ হয়েছে।')),
+      );
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -486,6 +516,11 @@ export default function CmsDashboardPage() {
     addressBn?: string;
     officeHours?: string;
     mapEmbedUrl?: string;
+    socialLinks?: {
+      facebook?: string;
+      whatsapp?: string;
+      youtube?: string;
+    };
   }) => {
     setSubmitting(true);
     try {
@@ -631,6 +666,7 @@ export default function CmsDashboardPage() {
         <div className="bg-white rounded-none border border-slate-200 px-3 flex overflow-x-auto gap-1">
           {(
             [
+              { id: 'templates', label: bi('Design & Templates', 'ডিজাইন ও টেমপ্লেট') },
               { id: 'pages', label: bi('Website Pages', 'ওয়েবসাইট পেজ') },
               { id: 'news', label: bi('News & Notices', 'সংবাদ ও নোটিশ') },
               { id: 'gallery', label: bi('Photo Gallery', 'ফটো গ্যালারি') },
@@ -654,6 +690,19 @@ export default function CmsDashboardPage() {
         </div>
 
         {/* Active Tab Content */}
+        {activeTab === 'templates' && (
+          <CmsTemplatesTab
+            siteConfig={siteConfig}
+            contactInfo={contactInfo}
+            news={news}
+            staffProfiles={staffProfiles}
+            submitting={submitting}
+            onSaveSiteConfig={handleSaveSiteConfig}
+            onUploadImageFile={handleUploadImageFile}
+            bi={bi}
+          />
+        )}
+
         {activeTab === 'pages' && (
           <CmsPagesTab
             pages={pages}

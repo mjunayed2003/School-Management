@@ -48,6 +48,11 @@ const nextConfig: NextConfig = {
         source: '/branding/assets/:path*',
         destination: `${target}/branding/assets/:path*`,
       },
+      // Rewrite tenant-scoped public CMS uploads safely to host-verified backend endpoint
+      {
+        source: '/uploads/:tenantId/cms/:category/:fileName',
+        destination: `${target}/cms/public/uploads/:tenantId/cms/:category/:fileName`,
+      },
       // Rewrite public endpoints (e.g. /public/v1/plans -> http://localhost:4000/api/v1/public/v1/plans)
       {
         source: '/public/v1/:path*',

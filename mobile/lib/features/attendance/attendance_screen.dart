@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
+import '../../core/theme/brand_theme.dart';
 import '../../core/utils/dhaka_time.dart';
 import '../auth/auth_state.dart';
 
@@ -29,24 +30,32 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _initLoad());
   }
 
-  Future<void> _initLoad() async {
+  Future<void> _initLoad({bool forceRefresh = false}) async {
     final isStaff = ref.read(authProvider).user?.isTeacherOrStaff ?? false;
     if (isStaff) {
-      await _loadSections();
+      await _loadSections(forceRefresh: forceRefresh);
     } else {
-      await _loadPortalAttendance();
+      await _loadPortalAttendance(forceRefresh: forceRefresh);
     }
   }
 
-  Future<void> _loadSections() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _loadSections({bool forceRefresh = false}) async {
+    final api = ref.read(apiClientProvider);
+    final cached = forceRefresh
+        ? null
+        : api.peekCachedJson('/academic-structure/sections');
+    if (cached == null) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
-      final res = await ref
-          .read(apiClientProvider)
-          .getJson('/academic-structure/sections');
+      final res = cached ??
+          await api.getJson(
+            '/academic-structure/sections',
+            forceRefresh: forceRefresh,
+          );
       final raw = res['data'] ?? res['sections'] ?? res['items'];
       final list = raw is List
           ? raw
@@ -64,7 +73,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       });
 
       if (_selectedSectionId != null) {
-        await _loadSectionRecords(_selectedSectionId!);
+        await _loadSectionRecords(
+          _selectedSectionId!,
+          forceRefresh: forceRefresh,
+        );
       }
     } on ApiException catch (e) {
       setState(() {
@@ -74,22 +86,35 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     }
   }
 
-  Future<void> _loadSectionRecords(String sectionId) async {
-    setState(() {
-      _loading = true;
-      _error = null;
+  Future<void> _loadSectionRecords(
+    String sectionId, {
+    bool forceRefresh = false,
+  }) async {
+    final api = ref.read(apiClientProvider);
+    final query = {
+      'sectionId': sectionId,
+      'date': _selectedDate,
+      'period': 'DAILY',
+    };
+    final cached = forceRefresh
+        ? null
+        : api.peekCachedJson('/attendance/students/records', queryParameters: query);
+
+    if (cached == null) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _statusOverrides.clear();
+      });
+    } else {
       _statusOverrides.clear();
-    });
+    }
     try {
-      final res = await ref
-          .read(apiClientProvider)
-          .getJson(
+      final res = cached ??
+          await api.getJson(
             '/attendance/students/records',
-            queryParameters: {
-              'sectionId': sectionId,
-              'date': _selectedDate,
-              'period': 'DAILY',
-            },
+            queryParameters: query,
+            forceRefresh: forceRefresh,
           );
       final raw = res['records'] ?? res['students'] ?? res['data'];
       final list = raw is List
@@ -158,13 +183,20 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     }
   }
 
-  Future<void> _loadPortalAttendance() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _loadPortalAttendance({bool forceRefresh = false}) async {
+    final api = ref.read(apiClientProvider);
+    final cachedStudents = forceRefresh
+        ? null
+        : api.peekCachedJson('/students');
+    if (cachedStudents == null) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
-      final res = await ref.read(apiClientProvider).getJson('/students');
+      final res = cachedStudents ??
+          await api.getJson('/students', forceRefresh: forceRefresh);
       final raw = res['data'] ?? res['items'] ?? res['students'];
       final list = raw is List
           ? raw
@@ -184,12 +216,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       final studentId = list.first['id']?.toString();
       if (studentId != null && studentId.isNotEmpty) {
         final month = _selectedDate.substring(0, 7);
-        final calRes = await ref
-            .read(apiClientProvider)
-            .getJson(
-              '/attendance/students/$studentId/calendar',
-              queryParameters: {'month': month},
-            );
+        final calRes = await api.getJson(
+          '/attendance/students/$studentId/calendar',
+          queryParameters: {'month': month},
+          forceRefresh: forceRefresh,
+        );
         final rawDays = calRes['days'] ?? calRes['records'] ?? calRes['data'];
         setState(() {
           _records = rawDays is List
@@ -217,30 +248,29 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final isStaff = ref.watch(authProvider).user?.isTeacherOrStaff ?? false;
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          isStaff ? s.t('take_attendance') : s.t('attendance_summary'),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _initLoad,
-          ),
-        ],
-      ),
-      body: Column(
+    return Container(
+      color: BrandColors.dashboardCanvas,
+      child: Column(
         children: [
-          // Date & Section Bar
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          // Date, Section & Refresh Toolbar
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+            decoration: const BoxDecoration(
+              color: BrandColors.surfaceWhite,
+              border: Border(bottom: BorderSide(color: BrandColors.borderLight)),
+            ),
             child: Row(
               children: [
                 Chip(
-                  avatar: const Icon(Icons.today_rounded, size: 16),
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(
+                    Icons.today_rounded,
+                    size: 15,
+                    color: BrandColors.dashboardGreen,
+                  ),
                   label: Text(_selectedDate),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 if (isStaff && _sections.isNotEmpty)
                   Expanded(
                     child: DropdownButtonFormField<String>(
@@ -248,11 +278,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                       isDense: true,
                       decoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
+                          horizontal: 10,
                           vertical: 8,
                         ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(4),
                         ),
                       ),
                       items: _sections.map((sec) {
@@ -268,7 +298,16 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                         }
                       },
                     ),
+                  )
+                else
+                  const Spacer(),
+                IconButton(
+                  icon: const Icon(
+                    Icons.refresh_rounded,
+                    color: BrandColors.dashboardGreen,
                   ),
+                  onPressed: () => _initLoad(forceRefresh: true),
+                ),
               ],
             ),
           ),
@@ -284,7 +323,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                         Text(_error!, textAlign: TextAlign.center),
                         const SizedBox(height: 10),
                         FilledButton(
-                          onPressed: _initLoad,
+                          onPressed: () => _initLoad(forceRefresh: true),
                           child: Text(s.t('retry')),
                         ),
                       ],

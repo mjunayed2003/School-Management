@@ -273,15 +273,13 @@ export class HrStaffService {
       if (query.status) where.status = query.status;
 
       const skip = (query.page - 1) * query.limit;
-      const [total, records] = await Promise.all([
-        tx.hrStaffProfile.count({ where }),
-        tx.hrStaffProfile.findMany({
-          where,
-          skip,
-          take: query.limit,
-          orderBy: { createdAt: 'desc' },
-        }),
-      ]);
+      const total = await tx.hrStaffProfile.count({ where });
+      const records = await tx.hrStaffProfile.findMany({
+        where,
+        skip,
+        take: query.limit,
+        orderBy: { createdAt: 'desc' },
+      });
 
       return {
         data: records.map((r) => this.mapProfile(r)),

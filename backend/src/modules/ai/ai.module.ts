@@ -5,6 +5,7 @@ import { ConfigModule } from '../../core/config/config.module.js';
 import { FeatureFlagsModule } from '../../core/feature-flags/feature-flags.module.js';
 import { FakeLlmProvider } from './providers/fake-llm.provider.js';
 import { AnthropicProvider } from './providers/anthropic.provider.js';
+import { UniversalLlmProvider } from './providers/universal-llm.provider.js';
 import { PiiGuardService } from './services/pii-guard.service.js';
 import { AiGatewayService } from './services/ai-gateway.service.js';
 import { PromptBuilderService } from './services/prompt-builder.service.js';
@@ -23,6 +24,7 @@ import { AiController } from './ai.controller.js';
   providers: [
     FakeLlmProvider,
     AnthropicProvider,
+    UniversalLlmProvider,
     PiiGuardService,
     AiGatewayService,
     PromptBuilderService,

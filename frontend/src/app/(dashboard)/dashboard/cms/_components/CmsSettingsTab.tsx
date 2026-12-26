@@ -23,6 +23,11 @@ interface CmsSettingsTabProps {
     addressBn?: string;
     officeHours?: string;
     mapEmbedUrl?: string;
+    socialLinks?: {
+      facebook?: string;
+      whatsapp?: string;
+      youtube?: string;
+    };
   }) => Promise<void>;
   onRegisterDomain: (domain: string) => Promise<boolean>;
   onVerifyDomain: (id: string) => Promise<void>;
@@ -47,6 +52,9 @@ export function CmsSettingsTab({
   const [addressBn, setAddressBn] = useState('');
   const [officeHours, setOfficeHours] = useState('');
   const [mapEmbedUrl, setMapEmbedUrl] = useState('');
+  const [facebookUrl, setFacebookUrl] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [youtubeUrl, setYoutubeUrl] = useState('');
 
   const [customDomain, setCustomDomain] = useState('');
 
@@ -59,11 +67,19 @@ export function CmsSettingsTab({
     setAddressBn(contactInfo.addressBn || '');
     setOfficeHours(contactInfo.officeHours || '');
     setMapEmbedUrl(contactInfo.mapEmbedUrl || '');
+    setFacebookUrl(contactInfo.socialLinks?.facebook || '');
+    setWhatsappNumber(contactInfo.socialLinks?.whatsapp || '');
+    setYoutubeUrl(contactInfo.socialLinks?.youtube || '');
   }, [contactInfo]);
 
   const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!phone.trim() || !email.trim() || !address.trim()) return;
+    const socialLinks: { facebook?: string; whatsapp?: string; youtube?: string } = {};
+    if (facebookUrl.trim()) socialLinks.facebook = facebookUrl.trim();
+    if (whatsappNumber.trim()) socialLinks.whatsapp = whatsappNumber.trim();
+    if (youtubeUrl.trim()) socialLinks.youtube = youtubeUrl.trim();
+
     await onSaveContact({
       phone: phone.trim(),
       ...(alternatePhone.trim() ? { alternatePhone: alternatePhone.trim() } : {}),
@@ -72,6 +88,7 @@ export function CmsSettingsTab({
       ...(addressBn.trim() ? { addressBn: addressBn.trim() } : {}),
       ...(officeHours.trim() ? { officeHours: officeHours.trim() } : {}),
       ...(mapEmbedUrl.trim() ? { mapEmbedUrl: mapEmbedUrl.trim() } : {}),
+      socialLinks,
     });
   };
 
@@ -166,6 +183,45 @@ export function CmsSettingsTab({
                 value={officeHours}
                 onChange={(e) => setOfficeHours(e.target.value)}
                 placeholder="Sun - Thu, 8:00 AM - 4:00 PM"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {bi('Facebook Page URL', 'ফেসবুক পেজ লিংক')}
+              </label>
+              <input
+                type="url"
+                value={facebookUrl}
+                onChange={(e) => setFacebookUrl(e.target.value)}
+                placeholder="https://facebook.com/yourschool"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {bi('WhatsApp Number', 'হোয়াটসঅ্যাপ নম্বর')}
+              </label>
+              <input
+                type="text"
+                value={whatsappNumber}
+                onChange={(e) => setWhatsappNumber(e.target.value)}
+                placeholder="+88017XXXXXXXX"
+                className={`${INPUT_CLASS} font-mono`}
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                {bi('YouTube Channel URL', 'ইউটিউব চ্যানেল লিংক')}
+              </label>
+              <input
+                type="url"
+                value={youtubeUrl}
+                onChange={(e) => setYoutubeUrl(e.target.value)}
+                placeholder="https://youtube.com/@yourschool"
                 className={INPUT_CLASS}
               />
             </div>

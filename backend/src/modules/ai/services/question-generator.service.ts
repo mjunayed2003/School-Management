@@ -42,8 +42,8 @@ export class QuestionGeneratorService {
     dto: GenerateQuestionsRequestDto,
     principal: AuthenticatedPrincipal,
   ) {
-    return this.tenantDb.run(tenantId, async (tx) => {
-      // 1. Verify subject & level exist in tenant
+    // 1. Verify subject & level exist in tenant (short read transaction)
+    const { subjectName, levelName } = await this.tenantDb.run(tenantId, async (tx) => {
       const subject = await tx.subject.findFirst({
         where: { tenantId, id: dto.subjectId },
       });
@@ -58,22 +58,57 @@ export class QuestionGeneratorService {
         throw new NotFoundException('Academic level not found');
       }
 
-      // 2. Build injection-defended prompt
-      const { systemPrompt, userPrompt } = this.promptBuilder.buildQuestionGenerationPrompt(
-        dto,
-        subject.name,
-        level.name,
-      );
+      return { subjectName: subject.name, levelName: level.name };
+    });
 
-      // 3. Request LLM generation via AI Gateway (PII scanning, rate-limits, and cost cap enforced)
-      let generated: { data: AiGeneratedQuestionsResponseDto; usage: unknown };
+    // 2. Build injection-defended prompt
+    const { systemPrompt, userPrompt } = this.promptBuilder.buildQuestionGenerationPrompt(
+      dto,
+      subjectName,
+      levelName,
+    );
+
+    // 3. Request LLM generation via AI Gateway outside DB transaction (prevents 20s tx timeouts)
+    let generated: { data: AiGeneratedQuestionsResponseDto; usage: unknown };
+    try {
+      generated = await this.aiGateway.executeJsonGeneration(
+        tenantId,
+        'GENERATE_QUESTIONS',
+        {
+          systemPrompt,
+          userPrompt,
+          metadata: {
+            topic: dto.topic,
+            draftType: 'QUESTION',
+            language: dto.language,
+          },
+        },
+        aiGeneratedQuestionsResponseSchema,
+        principal,
+      );
+    } catch (firstAttemptError: unknown) {
+      const msg =
+        firstAttemptError instanceof Error ? firstAttemptError.message : String(firstAttemptError);
+      // Do not retry authorization / PII / rate-limit errors
+      if (
+        firstAttemptError instanceof Error &&
+        (firstAttemptError.name === 'ForbiddenException' ||
+          firstAttemptError.name === 'HttpException' ||
+          msg.toLowerCase().includes('pii') ||
+          msg.toLowerCase().includes('disabled') ||
+          msg.toLowerCase().includes('cap exceeded') ||
+          msg.toLowerCase().includes('rate limit'))
+      ) {
+        throw firstAttemptError;
+      }
+      // Retry once on schema/json errors
       try {
         generated = await this.aiGateway.executeJsonGeneration(
           tenantId,
-          'GENERATE_QUESTIONS',
+          'GENERATE_QUESTIONS_RETRY',
           {
             systemPrompt,
-            userPrompt,
+            userPrompt: `${userPrompt}\n\nNote: Ensure strict adherence to JSON schema.`,
             metadata: {
               topic: dto.topic,
               draftType: 'QUESTION',
@@ -83,45 +118,24 @@ export class QuestionGeneratorService {
           aiGeneratedQuestionsResponseSchema,
           principal,
         );
-      } catch (firstAttemptError: unknown) {
-        const msg =
-          firstAttemptError instanceof Error
-            ? firstAttemptError.message
-            : String(firstAttemptError);
-        // Retry once on schema/json errors
-        try {
-          generated = await this.aiGateway.executeJsonGeneration(
-            tenantId,
-            'GENERATE_QUESTIONS_RETRY',
-            {
-              systemPrompt,
-              userPrompt: `${userPrompt}\n\nNote: Ensure strict adherence to JSON schema.`,
-              metadata: {
-                topic: dto.topic,
-                draftType: 'QUESTION',
-                language: dto.language,
-              },
-            },
-            aiGeneratedQuestionsResponseSchema,
-            principal,
-          );
-        } catch {
-          throw new BadRequestException(`Question generation failed validation: ${msg}`);
-        }
+      } catch {
+        throw new BadRequestException(`Question generation failed validation: ${msg}`);
       }
+    }
 
-      // 4. Sanitize rich text in questions and options
-      const cleanQuestions = generated.data.questions.map((q) => ({
-        ...q,
-        questionText: sanitizeOnlineExamHtml(q.questionText),
-        options: q.options?.map((opt) => ({
-          ...opt,
-          text: sanitizeOnlineExamHtml(opt.text),
-        })),
-        tags: Array.from(new Set([...(q.tags || []), 'ai-generated'])),
-      }));
+    // 4. Sanitize rich text in questions and options
+    const cleanQuestions = generated.data.questions.map((q) => ({
+      ...q,
+      questionText: sanitizeOnlineExamHtml(q.questionText),
+      options: q.options?.map((opt) => ({
+        ...opt,
+        text: sanitizeOnlineExamHtml(opt.text),
+      })),
+      tags: Array.from(new Set([...(q.tags || []), 'ai-generated'])),
+    }));
 
-      // 5. Store as DRAFT in ai_drafts (Human-in-the-loop review required)
+    // 5. Persist draft & audit log atomically in a single tenant transaction
+    return this.tenantDb.run(tenantId, async (tx) => {
       const draft = await tx.aiDraft.create({
         data: {
           tenantId,
@@ -145,7 +159,6 @@ export class QuestionGeneratorService {
         },
       });
 
-      // 6. Record audit log
       await this.auditService.record(tx, {
         tenantId,
         userId: principal.userId,

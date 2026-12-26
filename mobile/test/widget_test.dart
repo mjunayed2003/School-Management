@@ -63,8 +63,8 @@ void main() {
         findsOneWidget,
       );
 
-      // 4. Switch to Pricing tab and toggle Annual (-15%)
-      await tester.tap(find.text('মূল্য ও প্যাকেজ'));
+      // 4. Switch to Pricing tab (compact bottom label 'মূল্য') and toggle Annual (-15%)
+      await tester.tap(find.text('মূল্য'));
       await tester.pumpAndSettle();
       expect(
         find.text('প্রতিষ্ঠানের আকার অনুযায়ী সাশ্রয়ী সাবস্ক্রিপশন প্ল্যান'),

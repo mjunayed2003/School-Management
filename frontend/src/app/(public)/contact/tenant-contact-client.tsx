@@ -114,6 +114,52 @@ export function TenantContactClient() {
                 )}
               </p>
             </div>
+
+            {effectiveContact.socialLinks?.facebook ||
+            effectiveContact.socialLinks?.whatsapp ||
+            effectiveContact.socialLinks?.youtube ? (
+              <div className="p-6 space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E20]">
+                  সোশ্যাল মিডিয়া ও সরাসরি যোগাযোগ
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {effectiveContact.socialLinks?.facebook ? (
+                    <a
+                      href={effectiveContact.socialLinks.facebook}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1877F2] text-white text-xs font-semibold hover:opacity-90"
+                    >
+                      Facebook Page
+                    </a>
+                  ) : null}
+                  {effectiveContact.socialLinks?.whatsapp ? (
+                    <a
+                      href={
+                        effectiveContact.socialLinks.whatsapp.startsWith('https://')
+                          ? effectiveContact.socialLinks.whatsapp
+                          : `https://wa.me/${effectiveContact.socialLinks.whatsapp.replace(/[^0-9]/g, '').replace(/^0/, '880')}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#25D366] text-white text-xs font-semibold hover:opacity-90"
+                    >
+                      WhatsApp
+                    </a>
+                  ) : null}
+                  {effectiveContact.socialLinks?.youtube ? (
+                    <a
+                      href={effectiveContact.socialLinks.youtube}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FF0000] text-white text-xs font-semibold hover:opacity-90"
+                    >
+                      YouTube
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {/* Embedded Map */}

@@ -1,16 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/academics/homework_screen.dart';
+import '../../features/academics/syllabus_screen.dart';
+import '../../features/admissions/admissions_screen.dart';
+import '../../features/attendance/attendance_calendar_screen.dart';
 import '../../features/attendance/attendance_screen.dart';
 import '../../features/attendance/qr_scanner_screen.dart';
 import '../../features/auth/auth_state.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/sessions_screen.dart';
 import '../../features/auth/two_factor_screen.dart';
+import '../../features/dashboard/dashboard_module_screen.dart';
+import '../../features/events/events_screen.dart';
+import '../../features/exams/exams_screen.dart';
 import '../../features/fees/fees_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/notices/notices_screen.dart';
 import '../../features/profile/profile_screen.dart';
+import '../../features/promotion/promotion_screen.dart';
+import '../../features/reports/reports_screen.dart';
 import '../../features/results/results_screen.dart';
 import '../../features/school_picker/school_picker_screen.dart';
 import '../../features/shell/app_shell.dart';
@@ -23,10 +32,13 @@ class RouteAccessPolicy {
   static const Set<String> _teacherOnlyPrefixes = {
     '/teacher',
     '/qr-scan',
+    '/dashboard',
   };
 
   static bool isTeacherOnlyPath(String path) {
-    return _teacherOnlyPrefixes.any((prefix) => path.startsWith(prefix));
+    return _teacherOnlyPrefixes.any(
+      (prefix) => path == prefix || path.startsWith('$prefix/'),
+    );
   }
 
   /// Evaluates redirect destination (`null` means permitted).
@@ -114,13 +126,65 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       ShellRoute(
         builder: (context, state, child) => AppShell(
-          location: state.matchedLocation,
+          location: state.uri.path,
           child: child,
         ),
         routes: [
           GoRoute(
             path: '/home',
             builder: (context, state) => const HomeScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard',
+            redirect: (context, state) => '/home',
+          ),
+          GoRoute(
+            path: '/dashboard/events',
+            builder: (context, state) => const EventsScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard/admissions',
+            builder: (context, state) => const AdmissionsScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard/attendance-calendar',
+            builder: (context, state) => const AttendanceCalendarScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard/my-attendance',
+            builder: (context, state) => const AttendanceCalendarScreen(
+              initialTab: AttendanceHubTab.self,
+            ),
+          ),
+          GoRoute(
+            path: '/dashboard/exams',
+            builder: (context, state) => const ExamsScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard/promotion',
+            builder: (context, state) => const PromotionScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard/academics/syllabus',
+            builder: (context, state) => const SyllabusScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard/academics/homework',
+            builder: (context, state) => const HomeworkScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard/reports',
+            builder: (context, state) => const ReportsScreen(),
+          ),
+          GoRoute(
+            path: '/dashboard/:module',
+            builder: (context, state) =>
+                DashboardModuleScreen(routePath: state.uri.path),
+          ),
+          GoRoute(
+            path: '/dashboard/:group/:module',
+            builder: (context, state) =>
+                DashboardModuleScreen(routePath: state.uri.path),
           ),
           GoRoute(
             path: '/attendance',

@@ -109,6 +109,7 @@ class TenantNotifier extends StateNotifier<TenantState> {
   Future<bool> selectBySlug(
     String rawSlug, {
     bool silentOnNetworkError = false,
+    bool forceRefresh = false,
   }) async {
     final slug = rawSlug.trim().toLowerCase();
     if (!validTenantSlugRegex.hasMatch(slug)) {
@@ -120,10 +121,24 @@ class TenantNotifier extends StateNotifier<TenantState> {
       return false;
     }
 
+    if (!forceRefresh &&
+        state.isInitialized &&
+        state.tenant != null &&
+        state.tenant!.slug == slug) {
+      return true;
+    }
+
+    if (state.tenant != null && state.tenant!.slug != slug) {
+      _api.clearCache();
+    }
+
     state = state.copyWith(isLoading: true, clearError: true);
 
     try {
-      final tenantRes = await _api.getJson('/tenants/by-subdomain/$slug');
+      final tenantRes = await _api.getJson(
+        '/tenants/by-subdomain/$slug',
+        forceRefresh: forceRefresh,
+      );
       final tenantData =
           (tenantRes['tenant'] is Map<String, dynamic>
               ? tenantRes['tenant'] as Map<String, dynamic>
@@ -139,6 +154,7 @@ class TenantNotifier extends StateNotifier<TenantState> {
         final brandingRes = await _api.getJson(
           '/branding/public',
           queryParameters: {'tenantId': slug},
+          forceRefresh: forceRefresh,
         );
         primaryColor ??= brandingRes['primaryColor']?.toString();
         logoUrl ??= brandingRes['logoUrl']?.toString();
@@ -193,6 +209,7 @@ class TenantNotifier extends StateNotifier<TenantState> {
   }
 
   Future<void> clearTenant() async {
+    _api.clearCache();
     await _storage.clearTenantSlug();
     if (mounted) {
       state = const TenantState(isInitialized: true);

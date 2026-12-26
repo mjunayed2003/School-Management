@@ -97,6 +97,23 @@ Because institutional public pages represent the public face of schools while mi
   - `https://www.openstreetmap.org/export/embed.html...`
 - All other iframe URLs are rejected and stripped out.
 
+### 2.7 Multi-Template Public Website & Principal Customization (`cms_site_config`)
+
+- Every institution can switch between **5 built-in demo website templates** at any time without losing any content:
+  1. `modern-campus` (Modern Campus)
+  2. `classic-academic` (Classic Academic — notice ticker + sidebar notice board)
+  3. `madrasa-heritage` (Madrasa Heritage — Arabic & Bangla institutional header + emerald/gold palette)
+  4. `vibrant-kg` (Vibrant Kids & KG — playful rounded cards for kindergartens)
+  5. `tech-polytechnic` (Tech & Polytechnic — dark-slate hero + high-contrast KPI strip)
+- Principals/Admins customize homepage data from `/dashboard/cms` (**Design & Templates** tab) with live in-dashboard preview:
+  - Template choice, custom hex primary/accent colors, tagline, hero headline/subtitle, cover banner photo, EIIN & established year.
+  - Principal's name, designation, photo, and welcome message (Bangla & English).
+  - Up to 4 customizable campus statistics cards and per-section visibility toggles.
+- Security controls:
+  - `cms_site_config` enforces `FORCE ROW LEVEL SECURITY` with `tenant_id` isolation and least-privilege `app_runtime` DML grants.
+  - `templateKey` is validated against a strict allowlist; colors are validated as 6-digit hex; image URLs only allow relative upload paths or `https://` URLs (blocking `javascript:` and `data:` payloads).
+  - Every config update writes an append-only `CMS_SITE_CONFIG_UPDATED` audit log entry in the same transaction and purges the tenant's public CMS cache immediately.
+
 ---
 
 ## 3. Custom Domain Verification (DNS TXT)
@@ -160,38 +177,41 @@ Institutions can connect custom apex or subdomains (e.g., `idealcollege.edu.bd`)
 
 ### Management Endpoints (Authenticated)
 
-| Method   | Endpoint                  | Permission    | Description                                                 |
-| :------- | :------------------------ | :------------ | :---------------------------------------------------------- |
-| `GET`    | `/cms/pages`              | `cms.read`    | List all pages with version counts                          |
-| `GET`    | `/cms/pages/:id`          | `cms.read`    | Get page details with recent version history                |
-| `POST`   | `/cms/pages`              | `cms.edit`    | Create new CMS page in DRAFT status                         |
-| `PUT`    | `/cms/pages/:id`          | `cms.edit`    | Update page and record version snapshot                     |
-| `POST`   | `/cms/pages/:id/publish`  | `cms.publish` | Approve, publish, schedule, or archive page                 |
-| `GET`    | `/cms/pages/:id/versions` | `cms.read`    | Get full version history snapshots                          |
-| `GET`    | `/cms/news`               | `cms.read`    | List news articles                                          |
-| `POST`   | `/cms/news`               | `cms.edit`    | Create news article                                         |
-| `PUT`    | `/cms/news/:id`           | `cms.edit`    | Update news article                                         |
-| `POST`   | `/cms/news/:id/publish`   | `cms.publish` | Publish or schedule news article                            |
-| `POST`   | `/cms/media/upload`       | `cms.edit`    | Upload raster image, re-encode to WebP, generate 3 variants |
-| `GET`    | `/cms/gallery/albums`     | `cms.read`    | List gallery albums                                         |
-| `POST`   | `/cms/gallery/albums`     | `cms.edit`    | Create gallery album                                        |
-| `POST`   | `/cms/gallery/items`      | `cms.edit`    | Add media item to gallery album                             |
-| `GET`    | `/cms/staff`              | `cms.read`    | List staff profiles                                         |
-| `POST`   | `/cms/staff`              | `cms.edit`    | Create staff profile                                        |
-| `PUT`    | `/cms/staff/:id`          | `cms.edit`    | Update staff profile                                        |
-| `GET`    | `/cms/admission-info`     | `cms.read`    | Get admission information                                   |
-| `PUT`    | `/cms/admission-info`     | `cms.edit`    | Update admission guidelines and dates                       |
-| `GET`    | `/cms/contact-info`       | `cms.read`    | Get contact information                                     |
-| `PUT`    | `/cms/contact-info`       | `cms.edit`    | Update contact information and map URL                      |
-| `GET`    | `/cms/domains`            | `cms.publish` | List custom domains                                         |
-| `POST`   | `/cms/domains`            | `cms.publish` | Register custom domain                                      |
-| `POST`   | `/cms/domains/:id/verify` | `cms.publish` | Verify custom domain via live DNS TXT lookup (no mock body) |
-| `DELETE` | `/cms/pages/:id`          | `cms.edit`    | Soft-delete CMS page and invalidate tenant cache            |
-| `DELETE` | `/cms/news/:id`           | `cms.edit`    | Soft-delete news article and invalidate tenant cache        |
-| `DELETE` | `/cms/gallery/albums/:id` | `cms.edit`    | Soft-delete gallery album and invalidate tenant cache       |
-| `DELETE` | `/cms/gallery/items/:id`  | `cms.edit`    | Soft-delete gallery item and invalidate tenant cache        |
-| `DELETE` | `/cms/staff/:id`          | `cms.edit`    | Soft-delete public staff profile and invalidate cache       |
-| `DELETE` | `/cms/domains/:id`        | `cms.publish` | Soft-delete/deactivate custom domain                        |
+| Method   | Endpoint                  | Permission    | Description                                                  |
+| :------- | :------------------------ | :------------ | :----------------------------------------------------------- |
+| `GET`    | `/cms/templates`          | `cms.read`    | List all 5 available demo website templates                  |
+| `GET`    | `/cms/site-config`        | `cms.read`    | Get tenant's active template & homepage customization data   |
+| `PUT`    | `/cms/site-config`        | `cms.edit`    | Switch template and update principal/homepage data (audited) |
+| `GET`    | `/cms/pages`              | `cms.read`    | List all pages with version counts                           |
+| `GET`    | `/cms/pages/:id`          | `cms.read`    | Get page details with recent version history                 |
+| `POST`   | `/cms/pages`              | `cms.edit`    | Create new CMS page in DRAFT status                          |
+| `PUT`    | `/cms/pages/:id`          | `cms.edit`    | Update page and record version snapshot                      |
+| `POST`   | `/cms/pages/:id/publish`  | `cms.publish` | Approve, publish, schedule, or archive page                  |
+| `GET`    | `/cms/pages/:id/versions` | `cms.read`    | Get full version history snapshots                           |
+| `GET`    | `/cms/news`               | `cms.read`    | List news articles                                           |
+| `POST`   | `/cms/news`               | `cms.edit`    | Create news article                                          |
+| `PUT`    | `/cms/news/:id`           | `cms.edit`    | Update news article                                          |
+| `POST`   | `/cms/news/:id/publish`   | `cms.publish` | Publish or schedule news article                             |
+| `POST`   | `/cms/media/upload`       | `cms.edit`    | Upload raster image, re-encode to WebP, generate 3 variants  |
+| `GET`    | `/cms/gallery/albums`     | `cms.read`    | List gallery albums                                          |
+| `POST`   | `/cms/gallery/albums`     | `cms.edit`    | Create gallery album                                         |
+| `POST`   | `/cms/gallery/items`      | `cms.edit`    | Add media item to gallery album                              |
+| `GET`    | `/cms/staff`              | `cms.read`    | List staff profiles                                          |
+| `POST`   | `/cms/staff`              | `cms.edit`    | Create staff profile                                         |
+| `PUT`    | `/cms/staff/:id`          | `cms.edit`    | Update staff profile                                         |
+| `GET`    | `/cms/admission-info`     | `cms.read`    | Get admission information                                    |
+| `PUT`    | `/cms/admission-info`     | `cms.edit`    | Update admission guidelines and dates                        |
+| `GET`    | `/cms/contact-info`       | `cms.read`    | Get contact information                                      |
+| `PUT`    | `/cms/contact-info`       | `cms.edit`    | Update contact information and map URL                       |
+| `GET`    | `/cms/domains`            | `cms.publish` | List custom domains                                          |
+| `POST`   | `/cms/domains`            | `cms.publish` | Register custom domain                                       |
+| `POST`   | `/cms/domains/:id/verify` | `cms.publish` | Verify custom domain via live DNS TXT lookup (no mock body)  |
+| `DELETE` | `/cms/pages/:id`          | `cms.edit`    | Soft-delete CMS page and invalidate tenant cache             |
+| `DELETE` | `/cms/news/:id`           | `cms.edit`    | Soft-delete news article and invalidate tenant cache         |
+| `DELETE` | `/cms/gallery/albums/:id` | `cms.edit`    | Soft-delete gallery album and invalidate tenant cache        |
+| `DELETE` | `/cms/gallery/items/:id`  | `cms.edit`    | Soft-delete gallery item and invalidate tenant cache         |
+| `DELETE` | `/cms/staff/:id`          | `cms.edit`    | Soft-delete public staff profile and invalidate cache        |
+| `DELETE` | `/cms/domains/:id`        | `cms.publish` | Soft-delete/deactivate custom domain                         |
 
 ### Public Endpoints (Unauthenticated, Resolved by Host)
 

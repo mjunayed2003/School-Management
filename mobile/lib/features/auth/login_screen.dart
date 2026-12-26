@@ -38,22 +38,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _showPasswordResetDialog() async {
     final s = ref.read(appStringsProvider);
+    final tenant = ref.read(tenantProvider).tenant;
+    final themePrimary = tenant?.primaryColorHex != null
+        ? tenant!.seedColor
+        : BrandColors.dashboardGreen;
     final resetCtrl = TextEditingController(text: _identifierCtrl.text.trim());
     final submitted = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
         title: Text(s.isBn ? 'পাসওয়ার্ড রিসেট' : 'Reset Password'),
         content: TextField(
           controller: resetCtrl,
-          decoration: InputDecoration(labelText: s.t('identifier_label')),
+          decoration: InputDecoration(
+            labelText: s.t('identifier_label'),
+            border: const OutlineInputBorder(borderRadius: BorderRadius.zero),
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
+            style: TextButton.styleFrom(
+              foregroundColor: BrandColors.textMuted,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.zero,
+              ),
+            ),
             child: Text(s.isBn ? 'বাতিল' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(resetCtrl.text.trim()),
+            style: FilledButton.styleFrom(
+              backgroundColor: themePrimary,
+              foregroundColor: Colors.white,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.zero,
+              ),
+            ),
             child: Text(s.t('continue_btn')),
           ),
         ],
@@ -77,6 +98,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final tenant = ref.watch(tenantProvider).tenant;
     final auth = ref.watch(authProvider);
     final theme = Theme.of(context);
+    final themePrimary = tenant?.primaryColorHex != null
+        ? tenant!.seedColor
+        : BrandColors.dashboardGreen;
+    final themeTint = themePrimary.withValues(alpha: 0.1);
 
     return Scaffold(
       appBar: AppBar(
@@ -90,6 +115,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               await ref.read(tenantProvider.notifier).clearTenant();
               if (context.mounted) context.go('/select-school');
             },
+            style: TextButton.styleFrom(
+              foregroundColor: themePrimary,
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.zero,
+              ),
+            ),
             icon: const Icon(Icons.swap_horiz_rounded, size: 18),
             label: Text(s.t('change_institution')),
           ),
@@ -106,21 +137,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Institution badge (flat enterprise #F9FAFB card)
+                    // Institution badge (4-corner enterprise card)
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
                         color: BrandColors.surfaceBand,
                         border: Border.all(color: BrandColors.borderLight),
-                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Row(
                         children: [
                           SmartEducationLogoBadge(
                             size: 40,
-                            color: tenant?.primaryColorHex != null
-                                ? tenant!.seedColor
-                                : BrandColors.primaryGreen,
+                            color: themePrimary,
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -164,10 +192,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         padding: const EdgeInsets.all(12),
                         margin: const EdgeInsets.only(bottom: 14),
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.secondaryContainer,
-                          borderRadius: BorderRadius.circular(12),
+                          color: BrandColors.dashboardGreenTint,
+                          border: Border.all(color: const Color(0xFFA7F3D0)),
                         ),
-                        child: Text(auth.notice!),
+                        child: Text(
+                          auth.notice!,
+                          style: const TextStyle(
+                            color: BrandColors.dashboardGreen,
+                          ),
+                        ),
                       ),
                     ],
 
@@ -178,8 +211,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       decoration: InputDecoration(
                         labelText: s.t('identifier_label'),
                         prefixIcon: const Icon(Icons.person_outline_rounded),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
+                        border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.zero,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.zero,
+                          borderSide: BorderSide(
+                            color: themePrimary,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                       validator: (v) {
@@ -210,8 +250,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 : Icons.visibility_off_outlined,
                           ),
                         ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
+                        border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.zero,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.zero,
+                          borderSide: BorderSide(
+                            color: themePrimary,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                       validator: (v) {
@@ -227,6 +274,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       alignment: AlignmentDirectional.centerEnd,
                       child: TextButton(
                         onPressed: _showPasswordResetDialog,
+                        style: TextButton.styleFrom(
+                          foregroundColor: BrandColors.dashboardGreen,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.zero,
+                          ),
+                        ),
                         child: Text(
                           s.isBn ? 'পাসওয়ার্ড ভুলে গেছেন?' : 'Forgot Password?',
                         ),
@@ -238,31 +291,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         padding: const EdgeInsets.all(12),
                         margin: const EdgeInsets.only(bottom: 12),
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(12),
+                          color: const Color(0xFFFFF1F2),
+                          border: Border.all(color: const Color(0xFFFECDD3)),
                         ),
                         child: Text(
                           auth.error!,
-                          style: TextStyle(
-                            color: theme.colorScheme.onErrorContainer,
-                          ),
+                          style: const TextStyle(color: Color(0xFFBE123C)),
                         ),
                       ),
                     ],
 
                     FilledButton(
+                      key: const Key('login_submit_btn'),
                       onPressed: auth.isBusy ? null : _handleLogin,
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                        backgroundColor: themePrimary,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: themePrimary.withValues(
+                          alpha: 0.6,
+                        ),
+                        minimumSize: const Size.fromHeight(50),
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.zero,
                         ),
                       ),
                       child: auth.isBusy
                           ? const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             )
                           : Text(s.t('login_btn')),
                     ),
@@ -286,14 +346,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ('PRINCIPAL', s.isBn ? 'প্রধান শিক্ষক' : 'Principal'),
                           ('ACCOUNTANT', s.isBn ? 'হিসাবরক্ষক' : 'Accountant'),
                         ].map((pair) {
-                          return ActionChip(
-                            avatar: const Icon(Icons.bolt_rounded, size: 16),
-                            label: Text(pair.$2),
+                          return OutlinedButton.icon(
                             onPressed: auth.isBusy
                                 ? null
                                 : () => ref
                                       .read(authProvider.notifier)
                                       .demoLogin(pair.$1),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: themeTint,
+                              foregroundColor: themePrimary,
+                              side: BorderSide(color: themePrimary),
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: BorderRadius.zero,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                            ),
+                            icon: const Icon(Icons.bolt_rounded, size: 16),
+                            label: Text(pair.$2),
                           );
                         }).toList(),
                       ),
