@@ -618,7 +618,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
       {/* User Info & Logout Footer */}
       <div className="p-3.5 border-t border-slate-200/80 flex items-center justify-between text-xs bg-slate-50/60">
-        <div className="flex items-center gap-2.5 overflow-hidden mr-2">
+        <Link
+          href="/dashboard/profile"
+          onClick={() => setMobileMenuOpen(false)}
+          className="flex items-center gap-2.5 overflow-hidden mr-2 hover:opacity-85 transition-opacity"
+        >
           <div className="w-8 h-8 rounded-full bg-[#2E7D32] text-white font-bold flex items-center justify-center text-xs shrink-0">
             {user?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}
           </div>
@@ -630,7 +634,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               {user?.role || 'TEACHER'}
             </p>
           </div>
-        </div>
+        </Link>
         <button
           type="button"
           onClick={handleLogout}
@@ -694,11 +698,13 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             </button>
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <h1 className="text-sm sm:text-lg font-bold text-slate-900 truncate">
-                {activeNavItem && activeNavItem.href !== '/dashboard'
-                  ? bi(activeNavItem.titleEn || activeNavItem.titleKey, activeNavItem.titleKey)
-                  : locale === 'bn'
-                    ? branding.nameBn || 'স্মার্ট এডুকেশন'
-                    : branding.nameEn || 'Smart Education'}
+                {pathname === '/dashboard/profile'
+                  ? bi('My Profile', 'আমার প্রোফাইল')
+                  : activeNavItem && activeNavItem.href !== '/dashboard'
+                    ? bi(activeNavItem.titleEn || activeNavItem.titleKey, activeNavItem.titleKey)
+                    : locale === 'bn'
+                      ? branding.nameBn || 'স্মার্ট এডুকেশন'
+                      : branding.nameEn || 'Smart Education'}
               </h1>
             </div>
           </div>
@@ -737,14 +743,20 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               <span className="sr-only">{locale === 'en' ? 'বাংলা' : 'English'}</span>
             </button>
             <NotificationBellDropdown />
-            <div className="flex items-center gap-2 p-0.5 sm:pl-1 sm:pr-2.5 sm:py-1 rounded-full border border-slate-200 bg-white shrink-0">
+            <Link
+              href="/dashboard/profile"
+              data-testid="dashboard-profile-link"
+              aria-label={bi('Open profile', 'প্রোফাইল দেখুন')}
+              title={bi('My Profile', 'আমার প্রোফাইল')}
+              className="flex items-center gap-2 p-0.5 sm:pl-1 sm:pr-2.5 sm:py-1 rounded-full border border-slate-200 bg-white hover:bg-[#EDF7EE] hover:border-emerald-300 transition-colors shrink-0"
+            >
               <div className="w-7 h-7 rounded-full bg-[#2E7D32] text-white font-bold flex items-center justify-center text-xs shrink-0">
                 {user?.name?.charAt(0) || user?.email?.charAt(0) || 'U'}
               </div>
               <span className="hidden sm:inline text-xs font-semibold text-slate-800 max-w-[110px] truncate">
                 {user?.name || bi('Admin', 'অ্যাডমিন')}
               </span>
-            </div>
+            </Link>
           </div>
         </header>
 

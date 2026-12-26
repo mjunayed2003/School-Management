@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import DashboardLayout from '../app/(dashboard)/layout';
+import DashboardProfilePage from '../app/(dashboard)/dashboard/profile/page';
 import {
   clearDashboardKpisCache,
   DashboardClientShell,
@@ -100,6 +101,40 @@ describe('Dashboard Default English & Header Bangla Toggle', () => {
     // Header toggle button invites switching to Bangla
     const toggleBtn = screen.getByTestId('dashboard-lang-toggle');
     expect(toggleBtn.textContent).toContain('বাংলা');
+
+    // Top-right user chip navigates to /dashboard/profile
+    const profileLink = screen.getByTestId('dashboard-profile-link');
+    expect(profileLink.getAttribute('href')).toBe('/dashboard/profile');
+  });
+
+  it('renders /dashboard/profile with user identity and security settings link', () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      user: { status: 'ACTIVE', twoFactorEnabled: false },
+    });
+
+    render(
+      <I18nProvider initialLocale="bn">
+        <BrandingProvider>
+          <AuthProvider
+            initialUser={{
+              ...principalUser,
+              email: 'principal@school.edu.bd',
+            }}
+          >
+            <DashboardLayout>
+              <DashboardProfilePage />
+            </DashboardLayout>
+          </AuthProvider>
+        </BrandingProvider>
+      </I18nProvider>,
+    );
+
+    expect(screen.getAllByText('Dr. Mahmudul Hasan').length).toBeGreaterThan(0);
+    expect(screen.getByText('principal@school.edu.bd')).toBeDefined();
+    const securityLinks = screen
+      .getAllByRole('link')
+      .filter((el) => el.getAttribute('href') === '/dashboard/settings/security');
+    expect(securityLinks.length).toBeGreaterThan(0);
   });
 
   it('switches dashboard layout and pages to Bangla on clicking the header button, and back to English on second click', () => {
