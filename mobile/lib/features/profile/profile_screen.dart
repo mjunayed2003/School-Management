@@ -69,7 +69,7 @@ class ProfileScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // Language Selector Card (Bangla / English / Arabic RTL)
+          // Language Selector Card (Bangla / English)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),

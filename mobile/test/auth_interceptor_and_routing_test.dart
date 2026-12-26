@@ -139,6 +139,19 @@ void main() {
       tenantId: 't-1',
     );
 
+    test('NEGATIVE: blocks protected /home route even while initializing (fail-closed)', () {
+      expect(
+        RouteAccessPolicy.evaluateRedirect(
+          location: '/home',
+          tenantInitialized: false,
+          hasTenant: false,
+          authStatus: AuthStatus.initializing,
+          user: null,
+        ),
+        '/select-school',
+      );
+    });
+
     test('NEGATIVE: blocks unauthenticated access to protected routes', () {
       expect(
         RouteAccessPolicy.evaluateRedirect(

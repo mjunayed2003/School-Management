@@ -137,15 +137,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
   late final StreamSubscription<void> _expiredSub;
 
   Future<void> restoreSession() async {
-    final accessToken = await _storage.readAccessToken();
-    if (accessToken == null || accessToken.isEmpty) {
-      if (mounted) {
-        state = const AuthState(status: AuthStatus.unauthenticated);
-      }
-      return;
-    }
-
     try {
+      final accessToken = await _storage.readAccessToken();
+      if (accessToken == null || accessToken.isEmpty) {
+        if (mounted) {
+          state = const AuthState(status: AuthStatus.unauthenticated);
+        }
+        return;
+      }
+
       final res = await _api.getJson('/auth/me');
       final rawUser = res['user'] is Map<String, dynamic>
           ? res['user'] as Map<String, dynamic>

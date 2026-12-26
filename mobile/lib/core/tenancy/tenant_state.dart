@@ -90,14 +90,20 @@ class TenantNotifier extends StateNotifier<TenantState> {
   final SecureTokenStorage _storage;
 
   Future<void> restoreSavedTenant() async {
-    final savedSlug = await _storage.readTenantSlug();
-    if (savedSlug == null || savedSlug.isEmpty) {
-      if (mounted) {
-        state = state.copyWith(isInitialized: true);
+    try {
+      final savedSlug = await _storage.readTenantSlug();
+      if (savedSlug == null || savedSlug.isEmpty) {
+        if (mounted) {
+          state = state.copyWith(isInitialized: true);
+        }
+        return;
       }
-      return;
+      await selectBySlug(savedSlug, silentOnNetworkError: true);
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(isLoading: false, isInitialized: true);
+      }
     }
-    await selectBySlug(savedSlug, silentOnNetworkError: true);
   }
 
   Future<bool> selectBySlug(

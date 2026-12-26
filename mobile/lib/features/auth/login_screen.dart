@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/tenancy/tenant_state.dart';
+import '../../core/theme/brand_theme.dart';
 import 'auth_state.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -105,22 +106,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Institution badge
+                    // Institution badge (flat enterprise #F9FAFB card)
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer.withValues(
-                          alpha: 0.45,
-                        ),
-                        borderRadius: BorderRadius.circular(16),
+                        color: BrandColors.surfaceBand,
+                        border: Border.all(color: BrandColors.borderLight),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Row(
                         children: [
-                          CircleAvatar(
-                            radius: 24,
-                            backgroundColor: theme.colorScheme.primary,
-                            foregroundColor: theme.colorScheme.onPrimary,
-                            child: const Icon(Icons.school_rounded),
+                          SmartEducationLogoBadge(
+                            size: 40,
+                            color: tenant?.primaryColorHex != null
+                                ? tenant!.seedColor
+                                : BrandColors.primaryGreen,
                           ),
                           const SizedBox(width: 14),
                           Expanded(
@@ -132,13 +132,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       s.t('app_name'),
                                   style: theme.textTheme.titleMedium?.copyWith(
                                     fontWeight: FontWeight.bold,
+                                    color: BrandColors.darkInk,
                                   ),
                                 ),
                                 if (tenant != null)
                                   Text(
-                                    '${tenant.slug} • ${tenant.institutionType}',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
+                                    '${tenant.slug}.softdhara.com • ${tenant.institutionType}',
+                                    style: const TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontSize: 11.5,
+                                      color: BrandColors.textMuted,
                                     ),
                                   ),
                               ],

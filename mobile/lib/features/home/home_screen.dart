@@ -5,6 +5,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/socket_service.dart';
 import '../../core/tenancy/tenant_state.dart';
+import '../../core/theme/brand_theme.dart';
 import '../../core/utils/dhaka_time.dart';
 import '../auth/auth_state.dart';
 
@@ -106,38 +107,35 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // Hero Greeting Card
+            // Hero Greeting Banner (flat #020617 dark governance header matching localhost:3000)
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    theme.colorScheme.primary,
-                    theme.colorScheme.primary.withValues(alpha: 0.8),
-                  ],
-                  begin: AlignmentDirectional.topStart,
-                  end: AlignmentDirectional.bottomEnd,
-                ),
-                borderRadius: BorderRadius.circular(20),
+                color: BrandColors.darkInk,
+                border: Border.all(color: BrandColors.darkBorder),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    s.t('welcome_back'),
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onPrimary.withValues(alpha: 0.85),
+                    s.t('welcome_back').toUpperCase(),
+                    style: const TextStyle(
+                      color: BrandColors.darkOverline,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.1,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     user?.fullName ?? 'User',
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      color: theme.colorScheme.onPrimary,
-                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     children: [

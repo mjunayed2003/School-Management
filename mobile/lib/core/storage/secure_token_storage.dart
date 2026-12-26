@@ -42,11 +42,40 @@ class HardwareSecureTokenStorage implements SecureTokenStorage {
   static const _kTenantSlug = 'sc_tenant_slug';
   static const _kLocaleCode = 'sc_locale_code';
 
-  @override
-  Future<String?> readAccessToken() => _storage.read(key: _kAccessToken);
+  Future<String?> _safeRead(String key) async {
+    try {
+      return await _storage.read(key: key);
+    } catch (_) {
+      // Recover cleanly from corrupted Android Keystore/EncryptedSharedPreferences
+      try {
+        await _storage.delete(key: key);
+      } catch (_) {}
+      return null;
+    }
+  }
+
+  Future<void> _safeWrite(String key, String value) async {
+    try {
+      await _storage.write(key: key, value: value);
+    } catch (_) {
+      try {
+        await _storage.deleteAll();
+        await _storage.write(key: key, value: value);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _safeDelete(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } catch (_) {}
+  }
 
   @override
-  Future<String?> readRefreshToken() => _storage.read(key: _kRefreshToken);
+  Future<String?> readAccessToken() => _safeRead(_kAccessToken);
+
+  @override
+  Future<String?> readRefreshToken() => _safeRead(_kRefreshToken);
 
   @override
   Future<void> writeTokens({
@@ -54,38 +83,41 @@ class HardwareSecureTokenStorage implements SecureTokenStorage {
     required String refreshToken,
   }) async {
     await Future.wait([
-      _storage.write(key: _kAccessToken, value: accessToken),
-      _storage.write(key: _kRefreshToken, value: refreshToken),
+      _safeWrite(_kAccessToken, accessToken),
+      _safeWrite(_kRefreshToken, refreshToken),
     ]);
   }
 
   @override
   Future<void> clearTokens() async {
     await Future.wait([
-      _storage.delete(key: _kAccessToken),
-      _storage.delete(key: _kRefreshToken),
+      _safeDelete(_kAccessToken),
+      _safeDelete(_kRefreshToken),
     ]);
   }
 
   @override
-  Future<String?> readTenantSlug() => _storage.read(key: _kTenantSlug);
+  Future<String?> readTenantSlug() => _safeRead(_kTenantSlug);
 
   @override
   Future<void> writeTenantSlug(String slug) =>
-      _storage.write(key: _kTenantSlug, value: slug.trim().toLowerCase());
+      _safeWrite(_kTenantSlug, slug.trim().toLowerCase());
 
   @override
-  Future<void> clearTenantSlug() => _storage.delete(key: _kTenantSlug);
+  Future<void> clearTenantSlug() => _safeDelete(_kTenantSlug);
 
   @override
-  Future<String?> readLocaleCode() => _storage.read(key: _kLocaleCode);
+  Future<String?> readLocaleCode() => _safeRead(_kLocaleCode);
 
   @override
-  Future<void> writeLocaleCode(String code) =>
-      _storage.write(key: _kLocaleCode, value: code);
+  Future<void> writeLocaleCode(String code) => _safeWrite(_kLocaleCode, code);
 
   @override
-  Future<void> clearAll() => _storage.deleteAll();
+  Future<void> clearAll() async {
+    try {
+      await _storage.deleteAll();
+    } catch (_) {}
+  }
 }
 
 /// In-memory implementation strictly for unit/widget tests.

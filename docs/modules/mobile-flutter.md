@@ -6,7 +6,7 @@ The `mobile/` workspace contains the native cross-platform Flutter/Dart mobile a
 
 - **Application ID / Bundle ID:** `com.softdhara.smart_campus_mobile`
 - **Flutter SDK:** `3.50.4` (stable), Dart `3.14.4`
-- **Localization:** First-class **Bangla (`bn_BD`, bundled `NotoSansBengali`)**, **English (`en_US`)**, and **Arabic (`ar_SA`, automatic RTL)**
+- **Localization:** First-class **Bangla (`bn_BD`, bundled `NotoSansBengali`)** and **English (`en_US`)**
 - **Money & Timezone:** Integer minor units (`int` poisha, zero floating-point arithmetic) formatted with South Asian grouping (`৳`) and `Asia/Dhaka` (`UTC+06:00`) display conversion.
 
 ---

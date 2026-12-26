@@ -7,8 +7,8 @@ import '../l10n/app_strings.dart';
 
 /// Enforces the 15-minute inactivity timeout mandated by platform security rules.
 ///
-/// Tracks user touch/pointer interactions AND background/resume timestamps so
-/// unattended devices lock out even while backgrounded.
+/// Optimized for zero scroll jank: only listens to `onPointerDown` (never per-frame
+/// `onPointerMove`) and throttles timer resets to at most once every 15 seconds.
 class InactivityGuard extends ConsumerStatefulWidget {
   const InactivityGuard({super.key, required this.child});
 
@@ -22,12 +22,13 @@ class _InactivityGuardState extends ConsumerState<InactivityGuard>
     with WidgetsBindingObserver {
   Timer? _timer;
   DateTime _lastInteraction = DateTime.now();
+  DateTime _lastTimerReset = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _resetTimer();
+    _scheduleTimer();
   }
 
   @override
@@ -44,17 +45,21 @@ class _InactivityGuardState extends ConsumerState<InactivityGuard>
       if (elapsed >= AppConfig.inactivityTimeout) {
         _triggerTimeoutLogout();
       } else {
-        _resetTimer();
+        _scheduleTimer();
       }
     }
   }
 
   void _recordInteraction() {
-    _lastInteraction = DateTime.now();
-    _resetTimer();
+    final now = DateTime.now();
+    _lastInteraction = now;
+    if (now.difference(_lastTimerReset) >= const Duration(seconds: 15)) {
+      _scheduleTimer(now);
+    }
   }
 
-  void _resetTimer() {
+  void _scheduleTimer([DateTime? now]) {
+    _lastTimerReset = now ?? DateTime.now();
     _timer?.cancel();
     _timer = Timer(AppConfig.inactivityTimeout, _triggerTimeoutLogout);
   }
@@ -71,7 +76,6 @@ class _InactivityGuardState extends ConsumerState<InactivityGuard>
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _recordInteraction(),
-      onPointerMove: (_) => _recordInteraction(),
       child: widget.child,
     );
   }

@@ -4,6 +4,7 @@ import 'core/l10n/app_strings.dart';
 import 'core/router/app_router.dart';
 import 'core/security/inactivity_guard.dart';
 import 'core/tenancy/tenant_state.dart';
+import 'core/theme/brand_theme.dart';
 
 class SmartCampusApp extends ConsumerWidget {
   const SmartCampusApp({super.key});
@@ -13,36 +14,21 @@ class SmartCampusApp extends ConsumerWidget {
     final lang = ref.watch(localeProvider);
     final tenant = ref.watch(tenantProvider).tenant;
     final router = ref.watch(appRouterProvider);
-    final seedColor = tenant?.seedColor ?? const Color(0xFF0F766E);
+    final seedColor = tenant?.primaryColorHex != null
+        ? tenant!.seedColor
+        : BrandColors.primaryGreen;
 
     return InactivityGuard(
       child: MaterialApp.router(
-        title: 'Smart Campus',
+        title: 'Smart Education',
         debugShowCheckedModeBanner: false,
         locale: lang.locale,
         supportedLocales: const [
           Locale('bn', 'BD'),
           Locale('en', 'US'),
-          Locale('ar', 'SA'),
         ],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: seedColor,
-            brightness: Brightness.light,
-          ),
-          fontFamily: 'NotoSansBengali',
-          cardTheme: CardThemeData(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: Colors.grey.withValues(alpha: 0.18),
-              ),
-            ),
-          ),
-        ),
+        theme: BrandTheme.build(seedColor: seedColor),
         routerConfig: router,
       ),
     );

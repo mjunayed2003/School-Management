@@ -30,6 +30,7 @@ class RouteAccessPolicy {
   }
 
   /// Evaluates redirect destination (`null` means permitted).
+  /// Strictly fail-closed: protected routes NEVER render unless authenticated!
   static String? evaluateRedirect({
     required String location,
     required bool tenantInitialized,
@@ -37,8 +38,12 @@ class RouteAccessPolicy {
     required AuthStatus authStatus,
     required AuthUser? user,
   }) {
+    final isPublicAuthPath =
+        location == '/select-school' || location == '/login' || location == '/2fa';
+
+    // Fail-closed during startup: never allow protected routes to flash unauthenticated
     if (!tenantInitialized || authStatus == AuthStatus.initializing) {
-      return null;
+      return isPublicAuthPath ? null : '/select-school';
     }
 
     if (!hasTenant) {
@@ -51,8 +56,6 @@ class RouteAccessPolicy {
     }
 
     final isAuth = authStatus == AuthStatus.authenticated && user != null;
-    final isPublicAuthPath =
-        location == '/login' || location == '/select-school' || location == '/2fa';
 
     if (!isAuth) {
       return isPublicAuthPath ? null : '/login';
@@ -83,7 +86,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.onDispose(refreshNotifier.dispose);
 
   return GoRouter(
-    initialLocation: '/home',
+    initialLocation: '/select-school',
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
       final tenantState = ref.read(tenantProvider);
