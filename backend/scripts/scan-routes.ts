@@ -122,10 +122,12 @@ export function scanAllControllers(): {
                 publicJustification = 'Kubernetes container liveness & readiness health probes';
               } else if (
                 fullPath === '/auth/login' ||
+                fullPath === '/auth/demo-login' ||
                 fullPath === '/auth/logout' ||
                 fullPath === '/auth/2fa/verify' ||
                 fullPath === '/auth/refresh' ||
                 fullPath === '/auth/password-reset/request' ||
+                fullPath === '/auth/password-reset/verify-otp' ||
                 fullPath === '/auth/password-reset/confirm' ||
                 /^\/auth\/invitations\/[^/]+\/accept$/.test(fullPath) ||
                 fullPath === '/auth/invitations/accept' ||

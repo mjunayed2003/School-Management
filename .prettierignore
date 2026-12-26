@@ -7,4 +7,5 @@ pnpm-lock.yaml
 *.min.js
 *.min.css
 .husky/
+mobile/
 

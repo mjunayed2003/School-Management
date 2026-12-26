@@ -114,8 +114,11 @@ export function configureAppSecurity(app: INestApplication, config: ConfigServic
       'Authorization',
       'X-Request-Id',
       'Accept',
+      'Accept-Language',
       'X-Requested-With',
       'X-CSRF-Token',
+      'X-Client-Type',
+      'X-Tenant-Slug',
     ],
     exposedHeaders: [
       'X-Request-Id',

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, NotFoundException, Post } from '@nestjs/common';
 import { IsNotEmpty, IsString } from 'class-validator';
 import { AppService } from './app.service.js';
 
@@ -11,6 +11,12 @@ export class EchoTestDto {
 @Controller()
 export class AppController {
   constructor(@Inject(AppService) private readonly appService: AppService) {}
+
+  private assertNonProduction(): void {
+    if (process.env.NODE_ENV === 'production') {
+      throw new NotFoundException('Resource not found');
+    }
+  }
 
   @Get()
   getRoot(): { name: string; status: string; version: string } {
@@ -28,11 +34,13 @@ export class AppController {
 
   @Post('test/echo')
   echoPayload(@Body() dto: EchoTestDto): { message: string } {
+    this.assertNonProduction();
     return { message: dto.message };
   }
 
   @Get('test/error')
   triggerError(): void {
+    this.assertNonProduction();
     throw new Error('Database query failure: SELECT * FROM sensitive_students_table');
   }
 }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -21,6 +22,7 @@ import {
 import type { Request, Response } from 'express';
 import { TenantAuthGuard } from '../../core/tenancy/tenant-auth.guard.js';
 import type { AuthenticatedPrincipal } from '../../core/tenancy/tenant-context.interface.js';
+import { getDefaultTenantBaseDomain } from '../../core/tenancy/tenant-resolver.service.js';
 import { RateLimit } from '../../core/security/rate-limiter.guard.js';
 import { AUTH_COOKIES, TOKEN_LIFETIMES } from './auth.constants.js';
 import { PLATFORM_COOKIES, PLATFORM_TOKEN_LIFETIMES } from '../platform/platform.constants.js';
@@ -59,6 +61,36 @@ import { TwoFactorService } from './two-factor.service.js';
 
 interface RequestWithAuthUser extends Request {
   user?: AuthenticatedPrincipal & { sessionId: string };
+}
+
+function isValidTenantSlug(slug: string): boolean {
+  return (
+    slug.length >= 1 &&
+    slug.length <= 63 &&
+    /^[a-z0-9-]+$/.test(slug) &&
+    !slug.startsWith('-') &&
+    !slug.endsWith('-')
+  );
+}
+
+function isMobileClient(clientTypeHeader?: string): boolean {
+  return clientTypeHeader?.trim().toLowerCase() === 'mobile';
+}
+
+function resolvePreLoginHost(
+  host: string | undefined,
+  xForwardedHost: string | undefined,
+  tenantSlugHeader: string | undefined,
+  mobileClient: boolean,
+): string | undefined {
+  if (mobileClient && tenantSlugHeader !== undefined && tenantSlugHeader.trim() !== '') {
+    const cleanSlug = tenantSlugHeader.trim().toLowerCase();
+    if (!isValidTenantSlug(cleanSlug)) {
+      throw new BadRequestException('Invalid institution slug format');
+    }
+    return `${cleanSlug}.${getDefaultTenantBaseDomain()}`;
+  }
+  return xForwardedHost || host;
 }
 
 @Controller('auth')
@@ -235,11 +267,14 @@ export class AuthController {
     @Ip() ipAddress: string,
     @Body() body: LoginDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-client-type') clientType?: string,
+    @Headers('x-tenant-slug') tenantSlug?: string,
   ) {
     const validated = loginSchema.parse(body);
-    const effectiveHost = xForwardedHost || host;
+    const mobileClient = isMobileClient(clientType);
+    const effectiveHost = resolvePreLoginHost(host, xForwardedHost, tenantSlug, mobileClient);
     this.logger.log(
-      `[AUTH] Login API request received for host '${effectiveHost || 'unknown'}' from IP ${ipAddress}`,
+      `[AUTH] Login API request received for host '${effectiveHost || 'unknown'}' (${mobileClient ? 'mobile' : 'web'}) from IP ${ipAddress}`,
     );
     const result = await this.authService.login(effectiveHost, validated, ipAddress, userAgent);
 
@@ -263,7 +298,21 @@ export class AuthController {
       };
     }
 
-    // Case 3: Regular login with full tokens -> set secure httpOnly cookies.
+    // Case 3a: Native mobile client -> return Bearer tokens in JSON (never set browser cookies)
+    if (mobileClient && result.tokens) {
+      return {
+        success: true,
+        user: result.user,
+        tokens: {
+          accessToken: result.tokens.accessToken,
+          refreshToken: result.tokens.refreshToken,
+          tokenType: 'Bearer',
+          expiresIn: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS,
+        },
+      };
+    }
+
+    // Case 3b: Web browser client -> set secure httpOnly cookies (never leak tokens in JSON body)
     if (result.tokens) {
       this.applySessionCookies(
         res,
@@ -289,13 +338,29 @@ export class AuthController {
     @Ip() ipAddress: string,
     @Body() body: DemoLoginDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-client-type') clientType?: string,
+    @Headers('x-tenant-slug') tenantSlug?: string,
   ) {
     const validated = demoLoginSchema.parse(body);
-    const effectiveHost = xForwardedHost || host;
+    const mobileClient = isMobileClient(clientType);
+    const effectiveHost = resolvePreLoginHost(host, xForwardedHost, tenantSlug, mobileClient);
     this.logger.log(
       `[AUTH] Demo login API request received for host '${effectiveHost || 'unknown'}' role '${validated.role}' from IP ${ipAddress}`,
     );
     const result = await this.authService.demoLogin(effectiveHost, validated, ipAddress, userAgent);
+
+    if (mobileClient && result.tokens) {
+      return {
+        success: true,
+        user: result.user,
+        tokens: {
+          accessToken: result.tokens.accessToken,
+          refreshToken: result.tokens.refreshToken,
+          tokenType: 'Bearer',
+          expiresIn: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS,
+        },
+      };
+    }
 
     if (result.tokens) {
       this.clearPlatformCookies(res);
@@ -325,14 +390,30 @@ export class AuthController {
     @Ip() ipAddress: string,
     @Body() body: VerifyTwoFactorDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-client-type') clientType?: string,
   ) {
     const validated = verifyTwoFactorSchema.parse(body);
+    const mobileClient = isMobileClient(clientType);
     const result = await this.authService.verifyTwoFactorLogin(
       validated.twoFactorToken,
       validated.code,
       ipAddress,
       userAgent,
     );
+
+    if (mobileClient && result.tokens) {
+      return {
+        success: true,
+        message: 'Two-factor authentication verified successfully',
+        user: result.user,
+        tokens: {
+          accessToken: result.tokens.accessToken,
+          refreshToken: result.tokens.refreshToken,
+          tokenType: 'Bearer',
+          expiresIn: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS,
+        },
+      };
+    }
 
     if (result.tokens) {
       this.applySessionCookies(
@@ -381,6 +462,7 @@ export class AuthController {
     @Ip() ipAddress: string,
     @Body() body: ConfirmTwoFactorDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-client-type') clientType?: string,
   ) {
     const user = req.user!;
     if (user.isImpersonating) {
@@ -389,6 +471,7 @@ export class AuthController {
       );
     }
     const validated = confirmTwoFactorSchema.parse(body);
+    const mobileClient = isMobileClient(clientType);
 
     const result = await this.authService.confirmTwoFactorEnrollment(
       user.tenantId,
@@ -398,6 +481,20 @@ export class AuthController {
       ipAddress,
       userAgent,
     );
+
+    if (mobileClient && result.tokens) {
+      return {
+        success: true,
+        message: result.message,
+        user: result.user,
+        tokens: {
+          accessToken: result.tokens.accessToken,
+          refreshToken: result.tokens.refreshToken,
+          tokenType: 'Bearer',
+          expiresIn: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS,
+        },
+      };
+    }
 
     if (result.tokens) {
       this.applySessionCookies(
@@ -595,7 +692,9 @@ export class AuthController {
     @Ip() ipAddress: string,
     @Body() body: RefreshTokenDto,
     @Res({ passthrough: true }) res: Response,
+    @Headers('x-client-type') clientType?: string,
   ) {
+    const mobileClient = isMobileClient(clientType);
     const cookies = req.cookies as Record<string, string> | undefined;
     const token =
       cookies?.[PLATFORM_COOKIES.REFRESH_TOKEN] ??
@@ -603,6 +702,19 @@ export class AuthController {
       cookies?.['refreshToken'] ??
       body?.refreshToken;
     const rotated = await this.authService.rotateRefreshToken(token, ipAddress, userAgent);
+
+    if (mobileClient) {
+      return {
+        success: true,
+        message: 'Tokens rotated successfully',
+        tokens: {
+          accessToken: rotated.accessToken,
+          refreshToken: rotated.refreshToken,
+          tokenType: 'Bearer',
+          expiresIn: TOKEN_LIFETIMES.ACCESS_TOKEN_SECONDS,
+        },
+      };
+    }
 
     this.applySessionCookies(res, rotated.accessToken, rotated.refreshToken, rotated.role);
 
@@ -785,9 +897,16 @@ export class AuthController {
     @Headers('x-forwarded-host') xForwardedHost: string | undefined,
     @Body() body: RequestPasswordResetDto,
     @Ip() ipAddress: string,
+    @Headers('x-client-type') clientType?: string,
+    @Headers('x-tenant-slug') tenantSlug?: string,
   ) {
     const validated = requestPasswordResetSchema.parse(body);
-    const effectiveHost = xForwardedHost || host;
+    const effectiveHost = resolvePreLoginHost(
+      host,
+      xForwardedHost,
+      tenantSlug,
+      isMobileClient(clientType),
+    );
     return this.authService.requestPasswordReset(effectiveHost, validated, ipAddress);
   }
 
@@ -799,9 +918,16 @@ export class AuthController {
     @Headers('x-forwarded-host') xForwardedHost: string | undefined,
     @Body() body: VerifyPasswordResetOtpDto,
     @Ip() ipAddress: string,
+    @Headers('x-client-type') clientType?: string,
+    @Headers('x-tenant-slug') tenantSlug?: string,
   ) {
     const validated = verifyPasswordResetOtpSchema.parse(body);
-    const effectiveHost = xForwardedHost || host;
+    const effectiveHost = resolvePreLoginHost(
+      host,
+      xForwardedHost,
+      tenantSlug,
+      isMobileClient(clientType),
+    );
     return this.authService.verifyPasswordResetOtp(effectiveHost, validated, ipAddress);
   }
 
@@ -814,9 +940,16 @@ export class AuthController {
     @Body() body: ResetPasswordDto,
     @Ip() ipAddress: string,
     @Headers('user-agent') userAgent: string | undefined,
+    @Headers('x-client-type') clientType?: string,
+    @Headers('x-tenant-slug') tenantSlug?: string,
   ) {
     const validated = resetPasswordSchema.parse(body);
-    const effectiveHost = xForwardedHost || host;
+    const effectiveHost = resolvePreLoginHost(
+      host,
+      xForwardedHost,
+      tenantSlug,
+      isMobileClient(clientType),
+    );
     return this.authService.resetPassword(validated, ipAddress, userAgent, effectiveHost);
   }
 
