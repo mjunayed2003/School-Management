@@ -1,5 +1,6 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import { RequestMethod } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { ConfigService } from './core/config/config.service.js';
@@ -50,6 +51,8 @@ async function bootstrap(): Promise<void> {
   app.use('/api/v1/assets', uploadJsonParser15mb);
   app.use('/api/v1/visitors', uploadJsonParser15mb);
   app.use('/api/v1/notifications/wallet/topup-requests', uploadJsonParser15mb);
+  // ZKTeco ADMS / iClock hardware sends plain-text tab-separated ATTLOG and command ACKs
+  app.use('/iclock', express.text({ type: () => true, limit: '1mb' }));
   const captureRawBody = (req: express.Request, _res: express.Response, buf: Buffer): void => {
     if (buf && buf.length > 0) {
       (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
@@ -68,7 +71,14 @@ async function bootstrap(): Promise<void> {
     res.status(204).end(),
   );
   httpAdapter.get('/', (_req: express.Request, res: express.Response) => res.redirect('/api/v1'));
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api/v1', {
+    exclude: [
+      { path: 'iclock/cdata', method: RequestMethod.ALL },
+      { path: 'iclock/getrequest', method: RequestMethod.ALL },
+      { path: 'iclock/devicecmd', method: RequestMethod.ALL },
+      { path: 'iclock/ping', method: RequestMethod.ALL },
+    ],
+  });
 
   // 6. Handle background socket disconnects gracefully without unhandled crashes
   process.on('uncaughtException', (err: Error) => {

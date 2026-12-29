@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { MARKETING_CONFIG } from '../config';
 import { useMarketingLanguage } from '../context/language-context';
 import { WhatsAppFloatingButton } from './whatsapp-floating-button';
@@ -55,10 +56,8 @@ export function MarketingFooter() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-10">
           {/* Brand Summary */}
           <div className="lg:col-span-2 space-y-3">
-            <Link href="/" className="inline-flex items-center gap-2.5 text-slate-950">
-              <div className="w-7 h-7 rounded bg-[#1B5E20] text-white flex items-center justify-center font-bold text-xs">
-                SE
-              </div>
+            <Link href="/" className="inline-flex items-center gap-3 text-slate-950">
+              <BrandLogo alt={t.brandName} className="w-12 h-12" testId="marketing-footer-logo" />
               <span className="font-bold text-base tracking-tight">{t.brandName}</span>
             </Link>
             <p className="text-xs sm:text-[13px] leading-relaxed text-slate-500 max-w-sm">

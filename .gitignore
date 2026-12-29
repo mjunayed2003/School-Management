@@ -56,6 +56,9 @@ desktop.ini
 # Temporary files and scratch pads
 tmp/
 temp/
+queue-data/
+bridge-agent/queue-data/
+bridge-agent/devices.json
 uploads/
 backend/uploads/
 /storage/

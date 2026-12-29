@@ -191,6 +191,7 @@ model Tenant {
   deviceCardEnrollments         DeviceCardEnrollment[]
   deviceAttendanceEvents        DeviceAttendanceEvent[]
   deviceEventAnomalies          DeviceEventAnomaly[]
+  deviceCommands                DeviceCommand[]
   salaryStructures              SalaryStructure[]
   salaryAssignments             EmployeeSalaryAssignment[]
   employeeLoans                 EmployeeLoan[]
@@ -5275,6 +5276,21 @@ enum DeviceAnomalyStatus {
   RESOLVED
 }
 
+enum DeviceCommandStatus {
+  PENDING
+  SENT
+  EXECUTED
+  FAILED
+  CANCELLED
+}
+
+enum DeviceCommandType {
+  UPSERT_USER
+  DELETE_USER
+  SYNC_TIME
+  REBOOT
+}
+
 // 168. Tenant-Owned Table: Hardware Devices Registry
 model Device {
   id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -5300,8 +5316,10 @@ model Device {
   personMappings   DevicePersonMapping[]
   attendanceEvents DeviceAttendanceEvent[]
   anomalies        DeviceEventAnomaly[]
+  commands         DeviceCommand[]
 
   @@unique([tenantId, id])
+  @@unique([tenantId, serialNumber])
   @@index([tenantId, status])
   @@map("devices")
 }
@@ -5424,6 +5442,33 @@ model DeviceEventAnomaly {
   @@index([tenantId, status, createdAt])
   @@index([tenantId, personId])
   @@map("device_event_anomalies")
+}
+
+// 174. Tenant-Owned Table: ZKTeco ADMS / Device Outbound Command Queue
+model DeviceCommand {
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String              @map("tenant_id") @db.Uuid
+  deviceId         String              @map("device_id") @db.Uuid
+  commandNumber    Int                 @default(autoincrement()) @map("command_number")
+  commandType      DeviceCommandType   @map("command_type")
+  payloadText      String              @map("payload_text") @db.Text
+  targetPersonId   String?             @map("target_person_id") @db.VarChar(100)
+  status           DeviceCommandStatus @default(PENDING)
+  deviceReturnCode Int?                @map("device_return_code")
+  attempts         Int                 @default(0)
+  sentAt           DateTime?           @map("sent_at") @db.Timestamptz(6)
+  executedAt       DateTime?           @map("executed_at") @db.Timestamptz(6)
+  createdById      String?             @map("created_by_id") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device Device @relation(fields: [tenantId, deviceId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, deviceId, commandNumber])
+  @@index([tenantId, deviceId, status, createdAt])
+  @@map("device_commands")
 }
 
 // ============================================================================

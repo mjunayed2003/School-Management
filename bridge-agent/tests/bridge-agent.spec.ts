@@ -20,6 +20,7 @@ import {
   ZK_CMD_PREPARE_DATA,
   buildZkTcpPacket,
   buildBridgeCliConfig,
+  buildBridgeCliConfigs,
   encodeZkTimestamp,
   parseZkPacket,
   type RawDeviceEvent,
@@ -408,5 +409,48 @@ describe('Bridge Agent Tests', () => {
         ENDPOINT_URL: 'http://api.smartcampus.edu.bd/api/v1/devices/events',
       }),
     ).toThrow(/Insecure endpointUrl/i);
+  });
+
+  it('supports multi-device Raspberry Pi hub configuration with isolated per-device queues and duplicate rejection', () => {
+    const dev1Id = '33333333-3333-4333-8333-333333333331';
+    const dev2Id = '33333333-3333-4333-8333-333333333332';
+    const secret = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+    const configs = buildBridgeCliConfigs({
+      TENANT_ID: '11111111-1111-4111-8111-111111111111',
+      ENDPOINT_URL: 'https://school-a.softdhara.com/api/v1/devices/events',
+      ENCRYPTION_PASSPHRASE: 'strong-passphrase-at-least-16-chars',
+      QUEUE_DIR: TEST_DIR,
+      BRIDGE_DEVICES_JSON: JSON.stringify([
+        { deviceId: dev1Id, deviceSecret: secret, ip: '192.168.0.201', port: 4370 },
+        {
+          deviceId: dev2Id,
+          deviceSecret: secret,
+          ip: '192.168.0.202',
+          port: 4370,
+          inOutMode: 'FIXED_IN',
+        },
+      ]),
+    });
+
+    expect(configs).toHaveLength(2);
+    expect(configs[0]!.zkteco?.ip).toBe('192.168.0.201');
+    expect(configs[1]!.zkteco?.ip).toBe('192.168.0.202');
+    expect(configs[1]!.zkteco?.inOutMode).toBe('FIXED_IN');
+    expect(configs[0]!.agentConfig.queueDir).not.toBe(configs[1]!.agentConfig.queueDir);
+    expect(configs[0]!.agentConfig.queueDir).toContain(dev1Id);
+
+    // Negative: duplicate deviceId rejected
+    expect(() =>
+      buildBridgeCliConfigs({
+        TENANT_ID: '11111111-1111-4111-8111-111111111111',
+        ENDPOINT_URL: 'https://school-a.softdhara.com/api/v1/devices/events',
+        ENCRYPTION_PASSPHRASE: 'strong-passphrase-at-least-16-chars',
+        BRIDGE_DEVICES_JSON: JSON.stringify([
+          { deviceId: dev1Id, deviceSecret: secret, ip: '192.168.0.201' },
+          { deviceId: dev1Id, deviceSecret: secret, ip: '192.168.0.202' },
+        ]),
+      }),
+    ).toThrow(/Duplicate deviceId/i);
   });
 });

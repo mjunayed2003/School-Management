@@ -34,6 +34,7 @@ import {
   XIcon,
 } from '@/components/ui/icons';
 import { RealtimeNotificationsProvider } from '@/lib/notifications/realtime-notifications-context';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { registerServiceWorker, clearClientCachesAndStorage } from '@/lib/pwa/pwa-utils';
 
 type NavIconComponent = React.ComponentType<{ className?: string }>;
@@ -340,10 +341,14 @@ function PortalNavigationInner({ children }: { children: React.ReactNode }) {
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white text-slate-700">
       {/* Brand Header */}
-      <div className="h-16 flex items-center px-5 border-b border-slate-200/80 space-x-3 rtl:space-x-reverse">
-        <div className="w-9 h-9 rounded-none bg-[#2E7D32] flex items-center justify-center font-bold text-white shadow-xs flex-shrink-0 text-sm">
-          {branding.shortName.charAt(0) || 'S'}
-        </div>
+      <div className="h-16 flex items-center px-4 border-b border-slate-200/80 space-x-3 rtl:space-x-reverse">
+        <BrandLogo
+          src={branding.logoUrl}
+          alt={branding.nameBn || branding.shortName || 'স্মার্ট এডুকেশন'}
+          fallbackText={branding.shortName.charAt(0) || 'S'}
+          className="w-12 h-12"
+          testId="portal-brand-logo"
+        />
         <div className="overflow-hidden">
           <span className="font-bold text-sm block leading-tight text-slate-900 truncate">
             {branding.nameBn || branding.shortName || 'স্মার্ট এডুকেশন'}

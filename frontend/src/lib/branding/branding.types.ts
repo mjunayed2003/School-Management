@@ -29,6 +29,7 @@ export const DEFAULT_BRANDING: TenantBranding = {
   nameEn: 'Smart Education',
   nameBn: 'স্মার্ট এডুকেশন',
   logoUrl: '/images/default-logo.svg',
+  faviconUrl: '/favicon.ico',
   colors: {
     primary: '#2E7D32', // PeopleDesk Green
     primaryHover: '#256628', // PeopleDesk Green Hover

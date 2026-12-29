@@ -143,7 +143,7 @@ export class DevicePersonMappingService {
     tenantId: string,
     mappingId: string,
     principal: AuthenticatedPrincipal,
-  ): Promise<void> {
+  ): Promise<{ personId: string }> {
     return this.tenantDb.run(tenantId, async (tx) => {
       const mapping = await tx.devicePersonMapping.findFirst({
         where: { tenantId, id: mappingId },
@@ -170,6 +170,8 @@ export class DevicePersonMappingService {
           targetId: mapping.studentId || mapping.teacherId,
         },
       });
+
+      return { personId: mapping.personId };
     });
   }
 

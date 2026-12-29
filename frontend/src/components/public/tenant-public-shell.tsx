@@ -161,7 +161,7 @@ export function TenantPublicShell({ children, site }: TenantPublicShellProps) {
               <img
                 src={resolvedLogoUrl}
                 alt={institutionName}
-                className={`w-9 h-9 ${emblemRadiusClass} object-contain bg-white border border-slate-200 p-0.5 shrink-0`}
+                className={`w-12 h-12 ${emblemRadiusClass} object-contain shrink-0`}
               />
             ) : (
               <div
@@ -317,7 +317,7 @@ export function TenantPublicShell({ children, site }: TenantPublicShellProps) {
                   src={resolvedLogoUrl}
                   alt={institutionName}
                   data-testid="footer-institution-logo"
-                  className={`w-8 h-8 ${emblemRadiusClass} object-contain bg-white border border-slate-200 p-0.5 shrink-0`}
+                  className={`w-11 h-11 ${emblemRadiusClass} object-contain shrink-0`}
                 />
               ) : (
                 <div

@@ -25,7 +25,7 @@ import {
 
 export default function DevicesDashboardPage() {
   const { bi } = useDashboardI18n();
-  const { hasAnyPermission } = useAuth();
+  const { user, hasAnyPermission } = useAuth();
   const canViewDevices = hasAnyPermission([
     'device.read',
     'device.manage',
@@ -51,6 +51,8 @@ export default function DevicesDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [newDeviceSecret, setNewDeviceSecret] = useState<string | null>(null);
+  const [newSecretDeviceId, setNewSecretDeviceId] = useState<string | null>(null);
+  const [secretCopied, setSecretCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const [busyDeviceId, setBusyDeviceId] = useState<string | null>(null);
@@ -178,13 +180,18 @@ export default function DevicesDashboardPage() {
   }) => {
     setSubmitting(true);
     setNewDeviceSecret(null);
+    setNewSecretDeviceId(null);
     try {
-      const res = await apiClient.post<{ plainSecret?: string; secret?: string }>(
-        '/api/v1/devices',
-        payload,
-      );
+      const res = await apiClient.post<{
+        plainSecret?: string;
+        secret?: string;
+        device?: { id?: string };
+      }>('/api/v1/devices', payload);
       const secret = res?.plainSecret || res?.secret || null;
-      if (secret) setNewDeviceSecret(secret);
+      if (secret) {
+        setNewDeviceSecret(secret);
+        setNewSecretDeviceId(res?.device?.id ?? null);
+      }
       showMessage(
         'success',
         bi('Attendance device registered successfully.', 'ডিভাইস সফলভাবে নিবন্ধিত হয়েছে।'),
@@ -205,12 +212,16 @@ export default function DevicesDashboardPage() {
   const handleRotateSecret = async (deviceId: string) => {
     setBusyDeviceId(deviceId);
     setNewDeviceSecret(null);
+    setNewSecretDeviceId(null);
     try {
       const res = await apiClient.post<{ secret?: string }>(
         `/api/v1/devices/${deviceId}/rotate-secret`,
         { reason: 'Manual secret rotation from dashboard' },
       );
-      if (res?.secret) setNewDeviceSecret(res.secret);
+      if (res?.secret) {
+        setNewDeviceSecret(res.secret);
+        setNewSecretDeviceId(deviceId);
+      }
       showMessage(
         'success',
         bi('Device HMAC secret rotated successfully.', 'ডিভাইস HMAC সিক্রেট পরিবর্তন হয়েছে।'),
@@ -234,6 +245,34 @@ export default function DevicesDashboardPage() {
       await loadData();
     } catch (err) {
       showMessage('error', errMsg(err, bi('Failed to revoke device.', 'ডিভাইস বাতিল ব্যর্থ হয়েছে।')));
+    } finally {
+      setBusyDeviceId(null);
+    }
+  };
+
+  const handleSyncMappingsToDevice = async (deviceId: string) => {
+    setBusyDeviceId(deviceId);
+    try {
+      const res = await apiClient.post<{ queuedCount?: number }>(
+        `/api/v1/devices/${deviceId}/commands/sync-all-mappings`,
+        {},
+      );
+      const count = res?.queuedCount ?? 0;
+      showMessage(
+        'success',
+        bi(
+          `Queued ${count} user sync command(s) for ADMS delivery.`,
+          `${count}টি ইউজার সিঙ্ক কমান্ড ADMS ডিভাইসের জন্য কিউ করা হয়েছে।`,
+        ),
+      );
+    } catch (err) {
+      showMessage(
+        'error',
+        errMsg(
+          err,
+          bi('Failed to queue ADMS sync commands.', 'ADMS সিঙ্ক কমান্ড পাঠাতে ব্যর্থ হয়েছে।'),
+        ),
+      );
     } finally {
       setBusyDeviceId(null);
     }
@@ -463,9 +502,31 @@ export default function DevicesDashboardPage() {
                 <XIcon className="w-3.5 h-3.5" />
               </button>
             </div>
-            <code className="block p-2.5 rounded-none bg-white border border-amber-200 font-mono break-all select-all">
-              {newDeviceSecret}
-            </code>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 block p-2.5 rounded-none bg-white border border-amber-200 font-mono break-all select-all">
+                {newDeviceSecret}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                    void navigator.clipboard.writeText(newDeviceSecret);
+                    setSecretCopied(true);
+                    window.setTimeout(() => setSecretCopied(false), 1800);
+                  }
+                }}
+                className="px-3 py-2 rounded-none bg-amber-700 hover:bg-amber-800 text-white text-xs font-semibold shrink-0 cursor-pointer"
+              >
+                {secretCopied ? bi('Copied', 'কপি হয়েছে') : bi('Copy Secret', 'সিক্রেট কপি')}
+              </button>
+            </div>
+            {newSecretDeviceId && (
+              <div className="text-[11px] font-mono text-amber-900/90">
+                DEVICE_ID={newSecretDeviceId}
+                {(user?.tenantId || devices[0]?.tenantId) &&
+                  ` | TENANT_ID=${user?.tenantId || devices[0]?.tenantId}`}
+              </div>
+            )}
           </div>
         )}
 
@@ -497,6 +558,7 @@ export default function DevicesDashboardPage() {
         {/* Active Tab Content */}
         {activeTab === 'terminals' && (
           <DevicesTerminalsTab
+            tenantId={user?.tenantId || devices[0]?.tenantId || ''}
             devices={devices}
             loading={loading}
             submitting={submitting}
@@ -509,6 +571,7 @@ export default function DevicesDashboardPage() {
             onRegisterDevice={handleRegisterDevice}
             onRotateSecret={handleRotateSecret}
             onRevokeDevice={handleRevokeDevice}
+            onSyncMappingsToDevice={handleSyncMappingsToDevice}
             bi={bi}
           />
         )}

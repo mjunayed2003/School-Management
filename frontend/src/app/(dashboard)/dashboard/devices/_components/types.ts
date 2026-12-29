@@ -5,6 +5,7 @@ export type DeviceTypeValue =
 
 export interface AttendanceDevice {
   id: string;
+  tenantId?: string;
   name: string;
   deviceType?: DeviceTypeValue | string;
   serialNumber?: string | null;

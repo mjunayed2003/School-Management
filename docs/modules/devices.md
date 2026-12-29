@@ -154,22 +154,71 @@ The `/bridge-agent` package is a standalone Node.js service installed on a local
 - `FakeDeviceDriver`: Deterministic in-memory driver for unit testing and offline simulation.
 - `ZKTecoDeviceAdapter`: Pure TCP/IP driver adapter for ZKTeco standalone hardware (K40, MB20, IN01, uFace, SpeedFace) over port 4370. Implements framed ZK TCP binary packets (`CMD_CONNECT`, `CMD_AUTH`, `CMD_ATTLOG_RRQ`, `CMD_PREPARE_DATA`, `CMD_DATA`, `CMD_FREE_DATA`, `CMD_EXIT`), 16-bit checksum verification, 40-byte attendance log decoding with `Asia/Dhaka` (UTC+6) local-to-UTC timestamp conversion, and poll deduplication.
 
-### 3.2.1 Running the Bridge Agent CLI
+### 3.2.1 Running the Bridge Agent CLI (Single & Multi-Device Raspberry Pi Hub)
 
-Build and start the bridge agent with required environment variables:
+Build and start the bridge agent with required environment variables (single terminal):
 
 ```bash
 pnpm --filter @smart-campus/bridge-agent build
 TENANT_ID="<tenant-uuid>" \
 DEVICE_ID="<device-uuid>" \
 DEVICE_SECRET="<64-hex-secret-from-dashboard>" \
-ENDPOINT_URL="https://<your-api-domain>/api/v1/devices/events" \
+ENDPOINT_URL="https://<your-school>.softdhara.com/api/v1/devices/events" \
 ENCRYPTION_PASSPHRASE="<min-16-char-local-passphrase>" \
 DRIVER_TYPE="zkteco" \
-ZKTECO_IP="192.168.10.201" \
+ZKTECO_IP="192.168.0.201" \
 ZKTECO_PORT="4370" \
 pnpm --filter @smart-campus/bridge-agent start
 ```
+
+For a single Raspberry Pi / Orange Pi / Mini-PC managing **multiple Non-ADMS K40 terminals** (up to 50) on the same school LAN, supply `BRIDGE_CONFIG_FILE` (or `BRIDGE_DEVICES_JSON`). Each terminal receives an isolated encrypted queue subfolder under `QUEUE_DIR/<deviceId>`:
+
+```json
+{
+  "tenantId": "<tenant-uuid>",
+  "endpointUrl": "https://<your-school>.softdhara.com/api/v1/devices/events",
+  "encryptionPassphrase": "<min-16-char-local-passphrase>",
+  "queueDir": "/var/lib/smartcampus-bridge/queue",
+  "devices": [
+    {
+      "deviceId": "<dev-1-uuid>",
+      "deviceSecret": "<secret-1>",
+      "ip": "192.168.0.201",
+      "port": 4370
+    },
+    {
+      "deviceId": "<dev-2-uuid>",
+      "deviceSecret": "<secret-2>",
+      "ip": "192.168.0.202",
+      "port": 4370
+    }
+  ]
+}
+```
+
+```bash
+BRIDGE_CONFIG_FILE="/etc/smartcampus-bridge/devices.json" pnpm --filter @smart-campus/bridge-agent start
+```
+
+---
+
+## 4. Zero-PC ZKTeco ADMS / iClock Cloud Push (`backend/src/modules/devices/adms.controller.ts`)
+
+For ZKTeco terminals with built-in **ADMS / Cloud Server Push** (e.g., MB20-VL, MB10-VL, SenseFace 2A/3A, SpeedFace-V3L/V5L), no local PC or Raspberry Pi is required.
+
+### 4.1 Endpoints (Root `/iclock/*`, excluded from `/api/v1`)
+
+- `GET /iclock/cdata?SN=<serial>&options=all` — Terminal handshake. Returns `TransFlag=1000000000` (ATTLOG only; disables fingerprint/face template uploads), `TimeZone=6` (`Asia/Dhaka`), and `Realtime=1`.
+- `POST /iclock/cdata?SN=<serial>&table=ATTLOG` — Parses tab-separated local timestamps (`Asia/Dhaka` → UTC), caps at 500 records/push, and routes through `DeviceIngestService` (rate limiting, idempotency, anomaly detection, attendance recording).
+- `GET /iclock/getrequest?SN=<serial>` — Delivers up to 10 pending `DeviceCommand` entries (`C:<commandNumber>:<payload>`) and marks them `SENT`.
+- `POST /iclock/devicecmd?SN=<serial>` — Records terminal execution acknowledgements (`EXECUTED` / `FAILED`).
+
+### 4.2 Security & Multi-Tenant Isolation
+
+- **Subdomain-Scoped Tenant Resolution:** Every `/iclock/*` request resolves its tenant strictly from the validated `Host` subdomain (`<tenant-slug>.softdhara.com`) via `TenantResolverService`.
+- **RLS-Scoped Serial Number Verification:** The `SN` query parameter is validated against `/^[A-Za-z0-9_-]{3,100}$/` and matched inside `TenantDbService.run(tenantId, ...)` against `devices` (`status = 'ACTIVE'`). Cross-tenant, revoked, or unknown serial numbers receive a generic `401 Unauthorized`.
+- **Biometric Isolation:** Biometric ADMS tables (`BIODATA`, `FP`, `FINGERTMP`, `FACE`, `FACETMP`, `USERPIC`, `BIOPHOTO`, `ATTPHOTO`) and payloads containing template markers (`TMP=`, `BIODATA`, `MINUTIAE`) are rejected with `400 Bad Request`.
+- **ADMS Command Queue (`device_commands`):** Tenant-owned table with `ENABLE/FORCE ROW LEVEL SECURITY`, composite FK `(tenant_id, device_id)`, sanitized user display names (stripping `\r`, `\n`, `\t`, control characters to prevent command injection), and audit logging in the same transaction. Deleting a PIN mapping (`DELETE /api/v1/devices/mappings/:id`) automatically enqueues `DATA DELETE USERINFO PIN=<pin>` to all active ADMS terminals in the tenant.
 
 ### 3.3 Encrypted Local Queue & Tamper Detection
 

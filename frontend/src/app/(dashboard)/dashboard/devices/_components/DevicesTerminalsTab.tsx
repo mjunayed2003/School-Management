@@ -5,6 +5,7 @@ import { Can } from '@/components/auth/can';
 import { formatDateTimeDhaka, type AttendanceDevice, type DeviceTypeValue } from './types';
 
 interface DevicesTerminalsTabProps {
+  tenantId?: string;
   devices: AttendanceDevice[];
   loading: boolean;
   submitting: boolean;
@@ -23,6 +24,7 @@ interface DevicesTerminalsTabProps {
   }) => Promise<boolean>;
   onRotateSecret: (deviceId: string) => Promise<void>;
   onRevokeDevice: (deviceId: string, reason: string) => Promise<void>;
+  onSyncMappingsToDevice: (deviceId: string) => Promise<void>;
   bi: (en: string, bn: string) => string;
 }
 
@@ -30,6 +32,7 @@ const INPUT_CLASS =
   'w-full px-3 py-2 rounded-none border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-[#2E7D32]';
 
 export function DevicesTerminalsTab({
+  tenantId,
   devices,
   loading,
   submitting,
@@ -42,6 +45,7 @@ export function DevicesTerminalsTab({
   onRegisterDevice,
   onRotateSecret,
   onRevokeDevice,
+  onSyncMappingsToDevice,
   bi,
 }: DevicesTerminalsTabProps) {
   const [name, setName] = useState('');
@@ -49,9 +53,23 @@ export function DevicesTerminalsTab({
   const [location, setLocation] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
   const [ipAddress, setIpAddress] = useState('');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokeReason, setRevokeReason] = useState('Terminal decommissioned / replaced');
+
+  const resolvedTenantId = tenantId || devices[0]?.tenantId || '';
+  const admsDomain =
+    typeof window !== 'undefined' ? window.location.hostname : '<your-school>.softdhara.com';
+
+  const handleCopy = (key: string, value: string) => {
+    if (!value || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(value);
+    setCopiedKey(key);
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1800);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,6 +183,56 @@ export function DevicesTerminalsTab({
         </form>
       </Can>
 
+      {/* ADMS & Bridge Connection Info */}
+      <div className="bg-[#EDF7EE] p-4 rounded-none border border-[#2E7D32]/30 text-xs text-slate-800 space-y-2">
+        <div className="font-bold text-[#2E7D32]">
+          {bi(
+            'Cloud ADMS (Zero-PC) & Bridge Agent Connection Info',
+            'ক্লাউড ADMS (পিসি ছাড়া) ও ব্রিজ এজেন্ট সংযোগ তথ্য',
+          )}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="bg-white p-2.5 rounded-none border border-slate-200 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[10px] font-semibold text-slate-500 uppercase">
+                {bi('ADMS Server Domain (Comm. → Cloud Server)', 'ADMS সার্ভার ডোমেইন')}
+              </div>
+              <div className="font-mono text-xs text-slate-900 truncate">{admsDomain}</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCopy('adms-domain', admsDomain)}
+              className="px-2 py-1 rounded-none border border-slate-300 bg-slate-50 hover:bg-slate-100 text-[10px] font-semibold text-slate-700 shrink-0 cursor-pointer"
+            >
+              {copiedKey === 'adms-domain' ? bi('Copied', 'কপি হয়েছে') : bi('Copy', 'কপি')}
+            </button>
+          </div>
+          {resolvedTenantId && (
+            <div className="bg-white p-2.5 rounded-none border border-slate-200 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold text-slate-500 uppercase">
+                  {bi('Tenant ID (for Bridge Agent / Pi)', 'টেন্যান্ট আইডি (ব্রিজ এজেন্ট / Pi)')}
+                </div>
+                <div className="font-mono text-xs text-slate-900 truncate">{resolvedTenantId}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCopy('tenant-id', resolvedTenantId)}
+                className="px-2 py-1 rounded-none border border-slate-300 bg-slate-50 hover:bg-slate-100 text-[10px] font-semibold text-slate-700 shrink-0 cursor-pointer"
+              >
+                {copiedKey === 'tenant-id' ? bi('Copied', 'কপি হয়েছে') : bi('Copy', 'কপি')}
+              </button>
+            </div>
+          )}
+        </div>
+        <p className="text-[11px] text-slate-600">
+          {bi(
+            'For ADMS terminals (e.g. MB20-VL, SenseFace, SpeedFace): enter the device Serial Number above and point Cloud Server Setting to the ADMS Server Domain. For Non-ADMS terminals (e.g. K40): copy Tenant ID, Device ID, and HMAC Secret into your local/Pi bridge-agent.',
+            'ADMS ডিভাইসের জন্য (MB20-VL, SenseFace, SpeedFace): উপরে Serial Number দিয়ে রেজিস্টার করুন এবং মেশিনের Cloud Server Setting-এ এই ডোমেইন বসান। Non-ADMS ডিভাইসের জন্য (K40): Tenant ID, Device ID ও HMAC Secret আপনার Pi/লোকাল bridge-agent-এ বসান।',
+          )}
+        </p>
+      </div>
+
       {/* Connected Devices Table */}
       <div className="bg-white p-5 rounded-none border border-slate-200 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -239,6 +307,18 @@ export function DevicesTerminalsTab({
                       <tr className="hover:bg-[#EDF7EE]/40">
                         <td className="py-2.5 px-3">
                           <div className="font-semibold text-slate-900">{d.name}</div>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span className="text-[10px] font-mono text-slate-500">ID: {d.id}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(`dev-${d.id}`, d.id)}
+                              className="px-1.5 py-0.5 rounded-none border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[10px] text-slate-600 cursor-pointer"
+                            >
+                              {copiedKey === `dev-${d.id}`
+                                ? bi('Copied', 'কপি')
+                                : bi('Copy', 'কপি')}
+                            </button>
+                          </div>
                           {d.ipAddress && (
                             <div className="text-[11px] font-mono text-slate-500">
                               {d.ipAddress}
@@ -275,6 +355,16 @@ export function DevicesTerminalsTab({
                           <Can anyPermissions={['device.manage', 'devices.manage']}>
                             {!isRevoked && (
                               <div className="inline-flex items-center gap-1.5">
+                                {d.serialNumber && (
+                                  <button
+                                    type="button"
+                                    disabled={busyDeviceId === d.id}
+                                    onClick={() => void onSyncMappingsToDevice(d.id)}
+                                    className="px-2.5 py-1 rounded-none border border-[#2E7D32]/40 bg-[#EDF7EE] text-[#2E7D32] hover:bg-[#2E7D32] hover:text-white text-[11px] font-semibold disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {bi('Sync Users (ADMS)', 'ইউজার সিঙ্ক')}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   disabled={busyDeviceId === d.id}

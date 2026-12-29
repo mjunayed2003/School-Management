@@ -27,6 +27,12 @@ import { DeviceCardService } from './services/device-card.service.js';
 import { DevicePersonMappingService } from './services/device-person-mapping.service.js';
 import { DeviceAnomalyService } from './services/device-anomaly.service.js';
 import { DeviceIngestService } from './services/device-ingest.service.js';
+import { DeviceAdmsService } from './services/device-adms.service.js';
+import {
+  EnqueueDeleteUserCommandDto,
+  EnqueueSyncUserCommandDto,
+  ListDeviceCommandsQueryDto,
+} from './dto/adms-command.dto.js';
 import {
   RegisterDeviceDto,
   RevokeDeviceDto,
@@ -55,6 +61,7 @@ export class DevicesController {
     private readonly mappingService: DevicePersonMappingService,
     private readonly anomalyService: DeviceAnomalyService,
     private readonly ingestService: DeviceIngestService,
+    private readonly admsService: DeviceAdmsService,
   ) {}
 
   // ==========================================================================
@@ -186,8 +193,59 @@ export class DevicesController {
   @RequireDevicePermission('device.manage')
   async deleteMapping(@Req() req: RequestWithPrincipal, @Param('id', ParseUUIDPipe) id: string) {
     const principal = req.user!;
-    await this.mappingService.deleteMapping(principal.tenantId, id, principal);
-    return { success: true };
+    const removed = await this.mappingService.deleteMapping(principal.tenantId, id, principal);
+    let queuedDeviceDeletes = 0;
+    if (removed?.personId && /^[A-Za-z0-9_-]{1,24}$/.test(removed.personId)) {
+      const queued = await this.admsService.enqueueDeleteUser(
+        principal.tenantId,
+        { personId: removed.personId },
+        principal,
+      );
+      queuedDeviceDeletes = queued.queuedCount;
+    }
+    return { success: true, queuedDeviceDeletes };
+  }
+
+  // ==========================================================================
+  // ZKTeco ADMS Remote Command Queue (2-Way Sync)
+  // ==========================================================================
+
+  @Get('commands')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
+  @RequireDevicePermission('device.read')
+  async listCommands(@Req() req: RequestWithPrincipal, @Query() query: ListDeviceCommandsQueryDto) {
+    const principal = req.user!;
+    return this.admsService.listCommands(principal.tenantId, query);
+  }
+
+  @Post('commands/sync-user')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
+  @RequireDevicePermission('device.manage')
+  async enqueueSyncUser(@Req() req: RequestWithPrincipal, @Body() dto: EnqueueSyncUserCommandDto) {
+    const principal = req.user!;
+    return this.admsService.enqueueSyncUser(principal.tenantId, dto, principal);
+  }
+
+  @Post('commands/delete-user')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
+  @RequireDevicePermission('device.manage')
+  async enqueueDeleteUser(
+    @Req() req: RequestWithPrincipal,
+    @Body() dto: EnqueueDeleteUserCommandDto,
+  ) {
+    const principal = req.user!;
+    return this.admsService.enqueueDeleteUser(principal.tenantId, dto, principal);
+  }
+
+  @Post(':id/commands/sync-all-mappings')
+  @UseGuards(JwtAuthGuard, TenantAuthGuard, DevicePermissionGuard)
+  @RequireDevicePermission('device.manage')
+  async enqueueSyncAllMappings(
+    @Req() req: RequestWithPrincipal,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const principal = req.user!;
+    return this.admsService.enqueueSyncAllMappingsToDevice(principal.tenantId, id, principal);
   }
 
   // ==========================================================================

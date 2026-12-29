@@ -11,6 +11,7 @@ import { apiClient } from '@/lib/api-client';
 import { BranchSwitcher } from '@/components/branches/branch-switcher';
 import { NotificationBellDropdown } from '@/components/notifications/notification-bell-dropdown';
 import { AlertTriangleIcon, XIcon } from '@/components/ui/icons';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { DashboardLanguageProvider, useDashboardI18n } from '@/lib/i18n/dashboard-i18n';
 import { RealtimeNotificationsProvider } from '@/lib/notifications/realtime-notifications-context';
 
@@ -563,10 +564,16 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const navContent = (
     <div className="flex flex-col h-full bg-white text-slate-700">
       {/* Brand Header */}
-      <div className="h-16 flex items-center px-5 border-b border-slate-200/80 space-x-3 rtl:space-x-reverse">
-        <div className="w-9 h-9 rounded-none bg-[#2E7D32] flex items-center justify-center font-bold text-white shadow-xs flex-shrink-0 text-sm">
-          {branding.shortName.charAt(0) || 'S'}
-        </div>
+      <div className="h-16 flex items-center px-4 border-b border-slate-200/80 space-x-3 rtl:space-x-reverse">
+        <BrandLogo
+          src={branding.logoUrl}
+          alt={
+            locale === 'bn' ? branding.nameBn || branding.name : branding.nameEn || branding.name
+          }
+          fallbackText={branding.shortName.charAt(0) || 'S'}
+          className="w-12 h-12"
+          testId="dashboard-brand-logo"
+        />
         <div className="overflow-hidden">
           <span className="font-bold text-sm block leading-tight text-slate-900 truncate">
             {locale === 'bn' ? branding.nameBn || branding.name : branding.nameEn || branding.name}

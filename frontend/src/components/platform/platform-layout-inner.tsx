@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { usePlatformAuth } from '@/lib/platform/platform-context';
 import { ImpersonationBanner } from '@/components/platform/impersonation-banner';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { Button } from '@/components/ui/button';
 import { apiClient, clearApiCache } from '@/lib/api-client';
 
@@ -323,12 +324,8 @@ export function PlatformLayoutInner({
         {/* Modern Super Admin Sidebar Matching Image Style */}
         <aside className="w-64 bg-white border-r border-slate-200/70 flex flex-col flex-shrink-0 shadow-sm z-20">
           {/* Logo Header */}
-          <div className="h-20 flex items-center px-6 border-b border-slate-100 space-x-3 rtl:space-x-reverse">
-            <div className="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center text-white shadow-md shadow-blue-500/25">
-              <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2l2.4 7.2h7.6l-6 4.8 2.4 7.2-6.4-4.8-6.4 4.8 2.4-7.2-6-4.8h7.6z" />
-              </svg>
-            </div>
+          <div className="h-20 flex items-center px-5 border-b border-slate-100 space-x-3 rtl:space-x-reverse">
+            <BrandLogo alt="Smart Education" className="w-12 h-12" testId="platform-brand-logo" />
             <div>
               <span className="font-black text-lg block text-slate-900 tracking-tight">
                 Smart Education

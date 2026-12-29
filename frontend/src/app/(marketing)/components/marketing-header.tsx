@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { useMarketingLanguage } from '../context/language-context';
 
 export function MarketingHeader() {
@@ -30,10 +31,12 @@ export function MarketingHeader() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-4">
           {/* Brand Mark */}
-          <Link href="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded bg-[#1B5E20] text-white flex items-center justify-center font-bold text-xs tracking-tight shrink-0">
-              SE
-            </div>
+          <Link href="/" className="flex items-center gap-3 shrink-0">
+            <BrandLogo
+              alt={t.brandName}
+              className="w-12 h-12 sm:w-14 sm:h-14"
+              testId="marketing-header-logo"
+            />
             <div className="leading-tight">
               <span className="font-bold text-slate-950 text-[15px] tracking-tight block whitespace-nowrap">
                 {t.brandName}

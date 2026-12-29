@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Input } from '@/components/ui/input';
+import { BrandLogo } from '@/components/ui/brand-logo';
 import { apiClient } from '@/lib/api-client';
 import { sanitizeReturnUrl } from '@/lib/auth/redirect-validator';
 
@@ -101,9 +102,12 @@ export default function PlatformLoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] px-4 py-10 sm:px-6">
       <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 sm:p-8 shadow-xs">
         <div className="mb-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Platform Console
-          </p>
+          <div className="flex items-center gap-3 mb-3">
+            <BrandLogo alt="Smart Education" className="w-14 h-14" testId="platform-login-logo" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Platform Console
+            </p>
+          </div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
             Administrator Sign in
           </h1>
